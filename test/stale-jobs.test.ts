@@ -16,7 +16,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { advance, reapStaleJobs } from "../src/jobs.ts";
+import { activeJobs, advance, reapStaleJobs } from "../src/jobs.ts";
+import { fakeD1 } from "./helpers/fake-d1.ts";
 
 function d1(db: DatabaseSync): never {
   return {
@@ -44,6 +45,7 @@ function world(jobs: Array<{ id: string; type: string; ref: string; agoMin: numb
   /* created_at, because a render row is now reaped on its OWN age as well as
      through its job — see the second statement in reapStaleJobs. */
   db.exec(`CREATE TABLE renders (id TEXT PRIMARY KEY, user_id TEXT, state TEXT, error TEXT, created_at INTEGER)`);
+  db.exec(`CREATE TABLE scout_runs (id TEXT PRIMARY KEY, status TEXT, finished_at INTEGER)`);
   db.exec(`CREATE TABLE sources (id TEXT PRIMARY KEY, user_id TEXT, transcript_state TEXT)`);
   const now = Date.now();
   for (const j of jobs) {
@@ -182,4 +184,16 @@ test("a running job still advances normally", async () => {
     (w.db.prepare(`SELECT pct FROM jobs WHERE id='j1'`).get() as { pct: number }).pct,
     55,
   );
+});
+
+test("what is under way is asked in one trip, closing out included, and one part that can't run doesn't stop the rest", async () => {
+  const w = world([{ id: "j1", type: "render", ref: "r1", agoMin: 40 }, { id: "j2", type: "render", ref: "r2", agoMin: 5 }]), d = fakeD1(w.db) as unknown as D1Database;
+  let trips = 0;
+  const seen = { prepare: (sql: string) => d.prepare(sql), batch: (l: D1PreparedStatement[]) => { trips++; return d.batch(l); } } as unknown as D1Database;
+  assert.deepEqual((await activeJobs(seen, "u1")).map((j) => j.id), ["j2"]);
+  assert.deepEqual([trips, w.job("j1"), w.render("r1").state], [1, "failed", "failed"]);
+  const bad = world([{ id: "j1", type: "render", ref: "r1", agoMin: 40 }, { id: "j2", type: "render", ref: "r2", agoMin: 5 }]);
+  bad.db.exec("DROP TABLE scout_runs");
+  assert.deepEqual((await activeJobs(fakeD1(bad.db) as unknown as D1Database, "u1")).map((j) => j.id), ["j2"]);
+  assert.deepEqual([bad.job("j1"), bad.render("r1").state], ["failed", "failed"]);
 });

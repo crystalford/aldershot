@@ -281,8 +281,8 @@ const UNNAMED = `(
  * "looks like a duplicate" is not a good enough reason to delete somebody's
  * edit. It is a soft delete, so nothing is actually gone.
  */
-export async function reapDuplicateEdits(db: D1Database, userId: string): Promise<void> {
-  await db
+const reapDuplicateEdits = (db: D1Database, userId: string): D1PreparedStatement =>
+  db
     .prepare(
       `UPDATE v2_projects SET deleted_at=?
         WHERE user_id=? AND deleted_at IS NULL
@@ -303,9 +303,7 @@ export async function reapDuplicateEdits(db: D1Database, userId: string): Promis
                     OR (newer.updated_at = v2_projects.updated_at AND newer.id > v2_projects.id))
           )`,
     )
-    .bind(Date.now(), userId)
-    .run();
-}
+    .bind(Date.now(), userId);
 
 /**
  * Names the edits that were created before edits got named.
@@ -316,8 +314,8 @@ export async function reapDuplicateEdits(db: D1Database, userId: string): Promis
  * would fix. Only rows still carrying the exact placeholder are touched, so a
  * title anybody typed is never overwritten.
  */
-export async function nameUntitledEdits(db: D1Database, userId: string): Promise<void> {
-  await db
+const nameUntitledEdits = (db: D1Database, userId: string): D1PreparedStatement =>
+  db
     .prepare(
       `UPDATE v2_projects SET title = COALESCE(
           (SELECT s.cut_title FROM sources s WHERE s.id = v2_projects.source_id),
@@ -325,9 +323,7 @@ export async function nameUntitledEdits(db: D1Database, userId: string): Promise
           title)
         WHERE user_id=? AND deleted_at IS NULL AND title='Untitled cut' AND source_id IS NOT NULL`,
     )
-    .bind(userId)
-    .run();
-}
+    .bind(userId);
 
 /**
  * Has anything actually been DONE to this edit?
@@ -376,17 +372,16 @@ export const TOUCHED = `(
  * "does not exist".
  */
 export async function listProjects(db: D1Database, userId: string): Promise<Project[]> {
-  await reapDuplicateEdits(db, userId);
-  await nameUntitledEdits(db, userId);
-  const { results } = await db
+  /* Tidied and read in one trip. */
+  const list = db
     .prepare(
       `SELECT * FROM v2_projects
         WHERE user_id=? AND deleted_at IS NULL AND ${TOUCHED}
         ORDER BY updated_at DESC`,
     )
-    .bind(userId)
-    .all<Project>();
-  return results ?? [];
+    .bind(userId);
+  const done = await db.batch<Project>([reapDuplicateEdits(db, userId), nameUntitledEdits(db, userId), list]);
+  return done[2]?.results ?? [];
 }
 
 /**

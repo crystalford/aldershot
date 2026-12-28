@@ -1030,9 +1030,12 @@ app.get("/make", (c) => roomHandler(c));
 
 /** Home: what you were making, as pictures. A film's length and parts come from the film as it stands; a cut's as its card always had them. */
 async function projectsHandler(c: Ctx, userId: string, email: string) {
-  const db = c.env.DB, worked = await filmsTouched(db, userId);
+  const t0 = Date.now(), db = readAhead(c.env.DB);
+  /* Every film on the page is read whole, twelve questions each: at once, as one list (src/read-ahead.ts). */
+  const [worked, edits, known, jobs] = await Promise.all([filmsTouched(db, userId), editRows(db, userId), listFilms(db, userId), activeJobs(db, userId)]);
   /* A film is as new as the last thing done to it, and the last one worked on is first. */
-  const rows = (await editRows(db, userId)).map((p) => ({ ...p, updated_at: Math.max(p.updated_at, worked.get(p.id) ?? 0) })).sort((a, b) => b.updated_at - a.updated_at), films = new Set((await listFilms(db, userId)).map((f) => f.id)), jobs = await activeJobs(db, userId);
+  const rows = edits.map((p) => ({ ...p, updated_at: Math.max(p.updated_at, worked.get(p.id) ?? 0) })).sort((a, b) => b.updated_at - a.updated_at), films = new Set(known.map((f) => f.id));
+  ahead(...rows.slice(0, 24).filter((p) => films.has(p.id)).flatMap((p) => filmReads(db, p.id)));
   const [chosen, seenAt, material] = await Promise.all([chosenFaces(db, userId), filmVisits(db, userId), materialCounts(db, userId)]);
   const cards = await Promise.all(rows.map(async (p, i): Promise<ProjectCard & { faces?: Face[] }> => {
     const base = { id: p.id, title: p.title || "Untitled", updatedAt: p.updated_at, madeAt: p.created_at, poster: p.poster_r2_key ? `/media/${p.poster_r2_key}` : null, ...(films.has(p.id) && !seenAt.has(p.id) ? { unopened: true } : {}) };
@@ -1058,6 +1061,7 @@ async function projectsHandler(c: Ctx, userId: string, email: string) {
     if (!pick.img) x.frame = shotThumb(pick.shot);
   }
   const names = new Map(rows.map((p) => [p.id, p.title])), working = [...new Set(jobs.filter((j) => j.state !== "failed" && j.ref_id && names.has(j.ref_id)).map((j) => `“${names.get(j.ref_id!)}”`))];
+  c.header("server-timing", timing([`all;dur=${Date.now() - t0}`], db));
   return c.html(page({ title: "Projects — Aldershot", view: "projects", screenLabel: "Projects", email }, renderProjects({ projects: cards, working, all: c.req.query("all") === "1" })));
 }
 
@@ -2629,10 +2633,12 @@ app.get("/p/:id/film/pulse", async (c) => {
 /** What is going on in the background, for the top bar of every page (src/background.ts). */
 app.get("/working", async (c) => {
   await ensureV2Schema(c.env.DB);
-  const user = await requireUser(c);
+  const user = await requireUser(c), db = readAhead(c.env.DB), now = Date.now();
+  /* Every page asks this every few seconds: both halves of it at once. */
+  ahead(() => (mayFetch(user) ? computerNow(db, user.id, now) : Promise.resolve()), () => inBackground(db, user.id, now));
   /* The home downloader has a place of its own in the bar, for a person who has it (src/home-now.ts). */
-  const computer = mayFetch(user) ? await computerNow(c.env.DB, user.id) : null;
-  return c.json({ doing: await inBackground(c.env.DB, user.id, Date.now(), Boolean(computer)), computer }, 200, { "cache-control": "no-store" });
+  const computer = mayFetch(user) ? await computerNow(db, user.id, now) : null;
+  return c.json({ doing: await inBackground(db, user.id, now, Boolean(computer)), computer }, 200, { "cache-control": "no-store" });
 });
 
 /** The film's clips that didn't come, all asked for again. */
@@ -4652,7 +4658,7 @@ app.get("/p/:id/film/shot", async (c) => {
   const user = await requireUser(c);
   /* What the page asks for further down, on its way already (src/read-ahead.ts). */
   const at0 = shotRef(c.req.query("at"));
-  ahead(() => getProject(c.env.DB, id0, user.id), () => shelfOf(c.env.DB, user.id), () => materialOf(c.env.DB, id0), () => clipJobs(c.env.DB, id0), () => librariesOff(c.env.DB, user.id), () => fitRefusals(c.env.DB, id0), () => claimSearches(c.env.DB, id0), () => filmVoices(c.env.DB, id0), () => getLook(c.env.DB, id0), () => getBudget(c.env.DB, id0), ...arrivingReads(c.env.DB, user, id0), ...(at0 ? [() => huntFor(c.env.DB, id0, `${at0.section}:${at0.i}`), () => jobForShot(c.env.DB, id0, at0)] : []));
+  ahead(() => getProject(c.env.DB, id0, user.id), () => shelfOf(c.env.DB, user.id), () => materialOf(c.env.DB, id0), () => clipJobs(c.env.DB, id0), () => librariesOff(c.env.DB, user.id), () => fitRefusals(c.env.DB, id0), () => claimSearches(c.env.DB, id0), () => filmVoices(c.env.DB, id0), () => getLook(c.env.DB, id0), () => getBudget(c.env.DB, id0), () => listMoments(c.env.DB, user.id, CLIP_POOL), () => serviceKey(c.env, user.id, "pixabay"), () => canHunt(c.env, user), ...arrivingReads(c.env.DB, user, id0), ...(at0 ? [() => huntFor(c.env.DB, id0, `${at0.section}:${at0.i}`), () => jobForShot(c.env.DB, id0, at0), () => saidSearch(c.env.DB, id0, `${at0.section}:${at0.i}`)] : []));
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
@@ -4676,6 +4682,8 @@ app.get("/p/:id/film/shot", async (c) => {
   const why = c.req.query("why");
   const shotB = section.blocks[ref.i];
   const shotKey = `${ref.section}:${ref.i}`;
+  /* What it means, asked of the library's index: the slowest thing here, so it is asked first. */
+  const meant = CLIP_KINDS.includes(shotB.picture.kind) && !c.req.query("q") ? meantChoices(c.env, user.id, project.id, now.film, now.clips).catch(() => null) : null;
   /* The home downloader (src/home-fetch.ts): this shot's find on its list, and where that is. */
   const fetchOn = await queueFinds(c.env.DB, user, project.id, now);
   /* Its clip was already here, and has just been put on it: the page is read again with it. */
@@ -4716,8 +4724,8 @@ app.get("/p/:id/film/shot", async (c) => {
   /* Pixabay, on the person's own key (src/stock-pixabay.ts): searched beside the others when there is one; with none, the page says where to add it. */
   const pixKey = STOCK_KINDS.includes(shotB.picture.kind) ? await serviceKey(c.env, user.id, "pixabay") : null;
   const pixabay = !stocky ? null : !pixKey ? false : stockQ ? await pixabaySearch((u, init) => fetch(u, init), pixKey, stockQ) : null;
-  c.header("server-timing", timing([`all;dur=${Date.now() - t0}`], c.env.DB));
-  return c.html(
+  const read = Date.now() - t0;
+  const html =
     page(
       { title: project.title, view: "room", screenLabel: "Shot", email: user.email, bare: panel },
       renderShot({
@@ -4752,7 +4760,7 @@ app.get("/p/:id/film/shot", async (c) => {
               /* Nothing searched for: the shot's own choices lead (the ones To do offered, by meaning and by words), then whatever else shares a word. So "Look" lands on the moment it named. */
               const no = await fitRefusals(c.env.DB, project.id);
               const at = `${ref.section}:${ref.i}`;
-              const lead = fitChoices(await meantChoices(c.env, user.id, project.id, now.film, now.clips), footageChoices(now.film, now.clips, all, no), no).get(at) ?? [];
+              const lead = fitChoices((await meant) ?? new Map(), footageChoices(now.film, now.clips, all, no), no).get(at) ?? [];
               const led = new Set(lead.map((m) => m.id));
               return { list: [...lead, ...worded.filter((m) => !led.has(m.id))].slice(0, Math.max(6, lead.length)), q, any: all.length > 0, fits: lead.length };
             })()
@@ -4779,8 +4787,9 @@ app.get("/p/:id/film/shot", async (c) => {
         picked: c.req.query("picked") === "drawing" ? { drawing: true } : Number(c.req.query("take")) ? { take: Number(c.req.query("take")) } : null,
         now: Date.now(),
       }),
-    ),
-  );
+    );
+  c.header("server-timing", timing([`read;dur=${read}`, `all;dur=${Date.now() - t0}`], c.env.DB));
+  return c.html(html);
 });
 
 app.post("/p/:id/film/shot", async (c) => {
@@ -10944,10 +10953,17 @@ app.post("/api/spend-limit", async (c) => {
 
 app.get("/settings", async (c) => {
   await ensureV2Schema(c.env.DB);
-  const user = await requireUser(c);
+  c.env = { ...c.env, DB: readAhead(c.env.DB) };
+  const t0 = Date.now(), user = await requireUser(c);
+  /* What the page asks for further down, on its way already (src/read-ahead.ts). */
+  const now = new Date(), since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  ahead(
+    () => monthUsage(c.env.DB, user.id, since), () => storedBytes(c.env.DB, user.id), () => underLimit(c.env.DB, user.id), () => readMode(c.env.DB, user.id), () => readPref(c.env.DB, user.id),
+    () => agentKeyOf(c.env.DB, user.id), () => connections(c.env.DB, user.id), () => didLately(c.env.DB, user.id), () => listConnections(c.env.DB, user.id), () => ownKey(c.env, user.id), () => librariesOff(c.env.DB, user.id),
+    () => serviceKeyShown(c.env, user.id, "pixabay"), () => webhookOf(c.env.DB, user.id), () => mailsArrivals(c.env.DB, user.id), () => pictureMakerSays(c.env, user.id, user.plan), () => makerKeys(c.env, user.id), () => listTrash(c.env.DB, user.id),
+    () => savedCalls(c.env.DB), ...(user.is_owner ? [() => sloFor(c.env.DB, now.getTime()), () => recentErrors(c.env.DB)] : []), ...(mayFetch(user) ? [() => fetcherStatus(c.env.DB, user.id, now.getTime())] : []),
+  );
 
-  const now = new Date();
-  const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
   const roll = await monthUsage(c.env.DB, user.id, since);
 
   /*
@@ -11092,8 +11108,7 @@ app.get("/settings", async (c) => {
     };
   }
 
-  return c.html(
-    surface(
+  const html = surface(
       "settings",
       "Settings",
       "Settings — Aldershot",
@@ -11106,7 +11121,7 @@ app.get("/settings", async (c) => {
         /* The home downloader, the owner's alone for now (src/home-fetch.ts). */
         agent: { key: await agentKeyOf(c.env.DB, user.id), removed: c.req.query("agent") === "removed" },
         claude: { site: siteOf(c), connections: await connections(c.env.DB, user.id), did: await didLately(c.env.DB, user.id), wentOff: c.req.query("claude") === "off" },
-        fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id), site: new URL(c.req.url).origin, removed: c.req.query("fetcher") === "removed" } : undefined,
+        fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id, now.getTime()), site: new URL(c.req.url).origin, removed: c.req.query("fetcher") === "removed" } : undefined,
         connections: (await listConnections(c.env.DB, user.id)).map((x) => ({
           id: x.id,
           bucket: x.bucket,
@@ -11141,15 +11156,16 @@ app.get("/settings", async (c) => {
          * Owner-only: whether this product is working is a fact about our
          * providers and our jobs, not about anybody's account.
          */
-        slo: user.is_owner ? await sloFor(c.env.DB) : null,
+        slo: user.is_owner ? await sloFor(c.env.DB, now.getTime()) : null,
         /* And what went wrong, the last week of it (src/site-errors.ts). Owner-only, like the readings. */
         errors: user.is_owner ? await recentErrors(c.env.DB) : null,
         billingReady: billingReady(c.env),
         trash: await listTrash(c.env.DB, user.id),
       }),
       user.email,
-    ),
-  );
+    );
+  c.header("server-timing", timing([`all;dur=${Date.now() - t0}`], c.env.DB));
+  return c.html(html);
 });
 
 

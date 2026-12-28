@@ -36,7 +36,10 @@ export function readAhead(real: D1Database): D1Database {
   const send = (): void => {
     const list = waiting;
     waiting = [];
-    if (!list.length) return;
+    /* A hundred at a time, side by side: Projects reads a couple of dozen films whole. */
+    for (let i = 0; i < list.length; i += 100) trip(list.slice(i, i + 100));
+  };
+  const trip = (list: Waiting[]): void => {
     tally.trips++;
     const alone = (): void => list.forEach((w) => void w.alone().then(w.ok, w.no));
     if (list.length === 1) return alone();

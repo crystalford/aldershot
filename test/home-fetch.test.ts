@@ -452,7 +452,7 @@ test("the routes: outside the login and open only to a key whose person still ha
   assert.ok(settings.includes("const user = await requireUser(c);\n  if (!mayFetch(user)) return c.redirect(\"/settings\", 303);"));
   const again = index.slice(index.indexOf('app.post("/p/:id/film/shot/fetch"'), index.indexOf("\n});", index.indexOf('app.post("/p/:id/film/shot/fetch"')));
   assert.ok(again.includes("if (mayFetch(user)) await retryShot(c.env.DB, user.id, project.id, ref);") && again.includes("const project = await getProject(c.env.DB, c.req.param(\"id\") ?? \"\", user.id);"));
-  assert.ok(index.includes("fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id)"));
+  assert.ok(index.includes("fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id, now.getTime())"));
 });
 
 // ── the cut room's missions ────────────────────────────────────────────

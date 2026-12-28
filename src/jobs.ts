@@ -336,12 +336,11 @@ export async function failJob(db: D1Database, id: string, error: string): Promis
  * RUN_STALE_MS). The first real run did exactly that: over in two minutes,
  * "Scout is looking for this one now" for the next fifty-eight.
  */
+const runsOf = (db: D1Database): D1PreparedStatement =>
+  db.prepare("UPDATE scout_runs SET status='failed', finished_at=? WHERE status IN ('queued','running') AND id IN (SELECT ref_id FROM jobs WHERE type='scout' AND state='failed' AND ref_id IS NOT NULL)").bind(Date.now());
 async function failRunsOf(db: D1Database): Promise<void> {
   try {
-    await db
-      .prepare("UPDATE scout_runs SET status='failed', finished_at=? WHERE status IN ('queued','running') AND id IN (SELECT ref_id FROM jobs WHERE type='scout' AND state='failed' AND ref_id IS NOT NULL)")
-      .bind(Date.now())
-      .run();
+    await runsOf(db).run();
   } catch (e) {
     /* Closing the job out comes first and has been done: this may not undo it, or the queue would send the dead job round again. It is written down, and the hour's limit is still behind it. */
     await keepError(db, { where: "scout run left open", message: e instanceof Error ? e.message : String(e), userId: null });
@@ -415,13 +414,13 @@ const STALE_BY_TYPE: Record<string, number> = {
 };
 
 /**
- * Closes out jobs that stopped without saying so.
+ * What closes out jobs that stopped without saying so.
  *
  * Called whenever active jobs are read, so the reaping happens on the surface
  * that would otherwise display the lie, and needs no scheduled trigger.
  */
-export async function reapStaleJobs(db: D1Database, userId: string): Promise<void> {
-  const now = Date.now();
+const reaping = (db: D1Database, userId: string, now = Date.now()): D1PreparedStatement[] => {
+  const all: D1PreparedStatement[] = [];
 
   /* One statement per deadline, so a render is not kept alive by the patience
      a three-hour transcribe needs. */
@@ -432,7 +431,7 @@ export async function reapStaleJobs(db: D1Database, userId: string): Promise<voi
   }
 
   for (const [ms, types] of deadlines) {
-    await db
+    all.push(db
       .prepare(
         `UPDATE jobs
             SET state='failed', finished_at=?,
@@ -441,12 +440,11 @@ export async function reapStaleJobs(db: D1Database, userId: string): Promise<voi
             AND type IN (${types.map(() => "?").join(",")})
             AND COALESCE(started_at, created_at) < ?`,
       )
-      .bind(now, userId, ...types, now - ms)
-      .run();
+      .bind(now, userId, ...types, now - ms));
   }
 
   const rest = Object.keys(STALE_BY_TYPE);
-  await db
+  all.push(db
     .prepare(
       `UPDATE jobs
           SET state='failed', finished_at=?,
@@ -455,8 +453,7 @@ export async function reapStaleJobs(db: D1Database, userId: string): Promise<voi
           AND type NOT IN (${rest.map(() => "?").join(",")})
           AND COALESCE(started_at, created_at) < ?`,
     )
-    .bind(now, userId, ...rest, now - STALE_AFTER_MS)
-    .run();
+    .bind(now, userId, ...rest, now - STALE_AFTER_MS));
 
   /*
    * AND THE THING THE JOB WAS MAKING.
@@ -467,15 +464,14 @@ export async function reapStaleJobs(db: D1Database, userId: string): Promise<voi
    * a spinner with nothing behind it and no error anywhere. Whatever the job
    * was for has to learn that it stopped.
    */
-  await db
+  all.push(db
     .prepare(
       `UPDATE renders SET state='failed',
               error=COALESCE(error,'That stopped partway and didn''t report why. Try it again.')
         WHERE user_id=? AND state IN ('queued','running')
           AND id IN (SELECT ref_id FROM jobs WHERE user_id=? AND state='failed' AND ref_id IS NOT NULL)`,
     )
-    .bind(userId, userId)
-    .run();
+    .bind(userId, userId));
 
   /*
    * AND ON ITS OWN AGE, when there is no job to ask.
@@ -491,26 +487,42 @@ export async function reapStaleJobs(db: D1Database, userId: string): Promise<voi
    * whatever the jobs table does or does not say about it — including the
    * rows written before the fix, which have nothing pointing at them at all.
    */
-  await db
+  all.push(db
     .prepare(
       `UPDATE renders SET state='failed',
               error=COALESCE(error,'That stopped partway and didn''t report why. Try it again.')
         WHERE user_id=? AND state IN ('queued','running') AND created_at < ?`,
     )
-    .bind(userId, now - STALE_BY_TYPE.render)
-    .run();
+    .bind(userId, now - STALE_BY_TYPE.render));
 
-  await failRunsOf(db);
+  all.push(runsOf(db));
 
-  await db
+  all.push(db
     .prepare(
       `UPDATE sources SET transcript_state='failed'
         WHERE user_id=? AND transcript_state IN ('pending','running')
           AND id IN (SELECT ref_id FROM jobs WHERE user_id=? AND type='transcribe'
                        AND state='failed' AND ref_id IS NOT NULL)`,
     )
-    .bind(userId, userId)
-    .run();
+    .bind(userId, userId));
+  return all;
+};
+
+/** Closed out in one trip to the database: every page asks what is under way every few seconds, and this was nine trips before the question. */
+export async function reapStaleJobs(db: D1Database, userId: string): Promise<void> {
+  await inOne(db, reaping(db, userId));
+}
+
+/** These in order, as one list; one by one if the list is refused, so one that can't run doesn't stop the rest. The last one's answer. */
+async function inOne(db: D1Database, list: D1PreparedStatement[]): Promise<D1Result | undefined> {
+  try {
+    return (await db.batch(list)).at(-1);
+  } catch {
+    for (const st of list.slice(0, -1)) {
+      try { await st.run(); } catch (e) { await keepError(db, { where: "closing out a job that stopped", message: e instanceof Error ? e.message : String(e), userId: null }); }
+    }
+    return await list.at(-1)?.all();
+  }
 }
 
 /**
@@ -580,12 +592,8 @@ export async function itemProgress(db: D1Database, jobId: string): Promise<Progr
 }
 
 export async function activeJobs(db: D1Database, userId: string): Promise<Job[]> {
-  await reapStaleJobs(db, userId);
-  const { results } = await db
-    .prepare(`SELECT * FROM jobs WHERE user_id=? AND state IN ('queued','running') ORDER BY created_at`)
-    .bind(userId)
-    .all<Job>();
-  return results ?? [];
+  const open = db.prepare(`SELECT * FROM jobs WHERE user_id=? AND state IN ('queued','running') ORDER BY created_at`).bind(userId);
+  return ((await inOne(db, [...reaping(db, userId), open]))?.results as Job[] | undefined) ?? [];
 }
 
 /**
