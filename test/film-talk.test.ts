@@ -347,7 +347,7 @@ test("Talk, at the playhead: the button and where the playhead is, heard once an
   assert.match(form, /<button type="button" class="film-mic" title="Say it instead of typing\. It lands at the playhead\." aria-label="Say it instead of typing"[^>]*>[\s\S]*?<span class="film-mic-label">Speak<\/span><\/button>/);
   /* Which shot "him" and "this" are is said under the box, and goes with what is sent. */
   assert.match(form, /<div class="film-mic-at" data-content[^>]* hidden><\/div>/);
-  assert.match(TALK_SCRIPT, /body\.set\("at", document\.body\.dataset\.filmShot\)/);
+  assert.match(TALK_SCRIPT, /const about = f === form && meant \? meant\.k : document\.body\.dataset\.filmShot;\s*if \(about\) body\.set\("at", about\);/, "the one it was when the typing began");
   assert.ok(form.indexOf("film-mic") < form.indexOf('type="submit"'), "the microphone sits before Send");
   assert.match(form, new RegExp(`<button type="submit"[^>]*>${TALK_SEND}</button>`));
   /* Heard by the product's one capability, put in the box, landed in the playhead's scene, then sent. */
