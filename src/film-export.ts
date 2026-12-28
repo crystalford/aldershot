@@ -144,7 +144,7 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
     name: "Other people’s footage",
     state: "ok",
     line: found.length
-      ? `${found.length} ${found.length === 1 ? "shot is" : "shots are"} someone else’s — ${onScreen === found.length ? "each credited on screen" : onScreen === 0 ? "credited together at the end" : `${onScreen} credited on screen, ${found.length - onScreen} at the end`}. They’re linked, never downloaded.`
+      ? `${found.length} ${found.length === 1 ? "shot is" : "shots are"} someone else’s — ${onScreen === found.length ? "each credited on screen" : onScreen === 0 ? "credited together at the end" : `${onScreen} credited on screen, ${found.length - onScreen} at the end`}.${found.some((s) => s.clip || s.photo || s.montage) ? "" : " They’re linked, never downloaded."}`
       : "Nothing in it is someone else’s.",
     fix: found.length ? { label: p.wide.credits ? "Credit them at the end instead" : "Credit each on screen", to: "rules" } : null,
   });

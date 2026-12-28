@@ -475,6 +475,42 @@ async function main() {
       return true;
     });
 
+    /* A SMALL PICTURE STAYS IN ITS PLACE: a side-by-side shot's got out of the list on a shot's page and covered everything on it (28 Dec 2026). */
+    await press("every small picture of a film stays inside its own frame, a side-by-side shot's included, on every page that has one", async () => {
+      const link = "https://www.youtube.com/watch?v=besidepress", line = (k) => "[" + (k ? "then" : "clip") + ": Him | " + link + k + " | 0:00-0:01 | A | free]";
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, beside", script: "# One\n\nHe came in at nine.\n" + line(0) + "\n" + line(1) + "\n[side by side]\n\nAnd he sat down.", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2], dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+      if (!id) return "no film was made";
+      for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) {
+        const { DatabaseSync } = require("node:sqlite"), d = new DatabaseSync(require("node:path").join(dir, f));
+        d.exec("PRAGMA busy_timeout = 5000");
+        try {
+          const user = d.prepare("SELECT user_id AS u FROM v2_projects WHERE id = ?").get(id).u;
+          for (const k of [0, 1]) d.prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, cut) VALUES (?, ?, 's1', 0, ?, 'video/mp4', 2000, 0, ?, 0, 0, 'A', ?, 'free', ?)").run("b" + k + id, id, "u/" + user + "/films/" + id + "/clips/b" + k + ".mp4", Date.now() + k, link + k, k);
+        } finally { d.close(); }
+      }
+      let seen = 0;
+      for (const [where, path] of [["Projects", "/"], ["the storyboard", "/p/" + id + "/film"], ["the timeline", "/p/" + id + "/film?lens=timeline"], ["a shot's page", "/p/" + id + "/film/shot?at=s1%3A1"]]) {
+        await go(BASE + path);
+        const got = await page.evaluate(() => {
+          let tiles = 0;
+          for (const box of document.querySelectorAll(".film-thumb, .shot-th")) {
+            const b = box.getBoundingClientRect();
+            for (const v of box.querySelectorAll("video")) {
+              const r = v.getBoundingClientRect();
+              if (v.parentElement !== box) tiles++;
+              if (b.width && (r.left < b.left - 2 || r.right > b.right + 2 || r.top < b.top - 2 || r.bottom > b.bottom + 2)) return { tiles, out: Math.round(r.width) + " by " + Math.round(r.height) + " in a frame of " + Math.round(b.width) + " by " + Math.round(b.height) };
+            }
+          }
+          return { tiles, out: null };
+        });
+        if (got.out) return "on " + where + " a picture is " + got.out;
+        if (where !== "Projects" && !got.tiles) return where + " doesn't show the two side by side, so this looked at nothing";
+        seen += got.tiles;
+      }
+      return seen >= 6 || "only " + seen + " were looked at";
+    });
+
     /* THE SHELF (src/shelf.ts, decision 118): the button on a shot's page keeps its clip under a name, Footage has it with
        another name to give it, and the next film has it by writing that name — on its shot, and with nothing left to find. */
     await press("a clip kept from one film is in Footage by its name, and in the next film by writing the name", async () => {

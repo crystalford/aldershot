@@ -395,8 +395,8 @@ export function readBand(fy: number): { top: number; bottom: number } {
   return { top: Math.round(top * 1000) / 1000, bottom: Math.round((top + READ_BAND) * 1000) / 1000 };
 }
 
-/** A shot that plays a generated picture: as a picture, or wrapped on a globe. Both are labelled, counted and listed as generated. */
-export const isGenerated = (s: { look: ShotLook; photo?: boolean }): boolean => (s.look === "picture" || s.look === "globe") && !s.photo;
+/** A shot that plays a generated picture: as a picture, or wrapped on a globe. Clips cut together are laid out as a picture is, and are the footage: a film of them was going out with a record that said they were generated. Both are labelled, counted and listed as generated. */
+export const isGenerated = (s: { look: ShotLook; photo?: boolean; montage?: unknown }): boolean => (s.look === "picture" || s.look === "globe") && !s.photo && !s.montage;
 
 /** A shot's camera as the player carries it: the move, and the point a punch lands on (the middle unless the shot says). */
 export interface ShotCamera { move: CameraMove; x: number; y: number }

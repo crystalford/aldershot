@@ -144,8 +144,8 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
     </summary>
     <div style="padding:0 0 12px">
       ${
-        /* A scene laid out from a pasted script has a question only when it asks one (src/film-script.ts). */
-        s.question.text ? `<div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>` : ""
+        /* A scene laid out from a pasted script has a question only when it asks one (src/film-script.ts), and that is one of its lines: it isn't said again above them, by itself. */
+        s.question.text && !s.blocks.some((b) => `${b.sound.text} ${b.sound.said ?? ""}`.includes(s.question.text)) ? `<div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};padding-bottom:10px">${esc(s.question.text)}</div>` : ""
       }
       ${notes.length ? `<div style="padding-bottom:10px">${notes.map(note).join("")}</div>` : ""}
       <div class="sb">${cardsOf(s, shots).map((idx) => card(s, idx, projectId, shots, music, findable, ways)).join("")}</div>

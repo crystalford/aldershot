@@ -6,6 +6,9 @@
  * computer fetches each; the film plays the ones that are in; a copy with
  * somebody's logo round it shows only the part of its frame that was asked for.
  */
+import { filmChecks, filmPackage } from "../src/film-export.ts";
+import { renderShot } from "../src/ui/pages/film-shot.ts";
+import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -201,4 +204,30 @@ test("the clips under a line change when they are put in another order, or the f
   assert.deepEqual((await put(order([c, b, a]), now)).map((x) => x[0]), [url(3), url(2), url(1)], "the last one first, which is the file the shot had newest");
   assert.deepEqual((await put(order([c, b.replace("Another", "Its owner"), a]), now + 1000))[1], [url(2), "Its owner"]);
   assert.deepEqual((await put(order([`${c} | Whose it is`, b.replace("Another", "Its owner"), a]), now + 2000))[0], [url(3), "Whose it is"]);
+});
+
+test("the film's record: clips cut together are footage and never called generated, and one that is here isn't called only linked", async () => {
+  const { raw, db } = fresh(), f = await film(db);
+  await list(db, f);
+  const checks = async () => { const n = await f.now(); return filmChecks(n.film, { claims: [], wide: { ...WIDE_DEFAULT }, shots: shotsNow(n) }); };
+  const line = async (name: string) => (await checks()).find((c) => c.name === name)!.line;
+  for (const n of [1, 2, 3, 4]) await land(raw, db, f, n);
+  assert.ok(shotsNow(await f.now())[0].montage, "the first line is several clips");
+  assert.equal(await line("Generated pictures"), "Nothing generated, so nothing to label.");
+  assert.doesNotMatch(await line("Other people’s footage"), /never downloaded/);
+  const n = await f.now(), files = filmPackage("T", "", n.film, { claims: [], wide: { ...WIDE_DEFAULT }, shots: shotsNow(n) }, new Date(T0));
+  assert.ok(JSON.parse(files.find((x) => x.name === "manifest.json")!.data).shots.every((s: { generated: unknown }) => s.generated === null));
+});
+
+test("in the list on a shot's page, a shot somebody speaks in says their words, and one with nobody talking says that", async () => {
+  const { raw, db } = fresh(), f = await film(db, `# One\n\n"I have never missed a vote."\n[clip: Him | ${url(1)} | 0:02-0:05 | A | free | own sound]\n\nHe had.\n[clip: The board | ${url(2)} | 0:02-0:05 | A | free]\n\n[quiet: The door | ${url(3)} | 0:02-0:05 | A | free]`);
+  await list(db, f);
+  await land(raw, db, f, 1);
+  raw.prepare("UPDATE film_clips SET own_sound = 1").run();
+  const n = await f.now();
+  assert.equal(n.film.sections[0].blocks[0].sound.mode, "sync");
+  const html = renderShot({ projectId: f.id, film: n.film, section: n.film.sections[0], i: 1, drawings: [], edited: false, oldTake: false }), rows = html.slice(html.indexOf('class="shot-film"'), html.indexOf("</nav>"));
+  assert.match(rows, /“I have never missed a vote\.”/);
+  assert.match(rows, /He had\./);
+  assert.equal(rows.match(/No talking for/g)?.length, 1, "only the quiet one");
 });
