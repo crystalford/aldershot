@@ -41,7 +41,7 @@ function world(jobs: Array<{ id: string; type: string; ref: string; agoMin: numb
   const db = new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE jobs (id TEXT PRIMARY KEY, user_id TEXT, type TEXT, ref_id TEXT,
             state TEXT, pct INTEGER DEFAULT 0, stage_label TEXT, error TEXT,
-            started_at INTEGER, finished_at INTEGER, created_at INTEGER)`);
+            started_at INTEGER, finished_at INTEGER, created_at INTEGER, beat_at INTEGER)`);
   /* created_at, because a render row is now reaped on its OWN age as well as
      through its job — see the second statement in reapStaleJobs. */
   db.exec(`CREATE TABLE renders (id TEXT PRIMARY KEY, user_id TEXT, state TEXT, error TEXT, created_at INTEGER)`);
@@ -49,7 +49,7 @@ function world(jobs: Array<{ id: string; type: string; ref: string; agoMin: numb
   db.exec(`CREATE TABLE sources (id TEXT PRIMARY KEY, user_id TEXT, transcript_state TEXT)`);
   const now = Date.now();
   for (const j of jobs) {
-    db.prepare(`INSERT INTO jobs VALUES (?,?,?,?,'running',0,NULL,NULL,?,NULL,?)`)
+    db.prepare(`INSERT INTO jobs VALUES (?,?,?,?,'running',0,NULL,NULL,?,NULL,?,NULL)`)
       .run(j.id, "u1", j.type, j.ref, now - j.agoMin * MIN, now - j.agoMin * MIN);
     db.prepare(`INSERT OR IGNORE INTO renders VALUES (?,?,'running',NULL,?)`).run(j.ref, "u1", now - j.agoMin * MIN);
     db.prepare(`INSERT OR IGNORE INTO sources VALUES (?,?,'running')`).run(j.ref, "u1");

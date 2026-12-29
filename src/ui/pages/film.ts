@@ -44,9 +44,11 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { NAMES_TO } from "./film-names.ts";
 import { renderWatch, watchParts } from "./film-watch.ts";
 import type { WatchFilm } from "../../film-watch.ts";
 import { ROOMS, type Room } from "../../film-pace.ts";
+import { COUNT_LETTERS } from "../../film-count.ts";
 import { FINISH, FINISH_DEFAULT, FINISHES, finishStill, type FinishName } from "../../film-finish.ts";
 import type { Arriving, OnItsWay } from "../../home-arriving.ts";
 import { arrivingStrip, wayCount } from "./film-arriving.ts";
@@ -208,6 +210,8 @@ export interface FilmPageData {
   youtube?: boolean;
   /** The sections told as one scene (src/film-staged.ts). */
   scenes?: FilmScene[];
+  /** The shots as every other page and the export have them: with the names kept out, the clip dates, and whatever is next. Worked out here only for a page that is given a film and nothing else. */
+  playing?: PlayShot[];
   /** The time the page is drawn at, for a test that needs a listening to have gone stale. */
   now?: number;
   fits?: ReadonlyMap<string, ClipMoment & { more?: number }>;
@@ -457,7 +461,20 @@ const ROOM_NAME: Record<Room, string> = { tight: "Tight", usual: "Usual", loose:
 function roomRow(projectId: string, on: Room | null): string {
   return `<div id="room" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${ROOM_HEAD}</div>
     <form method="post" action="/p/${esc(projectId)}/film/room" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${ROOMS.map((r) => `<button type="submit" name="room" value="${r}" aria-pressed="${r === on}" style="min-height:34px;padding:0 14px;border:none;border-radius:8px;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;background:${r === on ? C.ink : C.pill};color:${r === on ? C.canvas : C.ink}">${ROOM_NAME[r]}</button>`).join("")}</form>
-    <a href="/p/${esc(projectId)}/film/rhythm" style="display:inline-block;margin-top:12px;font-size:13px;color:${C.ink70};text-decoration:underline;text-underline-offset:3px">${RHYTHM_TO}</a></div>`;
+    <a href="/p/${esc(projectId)}/film/rhythm" style="display:inline-block;margin-top:12px;font-size:13px;color:${C.ink70};text-decoration:underline;text-underline-offset:3px">${RHYTHM_TO}</a></div>
+    <a href="/p/${esc(projectId)}/film/names" style="display:block;margin-top:10px;padding:13px 14px;border-radius:10px;background:#141418;font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${NAMES_TO}</a>`;
+}
+
+/** What the running count counts, and the way to take it off (src/film-count.ts, decision 171). */
+export const COUNT_HEAD = "A running count", COUNT_LINE = "A number in the corner through the whole film. It starts at 0 and goes up on the shots you choose, on each shot’s own page under Over the picture.",
+  COUNT_BOX = "Times his story changes", COUNT_SAVE = "Show it", COUNT_CHANGE = "Change it", COUNT_CLEAR = "Take it off";
+function countRow(projectId: string, label: string): string {
+  return `<div id="count" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${COUNT_HEAD}</div><div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${COUNT_LINE}</div>
+    <form method="post" action="/p/${esc(projectId)}/film/count" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">
+      <input data-content name="count" maxlength="${COUNT_LETTERS}" autocomplete="off" aria-label="What it counts" placeholder="${COUNT_BOX}" value="${esc(label)}" style="flex:1 1 220px;min-width:0;box-sizing:border-box;font-family:inherit;font-size:16px;padding:8px 11px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">
+      <button type="submit" style="flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer;background:${C.ink};color:${C.canvas}">${label ? COUNT_CHANGE : COUNT_SAVE}</button>
+      ${label ? `<button type="submit" name="do" value="clear" style="flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 6px;border:none;cursor:pointer;background:transparent;color:${C.ink45}">${COUNT_CLEAR}</button>` : ""}
+    </form></div>`;
 }
 
 /** The six finishes, each a small picture of what it does to one frame, under the house look they are of. */
@@ -497,7 +514,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
         <input type="hidden" name="on" value="${on ? "0" : "1"}">
         <button type="submit" role="switch" aria-checked="${on}" aria-label="${WIDE_TEXT[id].name}" title="${on ? "On — switch off" : "Off — switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span></button>
       </form>
-    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : ""}`;
+    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : id === "captions" ? countRow(projectId, wide.count ?? "") : ""}`;
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
@@ -596,7 +613,7 @@ export function renderFilm(d: FilmPageData): string {
   const firstOpen = scope ?? film.sections.find((s) => sectionNeed(s, busy, open).kind !== "done")?.id;
   const notesOf = (id: string | null) => (d.notes ?? []).filter((n) => n.scene === id);
 
-  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null), scenes: d.scenes });
+  const playing = d.playing ?? shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null), scenes: d.scenes });
   /* Each shot as the film plays it, by where it is: its row in the list shows its frame. */
   const shotAt = new Map(playing.filter((x) => x.look !== "credits").map((x) => [`${x.section}:${x.shot - 1}`, x]));
   const acts = film.acts

@@ -15,6 +15,7 @@
  */
 import { isRoom, ROOM_SAYS, type Room } from "./film-pace.ts";
 import { ulid } from "./id.ts";
+import { COUNT_CUE, COUNT_LETTERS, countLabel } from "./film-count.ts";
 
 export const FINISHES = ["house", "glow", "film", "mono", "cold", "vivid"] as const;
 export type FinishName = (typeof FINISHES)[number];
@@ -76,8 +77,8 @@ export function finishAsk(text: string): FinishName | null {
 export const finishSays = (f: FinishName, already = false): string => `${already ? "It has that finish already" : "Done"}: ${FINISH[f].name}. ${FINISH[f].says}${already ? "" : " It is under Rules, where you can change it back."}`;
 
 /* IN A SCRIPT: [finish: cold], [match the clips] and [loop the film], on lines of their own. They are about the film and not a shot, so they are read and taken out before it is laid out, and what they ask for is kept as the film's rule. A script that says none of them changes none of them. */
-const FINISH_CUE = /^[ \t]*\[\s*(?:the )?finish\s*:\s*([^\]\n]*)\][ \t]*$/gim, MATCH_CUE = /^[ \t]*\[\s*match (?:the |all the )?(?:clips|footage)(?: to each other)?\s*\][ \t]*$/gim, LOOP_CUE = /^[ \t]*\[\s*(?:loop(?: (?:the|this) (?:film|video)| it)?|end (?:by running |back )?(?:back )?into the start)\s*\][ \t]*$/gim, ROOM_CUE = /^[ \t]*\[\s*room after (?:the |each )?lines?\s*:\s*([^\]\n]*)\][ \t]*$/gim;
-export interface FilmAsks { finish?: FinishName; match?: true; /** It ends by running back into its first frame. */ loop?: true; /** How much room is left after each line (src/film-pace.ts). */ room?: Room }
+const FINISH_CUE = /^[ \t]*\[\s*(?:the )?finish\s*:\s*([^\]\n]*)\][ \t]*$/gim, MATCH_CUE = /^[ \t]*\[\s*match (?:the |all the )?(?:clips|footage)(?: to each other)?\s*\][ \t]*$/gim, LOOP_CUE = /^[ \t]*\[\s*(?:loop(?: (?:the|this) (?:film|video)| it)?|end (?:by running |back )?(?:back )?into the start)\s*\][ \t]*$/gim, DATES_CUE = /^[ \t]*\[\s*(?:(?:show |with )?(?:the )?(?:clip|clips|upload|channel and)(?:'s|’s|s')? (?:dates?|days?)|(?:show )?(?:the )?channels? and (?:upload )?dates?)\s*\][ \t]*$/gim, ROOM_CUE = /^[ \t]*\[\s*room after (?:the |each )?lines?\s*:\s*([^\]\n]*)\][ \t]*$/gim;
+export interface FilmAsks { finish?: FinishName; match?: true; /** It ends by running back into its first frame. */ loop?: true; /** Each clip's credit has its channel and the day it was put up (src/video-about.ts). */ dates?: true; /** What the running count counts (src/film-count.ts). */ count?: string; /** How much room is left after each line (src/film-pace.ts). */ room?: Room }
 /** Which one a name is: its own, its short one, or what somebody would call it. */
 export function finishNamed(name: string): FinishName | null {
   const n = name.toLowerCase().trim();
@@ -92,21 +93,29 @@ export function filmAsks(script: string): { script: string; asks: FilmAsks } | {
   }
   if (script.search(MATCH_CUE) >= 0) asks.match = true;
   if (script.search(LOOP_CUE) >= 0) asks.loop = true;
+  if (script.search(DATES_CUE) >= 0) asks.dates = true;
+  for (const m of script.matchAll(COUNT_CUE)) {
+    if (asks.count !== undefined) return { problem: "There is more than one [running count: …]. A film has one: leave one of them in." };
+    if (m[1].trim().length > COUNT_LETTERS + 2) return { problem: `“${m[1].trim().slice(0, 60)}” is more than fits in the corner. Keep what is counted to ${COUNT_LETTERS} letters.` };
+    if (!(asks.count = countLabel(m[1]))) return { problem: "[running count: …] doesn’t say what it counts, like [running count: Times his story changes]." };
+  }
   for (const m of script.matchAll(ROOM_CUE)) {
     const to = m[1].trim().toLowerCase();
     if (!isRoom(to)) return { problem: `“${m[1].trim().slice(0, 60)}” isn’t how much room there can be after each line: tight, usual or loose.` };
     asks.room = to;
   }
-  return { script: named.length || asks.match || asks.loop || asks.room ? script.replace(FINISH_CUE, "").replace(MATCH_CUE, "").replace(LOOP_CUE, "").replace(ROOM_CUE, "") : script, asks };
+  return { script: named.length || asks.match || asks.loop || asks.dates || asks.count !== undefined || asks.room ? script.replace(FINISH_CUE, "").replace(MATCH_CUE, "").replace(LOOP_CUE, "").replace(DATES_CUE, "").replace(COUNT_CUE, "").replace(ROOM_CUE, "") : script, asks };
 }
 /** What a script that has been laid out asks for. */
 export const asksIn = (script: string): FilmAsks => { const r = filmAsks(script); return "problem" in r ? {} : r.asks; };
 /** The same, as a script says it: only what isn't how every film starts. */
-export const asksWritten = (w: { finish?: FinishName; match?: boolean; loop?: boolean; room?: Room }): string[] => [...(w.finish && w.finish !== FINISH_DEFAULT ? [`[finish: ${FINISH[w.finish].name.toLowerCase()}]`] : []), ...(w.match ? ["[match the clips]"] : []), ...(w.loop ? ["[loop the film]"] : []), ...(w.room && w.room !== "usual" ? [`[room after lines: ${w.room}]`] : [])];
+export const asksWritten = (w: { finish?: FinishName; match?: boolean; loop?: boolean; dates?: boolean; count?: string; room?: Room }): string[] => [...(w.finish && w.finish !== FINISH_DEFAULT ? [`[finish: ${FINISH[w.finish].name.toLowerCase()}]`] : []), ...(w.match ? ["[match the clips]"] : []), ...(w.loop ? ["[loop the film]"] : []), ...(w.dates ? ["[clip dates]"] : []), ...(w.count ? [`[running count: ${w.count}]`] : []), ...(w.room && w.room !== "usual" ? [`[room after lines: ${w.room}]`] : [])];
 /** What a script would change of the film as it stands, in sentences. */
-export const asksSay = (a: FilmAsks, now: { finish?: FinishName; match?: boolean; loop?: boolean; house?: boolean; room?: Room }): string[] => [
+export const asksSay = (a: FilmAsks, now: { finish?: FinishName; match?: boolean; loop?: boolean; dates?: boolean; house?: boolean; count?: string; room?: Room }): string[] => [
   ...(a.finish && (a.finish !== (now.finish ?? FINISH_DEFAULT) || (now.house === false && a.finish !== FINISH_DEFAULT)) ? [`The finish over the whole film becomes ${FINISH[a.finish].name}.`] : []),
   ...(a.room && a.room !== (now.room ?? "usual") ? [`${ROOM_SAYS[a.room]}.`] : []),
   ...(a.match && !now.match ? ["The film’s clips are matched to each other."] : []),
   ...(a.loop && !now.loop ? ["The film ends by running back into its start."] : []),
+  ...(a.count && a.count !== now.count ? [`A running count is on the screen: “${a.count}”.`] : []),
+  ...(a.dates && !now.dates ? ["Each clip’s credit gives its channel and the day it was put up."] : []),
 ];

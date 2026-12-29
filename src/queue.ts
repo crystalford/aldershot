@@ -28,6 +28,8 @@ import { fillOnceDirected } from "./film-crew-send.ts";
 import { tellRenderFinished } from "./webhook.ts";
 import { accountEnv } from "./own-key.ts";
 import { runSaid } from "./said-find.ts";
+import { runSubject } from "./said-by-year.ts";
+import { advanceOriginals } from "./film-original-store.ts";
 import { advanceHunt } from "./film-hunt-run.ts";
 import { runPile, type PileWork } from "./pile-store.ts";
 import type { Env } from "./env.ts";
@@ -42,6 +44,7 @@ import { runFilmWords } from "./film-words.ts";
 import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runFilmFaces } from "./film-faces.ts";
+import { runFilmNames } from "./film-names-store.ts";
 import { runFilmDraw } from "./film-drawings.ts";
 import { loopStep } from "./loop-run.ts";
 import { runDepth } from "./film-depth.ts";
@@ -52,6 +55,7 @@ import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
 import { runFilmRender } from "./film-render.ts";
+import { LOOK_EVERY_S, runFilmPart, type LongAsk, type PartAsk } from "./film-long.ts";
 import { runFilmCheck, type CheckAsk } from "./film-check.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
@@ -183,6 +187,8 @@ export type JobMessage =
   | { type: "film-words"; jobId: string; userId: string; projectId: string }
   /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
   | { type: "film-faces"; jobId: string; userId: string; projectId: string }
+  /* Going through a film's clips for a name that is to be kept out of it (src/film-names-store.ts). */
+  | { type: "film-names"; jobId: string; userId: string; projectId: string }
   /* Measuring the light in a film's clips, for matching them (src/film-light.ts). */
   | { type: "film-light"; jobId: string; userId: string; projectId: string }
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
@@ -206,14 +212,20 @@ export type JobMessage =
   | { type: "pile"; jobId: string; userId: string; id: string; work: PileWork }
   /* One shot looked for with the person's own computer (src/film-hunt-run.ts): its first step, or the next now the computer has answered. */
   | { type: "film-hunt"; jobId: string; userId: string; projectId: string; id: string; starting: boolean }
+  /* Clips of somebody else's looked for in the person's own videos (src/film-original-store.ts): as far as each goes with what is here. */
+  | { type: "film-original"; jobId: string; userId: string; projectId: string; ids: string[] }
   | { type: "film-said"; jobId: string; userId: string; projectId: string; id: string }
+  /* What somebody said about a subject, read by meaning (src/said-by-year.ts). The videos are the ones the page had when it was pressed. */
+  | { type: "said-subject"; jobId: string; userId: string; projectId: string; id: string; videos: string[] }
   | { type: "film-reel-see"; jobId: string; userId: string; projectId: string; id: string }
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
   /* A small copy of the film, to look at and listen to (src/film-check.ts): a row of its own, made before this is sent. */
   | CheckAsk
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
-  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string; /** Taken on from an earlier job (src/encode.ts, StillEncoding): the encoder's id for the render, and when it began. */ encodeId?: string; since?: number }
+  /* One part of a film too long to be made in one go (src/film-long.ts). */
+  | PartAsk
+  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string; /** Being made in parts: where that has got to. */ look?: LongAsk; /** Taken on from an earlier job (src/encode.ts, StillEncoding): the encoder's id for the render, and when it began. */ encodeId?: string; since?: number }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
   | { type: "outline"; jobId: string; userId: string; projectId: string; topic: string }
   /*
@@ -459,12 +471,20 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     case "film-check": {
-      const on = await runFilmCheck(env, msg);
+      const on = await runFilmCheck(env, msg, (m) => dispatch(env, { waitUntil: () => undefined }, m));
+      if (on && "look" in on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, look: on.look, since: on.since }, on.look.joining ? 0 : LOOK_EVERY_S));
+      if (on) await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since });
+      return;
+    }
+    case "film-part": {
+      const on = await runFilmPart(env, msg);
       if (on) await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since });
       return;
     }
     case "film-render": {
-      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}) });
+      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}), ...(msg.look ? { look: msg.look, since: msg.since } : {}) }, (m) => dispatch(env, { waitUntil: () => undefined }, m));
+      /* Made in parts (src/film-long.ts): this job looks in again in a few seconds, and holds no place in between. */
+      if (on && "look" in on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, look: on.look, since: on.since }, on.look.joining ? 0 : LOOK_EVERY_S));
       /* Still going on the encoder after as long as one job may wait: a new job takes it on, and this one ends (src/encode.ts, StillEncoding). */
       if (on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since }));
       await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
@@ -548,6 +568,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       }
       return;
     }
+    case "film-names": {
+      await startJob(env.DB, msg.jobId, "listening for the names");
+      const got = await runFilmNames(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `went through ${n} of ${of} clips`));
+      await finishJob(env.DB, msg.jobId);
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "names", ref_id: msg.projectId });
+        await env.JOBS.send({ ...msg, jobId: next.id });
+      }
+      return;
+    }
     case "film-light": {
       await startJob(env.DB, msg.jobId, "looking at the light in its clips");
       const got = await runFilmLight(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `looked at the light in ${n} of ${of} clips`));
@@ -601,9 +631,21 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       return;
     }
+    case "film-original": {
+      await startJob(env.DB, msg.jobId, "Looking for it in their own videos");
+      await advanceOriginals(env.DB, msg.projectId, msg.ids);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
     case "film-said": {
       await startJob(env.DB, msg.jobId, "Claude is searching the web");
       await runSaid(env, msg);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "said-subject": {
+      await startJob(env.DB, msg.jobId, "Claude is thinking of how it gets said");
+      await runSubject(env, msg, msg.videos, stepper(env.DB, msg.jobId, 5, 95));
       await finishJob(env.DB, msg.jobId);
       return;
     }
@@ -659,6 +701,8 @@ export async function dispatch(
   env: Env,
   ctx: { waitUntil(p: Promise<unknown>): void },
   msg: JobMessage,
+  /** In how many seconds, for a job that is looking in on something and not doing it. */
+  delay = 0,
 ): Promise<void> {
   /*
    * THE SPEND CAP, AT THE ONE DOOR EVERY JOB GOES THROUGH.
@@ -687,7 +731,7 @@ export async function dispatch(
   }
 
   if (env.JOBS) {
-    await env.JOBS.send(msg);
+    await env.JOBS.send(msg, delay ? { delaySeconds: delay } : undefined);
     return;
   }
   /*
@@ -710,7 +754,7 @@ export async function dispatch(
    * the honest thing is one attempt and a recorded failure.
    */
   ctx.waitUntil(
-    runJob(env, msg).catch(async (err) => {
+    (delay ? new Promise((r) => setTimeout(r, delay * 1000)) : Promise.resolve()).then(() => runJob(env, msg)).catch(async (err) => {
       const reason = err instanceof Error ? err.message : String(err);
       console.error(`job ${msg.jobId} (${msg.type}) failed outside the queue:`, err);
       try {

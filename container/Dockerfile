@@ -7,7 +7,7 @@
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
   ffmpeg nodejs ca-certificates curl python3 python3-venv libsndfile1 \
-  librsvg2-bin fontconfig \
+  librsvg2-bin fontconfig tesseract-ocr tesseract-ocr-eng \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
@@ -158,6 +158,9 @@ COPY levels.mjs .
 COPY heard.mjs .
 COPY follow.mjs .
 COPY hold.mjs .
+COPY mix.mjs .
+COPY names.mjs .
+COPY parts.mjs .
 COPY facemap.py .
 COPY crosses.py .
 COPY pointmap.py .

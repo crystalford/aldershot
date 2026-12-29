@@ -9,6 +9,7 @@
  *
  * The first thing it says is what it is not: the film as a video.
  */
+import type { YouTubeWords } from "../../film-youtube.ts";
 import { HELD_SHORT } from "../../film-review.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { iconPause, iconPlay } from "../icons.ts";
@@ -42,7 +43,7 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLen
   const what = `<div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each shot as it stands, held for its length, with your recorded lines under it. Drawings move as they do in the player, a shot not made yet says so on screen, and someone else’s footage is a card with its credit: it’s linked, never downloaded.</div>`;
   let body: string;
   if (r && (r.state === "queued" || r.state === "running")) {
-    body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.5)">It renders on our machines, in pieces. This page shows the film when it’s ready.</div>`;
+    body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.5)">It renders on our machines. This page shows the film when it’s ready, and you can close it until then.</div>`;
   } else if (r && r.state === "ready" && r.r2Key) {
     const src = `/media/${esc(r.r2Key)}`;
     /* The one player (client.ts, wirePlayer): the bar beside the video in the same wrapper, as on a source's page. */
@@ -84,10 +85,17 @@ export const CHECK_HEAD = "Check it first", CHECK_GO = "Check it", CHECK_AGAIN =
   CHECK_SAYS = "A small copy of the film is made and measured. It finds where there is nothing to hear, where somebody is cut off, where music covers a voice, and where a clip was edited before you got it.",
   CHECK_GOOD = "Nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, and no clip has somebody else’s cuts in it.",
   CHECK_OLD = "The film has changed since this was checked.", CHECK_UNMEASURED = "It couldn’t be measured this time.", CHECK_MANY = "That is as many as can be made in a day. Try again tomorrow.";
+/** How many things the check found are shown before the rest are folded away. */
+export const CHECK_SHOWN = 12;
+/** Sound first, then clips that were edited before they got here: a long film has many of those, and they are the less urgent. All of them are there, folded after the first dozen. */
+function foundRows(wrong: ReadonlyArray<HeardFinding & { n: number }>, row: (w: HeardFinding & { n: number }) => string): string {
+  const all = [...wrong.filter((w) => w.kind !== "edited"), ...wrong.filter((w) => w.kind === "edited")], over = all.length > CHECK_SHOWN + 3 ? all.slice(CHECK_SHOWN) : [];
+  return all.slice(0, all.length - over.length).map(row).join("") + (over.length ? `<details><summary style="padding:9px 0;border-top:1px solid ${C.hairline};font-size:${SIZE.secondary};color:${C.ink70};cursor:pointer">${over.length} more</summary>${over.map(row).join("")}</details>` : "");
+}
 function checkBlock(projectId: string, c: CheckSeen | null, many: boolean): string {
   const small = `font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}`, go = (label: string) => `<form method="post" action="/p/${esc(projectId)}/film/check" style="margin:12px 0 0"><button type="submit" style="font:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border:0;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};cursor:pointer">${label}</button></form>`;
   const says = (t: string) => `<div style="margin-top:6px;${small}">${t}</div>`;
-  const list = c?.state === "ready" && c.wrong?.length ? `<div style="margin-top:10px;display:flex;flex-direction:column">${c.wrong.slice(0, 40).map((w) => `<a href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(w.ref)}" data-content style="display:flex;gap:12px;padding:9px 0;border-top:1px solid ${C.hairline};font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none"><span style="flex:none;width:58px;color:${C.ink45}">Shot ${w.n}</span><span style="flex:1;min-width:0">${esc(w.text)}</span></a>`).join("")}</div>` : "";
+  const list = c?.state === "ready" && c.wrong?.length ? `<div style="margin-top:10px;display:flex;flex-direction:column">${foundRows(c.wrong, (w) => `<a href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(w.ref)}" data-content style="display:flex;gap:12px;padding:9px 0;border-top:1px solid ${C.hairline};font-size:${SIZE.secondary};line-height:1.5;color:${C.ink};text-decoration:none"><span style="flex:none;width:58px;color:${C.ink45}">Shot ${w.n}</span><span style="flex:1;min-width:0">${esc(w.text)}</span></a>`)}</div>` : "";
   const body = !c || (c.state === "failed" && !c.same)
     ? `${says(CHECK_SAYS)}${go(CHECK_GO)}`
     : c.state === "making"
@@ -97,6 +105,31 @@ function checkBlock(projectId: string, c: CheckSeen | null, many: boolean): stri
         : `${c.same ? "" : says(CHECK_OLD)}${c.wrong === null ? says(CHECK_UNMEASURED) : c.wrong.length ? list : says(CHECK_GOOD)}${c.same && c.wrong ? "" : go(CHECK_AGAIN)}`;
   return `<div id="sound" style="margin-top:14px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);scroll-margin-top:96px">
       <div style="font-size:15px;font-weight:600">${CHECK_HEAD}</div>${many ? says(CHECK_MANY) : body}
+    </div>`;
+}
+
+/** One section of the film, and what was last made of it by itself. */
+export interface Piece { id: string; title: string; length: string; render?: FilmRender; check?: CheckSeen }
+export const PIECE_HEAD = "One section at a time", PIECE_SAYS = "Export or check one section by itself. In a film over ten minutes, a section made here is used again when you export the whole film, so it isn’t made twice.", PIECE_EXPORT = "Export this section", PIECE_CHECK = "Check this section";
+/** One section exported, or checked, by itself: pick it, press, and what came of it is listed under. */
+function sectionsBlock(projectId: string, all: Piece[], picked: string | null, held: boolean): string {
+  if (all.length < 2) return "";
+  const small = `font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}`, press = `font:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border:0;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};cursor:pointer`;
+  const state = (x: Piece): string => {
+    const r = x.render, k = x.check, out: string[] = [];
+    if (r) out.push(r.state === "ready" && r.r2Key ? `<span style="display:inline-flex;gap:14px"><a href="/media/${esc(r.r2Key)}" target="_blank" rel="noopener" style="font-weight:600;color:${C.ink};text-decoration:none">Watch</a><a href="/media/${esc(r.r2Key)}?download=1" style="font-weight:600;color:${C.ink70};text-decoration:none">Download</a></span>` : r.state === "failed" ? `It didn’t finish: ${esc(r.error ?? "nothing was said about why")}` : `Exporting, ${Math.max(0, Math.min(100, Math.round(r.pct)))}%`);
+    if (k) out.push(k.state === "making" ? `Checking, ${Math.max(0, Math.min(100, Math.round(k.pct)))}%` : k.state === "failed" ? `The check didn’t finish: ${esc(k.error ?? "nothing was said about why")}` : k.wrong === null ? CHECK_UNMEASURED : k.wrong.length ? foundRows(k.wrong, (w) => `<a href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(w.ref)}" style="display:block;color:${C.ink};text-decoration:none">Shot ${w.n}: ${esc(w.text)}</a>`) : CHECK_GOOD);
+    return out.map((t) => `<div style="margin-top:4px">${t}</div>`).join("");
+  };
+  const made = all.filter((x) => x.render || x.check);
+  return `<div id="sections" style="margin-top:14px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);scroll-margin-top:96px">
+      <div style="font-size:15px;font-weight:600">${PIECE_HEAD}</div>
+      <div style="margin-top:6px;${small}">${PIECE_SAYS}</div>
+      <form method="post" action="/p/${esc(projectId)}/film/section" style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select name="section" aria-label="${PIECE_HEAD}" style="flex:1 1 220px;min-width:0;font:inherit;font-size:${SIZE.secondary};padding:8px 10px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">${all.map((x) => `<option data-content value="${esc(x.id)}"${x.id === picked ? " selected" : ""}>${esc(x.title || "No name")}, ${esc(x.length)}</option>`).join("")}</select>
+        ${held ? "" : `<button type="submit" name="do" value="export" style="${press}">${PIECE_EXPORT}</button>`}<button type="submit" name="do" value="check" style="${press}">${PIECE_CHECK}</button>
+      </form>
+      ${made.length ? `<div style="margin-top:12px;display:flex;flex-direction:column">${made.map((x) => `<div data-content style="padding:9px 0;border-top:1px solid ${C.hairline};font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}"><div style="font-size:${SIZE.secondary};color:${C.ink}">${esc(x.title || "No name")}<span style="color:${C.ink45}">, ${esc(x.length)}</span></div>${state(x)}</div>`).join("")}</div>` : ""}
     </div>`;
 }
 
@@ -154,12 +187,26 @@ function keepSwitch(projectId: string, on: boolean): string {
   </div>`;
 }
 
-export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean }): string {
+/** What goes under it on YouTube (src/film-youtube.ts, decision 170): to copy, below what the person says about it. */
+export const YT_HEAD = "For the description on YouTube", YT_SAYS = "The chapters and every source, in the order they appear, as the film is now. Say what it is about above them.",
+  YT_COPY = "Copy it", YT_NONE = "This film has no sections to make chapters of, and nothing in it has a link.";
+function youtubeBlock(y: YouTubeWords): string {
+  const small = `margin-top:6px;font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}`;
+  return `<div id="youtube" style="margin-top:28px;scroll-margin-top:96px">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${YT_HEAD}</span>${y.text ? `<button type="button" data-copy-youtube style="margin-left:auto;font:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border:0;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};cursor:pointer">${YT_COPY}</button>` : ""}</div>
+      <div style="${small}">${y.text ? YT_SAYS : YT_NONE}</div>
+      ${y.text && y.noChapters ? `<div style="${small}">${y.noChapters}</div>` : ""}${y.left ? `<div data-content style="${small}">YouTube takes 5,000 characters, so the last ${y.left} of ${y.sources.length} sources are left out here. All of them are in credits.md.</div>` : ""}
+      ${y.text ? `<textarea data-content readonly rows="${Math.min(16, y.text.split("\n").length + 1)}" aria-label="${YT_HEAD}" style="display:block;width:100%;box-sizing:border-box;margin-top:10px;padding:12px 14px;border:none;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink70};font-family:inherit;font-size:${SIZE.secondary};line-height:1.6;resize:vertical">${esc(y.text)}</textarea>
+      <script type="module">{ const b = document.querySelector("[data-copy-youtube]"), t = document.querySelector("#youtube textarea"); b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(t.value); b.textContent = "Copied"; } catch { t.focus(); t.select(); b.textContent = "Select it"; } setTimeout(() => { b.textContent = "${YT_COPY}"; }, 2500); }); }</script>` : ""}
+    </div>`;
+}
+
+export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean; pieces?: Piece[]; picked?: string | null }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
     const f = c.fix!;
-    return f.to === "receipts" ? `/p/${esc(d.projectId)}/receipts` : f.to === "read" ? `${p}?lens=script&amp;read=1#read` : f.to === "rules" ? `${p}?lens=rules` : f.to === "booth" ? `${p}/booth?line=${at(f.ref!)}` : f.to === "claim" ? `${p}/shot?at=${at(f.ref!)}#claim` : `${p}/shot?at=${at(f.ref!)}`;
+    return f.to === "receipts" ? `/p/${esc(d.projectId)}/receipts` : f.to === "read" ? `${p}?lens=script&amp;read=1#read` : f.to === "names" ? `${p}/names` : f.to === "rules" ? `${p}?lens=rules` : f.to === "booth" ? `${p}/booth?line=${at(f.ref!)}` : f.to === "claim" ? `${p}/shot?at=${at(f.ref!)}#claim` : `${p}/shot?at=${at(f.ref!)}`;
   };
   const dot = (s: Check["state"]) => (s === "stop" ? ACCENT.red : s === "look" ? WORK : ACCENT.green);
   const stop = d.checks.filter((c) => c.state === "stop").length, look = d.checks.filter((c) => c.state === "look").length;
@@ -172,6 +219,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
     </div>
     ${filmBlock(d)}
     ${checkBlock(d.projectId, d.check ?? null, d.checkMany === true)}
+    ${sectionsBlock(d.projectId, d.pieces ?? [], d.picked ?? null, Boolean(d.held))}
     ${keepSwitch(d.projectId, d.keeps === true)}
     ${keptList(d.kept ?? [])}
 
@@ -188,6 +236,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
       )
       .join("")}</div>
 
+    ${d.youtube ? youtubeBlock(d.youtube) : ""}
     <div style="margin-top:28px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span style="font-size:15px;font-weight:600">The package</span>
       ${d.held ? "" : `<a href="${p}/export/${esc(d.zipName)}" download style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Take all of it (.zip)</a>`}

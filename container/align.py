@@ -206,13 +206,105 @@ def quote(wav_path, words):
     }
 
 
+# Letters that are taken for one another, by people and by the model: a name is
+# spelled one way and said another (Janice comes out "jannus").
+ALIKE = ["td", "cs", "ck", "kq", "gj", "bp", "fv", "mn", "sz", "iey", "aeou", "wu"]
+ALIKE_COSTS = 0.9
+# The most one letter can count against a name, so one said wrong doesn't lose it.
+LETTER_MOST = 3.5
+SPOT_WINDOW_S, SPOT_OVER_S = 30, 2
+
+
+def spot(wav_path, names, most):
+    """
+    EVERY TIME EACH OF THESE IS SAID, IN AUDIO NOBODY HAS WRITTEN DOWN.
+
+    The model says, fifty times a second, how likely each letter is. A name's
+    letters are run through that from every moment, and what it costs is how
+    much less likely they are than whatever the model itself would have
+    written there: nothing for a name heard as it is spelled, about one a
+    letter for something else entirely. The caller says how much is too much.
+    """
+    data, sr = sf.read(wav_path, dtype="float32", always_2d=True)
+    wav = torch.from_numpy(data.T)
+    if sr != SAMPLE_RATE:
+        wav = AF.resample(wav, sr, SAMPLE_RATE)
+    wav = wav.mean(0, keepdim=True)
+    found = []
+    step, size = (SPOT_WINDOW_S - SPOT_OVER_S) * SAMPLE_RATE, SPOT_WINDOW_S * SAMPLE_RATE
+    for at in range(0, max(1, wav.shape[1] - SPOT_OVER_S * SAMPLE_RATE), step):
+        piece = wav[:, at:at + size]
+        if piece.shape[1] < SAMPLE_RATE // 5:
+            continue
+        with torch.inference_mode():
+            emission, _ = MODEL(piece)
+        ratio = piece.shape[1] / emission.shape[1] / SAMPLE_RATE
+        heard = emission[0].numpy().astype("float64")
+        heard[:, DICT[STAR]] = -1e9
+        alike = heard.copy()
+        for group in ALIKE:
+            ids = [DICT[c] for c in group]
+            best = heard[:, ids].max(1) - ALIKE_COSTS
+            for i in ids:
+                alike[:, i] = np.maximum(alike[:, i], best)
+        for n, name in enumerate(names):
+            for a, b, cost in spot_one(heard, alike, name, most, ratio):
+                found.append([n, at / SAMPLE_RATE + a * ratio, at / SAMPLE_RATE + b * ratio, cost])
+    # One in the overlap of two windows is heard in both.
+    out = []
+    for f in sorted(found, key=lambda x: x[3]):
+        if not any(f[0] == o[0] and f[1] < o[2] + 0.1 and f[2] > o[1] - 0.1 for o in out):
+            out.append(f)
+    return {"ok": True, "found": [[n, round(a, 3), round(b, 3), round(float(c), 3)] for n, a, b, c in sorted(out, key=lambda x: x[1])]}
+
+
+def spot_one(heard, alike, name, most, ratio):
+    letters = [DICT[c] for c in name.lower() if c in DICT and c not in ("-", STAR)]
+    if len(letters) < 2:
+        return []
+    blank = 0
+    # Each letter, with a gap allowed between any two and needed between two of the same.
+    states, needed = [letters[0]], [False]
+    for was, now in zip(letters, letters[1:]):
+        states += [blank, now]
+        needed += [was == now, False]
+    cost = np.minimum(heard.max(1)[:, None] - alike[:, states], LETTER_MOST)
+    # No longer than somebody takes to say it slowly.
+    longest = int((0.25 + 0.12 * len(letters)) / ratio)
+    T, S = cost.shape
+    so_far, since = np.full(S, np.inf), np.zeros(S, dtype=int)
+    ends, starts = np.full(T, np.inf), np.zeros(T, dtype=int)
+    for t in range(T):
+        nxt, frm = so_far.copy(), since.copy()
+        if so_far[0] > 0:
+            nxt[0], frm[0] = 0.0, t
+        for j in range(1, S):
+            if so_far[j - 1] < nxt[j]:
+                nxt[j], frm[j] = so_far[j - 1], since[j - 1]
+            if j >= 2 and j % 2 == 0 and not needed[j - 1] and so_far[j - 2] < nxt[j]:
+                nxt[j], frm[j] = so_far[j - 2], since[j - 2]
+        nxt = nxt + cost[t]
+        nxt[t - frm > longest] = np.inf
+        so_far, since = nxt, frm
+        ends[t], starts[t] = so_far[-1] / len(letters), since[-1]
+    out = []
+    while True:
+        t = int(ends.argmin())
+        if not ends[t] <= most:
+            return out
+        a = starts[t]
+        out.append((a, t + 1, ends[t]))
+        # Every other way of hearing the same one goes with it.
+        ends[(np.arange(T) >= a) & (starts <= t)] = np.inf
+
+
 for line in sys.stdin:
     line = line.strip()
     if not line:
         continue
     try:
         job = json.loads(line)
-        result = quote(job["wav"], job["words"]) if job.get("quote") else align(job["wav"], job["words"])
+        result = spot(job["wav"], job["spot"], job.get("most", 1.0)) if job.get("spot") else quote(job["wav"], job["words"]) if job.get("quote") else align(job["wav"], job["words"])
     except Exception as e:  # noqa: BLE001 — one bad window must not end the process
         result = {"ok": False, "error": f"{type(e).__name__}: {e}"}
     print(json.dumps(result), flush=True)

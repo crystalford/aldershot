@@ -21,6 +21,8 @@
  * model's of this app's (invariant 2). Nothing is fetched here: a link is a
  * link (invariant 9).
  */
+import { countIn } from "./film-count.ts";
+import { CARRY, CARRY_SAID } from "./film-carry.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { CROSS_CUE, type CrossKind } from "./film-cross.ts";
 import { postAt } from "./film-post-at.ts";
@@ -58,7 +60,7 @@ export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "ou
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|words that move|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
@@ -70,7 +72,9 @@ const FREEZE_WHAT = "The clip before it, stopped";
 export const AGAIN_WHAT = "The clip before it, again";
 /** Minutes and seconds, and a tenth or a hundredth of one where it is needed: "5:27.2-6:34". Minutes past a hundred too, as a long stream is given: "114:53". */
 const TIME = /^(\d{1,3}(?::\d{1,2}){0,2}(?:\.\d{1,2})?)(?:\s*(?:-|–|—|to)\s*(\d{1,3}(?::\d{1,2}){0,2}(?:\.\d{1,2})?))?$/i;
-const SECS = /^(\d{1,3})\s*(?:s|secs?|seconds?)$/i;
+const SECS = /^(\d{1,3}(?:\.\d{1,2})?)\s*(?:s|secs?|seconds?)$/i;
+/** A shot is whole seconds: "2.5 seconds" is the nearest of them, and at least one. */
+const secsOf = (n: string): number => Math.max(1, Math.round(Number(n)));
 const OWN = /^(?:with )?(?:its |his |her |their )?own (?:sound|voice|words)$/i;
 /** "crop 0 12 74 88": the part of its frame to show, left, top, right and bottom, in hundredths of it. */
 const CROP = /^crop\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
@@ -116,7 +120,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (!kind) return { problem: `${short} starts with “${name.trim()}”, which isn’t something a script can ask for. Use clip, photo, draw, card, me or quiet.` };
   if (word === "post" || word === "tweet") {
     const all = body.split("|").map((x) => x.trim()).filter(Boolean), at = all.map(postAt).find(Boolean), secs = all.map((x) => SECS.exec(x)?.[1]).find(Boolean);
-    return at ? { kind: "sketch", what: at, ...(secs ? { secs: Number(secs) } : {}) } : { problem: `${short} needs the address of a post on X, like [post: https://x.com/name/status/123]. What it says is read from there.` };
+    return at ? { kind: "sketch", what: at, ...(secs ? { secs: secsOf(secs) } : {}) } : { problem: `${short} needs the address of a post on X, like [post: https://x.com/name/status/123]. What it says is read from there.` };
   }
   const [first, ...rest] = body.split("|").map((x) => x.trim()), cutin = word === "cut in";
   const look: ClipLook = cutin ? { cutin: true } : {}, bleeps: Array<[number, number]> = [];
@@ -132,7 +136,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     if (/^https?:\/\//i.test(p)) {
       if (url) return { problem: `${short} has two links in it. Give each clip a line of its own.` };
       url = p;
-    } else if (s) secs = Number(s[1]);
+    } else if (s) secs = secsOf(s[1]);
     else if (t) {
       from = clock(t[1]);
       if (t[2]) till = clock(t[2]);
@@ -174,6 +178,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     } else if (EXACT.test(p)) look.exact = true;
     else if (FOLLOW.test(p)) look.follow = true;
     else if (FREEZE.test(p)) look.freeze = true;
+    else if (CARRY.test(p)) look.carry = true;
     else if (FACE.test(p)) look.face = true;
     else if (BEST.test(p)) {
       const n = Number(BEST.exec(p)![1] ?? 1);
@@ -211,6 +216,11 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   }
   if (crop && !link) return { problem: `${short} has a crop and no link to a clip.` };
   if (Object.keys(look).length && !link) return { problem: `${short} says how a clip is shown and has no link to one.` };
+  if (look.carry && (from !== undefined || till !== undefined)) return { problem: `${short} has a time and also carries on from where it last stopped. Leave one of them out.` };
+  if (look.carry && then) return { problem: `${short} is one of several clips under a line, and only a clip on its own can carry on.` };
+  if (look.carry && own && !quiet) return { problem: `${short} carries on and is heard under words. Write it as [quiet: …] with own sound and how many seconds, since nobody has written down what is said in it.` };
+  if (look.carry && look.freeze) return { problem: `${short} carries on and is stopped. Leave one of them out.` };
+  if (look.carry && quiet && secs === undefined) return { problem: `${short} carries on, so say how many seconds it is on for.` };
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
   if (look.face && (look.freeze || look.place)) return { problem: `${short} has face lock on a clip that is ${look.freeze ? "stopped" : "in one part of the screen"}. Leave one of them out.` };
   if (look.best && (own || look.freeze)) return { problem: `${short} asks for the best face on a clip that is ${own ? "heard, and that starts on their words" : "stopped where the clip before it had got to"}. Take best face out.` };
@@ -235,7 +245,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.carry ? [CARRY_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -284,6 +294,15 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     }
     /* Words of the narrator's own on the screen, and where the picture jumps in: on whatever is above them. */
     const over = m[1].toLowerCase().replace(/\s+/g, " ");
+    if (over === "count up") {
+      const words = paragraph.slice(at, m.index).trim(), up = countIn(m[2], bareWords);
+      if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      if (typeof up === "string") problems.push(`${m[0]} ${up}`);
+      else if (open.over?.count) problems.push("One shot has more than one [count up]. Say how many it goes up by, like [count up: 2].");
+      else (open.over ??= {}).count = up;
+      continue;
+    }
     if (m[2] !== undefined && (OVER_CUES as readonly string[]).includes(over)) {
       const words = paragraph.slice(at, m.index).trim(), short = m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0];
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
@@ -475,6 +494,7 @@ Rules:
 - To land each clip on the best moment of somebody's face, write [best face] on its own under the clips. Aldershot looks through the part of the video it has and starts each clip where they face the camera with their eyes open, instead of on a blink. It is for faces that go by quickly: one person over the years, with [face lock] under them too. Write best face 2 on one clip to have the next best moment instead. Only on clips nobody is heard in.
 - To open the film on its strongest moment before its title, write [cold open: "their words"] on its own as the first thing in the script. The words are exact, five to twenty seconds of somebody who is heard later in the film, and the film has to come back to them. Aldershot writes in the clip and the title.
 - For one look over the whole film, write [finish: cold] on a line of its own at the top. There are six: house (what every film has), soft glow, old print, black and white, cold, vivid. [match the clips], also on a line of its own, brings footage from different places to about the same brightness, contrast and colour. Both are for the whole film, never one shot, and nobody asks for either without a reason.
+- To have each clip’s credit give the channel it is from and the day it was put up, write [clip dates] on a line of its own at the top. Aldershot fills both in from the video’s own page as it fetches the clip, so don’t look them up or write them into the credits.
 - To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.
 - To set a few words large behind the person in a clip, the way a title stands behind somebody in a film, write [on screen: Eleven years | behind them] under it, with | on "never" as well if they come up on a word. One to four words, over a clip of one or two people with room beside or above them. Once or twice in a film.
 - To keep the person in a clip in colour while everything round them goes grey, write [them in colour] under it. For picking one person out, once or twice in a film. It does nothing in footage that is already black and white.
@@ -488,6 +508,8 @@ Rules:
 - To say who or what something is, write [label: the face | "Her neighbour / said she saw nothing" | on "neighbour"] under the clip. A dot goes on them with a thin line out to the name, and it all goes where they go. What comes after the slash is smaller. A place in the picture works in the same way as for a ring.
 - To pick somebody out of a clip, write [outline: them] under it for a line drawn round them that moves as they do, or [lift: them] to have them come forward while everything behind goes dark and soft. Add | on "never" for either to happen on a word. One clip on the line, filling the screen, with one or two people in it. Once or twice in a film.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
+- To come back to one long clip and have it go on from where it last stopped, give the time it starts at where it is first used, and after that write carry on in place of a time: [clip: The call goes on | https://link | carry on | whose it is]. With nothing said over it, say how many seconds: [quiet: The call goes on | https://link | carry on | whose it is | 6 seconds]. Never work the time out yourself.
+- To keep a count on the screen through the whole film, write [running count: Times his story changes] once, on a line of its own: what it counts, in a few words. It starts at 0 and goes up where you write [count up] under a line; [count up: on "never"] on a word, [count up: 2] by more than one. Aldershot adds it up. It is for something the film shows happening again and again, and each one has to be on the screen when it goes up.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
 - To have the shot before run off to the side and this one come in after it, as if the camera had been swung round, write [whip pan] under this shot's line. To have the shot before go in on somebody's eye and this shot be what is inside it, write [through the eye]; the shot before has to end on one clip of somebody with an open eye you can see. Each is for one change of place, or of what is in somebody's head, once or twice in a film.
 - To make a clip catch as it starts, its first quarter second three times and then on, write [stutter] under it. For a quiet clip only, on one hard moment, once or twice in a film.

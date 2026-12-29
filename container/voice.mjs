@@ -84,14 +84,15 @@ export function voiceAsk(body) {
  * Answers ffmpeg's arguments: `-af` as before when there is no recording.
  */
 export const FILM_LUFS = -14;
-export function enhanceArgs(chain, steady) {
+export function enhanceArgs(chain, steady, /** For a sound that has itself cleaned up beside it already, in its third and fourth channels (parts.mjs): what is left of the chain is done to that, and the voices are taken from the other. */ beside = false) {
   const spans = (Array.isArray(steady) ? steady : []).map((x) => [Number(x && x[0]), Number(x && x[1])]).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && a >= 0 && b > a).slice(0, 200);
-  if (!spans.length) return ["-af", chain];
+  const mine = "pan=stereo|c0=c2|c1=c3", was = "pan=stereo|c0=c0|c1=c1";
+  if (!spans.length) return ["-af", beside ? `${mine},${chain}` : chain];
   const on = spans.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join("+");
   const same = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
   return [
     "-filter_complex",
-    `[0:a]asplit=2[e0][s0];[e0]${chain},${same},volume=0:enable='${on}'[e1];` +
+    (beside ? `[0:a]asplit=2[p0][p1];[p0]${mine}[e0];[p1]${was}[s0];` : "[0:a]asplit=2[e0][s0];") + `[e0]${chain},${same},volume=0:enable='${on}'[e1];` +
       `[s0]${same},highpass=f=80,volume=${(FILM_LUFS - VOICE_LUFS).toFixed(1)}dB,alimiter=limit=-1.5dB:level=false:attack=3:release=150,volume=0:enable='not(${on})'[s1];` +
       "[e1][s1]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]",
     "-map", "0:v?", "-map", "[aout]",

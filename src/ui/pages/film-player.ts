@@ -1029,8 +1029,9 @@ function mount(root, dataEl, drive) {
     }
     /* Words on the screen over what is on (src/film-over.ts), each from its moment. */
     if (noteEl) {
-      const n = (sh.notes || []).find((x) => !(x.behind && cut) && lt >= x.at && lt < x.till), svg = n ? n.svg : "";
-      if (svg !== noteWas) { noteWas = svg; noteEl.innerHTML = svg; noteEl.hidden = !svg; const s = noteEl.firstElementChild; if (s) { s.setAttribute("width", "100%"); s.setAttribute("height", "100%"); s.style.display = "block"; } }
+      const n = (sh.notes || []).find((x) => !(x.behind && cut) && lt >= x.at && lt < x.till), up = (sh.count || []).find((x) => lt >= x.at && lt < x.till), svg = (n ? n.svg : "") + (up ? up.svg : "");
+      /* The words and the running count (src/film-count.ts), each a picture over the whole of it. */
+      if (svg !== noteWas) { noteWas = svg; noteEl.innerHTML = svg; noteEl.hidden = !svg; for (const s of noteEl.children) { s.setAttribute("width", "100%"); s.setAttribute("height", "100%"); s.style.cssText = "display:block;position:absolute;inset:0"; } }
     }
     /* A montage: the picture that is on, redrawn only when what is drawn changes, so a picture isn't set again thirty times a second. */
     if (!(sh.montage && sh.montage.together) || sh.scene) stopTiles();

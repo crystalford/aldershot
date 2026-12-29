@@ -14,10 +14,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AGAIN_MS, AGENT_VERSION, agoWords, askLonger, attachFetched, awayOr, beginUpload, CLAIM_TIMEOUT_MIN, claimNext, dropFetcher, endedEarly, failFetch, fetchable, FETCHED_TERMS, fetchedSource, fetcherStatus, fetcherUser, finishUpload, jobForAgent, jobForShot, jobsForMissions, LEAD_S, LEAST_S, MAX_TRIES, mayFetch, missionSays, missionsWanted, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, putPart, queueMissions, queueWanted, QUIET_MIN, retryMission, retryShot, shotSays, SPOKEN_S, stillThere, TAIL_S, type FetchJob, upcomingWait, wantedOf, wholeClipS, whyOf, windowOf } from "../src/home-fetch.ts";
+import { AGAIN_MS, AGENT_VERSION, agoWords, askLonger, attachFetched, awayOr, beginUpload, CLAIM_TIMEOUT_MIN, claimNext, dropFetcher, endedEarly, failFetch, fetchable, FETCHED_TERMS, fetchedSource, fetcherStatus, fetcherUser, finishUpload, jobForAgent, jobForShot, jobsForMissions, LEAD_S, LEAST_S, MAX_TRIES, mayFetch, missionSays, missionsWanted, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, putPart, queueMissions, queueWanted, QUIET_MIN, retryMission, retryShot, shotSays, SPOKEN_S, stillThere, TAIL_S, type FetchJob, upcomingWait, wantedOf, wholeClipS, whyOf, windowOf, TOGETHER_MOST } from "../src/home-fetch.ts";
 import { outsideFootage } from "../src/ui/pages/cut.ts";
 import { askLook, claimLook } from "../src/home-look.ts";
-import { BURST, noteAsked, PACES, paceSays, PAUSE_MS, QUIET_MS, restFromYouTube, resting, restOf, restSays, stepOf } from "../src/home-pace.ts";
+import { noteAsked, PACES, paceSays, PAUSE_MS, QUIET_MS, restFromYouTube, resting, restOf, restSays, stepOf, paceNow } from "../src/home-pace.ts";
 import { agentPs1, installLine, installPs1, siteOf, UNINSTALL_PS1 } from "../src/home-fetch-agent.ts";
 import { addFilmClip, filmClips } from "../src/film-clips.ts";
 import { createFilmFromScript, editShot, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -441,32 +441,73 @@ test("ACCEPTANCE: YouTube asking for a rest costs no clip a try; YouTube is left
   await failFetch(db, "u1", raw.prepare("SELECT id FROM home_fetch_jobs WHERE status = 'claimed'").get()!.id as string, "HTTP Error 429: Too Many Requests", at);
   assert.equal((await resting(db, "u1", at))!.until - at, PAUSE_MS[0]);
   const st = await fetcherStatus(db, "u1", at);
-  assert.match(awayOr(st, at), /^YouTube asked their computer to slow down, so it’s waiting\. It carries on by itself in about 60 minutes, at up to 6 videos an hour\. Tell the person/);
+  /* A step slower each time: four in a row and one a day on is as slow as it goes. */
+  assert.match(awayOr(st, at), /^YouTube asked their computer to slow down, so it’s waiting\. It carries on by itself in about 60 minutes, at up to 4 videos an hour\. Tell the person/);
 });
 
-test("ACCEPTANCE: YouTube is asked for the first few at once, the rest spread over the hour, and so many in one and no more, look-ups counted; what isn't on YouTube goes on", async () => {
+test("ACCEPTANCE: YouTube is never asked for two close together, and so many in an hour and no more, look-ups counted; what isn't on YouTube goes on", async () => {
   const { raw, db } = fresh();
   listed(raw, Array.from({ length: 80 }, (_, k) => `e${String(k).padStart(15, "0")}`));
   await newFetcherKey(db, "u1", T0);
   await askLook(db, "u1", "h1", "search", "a b", T0);
   assert.ok(await claimLook(db, "u1", T0));
-  for (let k = 1; k < BURST; k++) assert.ok(await claimNext(db, "u1", "5", T0 + k * 1000), `${k} straight after`);
-  const last = T0 + (BURST - 1) * 1000, gap = (3600 / PACES[0]) * 1000;
-  assert.equal(await claimNext(db, "u1", "5", last + gap - 1), null, "and then one at a time");
-  assert.deepEqual([(await resting(db, "u1", last + 1))!.why, (await fetcherStatus(db, "u1", last + 1)).rest], ["pace", null], "which is its pace, and isn't said to be a wait");
-  await askLook(db, "u1", "h2", "search", "c d", last);
-  assert.equal(await claimLook(db, "u1", last + gap - 1), null, "looking things up too");
+  const gap = (3600 / PACES[0]) * 1000;
+  assert.equal(await claimNext(db, "u1", "5", T0 + gap - 1), null, "not even the second");
+  assert.deepEqual([(await resting(db, "u1", T0 + 1))!.why, (await fetcherStatus(db, "u1", T0 + 1)).rest], ["pace", null], "which is its pace, and isn't said to be a wait");
+  await askLook(db, "u1", "h2", "search", "c d", T0 + 1);
+  assert.equal(await claimLook(db, "u1", T0 + gap - 1), null, "looking things up too");
   raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('d000000000000002', 'u1', 'p', 's2', 0, 'https://archive.org/details/x', 0, 'queued', 999)").run();
-  assert.equal((await claimNext(db, "u1", "5", last + 1))!.id, "d000000000000002");
-  assert.ok(await claimLook(db, "u1", last + gap));
+  assert.equal((await claimNext(db, "u1", "5", T0 + 1))!.id, "d000000000000002");
+  assert.ok(await claimLook(db, "u1", T0 + gap));
   /* Asked every few seconds for an hour, it is never given more than the hour's. */
-  let got = BURST + 1, at = last + gap;
-  for (; at < T0 + 3_600_000; at += 5000) if (await claimNext(db, "u1", "5", at)) got++;
+  let got = 2;
+  for (let at = T0 + gap; at < T0 + 3_600_000; at += 5000) if (await claimNext(db, "u1", "5", at)) got++;
   assert.equal(got, PACES[0]);
-  const full = T0 + 3_600_000 - 200_000, r = restOf(raw.prepare("SELECT pause_until, asked, told FROM home_fetchers").get() as never, full)!;
-  assert.deepEqual([r.why, r.until], ["enough", T0 + 3_600_000]);
-  assert.match(restSays(r, full), /^Your computer has asked YouTube for 30 videos in the last hour, which is as many as it will, so it’s waiting\. It carries on by itself in about 3 minutes\.$/);
+  const row = { asked: JSON.stringify(Array.from({ length: PACES[0] }, (_, k) => T0 + k)) }, full = T0 + 3_600_000 - 200_000, rest = restOf(row, full)!;
+  assert.deepEqual([rest.why, rest.until], ["enough", T0 + 3_600_000]);
+  assert.match(restSays(rest, full), /^Your computer has asked YouTube for 20 videos in the last hour, which is as many as it will, so it’s waiting\. It carries on by itself in about 3 minutes\.$/);
   assert.equal(await resting(db, "u2", full), null, "nobody else's");
+});
+
+test("ACCEPTANCE: everything wanted of one video is one ask, whichever film it is for; each is still its own, and one that fails fails alone", async () => {
+  const { raw, db } = fresh(), V = "https://www.youtube.com/watch?v=aaaaaaaaaaa", W = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
+  await newFetcherKey(db, "u1", T0);
+  const put = (n: number, url: string, from: number | null, to: number | null, more: Record<string, unknown> = {}) => raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, status, created_at, again_at) VALUES (?, ?, ?, 's1', ?, ?, ?, ?, 0, ?, ?, ?)").run(id(n), (more.user ?? "u1") as string, (more.film ?? "p") as string, n, url, from, to, (more.status ?? "queued") as string, n, (more.again ?? null) as number | null);
+  const id = (n: number) => `f${String(n).padStart(15, "0")}`, state = (n: number) => raw.prepare("SELECT status, tries, beat_at FROM home_fetch_jobs WHERE id = ?").get(id(n)) as { status: string; tries: number; beat_at: number | null };
+  put(1, V, 60, 80); put(2, W, 5, 25); put(3, V, 10, 30); put(4, V, 300, 320, { film: "q" }); put(5, V, 60, 95); put(6, V, 500, 520, { again: T0 + 1 }); put(7, V, 700, 720, { user: "u2" }); put(8, V, null, null); put(9, V, 800, 820, { status: "done" });
+  const got = (await claimNext(db, "u1", "6", T0))!;
+  assert.deepEqual(jobForAgent(got), { id: id(1), url: V, from: 60, to: 80, more: [{ id: id(3), from: 10, to: 30 }, { id: id(4), from: 300, to: 320 }] }, "not one that starts at the same second, isn't due, is somebody else's, wants all of it, or is here");
+  assert.equal(paceNow(raw.prepare("SELECT pause_until, asked, told FROM home_fetchers WHERE user_id = 'u1'").get() as never, T0).used, 1, "one ask");
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => state(n).status), ["claimed", "queued", "claimed", "claimed", "queued"]);
+  /* Heard about one, heard about all of them; and still, once the first is in. */
+  raw.prepare("UPDATE home_fetch_jobs SET status = 'done' WHERE id = ?").run(id(1));
+  assert.equal(await stillThere(db, "u1", id(1), T0 + 30_000), true);
+  assert.deepEqual([state(3).beat_at, state(4).beat_at, state(2).beat_at], [T0 + 30_000, T0 + 30_000, null]);
+  await failFetch(db, "u1", id(3), "ERROR: ffmpeg exited with code 8", T0 + 40_000);
+  assert.deepEqual([state(3).tries, state(4).tries, state(4).status], [1, 0, "claimed"]);
+  assert.equal((await claimNext(db, "u1", "6", T0 + 3_600_000 / PACES[0]))!.id, id(2));
+  /* A film of 254 clips from 83 videos: 83 asks. */
+  raw.exec("DELETE FROM home_fetch_jobs");
+  for (let k = 0; k < 254; k++) put(k, `https://archive.org/details/v${k % 83}`, k * 20, k * 20 + 15);
+  let asks = 0; while (await claimNext(db, "u1", "6", T0 + 50_000)) asks++;
+  assert.equal(asks, 83);
+  /* And no more at once than comes in a reasonable time. */
+  raw.exec("DELETE FROM home_fetch_jobs");
+  for (let k = 0; k < 30; k++) put(k, V.replace("youtube.com", "archive.org"), k * 20, k * 20 + 15);
+  assert.equal((await claimNext(db, "u1", "6", T0))!.more!.length, TOGETHER_MOST - 1);
+});
+
+test("ACCEPTANCE: after a rest YouTube asked for it comes back one at a time, each after the whole gap", async () => {
+  const { raw, db } = fresh();
+  listed(raw, Array.from({ length: 30 }, (_, k) => `e${String(k).padStart(15, "0")}`), "https://www.youtube.com/watch?v=aaaaaaaaaaa");
+  raw.exec("UPDATE home_fetch_jobs SET url = url || block");
+  await newFetcherKey(db, "u1", T0);
+  await failFetch(db, "u1", (await claimNext(db, "u1", "6", T0))!.id, BOT, T0);
+  const back = T0 + PAUSE_MS[0], gap = (3600 / PACES[1]) * 1000;
+  const got: number[] = [];
+  for (let at = back; at < back + 3_600_000; at += 5000) if (await claimNext(db, "u1", "6", at)) got.push(at - back);
+  assert.equal(got[0], 0, "the first is asked for as soon as the rest is up");
+  assert.ok(got.slice(1).every((t, k) => t - got[k] >= gap), `never sooner than the gap: ${got}`);
 });
 
 test("ACCEPTANCE: each time YouTube asks for a rest it goes a step slower and stays there, a step faster after three days of quiet, and Settings says all of it", () => {
@@ -477,10 +518,12 @@ test("ACCEPTANCE: each time YouTube asks for a rest it goes a step slower and st
   assert.deepEqual([QUIET_MS - 1, QUIET_MS, 2 * QUIET_MS, 9 * QUIET_MS].map((x) => steps(two, T0 + 1000 + x)), [2, 1, 0, 0]);
   assert.equal(steps(told(T0, T0 + 1000, T0 + 1000 + QUIET_MS), T0 + 2000 + QUIET_MS), 2, "it had gone up one, and comes back down one");
   const row = { told: JSON.stringify(two), asked: "[]" }, now = T0 + 60_000, ago = (t: number) => agoWords(t, now);
-  assert.equal(paceSays(row, ago, now), `It asks YouTube for up to ${PACES[2]} videos an hour. YouTube asked it to slow down twice this week, last 1 minute ago, after 24 videos in an hour. It goes slower each time, and a step faster after three days without being asked.`);
-  assert.equal(paceSays(null, ago, now), "It asks YouTube for up to 30 videos an hour. YouTube hasn’t asked it to slow down this week.");
-  assert.equal(paceSays(row, ago, T0 + 8 * day), "It asks YouTube for up to 30 videos an hour. YouTube hasn’t asked it to slow down this week.");
+  assert.equal(paceSays(row, ago, now), `It asks YouTube for up to ${PACES[2]} videos an hour. YouTube asked it to slow down twice this week, last 1 minute ago, after 24 and 24 videos in an hour. It goes slower each time, and a step faster after three days without being asked.`);
+  assert.equal(paceSays(null, ago, now), "It asks YouTube for up to 20 videos an hour. YouTube hasn’t asked it to slow down this week.");
+  assert.equal(paceSays(row, ago, T0 + 8 * day), "It asks YouTube for up to 20 videos an hour. YouTube hasn’t asked it to slow down this week.");
   for (const bad of ["nope", "{}", "[1,null,\"x\"]"]) assert.equal(restOf({ told: bad, asked: bad }, T0)?.why ?? null, null, "a row it can't read holds nothing up");
+  /* However few it had been asked for. */
+  assert.equal(stepOf([{ at: T0, hour: 24 }, { at: T0 + 7_200_000, hour: 1 }], T0 + 7_200_001), 2);
 });
 
 test("what YouTube objected to is written down once each time: when, and how many it had been asked for", async () => {
@@ -501,8 +544,8 @@ test("an age check is about the video and not the computer: it is a try, and You
   await claimNext(db, "u1", "4", T0);
   await failFetch(db, "u1", ONE, "ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users.", T0);
   assert.equal(row(ONE).tries, 1);
-  assert.equal(await resting(db, "u1", T0), null);
-  assert.equal((await claimNext(db, "u1", "4", T0))!.id, TWO);
+  assert.equal((await resting(db, "u1", T0 + 1))!.why, "pace", "only its turn to wait for");
+  assert.equal((await claimNext(db, "u1", "4", T0 + 3_600_000 / PACES[0]))!.id, TWO);
 });
 
 test("ACCEPTANCE: a program that has just started has nothing in hand, so what the last one had is free at once and loses no try; one still being worked on is left; one gone quiet goes back soon", async () => {
@@ -548,7 +591,7 @@ test("the program fetches the stretch it is given, on its own folder and lock be
   assert.ok(ps.includes(`$Version = '${AGENT_VERSION}'`) && ps.includes(`$PartBytes = ${PART_BYTES}`) && PART_BYTES === 20 * 1024 * 1024);
   assert.ok(ps.includes("Join-Path $env:LOCALAPPDATA 'AldershotFetcher'") && ps.includes("'Global\\AldershotFetcher'"));
   assert.ok(!/Canopticon/i.test(ps.replace(/# [^\n]*/g, "")), "nothing of Canopticon's own outside comments");
-  assert.ok(ps.includes("$ytArgs += @('--download-sections', $range, '--force-keyframes-at-cuts')") && ps.includes("Run-Yt ($ytArgs + @('--', $job.url)) $most $all $job.id"));
+  assert.ok(ps.includes("foreach ($r in $ranges) { $ytArgs += @('--download-sections', $r) }") && ps.includes("@('--force-keyframes-at-cuts', '--ignore-errors', '-o', (Join-Path $Tmp (\"{0}.%(section_start)s.mp4\" -f $job.id)))") && ps.includes("Run-Yt ($ytArgs + @('--', $job.url)) $most $all $job.id"));
   assert.ok(ps.includes("if ($null -ne $job.from -and $null -ne $job.to)"), "a job with no stretch fetches the whole video");
   assert.ok(!/\$args\b/.test(ps), "PowerShell's own $args is never written to");
   assert.ok(ps.includes("[void][double]::TryParse(") && ps.includes("@{ seconds = $seconds; parts = $n }"));
@@ -577,12 +620,13 @@ test("the routes: outside the login and open only to a key whose person still ha
   /* An older program is told there is a newer one, and handed nothing to sit on while it replaces itself. */
   const nextDoor = doors.slice(doors.indexOf('app.get("/fetcher/next"'));
   assert.ok(nextDoor.indexOf("if (v !== AGENT_VERSION)") > 0 && nextDoor.indexOf("return c.json({ agent: AGENT_VERSION });") < nextDoor.indexOf("claimLook("));
-  for (const route of ['app.get("/fetcher/next"', 'app.post("/fetcher/look/:id/:fail{fail}?"', 'app.put("/fetcher/look/:id/sheet/:n{[0-9]{1,4}}"', 'app.post("/fetcher/:id/:step{begin|finish|fail}"', 'app.put("/fetcher/:id/part/:n{[0-9]{1,5}}"']) {
+  for (const route of ['app.get("/fetcher/next"', 'app.post("/fetcher/look/:id/:fail{fail}?"', 'app.put("/fetcher/look/:id/sheet/:n{[0-9]{1,4}}"', 'app.post("/fetcher/look/:id/about"', 'app.post("/fetcher/:id/about"', 'app.post("/fetcher/:id/:step{begin|finish|fail}"', 'app.put("/fetcher/:id/part/:n{[0-9]{1,5}}"']) {
     const body = doors.slice(doors.indexOf(route), doors.indexOf("\n});", doors.indexOf(route)));
     assert.ok(body.includes('const user = await fetcherFor(c, c.req.header("authorization"));\n  if (!user) return c.json({ error: "Not this key." }, 401);'), route);
   }
   assert.ok(doors.includes('if (!(await fetcherFor(c, key))) return c.text("That key isn\'t one. Make a new one in Settings.", 403);'));
-  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 5);
+  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 7);
+  assert.ok(doors.includes("WHERE id = ? AND user_id = ? AND kind = 'words' AND status = 'claimed'"), "and what a video is, only for one whose words it is reading");
   assert.ok(doors.includes("WHERE id = ? AND user_id = ? AND kind = 'frames' AND status = 'claimed'"), "a picture is taken only for a look this computer has in hand");
   assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === \"sync\" })"));
   /* A longer stretch takes the place of the shorter one of the same video, and of nothing else; the shot takes the clip's length unless one was set. */

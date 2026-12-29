@@ -88,7 +88,7 @@ test("the routes: the shot is in its panel when the film page asks for it or the
   assert.ok(index.includes('const panel = c.req.query("panel") === "1" || c.req.header("sec-fetch-dest") === "iframe";'));
   assert.ok(index.includes('{ title: project.title, view: "room", screenLabel: "Shot", email: user.email, bare: panel },'));
   assert.ok(index.includes("        panel, rev: filmRev(now),\n"));
-  assert.ok(index.includes("renderFilm({ rev: filmRev(now), projectId: project.id,"));
+  assert.ok(index.includes("renderFilm({ rev: filmRev(now), playing: shotsNow(now), projectId: project.id,"));
   const page = src("ui/pages/film.ts");
   assert.equal(page.split('${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>').length, 3, "on the storyboard and on the Script");
 });

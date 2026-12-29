@@ -195,13 +195,13 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE renders (id TEXT PRIMARY KEY, project_id TEXT, user_id TEXT, kind TEXT,
       format TEXT, aspect TEXT, caption_style TEXT, clip_id TEXT, r2_key TEXT,
       stream_uid TEXT, duration_s INTEGER, promised_s INTEGER, bytes INTEGER, state TEXT, error TEXT,
-      enhance INTEGER, lufs REAL, true_peak REAL, made INTEGER, shots INTEGER, recorded INTEGER, lines INTEGER, created_at INTEGER, tz TEXT, reframe TEXT);
+      enhance INTEGER, lufs REAL, true_peak REAL, made INTEGER, shots INTEGER, recorded INTEGER, lines INTEGER, created_at INTEGER, tz TEXT, reframe TEXT, section TEXT);
     CREATE TABLE passes (id TEXT PRIMARY KEY, project_id TEXT, source_id TEXT, n INTEGER,
       instruction TEXT, result TEXT, undo TEXT, undone_at INTEGER, first_change TEXT,
       model TEXT, tokens_in INTEGER, tokens_out INTEGER, created_at INTEGER);
     CREATE TABLE jobs (id TEXT PRIMARY KEY, user_id TEXT, type TEXT, ref_id TEXT,
       state TEXT, pct INTEGER, stage_label TEXT, queued_overnight INTEGER,
-      error TEXT, started_at INTEGER, finished_at INTEGER, created_at INTEGER);
+      error TEXT, started_at INTEGER, finished_at INTEGER, created_at INTEGER, beat_at INTEGER);
     CREATE TABLE usage_events (id TEXT PRIMARY KEY, user_id TEXT, job_id TEXT,
       job_type TEXT, source_minutes REAL, cpu_ms INTEGER, gpu_ms INTEGER,
       tokens_in INTEGER, tokens_out INTEGER, bytes_stored INTEGER, bytes_delivered INTEGER,
@@ -229,6 +229,13 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE revisions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, plan_id TEXT NOT NULL, claim TEXT NOT NULL, why TEXT NOT NULL, keeps TEXT NOT NULL, created_at INTEGER NOT NULL, accepted_at INTEGER, new_plan_id TEXT, run_id TEXT);
     CREATE TABLE same_sound (a_source TEXT NOT NULL, b_source TEXT NOT NULL, a_ms INTEGER NOT NULL, b_ms INTEGER NOT NULL, dur_ms INTEGER NOT NULL, user_id TEXT NOT NULL, found_at INTEGER NOT NULL, PRIMARY KEY (a_source, b_source, a_ms));
     CREATE TABLE arrival_mail (user_id TEXT PRIMARY KEY, on_ INTEGER NOT NULL DEFAULT 0, changed_at INTEGER NOT NULL, sent_at INTEGER);
+    CREATE TABLE film_names (project_id TEXT NOT NULL, name TEXT NOT NULL, ways TEXT NOT NULL, created_at INTEGER NOT NULL, off_at INTEGER, PRIMARY KEY (project_id, name));
+    CREATE TABLE film_name_hits (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, name TEXT NOT NULL, r2_key TEXT NOT NULL, kind TEXT NOT NULL, from_s REAL NOT NULL, till_s REAL NOT NULL, unsure INTEGER NOT NULL DEFAULT 0, places TEXT, tall REAL, text TEXT, answer TEXT, created_at INTEGER NOT NULL);
+    CREATE TABLE film_name_looks (project_id TEXT NOT NULL, name TEXT NOT NULL, r2_key TEXT NOT NULL, from_s REAL NOT NULL, till_s REAL NOT NULL, heard INTEGER NOT NULL, error TEXT, at INTEGER NOT NULL);
+    CREATE TABLE said_subjects (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, subject TEXT NOT NULL, ways TEXT, rows TEXT, pairs TEXT, videos INTEGER NOT NULL DEFAULT 0, why TEXT, usd REAL, asked_at INTEGER NOT NULL, done_at INTEGER);
+    CREATE TABLE film_own_channels (project_id TEXT NOT NULL, page TEXT NOT NULL, name TEXT, uc TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (project_id, page));
+    CREATE TABLE film_originals (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, video TEXT NOT NULL, from_s REAL NOT NULL, till_s REAL NOT NULL, state TEXT NOT NULL, why TEXT, said TEXT, places TEXT, tried TEXT, waits TEXT NOT NULL DEFAULT '[]', low INTEGER NOT NULL DEFAULT 0, asked_at INTEGER NOT NULL, done_at INTEGER, used_at INTEGER);
+    CREATE TABLE video_about (user_id TEXT NOT NULL, video TEXT NOT NULL, title TEXT, channel TEXT, page TEXT, up TEXT, secs INTEGER, at INTEGER NOT NULL, PRIMARY KEY (user_id, video));
     CREATE TABLE film_scenes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, scene TEXT NOT NULL, pictures TEXT NOT NULL, about TEXT, made_by TEXT, off_at INTEGER, created_at INTEGER NOT NULL);
     CREATE TABLE film_fit_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, clip_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, clip_id));
     CREATE TABLE film_fits_meant (project_id TEXT NOT NULL, shot TEXT NOT NULL, said TEXT NOT NULL, clip_id TEXT, at INTEGER NOT NULL, more TEXT, PRIMARY KEY (project_id, shot));
@@ -267,7 +274,7 @@ export function schema(db: DatabaseSync): void {
       credit TEXT NOT NULL, from_url TEXT NOT NULL, licence TEXT NOT NULL, r2_key TEXT, stills_key TEXT, bytes INTEGER NOT NULL DEFAULT 0,
       seconds REAL, cut INTEGER, shots TEXT, box TEXT, sees TEXT, why TEXT, asked_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE agent_keys (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER);
-    CREATE TABLE home_fetchers (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER, version TEXT, pause_until INTEGER, asked TEXT, told TEXT);
+    CREATE TABLE home_fetchers (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER, version TEXT, pause_until INTEGER, asked TEXT, told TEXT, one_seen_at INTEGER, one_alone INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE plan_loops (plan_id TEXT PRIMARY KEY, round INTEGER NOT NULL DEFAULT 0, quiet INTEGER NOT NULL DEFAULT 0, stopped INTEGER NOT NULL DEFAULT 0, left_json TEXT, challenger TEXT, updated_at INTEGER NOT NULL);
     CREATE TABLE plan_angles (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, idx INTEGER NOT NULL, lead INTEGER NOT NULL DEFAULT 0, live INTEGER NOT NULL DEFAULT 1, claim TEXT NOT NULL, take TEXT, beats_json TEXT NOT NULL, backed INTEGER NOT NULL, missing INTEGER NOT NULL, band TEXT NOT NULL, why TEXT, created_at INTEGER NOT NULL);
     CREATE TABLE scout_watch (project_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, on_ INTEGER NOT NULL DEFAULT 1, since INTEGER NOT NULL, last_at INTEGER, last_run_id TEXT);
@@ -284,6 +291,7 @@ export function schema(db: DatabaseSync): void {
       tries INTEGER NOT NULL DEFAULT 0,
       not_before INTEGER,
       created_at INTEGER NOT NULL,
+      taken_by TEXT,
       claimed_at INTEGER,
       done_at INTEGER
   );
@@ -303,7 +311,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE home_fetch_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
       url TEXT NOT NULL, from_s REAL, to_s REAL, at_s REAL NOT NULL, channel TEXT, title TEXT, status TEXT NOT NULL DEFAULT 'queued',
       r2_key TEXT, upload_id TEXT, parts TEXT, bytes INTEGER, seconds REAL, error TEXT, tries INTEGER NOT NULL DEFAULT 0, not_before INTEGER,
-      created_at INTEGER NOT NULL, claimed_at INTEGER, done_at INTEGER, mission_id TEXT, ledger_id TEXT, beat_at INTEGER, again_at INTEGER, UNIQUE (project_id, section, block, url, at_s));
+      created_at INTEGER NOT NULL, claimed_at INTEGER, done_at INTEGER, mission_id TEXT, ledger_id TEXT, beat_at INTEGER, again_at INTEGER, taken_by TEXT, UNIQUE (project_id, section, block, url, at_s));
     CREATE TABLE material (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, words TEXT NOT NULL DEFAULT '', who TEXT, note TEXT, url TEXT, title TEXT,
       from_s REAL, to_s REAL, part_of TEXT, r2_key TEXT, mime TEXT, created_at INTEGER NOT NULL, off_at INTEGER);
     CREATE TABLE film_takes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,

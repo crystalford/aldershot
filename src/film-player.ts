@@ -55,7 +55,7 @@ import { hasWords } from "./film-plan.ts";
 import { FETCHED_TERMS } from "./home-fetch.ts";
 import { findEmbed } from "./find-embed.ts";
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
-import { findFrom, type Find } from "./film-crew.ts";
+import { findFrom, type Find, clipsOfFind } from "./film-crew.ts";
 import { isFilmed, sayAt, takeSpan, type FilmTake, type TakeLayout } from "./film-takes.ts";
 import { depthOfShot, drawingOf, pictureOf, pictureSrc, type FilmDrawing } from "./film-drawings.ts";
 import { depthSrc } from "./film-depth.ts";
@@ -64,6 +64,9 @@ import { isTitleCard, titleDrawing, withTitles } from "./film-title.ts";
 import { cardDrawing, lineDrawing, type Drawing, type Shown } from "./sketch.ts";
 import { findDrawing } from "./find-card.ts";
 import { withJoins } from "./film-joins.ts";
+import { withCount, type CountOn } from "./film-count.ts";
+import { withNamesOut, type KeptOut, type NameHit } from "./film-names.ts";
+import { datedClip, videoKey, whoseClip, type Abouts } from "./video-about.ts";
 import { withScenes, type FilmScene, type Stage } from "./film-staged.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
@@ -198,6 +201,8 @@ export interface PlayShot {
   speaker?: { name: string; sub: string; /** Raised, clear of the section's chapter mark (src/house.ts), which is up as this shot starts. */ up?: true };
   /** Who the shot is credited to, wherever the credit is shown: on the picture, or in the roll at the end. */
   by: string | null;
+  /** The running count on it (src/film-count.ts), and, until it has been added up, how far it goes up here and when. */
+  count?: CountOn[]; up?: { by: number; at: number };
   /** The spoken words are burned into the picture as they're said. */
   captions: boolean;
   /** Told with words that move: the line, big, a sentence at a time, over the picture (the canvas's "kinetic"). */
@@ -218,7 +223,7 @@ export interface PlayShot {
    * for one copied from a stock library, its page and terms. And the two
    * flags. Absent on every other shot.
    */
-  montage?: { /** All on at once, each in its `place` (decision 119), and whose they are in one line. */ together?: true; credits?: string; cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string }; /** A video cut, played from `from` seconds into its file (src/film-montage.ts). */ video?: true; /** Of clips on together: when it is on, and how long it waits to start (decision 156). */ shown?: Array<[number, number]>; wait?: number; from?: number; till?: number; /** How long its file is. */ durS?: number; /** The part of its frame shown, and how far it is pushed in by its end. */ view?: ReelLook; /** Where on a black screen it is, and what is in its corner (decision 101). */ place?: [number, number, number, number]; corner?: string; cover?: Array<[number, number, number, number]> }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
+  montage?: { /** All on at once, each in its `place` (decision 119), and whose they are in one line. */ together?: true; credits?: string; cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string }; /** Which second of which video it was told to be, for a clip off a link. */ told?: { url: string; atS: number }; /** A video cut, played from `from` seconds into its file (src/film-montage.ts). */ video?: true; /** Of clips on together: when it is on, and how long it waits to start (decision 156). */ shown?: Array<[number, number]>; wait?: number; from?: number; till?: number; /** How long its file is. */ durS?: number; /** The part of its frame shown, and how far it is pushed in by its end. */ view?: ReelLook; /** Where on a black screen it is, and what is in its corner (decision 101). */ place?: [number, number, number, number]; corner?: string; cover?: Array<[number, number, number, number]> }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
   sound: {
@@ -305,8 +310,8 @@ export const rollSeconds = (n: number) => Math.min(20, Math.max(4, n * 2));
  * find's title; with no find behind it, the start of what the plan says it
  * shows, as the canvas credits it ("Credit: " + the picture up to its dash).
  */
-function creditOf(what: string, f: Find | undefined): string {
-  return `Credit: ${f?.channel || f?.title || what.split(/ — |, /)[0]}`;
+function creditOf(what: string, f: Find | undefined, abouts?: Abouts): string {
+  return `Credit: ${f?.channel || (f?.url && abouts?.get(videoKey(f.url))?.channel) || f?.title || what.split(/ — |, /)[0]}`;
 }
 
 /**
@@ -458,9 +463,11 @@ function frozen(shots: PlayShot[]): PlayShot[] {
   }
 }
 
-export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; claimed?: ReadonlySet<string>; /** The beat of the film's music, for a montage that cuts on it. */ beat?: Beat | null } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
+export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; claimed?: ReadonlySet<string>; /** The beat of the film's music, for a montage that cuts on it. */ beat?: Beat | null; /** Whose each video is and when it was put up (src/video-about.ts). */ abouts?: Abouts } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
   /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
+  /* The links the script names nobody for: what such a clip is credited to is what is on it, which will do until its channel is known (src/video-about.ts). */
+  const unnamed = new Set((parts.finds ?? []).flatMap((f) => clipsOfFind(f)).filter((f) => !f.channel).map((f) => f.url)), whose = (c: { credit: string; url: string }): string => whoseClip(unnamed.has(c.url) ? "" : c.credit, c.url, parts.abouts) || c.credit;
   const shown = new Set<string>();
   const heard = new Set<string>();
   const newestTake = new Map<string, FilmTake>();
@@ -531,9 +538,11 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
          credited to the find it has, when it has one: the footage is whose
          it was. With no find there is nobody to name. */
       /* A still copied from a stock library is credited to whoever the library credits, whatever the shot was planned as: its terms ask for it (src/stock-nasa.ts). */
-      const credit = filmed ? null : file?.stock ? `Credit: ${file.stock.credit}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f) : kind === "wanted" && file && f ? creditOf(b.picture.what, f) : null;
+      const credit = filmed ? null : file?.stock ? `Credit: ${whose(file.stock)}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f, parts.abouts) : kind === "wanted" && file && f ? creditOf(b.picture.what, f, parts.abouts) : null;
       /* Each cut keeps its own credit. */
-      const cutCredits = stills.map((c) => (c.stock ? `Credit: ${c.stock.credit}` : null));
+      const cutCredits = stills.map((c) => (c.stock ? `Credit: ${whose(c.stock)}` : null));
+      /* As it is on the picture: with its channel and the day it was put up, where the film says those. In the roll a name is said once, however many days it was on. */
+      const dated = (of: string | null, url: string | undefined): string | null => (of && wide.dates ? `Credit: ${datedClip(of.replace(/^Credit: /, ""), url, parts.abouts)}` : of);
       if (isMontage) for (const c of cutCredits) if (c && !credits.includes(c)) credits.push(c);
       if (credit && !credits.includes(credit)) credits.push(credit);
       /* Somebody's recording: always in the roll, because a name on the picture says who is talking and not where the tape is kept. */
@@ -571,7 +580,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const cutView = (c: FilmClip, k: number): { view?: ReelLook } => { const v = c.tillMs ? (c.box ? { box: c.box, push: 0 } : null) : pushed(c, lenOf(k)); return tiles ? { view: { box: c.box ?? [0, 0, 1, 1], push: v?.push ?? 0, place: tiles[k], ...(v?.rate ? { rate: v.rate } : {}) } } : v ? { view: v } : {}; };
       const swings = tiles && stills.length === 2 && stills.every((c) => toldLook(c, find0)?.swing) ? swingFor(whole) : null;
       const shownAt = (c: FilmClip, k: number): { shown?: Array<[number, number]>; wait?: number } => { if (swings) return { shown: swings[k] }; const at = tiles && mode === "vo" && onWord(c) ? whenSaid(b.sound.text, onWord(c), b.readS ?? b.dur, null, take ? sayAt(take) : null) : null; if (!at || at < 0.05) return {}; const from = Math.round(Math.min(at, whole - 0.5) * 100) / 100; return { shown: [[from, whole]], wait: from }; };
-      const montage = isMontage ? { ...(tiles ? { together: true as const, ...(saidAll ? { credits: saidAll } : {}) } : {}), cuts: onScreenCuts.map((c, k) => ({ image: clipSrc(c), credit: creditOn && !tiles ? cutCredits[k] : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { video: true as const, from: Math.max(0, c.fromMs) / 1000, ...(c.tillMs ? { till: c.tillMs / 1000 } : {}), ...(c.durMs ? { durS: c.durMs / 1000 } : {}), ...cutView(c, k), ...(c.look?.place ? { place: c.look.place } : {}), ...(c.look?.corner ? { corner: c.look.corner } : {}), ...(c.look?.cover ? { cover: c.look.cover } : {}) }), ...(tiles ? { place: tiles[k], ...shownAt(c, k) } : {}) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges && !tiles ? { edges } : {}) } : null;
+      const toldAs = (c: FilmClip): { told?: { url: string; atS: number } } => { const t = find0 && c.stock ? clipsOfFind(find0)[c.cut ?? 0] : null; return t && t.url === c.stock!.url ? { told: { url: t.url, atS: t.startS } } : {}; };
+      const montage = isMontage ? { ...(tiles ? { together: true as const, ...(saidAll ? { credits: saidAll } : {}) } : {}), cuts: onScreenCuts.map((c, k) => ({ image: clipSrc(c), credit: creditOn && !tiles ? dated(cutCredits[k], c.stock?.url) : null, ...(c.stock ? { stock: c.stock } : {}), ...(isPhoto(c) ? {} : { ...toldAs(c), video: true as const, from: Math.max(0, c.fromMs) / 1000, ...(c.tillMs ? { till: c.tillMs / 1000 } : {}), ...(c.durMs ? { durS: c.durMs / 1000 } : {}), ...cutView(c, k), ...(c.look?.place ? { place: c.look.place } : {}), ...(c.look?.corner ? { corner: c.look.corner } : {}), ...(c.look?.cover ? { cover: c.look.cover } : {}) }), ...(tiles ? { place: tiles[k], ...shownAt(c, k) } : {}) })), ...(b.montage?.glitch ? { glitch: true as const } : {}), ...(b.montage?.count ? { count: true as const } : {}), ...(b.montage?.beeps ? { beeps: true as const } : {}), ...(edges && !tiles ? { edges } : {}) } : null;
       /* NO PICTURE YET, SO THE LINE IS THE PICTURE (decision 93): the words said, set large, each lighting as it is said. A quiet shot has none, and is the light alone. */
       /* A title card nobody has approved is its title all the same; one with a line said over it shows the line, since its own words are often only a note of what it should say. */
       const untyped = look === "drawing" && kind === "card" && ghost && !drawn && Boolean(b.sound.text) && mode !== "breathe" && mode !== "silence";
@@ -619,7 +629,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(own.music && own.music !== "plain" ? { music: own.music } : {}),
         tin: own.tin ?? (i === 0 && wide.dissolve ? "dissolve" : "cut"),
         /* A montage's credits are its cuts', drawn with them; the shot is credited to all of them wherever credits are listed. */
-        credit: montage ? null : creditOn ? credit : null,
+        credit: montage ? null : creditOn ? dated(credit, file?.stock?.url ?? f?.url) : null,
         by: montage ? (montageBy.length ? `Credit: ${montageBy.join(", ")}` : null) : credit,
         ...(montage ? { montage } : {}),
         ...(b.device === "montage" && !isMontage && (clip || photo) && !filmed ? { untold: "montage" as const } : b.device === "ramp" && !ramp && look === "clip" ? { untold: "ramp" as const } : {}),
@@ -654,6 +664,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         const notes = onScreen(over, whole, when, shot.captions || (wide.house && b.startS < s.startS + CHAPTER_S));
         if (notes.length) shot.notes = notes;
         if (wantsCutout(over)) cutting.push({ shot, colour: Boolean(over.colour), up: Boolean(shot.captions), ...(over.them && when(over.them.on) !== null ? { them: { as: over.them.as, at: Math.round(Math.max(0, Math.min(when(over.them.on)!, whole - 0.5)) * 100) / 100 } } : {}) });
+        if (over.count) shot.up = { by: over.count.by ?? 1, at: Math.round((when(over.count.on) ?? 0) * 100) / 100 };
         if (over.cross) shot.cross = over.cross;
         if (over.sweep && !over.cross) shot.sweep = true;
         if (over.stutter && canStutter(shot)) shot.stutter = true;
@@ -757,9 +768,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[] }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] } }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []);
+  return withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

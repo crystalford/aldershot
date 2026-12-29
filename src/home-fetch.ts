@@ -50,7 +50,7 @@ import { clipsOfFind, type Find } from "./film-crew.ts";
 import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
 
 /** The program's version: one that asks with an older one is sent the new one. */
-export const AGENT_VERSION = "5";
+export const AGENT_VERSION = "8";
 /** Bytes in each uploaded part but the last: R2 wants equal parts of at least 5 MB. */
 export const PART_BYTES = 20 * 1024 * 1024;
 /** A claimed job not finished in this long goes back on the list. */
@@ -117,6 +117,8 @@ export interface FetchJob {
   error: string | null;
   tries: number;
   not_before: number | null;
+  /** "one" while the one program for both sites has it (src/home-one.ts). */
+  taken_by?: string | null;
   /** When the program last said it was at it, and when one that failed may be tried again. */
   beat_at?: number | null;
   again_at?: number | null;
@@ -530,8 +532,12 @@ export async function jobForShot(db: D1Database, projectId: string, ref: { secti
 
 // ── the program's side ──────────────────────────────────────────────────
 
-/** What the program is sent for a job: where, and which stretch. Nothing else of the person's leaves here. */
-export const jobForAgent = (j: FetchJob) => ({ id: j.id, url: j.url, from: j.from_s, to: j.to_s });
+/** The most stretches of one video fetched in one go: it can take a few minutes for each, and nothing arrives until the last. */
+export const TOGETHER_MOST = 12;
+/** What the program is sent for a job: where, which stretch, and whatever else is wanted of the same video. Nothing else of the person's leaves here. */
+export const jobForAgent = (j: Claimed) => ({ id: j.id, url: j.url, from: j.from_s, to: j.to_s, ...(j.more?.length ? { more: j.more.map((x) => ({ id: x.id, from: x.from_s, to: x.to_s })) } : {}) });
+/** One in the program's hands, with the others it fetches of the same video while it is there. */
+export type Claimed = FetchJob & { more?: FetchJob[] };
 
 /**
  * The next job for this person's computer, claimed, or null. Notes that it
@@ -541,8 +547,17 @@ export const jobForAgent = (j: FetchJob) => ({ id: j.id, url: j.url, from: j.fro
  * about for QUIET_MIN, or from an older program for CLAIM_TIMEOUT_MIN, is a
  * failed try. A clip that failed goes behind the ones that haven't, so one
  * bad video never holds up the rest.
+ *
+ * EVERYTHING WANTED OF ONE VIDEO IS ONE ASK (decision 164). "A film with 254
+ * clips from 83 videos makes 254 runs. Get every stretch wanted from one video
+ * in a single run, and count it as one" (the owner, 29 Dec 2026). What a site
+ * minds is being asked about a video: its page, and where its files are. That
+ * is asked once for a run of yt-dlp however many stretches it is given. So
+ * whatever else is due of the same video goes with it, from any of the
+ * person's films. Each is still a job of its own, and one that fails fails
+ * alone.
  */
-export async function claimNext(db: D1Database, userId: string, version: string, now = Date.now(), busy = false, fresh = false): Promise<FetchJob | null> {
+export async function claimNext(db: D1Database, userId: string, version: string, now = Date.now(), busy = false, fresh = false): Promise<Claimed | null> {
   await db.batch([
     db.prepare("UPDATE home_fetchers SET seen_at = ?, version = ? WHERE user_id = ?").bind(now, version.slice(0, 20), userId),
     ...(fresh ? [db.prepare("UPDATE home_fetch_jobs SET status = 'queued', claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL WHERE user_id = ? AND status = 'claimed' AND COALESCE(beat_at, claimed_at) < ?").bind(userId, now - 60_000)] : []),
@@ -568,15 +583,28 @@ export async function claimNext(db: D1Database, userId: string, version: string,
     .run();
   if (!(took.meta?.changes ?? 0)) return null;
   if (/youtube\.com\/|youtu\.be\//.test(next.url)) await noteAsked(db, userId, now);
-  return { ...next, status: "claimed", claimed_at: now };
+  return { ...next, status: "claimed", claimed_at: now, more: await sameVideo(db, userId, next, now) };
 }
 
-const ON_YOUTUBE = "(url LIKE '%youtube.com/%' OR url LIKE '%youtu.be/%')";
+/** The rest that is due of a video, claimed with the one it was claimed for. Two that start at the same second wait for each other: a stretch is known by where it starts, and the second may not be needed once the first is in (src/home-arriving.ts, tidyList). */
+async function sameVideo(db: D1Database, userId: string, first: FetchJob, now: number): Promise<FetchJob[]> {
+  if (first.from_s === null || first.to_s === null) return [];
+  const { results } = await db
+    .prepare("SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND url = ? AND id != ? AND from_s IS NOT NULL AND to_s IS NOT NULL AND (not_before IS NULL OR not_before <= ?) AND (again_at IS NULL OR again_at <= ?) ORDER BY project_id != ?, from_s, to_s DESC, created_at, rowid")
+    .bind(userId, first.url, first.id, now, now, first.project_id)
+    .all<FetchJob>();
+  const seen = new Set<number | null>([first.from_s]), more = (results ?? []).filter((j) => !seen.has(j.from_s) && seen.add(j.from_s)).slice(0, TOGETHER_MOST - 1);
+  if (!more.length) return [];
+  await db.prepare("UPDATE home_fetch_jobs SET status = 'claimed', claimed_at = ?, beat_at = NULL, upload_id = NULL, parts = NULL WHERE status = 'queued' AND user_id = ? AND id IN (SELECT value FROM json_each(?))").bind(now, userId, JSON.stringify(more.map((j) => j.id))).run();
+  return more.map((j) => ({ ...j, status: "claimed", claimed_at: now }));
+}
 
-/** The program saying it is still there, and still at the clip it names. */
+export const ON_YOUTUBE = "(url LIKE '%youtube.com/%' OR url LIKE '%youtu.be/%')";
+
+/** The program saying it is still there, and still at the clip it names, and whatever else it is fetching of the same video. */
 export async function stillThere(db: D1Database, userId: string, id: string | null, now = Date.now()): Promise<boolean> {
   const steps = [db.prepare("UPDATE home_fetchers SET seen_at = ? WHERE user_id = ?").bind(now, userId)];
-  if (id) steps.push(db.prepare("UPDATE home_fetch_jobs SET beat_at = ? WHERE id = ? AND user_id = ? AND status = 'claimed'").bind(now, id, userId));
+  if (id) steps.push(db.prepare("UPDATE home_fetch_jobs SET beat_at = ? WHERE user_id = ? AND status = 'claimed' AND url = (SELECT url FROM home_fetch_jobs WHERE id = ? AND user_id = ?)").bind(now, userId, id, userId));
   const done = await db.batch(steps);
   return !id || (done[1]?.meta?.changes ?? 0) > 0;
 }
@@ -591,6 +619,9 @@ const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" 
 type Bucket = Pick<R2Bucket, "createMultipartUpload" | "resumeMultipartUpload">;
 
 /** Start the upload of a fetched file. */
+/** What one of this person's jobs is to fetch. */
+export const urlOfJob = async (db: D1Database, userId: string, id: string): Promise<string | null> => (await mine(db, userId, id))?.url ?? null;
+
 export async function beginUpload(db: D1Database, bucket: Bucket, userId: string, id: string): Promise<{ ok: boolean; line: string }> {
   const j = await mine(db, userId, id);
   if (!j || j.status !== "claimed") return { ok: false, line: "No such job waiting." };
@@ -654,7 +685,7 @@ export async function attachFetched(
   if (!job.r2_key) return { onShot: false, why: "There is no file." };
   if (shot.hasClip) return { onShot: false, why: "The shot has footage of its own now." };
   if (!CLIP_KINDS.includes(shot.kind) || shot.kind === "you") return { onShot: false, why: "The shot isn't one that plays found footage now." };
-  if (!shot.find || shot.find.url !== job.url || Math.max(0, shot.find.startS) !== job.at_s) return { onShot: false, why: "The shot has another find now." };
+  if (!shot.find || shot.find.url !== job.url || (Math.max(0, shot.find.startS) !== job.at_s && !(shot.find.look?.carry && shot.find.startS >= (job.from_s ?? 0) && shot.find.startS < (job.from_s ?? 0) + (job.seconds ?? 0)))) return { onShot: false, why: "The shot has another find now." };
   const host = (() => {
     try {
       return new URL(job.url).hostname.replace(/^www\./, "");
@@ -690,6 +721,8 @@ export async function attachFetched(
  * else null. An hour and a half on top, for the recording to be kept.
  */
 export function upcomingWait(error: string): number | null {
+  /* Still going out: two hours, for it to end and be kept (the one program sets these aside itself, src/home-one-agent.ts). */
+  if (/!is_live|is live now|currently live/i.test(error)) return 2 * 3600;
   if (!/live event will begin|premieres in|premiere will begin/i.test(error)) return null;
   const m = /in (\d+) (minute|hour|day)s?/i.exec(error);
   const unit = { minute: 60, hour: 3600, day: 86400 } as const;
@@ -704,9 +737,11 @@ export function upcomingWait(error: string): number | null {
  */
 export async function failFetch(db: D1Database, userId: string, id: string, error: string, now = Date.now()): Promise<boolean> {
   const why = (error || "The download failed and said nothing").replace(/\s+/g, " ").trim().slice(0, 400);
-  const wait = upcomingWait(why), free = "claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL";
+  const wait = upcomingWait(why), free = "claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL, taken_by = NULL";
   const j = await mine(db, userId, id);
   if (!j || j.status !== "claimed") return false;
+  /* YouTube said it to the one program, which has started the rest itself and tells this site of it with its next question: written down here too it would count twice (src/home-one.ts). */
+  if (j.taken_by === "one" && ASKED_TO_STOP.test(why)) return ((await db.prepare(`UPDATE home_fetch_jobs SET status = 'queued', ${free}, error = ? WHERE id = ? AND user_id = ? AND status = 'claimed'`).bind(why, id, userId).run()).meta?.changes ?? 0) > 0;
   const r = wait !== null
     ? await db.prepare(`UPDATE home_fetch_jobs SET status = 'queued', ${free}, error = ?, not_before = ? WHERE id = ? AND user_id = ? AND status = 'claimed'`).bind(`Waiting: ${why}`, now + wait * 1000, id, userId).run()
     : ASKED_TO_STOP.test(why)
@@ -748,6 +783,8 @@ export interface FetcherStatus {
   rest?: Rest | null;
   /** What its pace is worked out from (src/home-pace.ts). */
   pace?: PaceRow | null;
+  /** It is the one program for both sites (src/home-one.ts), and whether the two older ones are turned off. */
+  one?: { alone: boolean } | null;
   /** It went quiet with a clip in hand. */
   partway?: boolean;
   waiting: number;
@@ -757,7 +794,7 @@ export interface FetcherStatus {
 }
 
 export async function fetcherStatus(db: D1Database, userId: string, now = Date.now()): Promise<FetcherStatus> {
-  const a = await db.prepare("SELECT tail, seen_at, version, pause_until, asked, told FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null } & PaceRow>();
+  const a = await db.prepare("SELECT tail, seen_at, version, pause_until, asked, told, one_alone FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null; one_alone: number } & PaceRow>();
   const { results: counts } = await db
     .prepare("SELECT status, COUNT(*) AS n FROM home_fetch_jobs WHERE user_id = ? AND created_at >= ? GROUP BY status")
     .bind(userId, now - 7 * 86_400_000)
@@ -767,7 +804,7 @@ export async function fetcherStatus(db: D1Database, userId: string, now = Date.n
     .prepare("SELECT project_id, section, block, url, status, error, created_at, title, channel FROM home_fetch_jobs WHERE user_id = ? AND status != 'dropped' ORDER BY created_at DESC LIMIT 8")
     .bind(userId)
     .all<FetcherStatus["recent"][number]>();
-  return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, rest: restShown(a, now), pace: a, partway: n("claimed") > 0 && !online(a?.seen_at ?? null, now), waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };
+  return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, one: a?.version?.startsWith("one-") ? { alone: Boolean(a.one_alone) } : null, rest: restShown(a, now), pace: a, partway: n("claimed") > 0 && !online(a?.seen_at ?? null, now), waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };
 }
 
 export const online = (seenAt: number | null, now = Date.now()): boolean => seenAt !== null && now - seenAt < ONLINE_MS;

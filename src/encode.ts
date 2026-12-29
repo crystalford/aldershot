@@ -113,6 +113,8 @@ export async function encode(
     onProgress?: (status: EncodeStatus) => void | Promise<void>;
     /** What it said of the finished file, before the file is collected. */
     onReady?: (status: EncodeStatus) => void;
+    /** For one section of a long film (src/film-long.ts): its sound, which is a file of its own, collected before its pictures. */
+    sound?: (res: Response) => Promise<void>;
     /*
      * Has the user given up on this?
      *
@@ -183,6 +185,12 @@ export async function encode(
       opts.onReady?.(status);
       break;
     }
+  }
+
+  if (opts.sound) {
+    const sound = await encoder.fetch(`http://container/render/result?id=${id}&which=sound`, { signal: AbortSignal.timeout(5 * 60 * 1000) });
+    if (!sound.ok || !sound.body) throw new EncodeError((await sound.text().catch(() => "")).slice(0, 200) || `Couldn't collect its sound (${sound.status})`);
+    await opts.sound(sound);
   }
 
   const result = await encoder.fetch(`http://container/render/result?id=${id}`, {

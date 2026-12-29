@@ -230,36 +230,10 @@ function Read-Full($fs, [int]$n) {
   return ,$out
 }
 
-function Run-Job($job) {
-  $out = Join-Path $Tmp ("{0}.mp4" -f $job.id)
-  $all = Join-Path $Tmp ("{0}*" -f $job.id)
-  Remove-Item -Force -ErrorAction SilentlyContinue $all
-  $fmt = 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b'
-  $ytArgs = @('--no-playlist', '--no-progress', '--no-part', '-f', $fmt, '--merge-output-format', 'mp4', '--ffmpeg-location', $Bin, '-o', $out)
-  # Only the stretch the job names, cut on its own frames so it starts where it was asked to.
-  $range = ''
-  $most = $WholeSecs
-  if ($null -ne $job.from -and $null -ne $job.to) {
-    $range = '*{0}-{1}' -f ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', [double]$job.from)), ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', [double]$job.to))
-    $ytArgs += @('--download-sections', $range, '--force-keyframes-at-cuts')
-    $most = $MostSecs
-  }
-  Log ("Fetching {0} {1}" -f $job.url, $range)
-  try { $said = Run-Yt ($ytArgs + @('--', $job.url)) $most $all $job.id } catch { Remove-Item -Force -ErrorAction SilentlyContinue $all; throw }
-  foreach ($l in @($said.out) + @($said.err)) { Log $l }
-  if (-not (Test-Path $out)) {
-    $why = Reason $said
-    if (-not $why) { $why = 'yt-dlp made no file' }
-    $script:stale = $true
-    Post ("/fetcher/{0}/fail" -f $job.id) @{ error = "$why" } | Out-Null
-    return
-  }
-  $secs = (Run-Tool (Join-Path $Bin 'ffprobe.exe') @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $out) 60 '' $job.id).out | Select-Object -First 1
-  # Its length, for the shot's page; 0 when ffprobe can't say (the site then doesn't claim one).
-  $seconds = 0.0
-  [void][double]::TryParse("$secs".Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$seconds)
-  Post ("/fetcher/{0}/begin" -f $job.id) $null | Out-Null
-  $fs = [IO.File]::OpenRead($out)
+# One file, uploaded in parts, and the job it is for finished.
+function Send-File([string]$id, [string]$file, [double]$seconds) {
+  Post ("/fetcher/{0}/begin" -f $id) $null | Out-Null
+  $fs = [IO.File]::OpenRead($file)
   $n = 0
   try {
     while ($fs.Position -lt $fs.Length) {
@@ -267,7 +241,7 @@ function Run-Job($job) {
       $n++
       for ($t = 0; $t -lt 4; $t++) {
         try {
-          Invoke-RestMethod -Method Put -Uri ("{0}/fetcher/{1}/part/{2}" -f $Site, $job.id, $n) -Headers $Headers -ContentType 'application/octet-stream' -Body $bytes -TimeoutSec 540 | Out-Null
+          Invoke-RestMethod -Method Put -Uri ("{0}/fetcher/{1}/part/{2}" -f $Site, $id, $n) -Headers $Headers -ContentType 'application/octet-stream' -Body $bytes -TimeoutSec 540 | Out-Null
           break
         } catch {
           if ($t -eq 3) { throw }
@@ -276,9 +250,78 @@ function Run-Job($job) {
       }
     }
   } finally { $fs.Close() }
-  $r = Post ("/fetcher/{0}/finish" -f $job.id) @{ seconds = $seconds; parts = $n }
-  Log ("Uploaded {0}: {1}" -f $job.id, $r.line)
+  $r = Post ("/fetcher/{0}/finish" -f $id) @{ seconds = $seconds; parts = $n }
+  Log ("Uploaded {0}: {1}" -f $id, $r.line)
+}
+
+# Everything wanted of one video, in one run: the video is asked about once, however many stretches of it there are.
+# Each stretch is a job of its own. One that fails is said to have failed, and the others are kept.
+function Send-About([string]$id, [string]$file) {
+  try {
+    if (-not (Test-Path $file)) { return }
+    $line = [IO.File]::ReadAllLines($file, [Text.Encoding]::UTF8) | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1
+    if ($line) { Invoke-RestMethod -Method Post -Uri ("{0}/fetcher/{1}/about" -f $Site, $id) -Headers $Headers -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($line)) | Out-Null }
+  } catch { Log ("About {0}: {1}" -f $id, $_.Exception.Message) }
+}
+
+function Run-Job($job) {
+  $all = Join-Path $Tmp ("{0}*" -f $job.id)
   Remove-Item -Force -ErrorAction SilentlyContinue $all
+  # Begun again after the computer was asleep: what is up already isn't fetched twice.
+  $todo = @(@($job) + @($job.more) | Where-Object { $_ -and -not $script:sent.ContainsKey([string]$_.id) })
+  $fmt = 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b'
+  # A second between one thing it asks the site and the next, as yt-dlp's own manual suggests.
+  $ytArgs = @('--no-playlist', '--no-progress', '--no-part', '--sleep-requests', '1', '-f', $fmt, '--merge-output-format', 'mp4', '--ffmpeg-location', $Bin)
+  # Only the stretches the jobs name, cut on their own frames so each starts where it was asked to.
+  $ranges = @()
+  $most = $WholeSecs
+  if ($null -ne $job.from -and $null -ne $job.to) {
+    foreach ($s in $todo) {
+      $ranges += '*{0}-{1}' -f ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', [double]$s.from)), ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', [double]$s.to))
+    }
+    foreach ($r in $ranges) { $ytArgs += @('--download-sections', $r) }
+    # Each file is named by the second it starts at: yt-dlp numbers chapters and not these. One that fails doesn't stop the rest.
+    $ytArgs += @('--force-keyframes-at-cuts', '--ignore-errors', '-o', (Join-Path $Tmp ("{0}.%(section_start)s.mp4" -f $job.id)))
+    $most = [Math]::Min($WholeSecs, $MostSecs + ($todo.Count - 1) * [Math]::Ceiling($MostSecs / 3))
+  } else { $ytArgs += @('-o', (Join-Path $Tmp ("{0}.all.mp4" -f $job.id))) }
+  # Whose it is and when it was put up, which the page it reads says already: kept beside the clips, and never a reason for one not to come (src/video-about.ts).
+  $about = Join-Path $Tmp ("{0}.about.txt" -f $job.id)
+  $ytArgs += @('--print-to-file', 'video:%(.{title,channel,uploader,channel_url,upload_date,duration})j', $about)
+  Log ("Fetching {0} {1}" -f $job.url, ($ranges -join ' '))
+  $why = $null
+  $said = @{ out = @(); err = @() }
+  try { $said = Run-Yt ($ytArgs + @('--', $job.url)) $most $all $job.id } catch { $why = $_.Exception.Message }
+  foreach ($l in @($said.out) + @($said.err)) { Log $l }
+  Send-About $job.id $about
+  $missing = @()
+  foreach ($s in $todo) {
+    $id = [string]$s.id
+    $name = 'all'
+    if ($ranges.Count -gt 0) { $name = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.###}', [double]$s.from) }
+    $out = Join-Path $Tmp ("{0}.{1}.mp4" -f $job.id, $name)
+    if (-not (Test-Path $out)) { $missing += $id; continue }
+    # Its length, for the shot's page. One with none is a file that was begun and has nothing in it that plays: yt-dlp doesn't always say so.
+    $seconds = 0.0
+    $secs = (Run-Tool (Join-Path $Bin 'ffprobe.exe') @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $out) 60 '' $job.id).out | Select-Object -First 1
+    [void][double]::TryParse("$secs".Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$seconds)
+    if ($seconds -le 0) { $missing += $id; continue }
+    # One that can't be sent is that one's failure and not the next one's.
+    try { Send-File $id $out $seconds; $script:sent[$id] = 1 } catch {
+      if ($_.Exception.Message -eq 'SLEPT') { throw }
+      Log ("Sending {0}: {1}" -f $id, $_.Exception.Message)
+      try { Post ("/fetcher/{0}/fail" -f $id) @{ error = "$($_.Exception.Message)" } | Out-Null } catch {}
+      $script:sent[$id] = 1
+    }
+    Remove-Item -Force -ErrorAction SilentlyContinue $out
+  }
+  Remove-Item -Force -ErrorAction SilentlyContinue $all
+  if ($missing.Count -lt 1) { return }
+  if ($why -eq 'SLEPT') { throw 'SLEPT' }
+  # Its own reason, where it gave one. With others of the same video here and no ERROR, the last thing it said is about one that worked.
+  if (-not $why -and ($missing.Count -eq $todo.Count -or @($said.err | Where-Object { $_ -cmatch '^ERROR' }).Count -gt 0)) { $why = Reason $said }
+  if (-not $why) { $why = 'yt-dlp made no file that plays' }
+  $script:stale = $true
+  foreach ($id in $missing) { Post ("/fetcher/{0}/fail" -f $id) @{ error = "$why" } | Out-Null; $script:sent[$id] = 1 }
 }
 
 # The small pictures YouTube keeps of a video, for looking at it before any of
@@ -337,7 +380,9 @@ function Run-Look($look) {
       [IO.File]::WriteAllText($file, $json, (New-Object Text.UTF8Encoding($false)))
     }
   } else {
-    $said = Run-Yt @('--skip-download', '--no-playlist', '--write-subs', '--write-auto-subs', '--sub-langs', 'en,en-orig,en-US,en-GB,en-CA', '--sub-format', 'json3', '--sleep-requests', '1', '-o', "$base.%(ext)s", '--', $look.ask) $LookSecs '' ''
+    $about = "$base.about.txt"
+    $said = Run-Yt @('--skip-download', '--no-playlist', '--print-to-file', 'video:%(.{title,channel,uploader,channel_url,upload_date,duration})j', $about, '--write-subs', '--write-auto-subs', '--sub-langs', 'en,en-orig,en-US,en-GB,en-CA', '--sub-format', 'json3', '--sleep-requests', '1', '-o', "$base.%(ext)s", '--', $look.ask) $LookSecs '' ''
+    Send-About ("look/{0}" -f $look.look) $about
     foreach ($lang in 'en', 'en-US', 'en-GB', 'en-CA', 'en-orig') {
       $try = "$base.$lang.json3"
       if (-not $file -and (Test-Path $try)) { $file = $try }
@@ -378,6 +423,8 @@ $new = 1
 $updated = [DateTime]::MinValue
 # A download that failed may be an old yt-dlp: YouTube changes, and yt-dlp with it. It is brought up to date then, at most every few hours.
 $script:stale = $false
+# The jobs of the one in hand that are done with, sent or failed.
+$script:sent = @{}
 while ($true) {
   try {
     Ensure-Tools
@@ -405,10 +452,12 @@ while ($true) {
       $soon = 12
       Rest
     } elseif ($next.id) {
+      $script:sent = @{}
       try { Awake { Run-Job $next } } catch {
         $why = $_.Exception.Message
         Log ("Job {0} failed: {1}" -f $next.id, $why)
-        try { Post ("/fetcher/{0}/fail" -f $next.id) @{ error = $why } | Out-Null } catch {}
+        # Whatever of it hasn't been said to have come, or not to.
+        foreach ($s in @($next) + @($next.more)) { if ($s -and -not $script:sent.ContainsKey([string]$s.id)) { try { Post ("/fetcher/{0}/fail" -f $s.id) @{ error = $why } | Out-Null } catch {} } }
       }
       Rest
     } elseif ($soon -gt 0) { $soon--; Start-Sleep -Seconds 5 } else { Start-Sleep -Seconds $IdleSecs }
