@@ -10,6 +10,7 @@
  * not one anybody finishes.
  */
 import type { KeptOut, NameHit } from "../../film-names.ts";
+import { COVER_GREY } from "../../film-mark.ts";
 import { NAMES_MOST } from "../../film-names.ts";
 import { fmt } from "../../rules.ts";
 import { esc } from "../shell.ts";
@@ -98,23 +99,23 @@ const answer = async (rows, say) => {
   /* Not kept: it isn't shown as if it was. */
   if (!ok) rows.forEach((r, i) => r.querySelectorAll(".name-say").forEach((b, k) => b.setAttribute("aria-pressed", was[i][k])));
 };
-const shut = () => document.querySelectorAll(".name-seen").forEach((x) => x.remove());
+const shut = () => document.querySelectorAll("[data-names-seen]").forEach((x) => x.remove());
 /* Its moment, a little before and after, with the bars where they would be. */
 const play = (row) => {
-  const had = row.querySelector(".name-seen");
+  const had = row.querySelector("[data-names-seen]");
   shut();
   if (had) return;
   const box = document.createElement("div"), v = document.createElement("video"), from = Math.max(0, Number(row.dataset.from) - 1.2), till = Number(row.dataset.till) + 0.9, at = JSON.parse(row.dataset.at || "[]");
-  box.className = "name-seen";
+  box.dataset.namesSeen = "1";
   box.style.cssText = "position:relative;margin-top:12px;border-radius:8px;overflow:hidden;background:#000;line-height:0";
   v.src = row.dataset.src; v.playsInline = true; v.style.cssText = "display:block;width:100%;height:auto;cursor:pointer";
-  const bars = at.map((a) => { const b = document.createElement("i"); b.hidden = true; b.style.cssText = "position:absolute;background:#77777C;left:" + (a[2] * 100 - 0.4) + "%;top:" + (a[3] * 100 - 0.6) + "%;width:" + ((a[4] - a[2]) * 100 + 0.8) + "%;height:" + ((a[5] - a[3]) * 100 + 1.2) + "%"; return b; });
+  const bars = at.map((a) => { const b = document.createElement("i"); b.hidden = true; b.style.cssText = "position:absolute;background:${COVER_GREY};left:" + (a[2] * 100 - 0.4) + "%;top:" + (a[3] * 100 - 0.6) + "%;width:" + ((a[4] - a[2]) * 100 + 0.8) + "%;height:" + ((a[5] - a[3]) * 100 + 1.2) + "%"; return b; });
   box.append(v, ...bars);
   row.append(box);
   const step = () => {
     if (!v.isConnected) return;
     const s = v.currentTime, yes = row.querySelector('.name-say[data-say="yes"]').getAttribute("aria-pressed") === "true";
-    bars.forEach((b, k) => { b.hidden = !(s >= at[k][0] && s < at[k][1]); b.style.background = yes ? "#77777C" : "transparent"; b.style.outline = yes ? "none" : "2px solid #fff"; });
+    bars.forEach((b, k) => { b.hidden = !(s >= at[k][0] && s < at[k][1]); b.style.background = yes ? "${COVER_GREY}" : "transparent"; b.style.outline = yes ? "none" : "2px solid #fff"; });
     v.muted = yes && !at.length && s >= Number(row.dataset.from) - 0.06 && s < Number(row.dataset.till) + 0.09;
     if (s >= till) { v.pause(); v.currentTime = from; }
     requestAnimationFrame(step);
@@ -133,10 +134,10 @@ document.addEventListener("click", (e) => {
 const again = async () => {
   const st = document.getElementById("names-status");
   if (!st || st.dataset.going !== "1") return;
-  if (!document.querySelector(".name-seen")) {
+  if (!document.querySelector("[data-names-seen]")) {
     try {
       const p = new DOMParser().parseFromString(await (await fetch(location.pathname)).text(), "text/html"), f = p.getElementById("names-found"), s = p.getElementById("names-status");
-      if (f && s && !document.querySelector(".name-seen")) { const open = [...found.querySelectorAll("details")].map((x) => x.open); if (f.innerHTML !== found.innerHTML) { found.innerHTML = f.innerHTML; found.querySelectorAll("details").forEach((x, k) => { x.open = x.open || Boolean(open[k]); }); } st.replaceWith(s); }
+      if (f && s && !document.querySelector("[data-names-seen]")) { const open = [...found.querySelectorAll("details")].map((x) => x.open); if (f.innerHTML !== found.innerHTML) { found.innerHTML = f.innerHTML; found.querySelectorAll("details").forEach((x, k) => { x.open = x.open || Boolean(open[k]); }); } st.replaceWith(s); }
     } catch (e) {}
   }
   setTimeout(again, 6000);

@@ -52,6 +52,8 @@ export function markOf(v: unknown): Mark | null {
   return { shape: m.shape as Mark["shape"], at: at === "face" ? "face" : [...(at as number[])], ...(m.text ? { text: m.text as string } : {}), ...(m.on ? { on: m.on as string } : {}), ...(m.after && !m.on ? { after: m.after as number } : {}), ...(m.stays ? { stays: true as const } : {}) };
 }
 
+/** What a covered place is, on the page as in the film. The drawing below writes it out itself, because it is sent to the page as text. */
+export const COVER_GREY = "#77777C";
 /** A mark ready to be drawn, on a frame 960 across and 540 down. `path` is where it is, `fps` times a second from `at`: across, down, and how much closer the picture is than when the shot began. One place is a mark that stays put. */
 export interface DrawnMark { shape: Mark["shape"] | "sweep" | "cover"; at: number; till: number; fps: number; path: number[]; /** Half the ring across and down, or how far from its point an arrow's head stops. */ rx: number; ry: number; lines: string[]; /** Which way from it its words are, across and down. */ side: [number, number] }
 

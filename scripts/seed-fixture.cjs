@@ -1154,6 +1154,13 @@ async function main() {
          SELECT ${q(`fixture-rhythm-${id}-${sampleId}`)}, user_id, id, ${q(name)}, ${what ? q(JSON.stringify(what)) : "NULL"}, ${why ? q(why) : "NULL"}, ${Date.now()}, ${Date.now() - ago * 1000} FROM v2_projects WHERE id = ${q(sampleId)};`,
       );
   }
+  /* A name the film keeps out (src/film-names-store.ts): every clip gone through, one place answered, one less likely, and one clip that couldn't be read. The film never says it, so nothing else about the film changes. */
+  if (sampleId) {
+    d1(`INSERT OR REPLACE INTO film_names (project_id, name, ways, created_at) VALUES (${q(sampleId)}, 'Perry', '["Perry","Mr Perry"]', ${Date.now()});`);
+    d1(`DELETE FROM film_name_looks WHERE project_id = ${q(sampleId)}; INSERT INTO film_name_looks (project_id, name, r2_key, from_s, till_s, heard, error, at) SELECT DISTINCT project_id, 'Perry', r2_key, 0, 99999, 1, NULL, ${Date.now()} FROM film_clips WHERE project_id = ${q(sampleId)}; UPDATE film_name_looks SET error = 'fixture' WHERE rowid = (SELECT max(rowid) FROM film_name_looks WHERE project_id = ${q(sampleId)});`);
+    for (const [k, kind, from, till, unsure, answer] of [["a", "seen", 0, 2.4, 0, "NULL"], ["b", "seen", 2.6, 3.4, 0, "'no'"], ["c", "seen", 0.4, 1.2, 1, "NULL"], ["d", "said", 0.5, 0.9, 0, "NULL"], ["e", "said", 1.5, 1.9, 1, "NULL"]])
+      d1(`INSERT OR REPLACE INTO film_name_hits (id, project_id, name, r2_key, kind, from_s, till_s, unsure, places, tall, text, answer, created_at) SELECT 'fixture-name-${k}-' || rowid, project_id, 'Perry', r2_key, '${kind}', ${from}, ${till}, ${unsure}, ${kind === "seen" ? `'[[${from},${till},0.2,0.2,0.4,0.26]]'` : "NULL"}, ${kind === "seen" ? "0.75" : "NULL"}, ${kind === "seen" ? "'Perry'" : "NULL"}, ${answer}, ${Date.now()} FROM film_clips WHERE project_id = ${q(sampleId)} AND mime LIKE 'video/%';`);
+  }
   /*
    * AND A RECORDING OF SOMEBODY TALKING (src/film-voices.ts): one listened to,
    * one not back yet, and a search with one that can be used and one that

@@ -313,6 +313,9 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/voices") {
       /* Real voices (src/film-voices.ts): what a search found, a recording listened to, and one still being listened to. A shot with a line of its own. */
       add(route, filmId ? ["q=dust%20storm", "v=fixture-voice-" + filmId, "v=fixture-voice-wait-" + filmId].map((x) => `/p/${filmId}/film/voices?at=s13%3A0&${x}`) : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/names") {
+      /* A name kept out of the film (src/film-names-store.ts): the fixture's, found in some places and answered in one. Looking at it asks a machine for nothing the film has already been gone through for. */
+      add(route, filmId ? [`/p/${filmId}/film/names`, `/p/${filmId}/film/names?name=Perry`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/export") {
       /* The check before it goes out, and the package (src/film-export.ts). Looking at it makes nothing. */
       add(route, filmId ? [`/p/${filmId}/film/export`] : [], filmId ? null : "no film in this account");

@@ -15,7 +15,7 @@ import { namesOn, near, wordIs, wordsOf } from "../container/names.mjs";
 import { shotCues } from "../src/film-captions.ts";
 import { addFilmClip } from "../src/film-clips.ts";
 import { filmChecks } from "../src/film-export.ts";
-import { markSvg } from "../src/film-mark.ts";
+import { COVER_GREY, markSvg } from "../src/film-mark.ts";
 import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesOut, namesToLook, namesWaiting, readHeard, runFilmNames, type AskNamesOf } from "../src/film-names-store.ts";
 import { joined, namesWritten, NAME_OUT, readName, saidHits, saysName, seenHits, withoutNames, type NamesHeard } from "../src/film-names.ts";
 import { shotsNow } from "../src/film-player.ts";
@@ -225,4 +225,10 @@ test("the page: a row for each place with a yes and a no, the less likely folded
   assert.ok(h.indexOf(ids[1].hit.id) > fold && h.indexOf(ids[0].hit.id) < fold);
   assert.ok(h.includes("1 of 2 clips gone through.") && h.includes("1 clip couldn’t be gone through.") && !h.includes("<b>"));
   assert.match(h, /data-src="\/media\/him\.mp4" data-from="7" data-till="7\.5"/);
+});
+
+test("the bar on the page is the bar in the film", () => {
+  const bar = markSvg([{ shape: "cover", at: 0, till: 2, fps: 1, path: [100, 100, 1, 100, 100, 1], rx: 20, ry: 10, lines: [], side: [1, 1] } as never], 1, "x");
+  assert.ok(bar.includes(`fill="${COVER_GREY}"`), bar);
+  assert.ok(renderNames({ projectId: "p", names: [], rows: [], written: [], left: 0, of: 0, failed: 0, problem: null }).includes(`background:${COVER_GREY};`));
 });
