@@ -170,6 +170,7 @@ test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot fro
   await w.run(w.sent[0], { hz: HZ, said: Array(total).fill(-20), all: Array(total).fill(-20), ends: [{ cut: 0, loud: -20, before: -20, after: -20 }] });
   const got = await say();
   assert.match(got, /Shot 1: “I never said that\.” stops at/);
+  assert.match(got, /1 line of the narrator's isn't recorded yet/);
   assert.match(got, /\[image\]$/);
   assert.equal(looked.length, 2);
   assert.ok(looked.every((t) => t.key?.includes("/checks/")), "from the copy, and not from the clips");

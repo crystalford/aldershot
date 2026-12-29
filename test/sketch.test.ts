@@ -11,10 +11,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { ESSAY_KIT, cardDrawing, DESIGN_IDS, DESIGNS, drawingMotion, drawingMotionData, drawingSvg, DrawingShapeError, parseDrawing, shapes, SKETCH_PICKS, stillAt, type DesignId, type Drawing } from "../src/sketch.ts";
+import { ESSAY_KIT, cardDrawing, DESIGN_IDS, DESIGNS, drawingMarks, drawingMotion, drawingMotionData, drawingSvg, DrawingShapeError, parseDrawing, shapes, SKETCH_PICKS, stillAt, type DesignId, type Drawing } from "../src/sketch.ts";
 import { DRAW_SCHEMA, drawSystem, drawUser, readDrawing, unbackedNumbers, type ShotBrief } from "../src/sketch-draw.ts";
 import { briefFor, drawFailures, drawingNow, drawingRules, filmDrawings, runFilmDraw, STALE_MS, startDrawings, type Choose } from "../src/film-drawings.ts";
 import { addFilmRule, filmFrom, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
@@ -521,4 +522,20 @@ test("the line as the picture: whole sentences, every row on the frame, no word 
   /* Quiet: the light alone. And it is never stored or picked. */
   assert.equal(shapes("line", { text: "", seed: "1" }, 1, 5).texts.length, 0);
   assert.throws(() => parseDrawing({ design: "line", words: { text: "x" } }));
+});
+
+test("a row part of the way through being lit keeps the space where its two pieces meet, in the file as on the page", () => {
+  /* What turns a frame into a picture for the file dropped it: "seen himrun for", found by looking at a real film through check_film, 28 Dec 2026. */
+  const text = "He had seen him run for the lift that same morning with his coat still open and nobody said a word.", marks = Array.from({ length: 40 }, (_, k) => drawingMarks({ design: "line", words: { text, seed: "3" } } as Parameters<typeof drawingMarks>[0], k * 0.15, 6));
+  const split = marks.flatMap((m) => [...m.matchAll(/<text ([^>]*)>(<tspan[^>]*>[^<]*<\/tspan><tspan[^>]*>[^<]*)/g)]);
+  assert.ok(split.length > 5, "some rows are partly lit");
+  for (const [, attrs, inside] of split) assert.match(attrs, /xml:space="preserve"/, inside);
+  if (spawnSync("rsvg-convert", ["--version"]).status !== 0) return;
+  /* And drawn, there is as much room between the pieces as in the row whole. */
+  const wide = (inner: string): number => {
+    const png = spawnSync("rsvg-convert", ["-f", "svg"], { input: `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="60">${inner}</svg>` });
+    return png.status === 0 ? [...String(png.stdout).matchAll(/<use [^>]*x="([\d.]+)"/g)].reduce((n, m) => Math.max(n, Number(m[1])), 0) : -1;
+  };
+  const row = (body: string): string => `<text x="10" y="40" font-size="30" font-family="sans-serif" xml:space="preserve">${body}</text>`, whole = wide(row("seen him run")), parts = wide(row("<tspan>seen him </tspan><tspan>run</tspan>"));
+  assert.ok(Math.abs(whole - parts) < 1, `${whole} and ${parts}`);
 });
