@@ -84,6 +84,8 @@ test("ACCEPTANCE: every free account together stops at five dollars, so a crowd 
   for (const who of ["lapsed", "gone"]) ran(who, "render", 0.9);
   for (let i = 0; i < 3; i++) { add.run(`f${i}`, `f${i}@example.invalid`, "free"); ran(`f${i}`, "render", 0.9); }
   called("f0", 60, "user");
+  /* The platform's own hourly check of the judge is nobody's (src/canary.ts). */
+  raw.prepare("INSERT INTO model_calls (id, user_id, work, model, provider, paid_by, unit_prices, cost_usd, at) VALUES ('canary', NULL, 'judge', 'm', 'workers-ai', 'us', '{}', 30, ?)").run(NOW);
   ran("f1", "render", 9, Date.UTC(2026, 10, 30));
   assert.equal(Math.round((await freeTogether(db, NOW)) * 100), 450, "last month's, and a call on their own key, are not in it");
   assert.equal((await underCap(db, "free", NOW)).allowed, true);
