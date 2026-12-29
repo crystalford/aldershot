@@ -20,6 +20,8 @@ import { sendCrew } from "./film-crew-send.ts";
 import { canHunt, huntRead, huntSays, sendHunts } from "./film-hunt-send.ts";
 import { huntFor, shotLive } from "./film-hunt-run.ts";
 import { HUNT } from "./film-hunt.ts";
+import { addOwnChannel, askOriginals, channelsIn, clipsIn, dropOwnChannel, isOwn, originalsOf, originalsWaiting, ownChannels, rowFor, useOriginal } from "./film-original-store.ts";
+import { renderOriginals } from "./ui/pages/film-originals.ts";
 import { aliveFor, backFor, claimFor, idsIn, ONE_VERSION, oneRuns, workFor } from "./home-one.ts";
 import { ONE_UNINSTALL_PS1, oneInstallLine, oneInstallPs1, onePs1 } from "./home-one-agent.ts";
 import { readPace } from "./home-pace.ts";
@@ -3850,6 +3852,53 @@ app.post("/p/:id/film/names", async (c) => {
   return c.redirect(here, 303);
 });
 /**
+ * FIND THE ORIGINALS (src/film-original-store.ts, decision 173): whose own
+ * videos the clips should come from, each clip looked for in them, and one
+ * put in the film.
+ */
+const originalsNow = async (db: D1Database, projectId: string) => {
+  const plan = await getFilmPlan(db, projectId), now = plan ? await filmNow(db, projectId, plan) : null;
+  return now ? { clips: clipsIn(now, shotsNow(now)), ...(await Promise.all([originalsOf(db, projectId), ownChannels(db, projectId), aboutsFor(db, projectId)]).then(([rows, own, abouts]) => ({ rows, own, abouts }))) } : null;
+};
+app.get("/p/:id/film/originals", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), got = project && (await originalsNow(c.env.DB, project.id));
+  if (!project || !got) return c.notFound();
+  const st = mayFetch(user) ? await fetcherStatus(c.env.DB, user.id) : null;
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Originals", email: user.email }, renderOriginals({
+    projectId: project.id, own: got.own, channels: channelsIn(got.clips, got.abouts), abouts: got.abouts, computer: !st?.on ? "none" : online(st.seenAt) ? "on" : "away", problem: c.req.query("why") ?? null,
+    clips: got.clips.map((clip) => ({ clip, row: rowFor(got.rows, clip), own: isOwn(got.abouts.get(clip.video), got.own) })),
+  })));
+});
+app.post("/p/:id/film/originals", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), db = c.env.DB, got = project && (await originalsNow(db, project.id));
+  if (!project || !got) return c.notFound();
+  const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "").trim().slice(0, 300), here = `/p/${project.id}/film/originals`;
+  switch (text("do")) {
+    case "own": {
+      const added = await addOwnChannel(db, project.id, text("channel"), got.abouts);
+      return c.redirect("problem" in added ? `${here}?why=${added.problem}` : here, 303);
+    }
+    case "drop": await dropOwnChannel(db, project.id, text("page")); break;
+    case "look": {
+      if (!got.own.length || !mayFetch(user) || !(await fetcherStatus(db, user.id)).on) break;
+      const one = text("clip"), some = got.clips.filter((x) => (one ? `${x.video}:${x.from}` === one : isOwn(got.abouts.get(x.video), got.own) !== true && [undefined, "failed"].includes(rowFor(got.rows, x)?.state)));
+      /* One clip is somebody waiting for it. A film's worth goes after the clips films are waiting for. */
+      await goAfterOriginals(c, user.id, project.id, await askOriginals(db, user.id, project.id, some, !one));
+      break;
+    }
+    case "use": await useOriginal(db, project, text("id"), Math.max(0, Math.min(9, Math.floor(Number(text("k")) || 0)))); break;
+  }
+  return c.redirect(here, 303);
+});
+/** The job that takes these as far as they will go with what is here. */
+async function goAfterOriginals(c: Ctx, userId: string, projectId: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const job = await createJob(c.env.DB, { user_id: userId, type: "original", ref_id: projectId });
+  await dispatch(c.env, c.executionCtx, { type: "film-original", jobId: job.id, userId, projectId, ids });
+}
+/**
  * CUT IT LIKE THIS ONE (src/film-rhythm-store.ts, decision 146): the page, a
  * video given to it by its link or as a file, and what of it is put on the
  * film.
@@ -4283,8 +4332,10 @@ app.post("/fetcher/look/:id/:fail{fail}?", async (c) => {
   const body = await c.req.text();
   let why: string | null = null;
   if (c.req.param("fail")) { try { why = String((JSON.parse(body) as { error?: unknown }).error ?? ""); } catch { why = ""; } }
+  const ask = (await c.env.DB.prepare("SELECT ask FROM home_looks WHERE id = ? AND user_id = ? AND kind = 'words'").bind(id, user.id).first<{ ask: string }>())?.ask ?? null;
   const hunt = why !== null ? await failLook(c.env.DB, user.id, id, why) : await answerLook(c.env.DB, user.id, id, body);
   if (hunt) {
+    for (const w of await originalsWaiting(c.env.DB, user.id, hunt, ask)) await goAfterOriginals(c, user.id, w.project, w.ids);
     const h = await c.env.DB.prepare("SELECT project_id FROM film_hunts WHERE id = ? AND user_id = ?").bind(hunt, user.id).first<{ project_id: string }>();
     if (h && (await looksDone(c.env.DB, hunt))) {
       const job = await createJob(c.env.DB, { user_id: user.id, type: "hunt", ref_id: h.project_id });
@@ -5136,7 +5187,7 @@ app.get("/p/:id/film/shot", async (c) => {
         link: isReal(section.blocks[ref.i].picture.kind)
           ? {
               find: now.finds.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) ?? null,
-              linked: c.req.query("linked") === "1",
+              linked: c.req.query("linked") === "1", originals: mayFetch(user),
               problem: why === "url" ? "A link needs its web address, starting with http." : why === "when" ? "Say the moment as minutes and seconds, like 2:13." : null,
               /* Find it from what was said (src/said-find.ts): the newest search from this shot, and whether the account has the key it runs on. */
               said: { search: await saidSearch(c.env.DB, project.id, shotKey), key: Boolean(c.env.OWN_ANTHROPIC_KEY?.trim()), problem: why === "said" ? SAID_PROBLEMS.words : null },

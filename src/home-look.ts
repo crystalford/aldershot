@@ -32,6 +32,8 @@ const KEEP_CHARS = 1_800_000;
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 export const watchUrl = (id: string): string => `https://www.youtube.com/watch?v=${id}`;
 const VIDEO = /^[\w-]{11}$/;
+/** The most results of one channel's own search: it goes on for as long as it is let. Only the one program for both sites knows to stop (src/home-one-agent.ts), so the older one isn't given these. */
+export const CHANNEL_MOST = 12;
 /** A search as the program may be handed it: words only, so nothing in it can be read as an option or end a quote. */
 export const searchWords = (q: string): string => q.normalize("NFKC").replace(/[^\p{L}\p{N}\s'&.,-]+/gu, " ").replace(/\s+/g, " ").trim().replace(/^[-.,&']+/, "").slice(0, 100).trim();
 
@@ -46,6 +48,9 @@ export async function askLook(db: D1Database, userId: string, huntId: string, ki
 export const lookForAgent = (l: Pick<Look, "id" | "kind" | "ask">, results: number) => {
   /* A video's own small pictures (src/see-video.ts): the video, the part of it, and how many. */
   if (l.kind === "frames") { const p = partOf(l.ask); return { look: l.id, kind: l.kind, ask: watchUrl(p.video), ...(p.from === null ? {} : { from: p.from }), ...(p.to === null ? {} : { to: p.to }), frames: FRAMES }; }
+  /* One channel's own videos (src/film-original.ts): its address, and the words after it. A search of all of YouTube never starts like one: searchWords leaves no @ or / in it. */
+  const on = l.kind === "search" ? /^(channel\/UC[\w-]{22}|@[\w.·-]{3,30}) (.+)$/.exec(l.ask) : null;
+  if (on) return { look: l.id, kind: l.kind, ask: `https://www.youtube.com/${on[1].split("/").map(encodeURIComponent).join("/").replace(/%40/g, "@")}/search?query=${encodeURIComponent(searchWords(on[2]))}`, most: CHANNEL_MOST };
   return { look: l.id, kind: l.kind, ask: l.kind === "search" ? `ytsearch${results}:${l.ask}` : watchUrl(l.ask) };
 };
 
@@ -56,7 +61,7 @@ export async function claimLook(db: D1Database, userId: string, now = Date.now()
   if (fresh) await db.prepare("UPDATE home_looks SET status = 'queued', claimed_at = NULL WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?").bind(userId, now - 60_000).run();
   await db.prepare("UPDATE home_looks SET status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END, tries = tries + 1, error = 'Your computer stopped partway', done_at = CASE WHEN tries + 1 >= ? THEN ? END WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?").bind(LOOK_TRIES, LOOK_TRIES, now, userId, now - LOOK_CLAIM_MS).run();
   if ((await resting(db, userId, now)) !== null) return null;
-  const next = await db.prepare("SELECT * FROM home_looks WHERE user_id = ?2 AND status = 'queued' AND (not_before IS NULL OR not_before <= ?1) AND (hunt_id NOT LIKE 'said:%' OR NOT EXISTS (SELECT 1 FROM home_fetch_jobs j WHERE j.user_id = ?2 AND j.status = 'queued' AND (j.not_before IS NULL OR j.not_before <= ?1) AND (j.again_at IS NULL OR j.again_at <= ?1))) ORDER BY hunt_id LIKE 'said:%', created_at, rowid LIMIT 1").bind(now, userId).first<Look>();
+  const next = await db.prepare("SELECT * FROM home_looks WHERE user_id = ?2 AND status = 'queued' AND (not_before IS NULL OR not_before <= ?1) AND NOT (kind = 'search' AND (ask GLOB '@*' OR ask GLOB 'channel/*')) AND (hunt_id NOT LIKE 'said:%' OR NOT EXISTS (SELECT 1 FROM home_fetch_jobs j WHERE j.user_id = ?2 AND j.status = 'queued' AND (j.not_before IS NULL OR j.not_before <= ?1) AND (j.again_at IS NULL OR j.again_at <= ?1))) ORDER BY hunt_id LIKE 'said:%', created_at, rowid LIMIT 1").bind(now, userId).first<Look>();
   if (!next) return null;
   const took = await db.prepare("UPDATE home_looks SET status = 'claimed', claimed_at = ? WHERE id = ? AND status = 'queued'").bind(now, next.id).run();
   if (!(took.meta?.changes ?? 0)) return null;

@@ -48,6 +48,8 @@ export interface OneJob {
   /** A whole video, a part of one, what is said in it, its small pictures, or a search. */
   mode: "video" | "section" | "words" | "frames" | "search";
   from?: number; to?: number; frames?: number;
+  /** The most results of a search that would go on. */
+  most?: number;
 }
 
 const hex = /^[a-f0-9]{16}$/;
@@ -55,8 +57,8 @@ export const idsIn = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v
 
 const ofJob = (j: Pick<FetchJob, "id" | "url" | "from_s" | "to_s">): OneJob => ({ id: j.id, url: j.url, ...(j.from_s !== null && j.to_s !== null ? { mode: "section" as const, from: j.from_s, to: j.to_s } : { mode: "video" as const }) });
 function ofLook(l: Pick<Look, "id" | "kind" | "ask">): OneJob {
-  const a = lookForAgent(l, HUNT.results) as { ask: string; from?: number; to?: number; frames?: number };
-  return { id: l.id, url: a.ask, mode: l.kind, ...(a.from === undefined ? {} : { from: a.from }), ...(a.to === undefined ? {} : { to: a.to }), ...(a.frames === undefined ? {} : { frames: a.frames }) };
+  const a = lookForAgent(l, HUNT.results) as { ask: string; from?: number; to?: number; frames?: number; most?: number };
+  return { id: l.id, url: a.ask, mode: l.kind, ...(a.from === undefined ? {} : { from: a.from }), ...(a.to === undefined ? {} : { to: a.to }), ...(a.frames === undefined ? {} : { frames: a.frames }), ...(a.most === undefined ? {} : { most: a.most }) };
 }
 
 /** Whether the one program is running for this person: then the older one is left alone. */

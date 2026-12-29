@@ -339,6 +339,32 @@ CREATE TABLE IF NOT EXISTS said_subjects (
 
 CREATE INDEX IF NOT EXISTS said_subjects_by_project ON said_subjects(project_id, asked_at);
 
+CREATE TABLE IF NOT EXISTS film_own_channels (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    page TEXT NOT NULL,
+    name TEXT, uc TEXT,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, page)
+  );
+
+CREATE TABLE IF NOT EXISTS film_originals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    video TEXT NOT NULL,
+    from_s REAL NOT NULL, till_s REAL NOT NULL,
+    state TEXT NOT NULL,
+    why TEXT, said TEXT, places TEXT, tried TEXT,
+    waits TEXT NOT NULL DEFAULT '[]',
+    low INTEGER NOT NULL DEFAULT 0,
+    asked_at INTEGER NOT NULL,
+    done_at INTEGER, used_at INTEGER
+  );
+
+CREATE INDEX IF NOT EXISTS film_originals_by_project ON film_originals(project_id, asked_at);
+
+CREATE INDEX IF NOT EXISTS film_originals_by_user ON film_originals(user_id, state);
+
 CREATE TABLE IF NOT EXISTS video_about (
     user_id TEXT NOT NULL REFERENCES v2_users(id),
     video TEXT NOT NULL,
