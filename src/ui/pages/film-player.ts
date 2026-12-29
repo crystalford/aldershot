@@ -47,7 +47,7 @@ import { filmSounds } from "../../film-underscore.ts";
 import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { shotCues } from "../../film-captions.ts";
-import { crossAt } from "../../film-cross.ts";
+import { SMEAR, crossAt } from "../../film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
 import { atMoment } from "./look.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
@@ -114,7 +114,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || ((first.look === "ghost" || first.look === "hold") && !first.kinetic) ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
       </div>
-      ${shots.some((x) => x.leave || x.enter) ? `<canvas class="now-inside" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none"></canvas><svg class="now-smear" width="0" height="0" aria-hidden="true" style="position:absolute"><filter x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0" edgeMode="duplicate"/></filter></svg>` : ""}
+      ${shots.some((x) => x.leave || x.enter) ? `<canvas class="now-inside" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none"></canvas>${SMEAR}` : ""}
       <div class="now-inset" hidden style="position:absolute;overflow:hidden;background:#15151A;pointer-events:none"><video muted playsinline preload="metadata" style="display:block;width:100%;height:100%;object-fit:cover"></video></div>
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>

@@ -114,3 +114,6 @@ export const CROSS_WHY: Record<CrossWhy, string> = {
   apart: "The shot before isn’t one clip of somebody filling the screen, so it is a plain cut.",
   inside: "This shot isn’t one clip or one picture, so there is nothing to be inside their eye and it is a plain cut.",
 };
+
+/** The blur along the way a whip goes, for the player: a filter with nothing drawn in it, whose strength the page sets frame by frame. */
+export const SMEAR = `<svg class="now-smear" width="0" height="0" aria-hidden="true" style="position:absolute"><filter x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0" edgeMode="duplicate"/></filter></svg>`;
