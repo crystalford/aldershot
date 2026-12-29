@@ -75,7 +75,7 @@ test("with the computer off it says so at once; a video that can't be looked at 
   w.raw.exec(`UPDATE home_fetchers SET seen_at = ${Date.now() - 86_400_000}`);
   assert.match(text(await w.see()), /^Nobody has looked at it yet\. Their computer last checked in[\s\S]*Tell the person now/);
   for (let k = 0; k < 3; k++) for (let l = await claimLook(w.db, "u1", Date.now() + k * 120_000); l; l = await claimLook(w.db, "u1", Date.now() + k * 120_000)) await failLook(w.db, "u1", l.id, l.kind === "words" ? "NO WORDS" : "ERROR: This video is private", Date.now() + k * 120_000);
-  assert.match(text(await w.see()), /couldn't be looked at: ERROR: This video is private/);
+  assert.match(text(await w.see()), /couldn't be looked at: The video is private/);
   w.raw.exec("UPDATE v2_users SET is_owner = 0");
   assert.match(text(await w.see()), /none is connected/);
 });
@@ -114,7 +114,7 @@ test("kept a week, and then the pictures go with it", async () => {
 
 test("the program asks yt-dlp for the pictures alone, brings the sheets the moments are on, and a title keeps its letters", () => {
   const ps = agentPs1("https://aldershot.example"), run = ps.slice(ps.indexOf("function Run-Frames"), ps.indexOf("function Run-Look"));
-  for (const s of ["'--simulate' '-f' 'sb0/sb1/sb2'", "'--' $look.ask", "(\"{0}/fetcher/look/{1}/sheet/{2}\" -f $Site, $look.look, $n)", "[Text.Encoding]::UTF8.GetBytes($body)", "/ $every + 0.5)"]) assert.ok(run.includes(s), s);
+  for (const s of ["'--simulate', '-f', 'sb0/sb1/sb2'", "'--', $look.ask", "(\"{0}/fetcher/look/{1}/sheet/{2}\" -f $Site, $look.look, $n)", "[Text.Encoding]::UTF8.GetBytes($body)", "/ $every + 0.5)"]) assert.ok(run.includes(s), s);
   assert.ok(!/merge-output|bv\*|'-o'/.test(run), "no video is downloaded");
   assert.ok(ps.includes("if ($look.kind -eq 'frames') { Run-Frames $look; return }"));
   assert.ok(!ps.includes("${"));

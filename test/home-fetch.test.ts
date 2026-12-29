@@ -14,11 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import {
-  AGENT_VERSION, agoWords, attachFetched, beginUpload, claimNext, CLAIM_TIMEOUT_MIN, dropFetcher, failFetch, fetchable, fetcherStatus, fetcherUser, FETCHED_TERMS, finishUpload, jobForAgent, jobForShot,
-  LEAD_S, LEAST_S, MAX_TRIES, mayFetch, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, putPart, queueWanted, retryShot, shotSays, TAIL_S, upcomingWait, wantedOf, windowOf, type FetchJob,
-  fetchedSource, jobsForMissions, askLonger, endedEarly, SPOKEN_S, wholeClipS, missionSays, missionsWanted, queueMissions, retryMission,
-} from "../src/home-fetch.ts";
+import { AGAIN_MS, AGENT_VERSION, agoWords, askLonger, attachFetched, awayOr, beginUpload, CLAIM_TIMEOUT_MIN, claimNext, dropFetcher, endedEarly, failFetch, fetchable, FETCHED_TERMS, fetchedSource, fetcherStatus, fetcherUser, finishUpload, jobForAgent, jobForShot, jobsForMissions, LEAD_S, LEAST_S, MAX_TRIES, mayFetch, missionSays, missionsWanted, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, PAUSE_MS, putPart, queueMissions, queueWanted, QUIET_MIN, restingUntil, restSays, retryMission, retryShot, shotSays, SPOKEN_S, stillThere, TAIL_S, type FetchJob, upcomingWait, wantedOf, wholeClipS, whyOf, windowOf } from "../src/home-fetch.ts";
 import { outsideFootage } from "../src/ui/pages/cut.ts";
 import { agentPs1, installLine, installPs1, siteOf, UNINSTALL_PS1 } from "../src/home-fetch-agent.ts";
 import { addFilmClip, filmClips } from "../src/film-clips.ts";
@@ -220,8 +216,10 @@ test("a fetch that fails is tried again, three times in all, then given up with 
   raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('bbbbbbbbbbbbbbbb', 'u1', 'p', 's1', 0, 'https://x.example/v', 0, 'queued', 0)").run();
   const why = "ERROR: [youtube] abc: Video unavailable";
   for (let t = 1; t <= MAX_TRIES; t++) {
-    assert.ok(await claimNext(db, "u1", "1", T0), `try ${t}`);
-    assert.equal(await failFetch(db, "u1", "bbbbbbbbbbbbbbbb", `  ${why}\n`, T0), true);
+    const at = T0 + t * 3_600_000;
+    assert.ok(await claimNext(db, "u1", "1", at), `try ${t}`);
+    assert.equal(await failFetch(db, "u1", "bbbbbbbbbbbbbbbb", `  ${why}\n`, at), true);
+    if (t < MAX_TRIES) assert.equal(await claimNext(db, "u1", "1", at + AGAIN_MS[t - 1] - 1), null, "and not straight after: whatever was wrong is given time");
   }
   assert.deepEqual({ ...(raw.prepare("SELECT status, tries, error FROM home_fetch_jobs").get() as object) }, { status: "failed", tries: 3, error: why });
   assert.equal(await claimNext(db, "u1", "1", T0), null);
@@ -359,7 +357,7 @@ test("a shot's page says where its fetch is, and offers to try again only when i
   assert.deepEqual(shotSays(j({ status: "claimed" }), seen, T0), { line: "Your computer is getting this now.", failed: false });
   assert.deepEqual(shotSays(j({ tries: 1, error: "HTTP Error 403" }), seen, T0), { line: "Your computer will try again (1 of 3 tries so far): HTTP Error 403", failed: false });
   assert.deepEqual(shotSays(j({ not_before: T0 + 1, error: "Waiting: Premieres in 2 hours" }), seen, T0), { line: "Waiting until it's out: Premieres in 2 hours", failed: false });
-  assert.deepEqual(shotSays(j({ status: "failed", error: "ERROR: Video unavailable" }), seen, T0), { line: "Your computer couldn't get this: ERROR: Video unavailable", failed: true });
+  assert.deepEqual(shotSays(j({ status: "failed", error: "ERROR: Video unavailable" }), seen, T0), { line: "Your computer couldn't get this: The video isn’t there any more", failed: true });
   assert.equal(ONLINE_MS, 5 * 60_000);
   assert.deepEqual([agoWords(null, T0), agoWords(T0 - 10_000, T0), agoWords(T0 - 60_000, T0), agoWords(T0 - 90 * 60_000, T0), agoWords(T0 - 72 * 3600_000, T0)], ["never", "just now", "1 minute ago", "2 hours ago", "3 days ago"]);
 
@@ -391,10 +389,103 @@ test("a shot's page says where its fetch is, and offers to try again only when i
   html = renderSettings({ ...(base as object), fetcher: { status: st({ seenAt: 1, recent: [{ project_id: "p1", section: "s1", block: 2, url: "https://x.example", status: "done", error: null, created_at: 1, title: "Launch", channel: "NASA" }] }), site: "https://a.example" } } as never);
   assert.ok(html.includes('href="/p/p1/film/shot?at=s1%3A2"'), "once it is fetched there is no note on the shot to go to");
   html = renderSettings({ ...(base as object), fetcher: { status: st({ seenAt: Date.now() - 3 * 3600_000 }), site: "https://a.example", removed: true } } as never);
+  const mid = (o: object) => renderSettings({ ...(base as object), fetcher: { status: st({ recent: [{ project_id: "p1", section: "s1", block: 2, url: "https://x.example", status: "claimed", error: null, created_at: 1, title: "Launch", channel: "NASA" }], ...o }), site: "https://a.example" } } as never);
+  assert.ok(mid({ seenAt: Date.now() }).includes("Getting it now"));
+  const gone = mid({ seenAt: Date.now() - 21 * 60_000, partway: true });
+  assert.ok(gone.includes("The downloader stopped partway through a clip") && gone.includes("Stopped partway") && !gone.includes("Getting it now"));
+  assert.ok(mid({ seenAt: Date.now(), restUntil: Date.now() + 600_000 }).includes("YouTube asked your computer to slow down"));
   assert.ok(html.includes("Your computer last asked for work 3 hours ago.") && html.includes("irm 'https://a.example/fetcher/uninstall.ps1' | iex"));
   /* The key page: the line, and every step. */
   const kp = fetcherKeyPage(installLine("https://a.example", "ab".repeat(24)));
   assert.ok(kp.includes(`irm 'https://a.example/fetcher/install.ps1?t=${"ab".repeat(24)}' | iex`) && kp.includes("Windows PowerShell") && kp.includes("shown once") && kp.includes("about 200 MB"));
+});
+
+/** One clip on the list, and what its row says now. */
+function listed(raw: DatabaseSync, ids: string[], url = "https://www.youtube.com/watch?v=aaaaaaaaaaa") {
+  ids.forEach((id, k) => raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES (?, 'u1', 'p', 's1', ?, ?, 0, 'queued', ?)").run(id, k, url, k));
+  return (id: string) => raw.prepare("SELECT status, tries, error, again_at FROM home_fetch_jobs WHERE id = ?").get(id) as { status: string; tries: number; error: string | null; again_at: number | null };
+}
+const ONE = "c000000000000001", TWO = "c000000000000002", BOT = "ERROR: [youtube] fP5zKa5kW10: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser";
+
+test("ACCEPTANCE: a clip that failed goes behind the others, so one bad video never holds up the rest", async () => {
+  const { raw, db } = fresh(), row = listed(raw, [ONE, TWO]);
+  assert.equal((await claimNext(db, "u1", "4", T0))!.id, ONE);
+  await failFetch(db, "u1", ONE, "The download got stuck and was stopped", T0);
+  assert.deepEqual([row(ONE).status, row(ONE).tries, row(ONE).again_at], ["queued", 1, T0 + AGAIN_MS[0]]);
+  assert.equal((await claimNext(db, "u1", "4", T0 + 3_600_000))!.id, TWO, "even once it may be tried again");
+  assert.equal((await claimNext(db, "u1", "4", T0 + 3_600_000))!.id, ONE);
+});
+
+test("ACCEPTANCE: YouTube asking for a rest costs no clip a try; YouTube is left alone, longer each time in a row, everything else goes on, and it is said", async () => {
+  const { raw, db } = fresh(), row = listed(raw, [ONE, TWO]);
+  await newFetcherKey(db, "u1", T0);
+  raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('d000000000000001', 'u1', 'p', 's2', 0, 'https://archive.org/details/x', 0, 'queued', 99)").run();
+  let at = T0;
+  for (let k = 0; k < PAUSE_MS.length + 1; k++) {
+    const got = (await claimNext(db, "u1", "4", at))!;
+    assert.ok([ONE, TWO].includes(got.id), `asked again once it is up, ${k}`);
+    assert.equal(await failFetch(db, "u1", got.id, BOT, at), true);
+    assert.deepEqual([row(got.id).status, row(got.id).tries], ["queued", 0], "never given up for it");
+    const until = (await restingUntil(db, "u1", at))!;
+    assert.equal(until - at, PAUSE_MS[Math.min(k, PAUSE_MS.length - 1)]);
+    if (k === 0) assert.equal((await claimNext(db, "u1", "4", at + 1))!.id, "d000000000000001", "what isn't on YouTube goes on"), raw.prepare("UPDATE home_fetch_jobs SET status = 'done' WHERE id = 'd000000000000001'").run();
+    assert.equal(await claimNext(db, "u1", "4", until - 1), null);
+    at = until;
+  }
+  /* One comes through: the next time is the first again. */
+  raw.prepare("UPDATE home_fetch_jobs SET status = 'claimed', upload_id = 'u', r2_key = 'k', parts = '[{\"partNumber\":1,\"etag\":\"e\"}]' WHERE id = ?").run(ONE);
+  const bucket = { resumeMultipartUpload: () => ({ complete: async () => ({ size: 5 }) }) } as never;
+  assert.equal((await finishUpload(db, bucket, "u1", ONE, { seconds: 1, parts: 1 }, at)).ok, true);
+  assert.equal((await claimNext(db, "u1", "4", at))!.id, TWO);
+  await failFetch(db, "u1", TWO, "HTTP Error 429: Too Many Requests", at);
+  assert.equal((await restingUntil(db, "u1", at))! - at, PAUSE_MS[0]);
+  const st = await fetcherStatus(db, "u1", at);
+  assert.match(awayOr(st, at), /^YouTube asked their computer to slow down, so it’s waiting\. It carries on by itself in about 15 minutes\. Tell the person/);
+});
+
+test("an age check is about the video and not the computer: it is a try, and YouTube goes on being asked", async () => {
+  const { raw, db } = fresh(), row = listed(raw, [ONE, TWO]);
+  await newFetcherKey(db, "u1", T0);
+  await claimNext(db, "u1", "4", T0);
+  await failFetch(db, "u1", ONE, "ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users.", T0);
+  assert.equal(row(ONE).tries, 1);
+  assert.equal(await restingUntil(db, "u1", T0), null);
+  assert.equal((await claimNext(db, "u1", "4", T0))!.id, TWO);
+});
+
+test("ACCEPTANCE: a program that has just started has nothing in hand, so what the last one had is free at once and loses no try; one still being worked on is left; one gone quiet goes back soon", async () => {
+  const { raw, db } = fresh(), row = listed(raw, [ONE]);
+  await newFetcherKey(db, "u1", T0);
+  await claimNext(db, "u1", "4", T0);
+  assert.equal(await stillThere(db, "u1", ONE, T0 + 300_000), true);
+  assert.equal(await claimNext(db, "u1", "4", T0 + 301_000, false, true), null, "it was heard about a second ago");
+  assert.equal((await claimNext(db, "u1", "4", T0 + 400_000, false, true))!.id, ONE);
+  assert.equal(row(ONE).tries, 0);
+  /* Heard about for hours: a long one is left alone, whatever its age. */
+  for (let k = 1; k <= 20; k++) await stillThere(db, "u1", ONE, T0 + 400_000 + k * 540_000);
+  const late = T0 + 400_000 + 20 * 540_000;
+  assert.ok(late - T0 > CLAIM_TIMEOUT_MIN * 60_000);
+  assert.equal(await claimNext(db, "u1", "4", late + 1000), null);
+  assert.equal(row(ONE).status, "claimed");
+  await claimNext(db, "u1", "4", late + QUIET_MIN * 60_000 + 1);
+  assert.equal(row(ONE).tries, 1);
+  assert.equal(await stillThere(db, "u2", ONE, late), false, "nobody else's to say");
+  assert.equal((await fetcherStatus(db, "u1", late)).seenAt, late + QUIET_MIN * 60_000 + 1);
+});
+
+test("why a clip didn't come is said the way a person would, and never with a programmer's links", () => {
+  const cases: Array<[string | null, string]> = [
+    [BOT, "YouTube asked your computer to slow down"],
+    ["ERROR: ffmpeg exited with code 4294967291", "The connection dropped while it was downloading"],
+    ["ERROR: [youtube] abc: Private video. Sign in if you've been granted access", "The video is private"],
+    ["ERROR: [youtube] abc: Sign in to confirm your age", "YouTube shows this video only to people signed in who are old enough"],
+    ["ERROR: [youtube] a_b-c: Something new. See https://github.com/yt-dlp/x for more.", "Something new"],
+    ["The download got stuck and was stopped", "The download got stuck and was stopped"],
+    ["", "it gave no reason"], [null, "it gave no reason"],
+  ];
+  for (const [e, says] of cases) assert.equal(whyOf(e), says);
+  assert.match(restSays(T0 + 60_000, T0), /in about a minute\.$/);
+  assert.match(restSays(T0 + 2 * 3_600_000, T0), /in about 2 hours\.$/);
 });
 
 // ── the program ────────────────────────────────────────────────────────
@@ -405,7 +496,7 @@ test("the program fetches the stretch it is given, on its own folder and lock be
   assert.ok(ps.includes(`$Version = '${AGENT_VERSION}'`) && ps.includes(`$PartBytes = ${PART_BYTES}`) && PART_BYTES === 20 * 1024 * 1024);
   assert.ok(ps.includes("Join-Path $env:LOCALAPPDATA 'AldershotFetcher'") && ps.includes("'Global\\AldershotFetcher'"));
   assert.ok(!/Canopticon/i.test(ps.replace(/# [^\n]*/g, "")), "nothing of Canopticon's own outside comments");
-  assert.ok(ps.includes("$ytArgs += @('--download-sections', $range, '--force-keyframes-at-cuts')") && ps.includes("& $yt @ytArgs $job.url 2>&1"));
+  assert.ok(ps.includes("$ytArgs += @('--download-sections', $range, '--force-keyframes-at-cuts')") && ps.includes("Run-Yt ($ytArgs + @('--', $job.url)) $most $all $job.id"));
   assert.ok(ps.includes("if ($null -ne $job.from -and $null -ne $job.to)"), "a job with no stretch fetches the whole video");
   assert.ok(!/\$args\b/.test(ps), "PowerShell's own $args is never written to");
   assert.ok(ps.includes("[void][double]::TryParse(") && ps.includes("@{ seconds = $seconds; parts = $n }"));
@@ -439,7 +530,7 @@ test("the routes: outside the login and open only to a key whose person still ha
     assert.ok(body.includes('const user = await fetcherFor(c, c.req.header("authorization"));\n  if (!user) return c.json({ error: "Not this key." }, 401);'), route);
   }
   assert.ok(doors.includes('if (!(await fetcherFor(c, key))) return c.text("That key isn\'t one. Make a new one in Settings.", 403);'));
-  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 4);
+  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 5);
   assert.ok(doors.includes("WHERE id = ? AND user_id = ? AND kind = 'frames' AND status = 'claimed'"), "a picture is taken only for a look this computer has in hand");
   assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === \"sync\" })"));
   /* A longer stretch takes the place of the shorter one of the same video, and of nothing else; the shot takes the clip's length unless one was set. */

@@ -162,7 +162,7 @@ export async function rhythmAgain(db: D1Database, projectId: string, id: string,
   if (!r) return null;
   await db.prepare("UPDATE film_rhythms SET why = NULL, asked_at = ? WHERE id = ?").bind(now, id).run();
   if (r.r2_key || (r.url && archiveId(r.url))) return "go";
-  await db.prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, not_before = NULL WHERE project_id = ? AND section = ? AND status = 'failed'").bind(projectId, rhythmSection(id)).run();
+  await db.prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, again_at = NULL, not_before = NULL WHERE project_id = ? AND section = ? AND status = 'failed'").bind(projectId, rhythmSection(id)).run();
   return "waits";
 }
 

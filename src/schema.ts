@@ -905,7 +905,9 @@ const STATEMENTS: string[] = [
      tail TEXT NOT NULL,
      made_at INTEGER NOT NULL,
      seen_at INTEGER,
-     version TEXT
+     version TEXT,
+     pause_until INTEGER,
+     pauses INTEGER NOT NULL DEFAULT 0
    )`,
   `CREATE TABLE IF NOT EXISTS home_fetch_jobs (
      id TEXT PRIMARY KEY,
@@ -931,6 +933,8 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL,
      claimed_at INTEGER,
      done_at INTEGER,
+     beat_at INTEGER,
+     again_at INTEGER,
      UNIQUE (project_id, section, block, url, at_s)
    )`,
   `CREATE INDEX IF NOT EXISTS home_fetch_jobs_by_user ON home_fetch_jobs(user_id, status, created_at)`,
@@ -2379,6 +2383,11 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "renders", column: "reframe", ddl: "ALTER TABLE renders ADD COLUMN reframe TEXT" },
   /* A find Scout couldn't read, fetched by the person's computer so it can be (src/home-fetch.ts, queueRead; decision 54). */
   { table: "home_fetch_jobs", column: "ledger_id", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN ledger_id TEXT" },
+  /* The home downloader saying it is still at a clip, one that failed waiting its turn, and YouTube being left alone when it asks (decision 158). */
+  { table: "home_fetch_jobs", column: "beat_at", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN beat_at INTEGER" },
+  { table: "home_fetch_jobs", column: "again_at", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN again_at INTEGER" },
+  { table: "home_fetchers", column: "pause_until", ddl: "ALTER TABLE home_fetchers ADD COLUMN pause_until INTEGER" },
+  { table: "home_fetchers", column: "pauses", ddl: "ALTER TABLE home_fetchers ADD COLUMN pauses INTEGER NOT NULL DEFAULT 0" },
   /* What a question to the film was answered with (src/film-ask.ts): the
      lines, each with its receipt, as JSON on the reply that leads them.
      film_talk shipped before questions were answered, so it arrives here. */

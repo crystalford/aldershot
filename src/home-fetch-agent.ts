@@ -15,6 +15,17 @@
  *   - the site's address is the one the script was served from, so one
  *     program works for the live site and for a local one.
  *
+ * NOTHING IT WAITS FOR MAY BE WAITED FOR FOR EVER (version 4, decision 158).
+ * On 29 Dec 2026 one download froze as the computer woke, and the program sat
+ * behind it with 45 clips waiting. So every program it starts goes through
+ * Run-Tool, which stops it when nothing more is being written, when it has had
+ * long enough, or when the computer has been asleep (its connection is gone:
+ * the clip is begun again, and that isn't held against it). While it waits it
+ * tells the site every half minute that it is still there. Every request has a
+ * time limit, no failure to write its log can end it, and a new version of
+ * itself is read whole before it takes the old one's place. All of this is
+ * tried on a real Windows machine by scripts/check-downloader.cjs.
+ *
  * Windows PowerShell 5.1, no administrator rights. It starts at sign-in from
  * the Startup folder, hidden, one copy at a time, and fetches yt-dlp, ffmpeg
  * and Deno into its own folder on the first run.
@@ -36,7 +47,13 @@ export function agentPs1(origin: string): string {
 # Asks ${site} for a stretch of a video to fetch, downloads it with yt-dlp
 # on this computer's connection, and uploads it back in parts. Installed by
 # install.ps1 into %LOCALAPPDATA%\\AldershotFetcher; started at sign-in.
-param([string]$Dir = (Join-Path $env:LOCALAPPDATA 'AldershotFetcher'))
+param(
+  [string]$Dir = (Join-Path $env:LOCALAPPDATA 'AldershotFetcher'),
+  # In seconds: nothing new written for this long is stuck; the most a stretch, a whole video and a look may take; how often it says it is there.
+  [int]$StuckSecs = 300, [int]$MostSecs = 900, [int]$WholeSecs = 4800, [int]$LookSecs = 180, [int]$BeatSecs = 30,
+  # Asleep: a second's wait that took this long. The waits between asking, and after a clip.
+  [int]$SleptSecs = 90, [int]$IdleSecs = 60, [int]$RestSecs = 5
+)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -50,6 +67,8 @@ New-Item -ItemType Directory -Force -Path $Bin, $Tmp | Out-Null
 $env:PATH = "$Bin;$env:PATH"
 $Token = (Get-Content -Raw (Join-Path $Dir 'token.txt')).Trim()
 $Headers = @{ Authorization = "Bearer $Token" }
+# Nothing is asked for without a time limit; the slow ones say their own.
+$PSDefaultParameterValues = @{ 'Invoke-RestMethod:TimeoutSec' = 60; 'Invoke-WebRequest:TimeoutSec' = 60 }
 
 # One copy at a time. An update starts the new copy while the old one is still closing, so it waits a moment for the lock before it decides it is a second one.
 $mutex = New-Object System.Threading.Mutex($false, 'Global\\AldershotFetcher')
@@ -57,9 +76,20 @@ $held = $false
 try { $held = $mutex.WaitOne(20000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
 if (-not $held) { exit 0 }
 
+# The log is for reading later: not being able to write it never stops the work.
 function Log([string]$m) {
-  Add-Content -Path $Log -Value ("{0} {1}" -f (Get-Date -Format s), $m)
-  if ((Get-Item $Log).Length -gt 2MB) { Move-Item -Force $Log "$Log.old" }
+  try {
+    Add-Content -Path $Log -Encoding UTF8 -Value ("{0} {1}" -f (Get-Date -Format s), $m)
+    if ((Get-Item $Log).Length -gt 2MB) { Move-Item -Force $Log "$Log.old" }
+  } catch {}
+}
+
+# A file from the web, under its own name only once all of it is here: half a program left by a dropped connection would be taken for a whole one from then on.
+function Get-Whole([string]$url, [string]$to) {
+  $part = "$to.part"
+  Remove-Item -Force -ErrorAction SilentlyContinue $part
+  Invoke-WebRequest -UseBasicParsing $url -OutFile $part -TimeoutSec 900
+  Move-Item -Force $part $to
 }
 
 function Ensure-Tools {
@@ -67,21 +97,21 @@ function Ensure-Tools {
   if (-not (Test-Path $deno)) {
     Log 'Fetching deno'
     $dz = Join-Path $Tmp 'deno.zip'
-    Invoke-WebRequest -UseBasicParsing 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip' -OutFile $dz
+    Get-Whole 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip' $dz
     Expand-Archive -Path $dz -DestinationPath $Bin -Force
     Remove-Item -Force $dz
   }
   $yt = Join-Path $Bin 'yt-dlp.exe'
   if (-not (Test-Path $yt)) {
     Log 'Fetching yt-dlp'
-    Invoke-WebRequest -UseBasicParsing 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile $yt
+    Get-Whole 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' $yt
   }
   $ff = Join-Path $Bin 'ffmpeg.exe'
-  if (-not (Test-Path $ff)) {
+  if (-not (Test-Path $ff) -or -not (Test-Path (Join-Path $Bin 'ffprobe.exe'))) {
     Log 'Fetching ffmpeg'
     $zip = Join-Path $Tmp 'ffmpeg.zip'
     $out = Join-Path $Tmp 'ff'
-    Invoke-WebRequest -UseBasicParsing 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' -OutFile $zip
+    Get-Whole 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' $zip
     Expand-Archive -Path $zip -DestinationPath $out -Force
     Get-ChildItem -Path $out -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1 | Copy-Item -Destination $ff
     Get-ChildItem -Path $out -Recurse -Filter 'ffprobe.exe' | Select-Object -First 1 | Copy-Item -Destination (Join-Path $Bin 'ffprobe.exe')
@@ -91,7 +121,98 @@ function Ensure-Tools {
 
 function Post([string]$path, $body) {
   $json = if ($body) { $body | ConvertTo-Json -Compress } else { '{}' }
-  Invoke-RestMethod -Method Post -Uri "$Site$path" -Headers $Headers -ContentType 'application/json' -Body $json
+  # As UTF-8 bytes: sent as text, Windows PowerShell turns every letter it has no old code for into a question mark.
+  Invoke-RestMethod -Method Post -Uri "$Site$path" -Headers $Headers -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+}
+
+# Still here, and still at the job it names. Not being able to say so is no reason to stop.
+function Beat([string]$id) {
+  try {
+    $json = if ($id) { '{"id":"' + $id + '"}' } else { '{}' }
+    Invoke-RestMethod -Method Post -Uri "$Site/fetcher/alive" -Headers $Headers -ContentType 'application/json' -Body $json -TimeoutSec 15 | Out-Null
+  } catch {}
+}
+
+# One argument as Windows programs read a command line.
+function Quote-Arg([string]$a) {
+  if ($a -ne '' -and $a -notmatch '[\\s"]') { return $a }
+  $a = $a -replace '(\\\\*)"', '$1$1\\"'
+  $a = $a -replace '(\\\\+)$', '$1$1'
+  return '"' + $a + '"'
+}
+
+# How much has been written under a name, asked of each open file itself: a folder's own list says 0 for a file until it is closed.
+function Written([string]$like) {
+  $sum = [long]0
+  foreach ($f in @(Get-ChildItem -Path $like -ErrorAction SilentlyContinue)) {
+    try {
+      $h = [IO.File]::Open($f.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+      try { $sum += $h.Length } finally { $h.Close() }
+    } catch {}
+  }
+  return $sum
+}
+
+# Run a program and wait for it, but never for ever. $most: the longest it may take. $grows: files that get bigger while it is getting anywhere. $id: the job to say it is still at.
+# Gives back what it said, or throws SLEPT (the computer was asleep meanwhile) or why it was stopped.
+function Run-Tool([string]$exe, [string[]]$with, [int]$most, [string]$grows, [string]$id) {
+  $o = Join-Path $Tmp 'said.txt'
+  $e = Join-Path $Tmp 'said-err.txt'
+  Remove-Item -Force -ErrorAction SilentlyContinue $o, $e
+  $line = (@($with | ForEach-Object { Quote-Arg $_ }) -join ' ')
+  Beat $id
+  $p = Start-Process -FilePath $exe -ArgumentList $line -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+  $began = [DateTime]::UtcNow; $last = $began; $moved = $began; $said = $began; $size = [long]-1
+  $why = $null
+  while (-not $p.WaitForExit(1000)) {
+    $now = [DateTime]::UtcNow
+    if (($now - $last).TotalSeconds -gt $SleptSecs) { $why = 'SLEPT' }
+    elseif (($now - $began).TotalSeconds -gt $most) { $why = 'It was taking too long and was stopped' }
+    elseif ($grows) {
+      $n = Written $grows
+      if ($n -ne $size) { $size = $n; $moved = $now }
+      elseif (($now - $moved).TotalSeconds -gt $StuckSecs) { $why = 'The download got stuck and was stopped' }
+    }
+    if ($why) { break }
+    if (($now - $said).TotalSeconds -ge $BeatSecs) { Beat $id; $said = $now }
+    $last = [DateTime]::UtcNow
+  }
+  if ($why) {
+    # The programs it started go with it: yt-dlp stopped alone leaves ffmpeg running.
+    $ErrorActionPreference = 'Continue'
+    & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
+    $ErrorActionPreference = 'Stop'
+    $p.WaitForExit(10000) | Out-Null
+    throw $why
+  }
+  $p.WaitForExit()
+  return @{ out = @(Get-Content -Path $o -Encoding UTF8 -ErrorAction SilentlyContinue); err = @(Get-Content -Path $e -Encoding UTF8 -ErrorAction SilentlyContinue) }
+}
+
+# yt-dlp, its words as UTF-8, and not waiting long on a dead connection.
+function Run-Yt([string[]]$with, [int]$most, [string]$grows, [string]$id) {
+  return Run-Tool (Join-Path $Bin 'yt-dlp.exe') (@('--encoding', 'utf-8', '--socket-timeout', '30') + $with) $most $grows $id
+}
+
+# Begun again when the computer was asleep, once it is back on the network.
+function Awake([scriptblock]$what) {
+  for ($t = 0; ; $t++) {
+    try { & $what; return } catch {
+      if ($_.Exception.Message -ne 'SLEPT') { throw }
+      if ($t -ge 3) { throw 'The computer kept going to sleep while it was downloading' }
+      Log 'The computer was asleep: starting that one again'
+      for ($k = 0; $k -lt 20; $k++) {
+        try { Invoke-RestMethod -Method Post -Uri "$Site/fetcher/alive" -Headers $Headers -ContentType 'application/json' -Body '{}' -TimeoutSec 15 | Out-Null; break } catch { Start-Sleep -Seconds 3 }
+      }
+    }
+  }
+}
+
+# The one a program that stopped gave as its reason: its last ERROR, or else the last thing it said.
+function Reason($said) {
+  $why = ($said.err | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
+  if (-not $why) { $why = (@($said.out) + @($said.err) | Where-Object { "$_".Trim() } | Select-Object -Last 1) }
+  return "$why"
 }
 
 # Read exactly $n bytes (fewer only at the end of the file).
@@ -110,30 +231,30 @@ function Read-Full($fs, [int]$n) {
 }
 
 function Run-Job($job) {
-  $yt = Join-Path $Bin 'yt-dlp.exe'
   $out = Join-Path $Tmp ("{0}.mp4" -f $job.id)
-  Remove-Item -Force -ErrorAction SilentlyContinue $out
+  $all = Join-Path $Tmp ("{0}*" -f $job.id)
+  Remove-Item -Force -ErrorAction SilentlyContinue $all
   $fmt = 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b'
   $ytArgs = @('--no-playlist', '--no-progress', '--no-part', '-f', $fmt, '--merge-output-format', 'mp4', '--ffmpeg-location', $Bin, '-o', $out)
   # Only the stretch the job names, cut on its own frames so it starts where it was asked to.
   $range = ''
+  $most = $WholeSecs
   if ($null -ne $job.from -and $null -ne $job.to) {
     $range = '*{0}-{1}' -f ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', [double]$job.from)), ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', [double]$job.to))
     $ytArgs += @('--download-sections', $range, '--force-keyframes-at-cuts')
+    $most = $MostSecs
   }
   Log ("Fetching {0} {1}" -f $job.url, $range)
-  # yt-dlp writes warnings to stderr; with 'Stop' PowerShell would take the first as fatal.
-  $ErrorActionPreference = 'Continue'
-  $said = @(& $yt @ytArgs $job.url 2>&1 | ForEach-Object { $l = "$_"; Log $l; $l })
-  $ErrorActionPreference = 'Stop'
+  try { $said = Run-Yt ($ytArgs + @('--', $job.url)) $most $all $job.id } catch { Remove-Item -Force -ErrorAction SilentlyContinue $all; throw }
+  foreach ($l in @($said.out) + @($said.err)) { Log $l }
   if (-not (Test-Path $out)) {
-    $why = ($said | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
-    if (-not $why) { $why = ($said | Select-Object -Last 1) }
+    $why = Reason $said
     if (-not $why) { $why = 'yt-dlp made no file' }
+    $script:stale = $true
     Post ("/fetcher/{0}/fail" -f $job.id) @{ error = "$why" } | Out-Null
     return
   }
-  $secs = & (Join-Path $Bin 'ffprobe.exe') -v error -show_entries format=duration -of csv=p=0 $out
+  $secs = (Run-Tool (Join-Path $Bin 'ffprobe.exe') @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $out) 60 '' $job.id).out | Select-Object -First 1
   # Its length, for the shot's page; 0 when ffprobe can't say (the site then doesn't claim one).
   $seconds = 0.0
   [void][double]::TryParse("$secs".Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$seconds)
@@ -146,7 +267,7 @@ function Run-Job($job) {
       $n++
       for ($t = 0; $t -lt 4; $t++) {
         try {
-          Invoke-RestMethod -Method Put -Uri ("{0}/fetcher/{1}/part/{2}" -f $Site, $job.id, $n) -Headers $Headers -ContentType 'application/octet-stream' -Body $bytes | Out-Null
+          Invoke-RestMethod -Method Put -Uri ("{0}/fetcher/{1}/part/{2}" -f $Site, $job.id, $n) -Headers $Headers -ContentType 'application/octet-stream' -Body $bytes -TimeoutSec 540 | Out-Null
           break
         } catch {
           if ($t -eq 3) { throw }
@@ -157,20 +278,17 @@ function Run-Job($job) {
   } finally { $fs.Close() }
   $r = Post ("/fetcher/{0}/finish" -f $job.id) @{ seconds = $seconds; parts = $n }
   Log ("Uploaded {0}: {1}" -f $job.id, $r.line)
-  Remove-Item -Force -ErrorAction SilentlyContinue $out
+  Remove-Item -Force -ErrorAction SilentlyContinue $all
 }
 
 # The small pictures YouTube keeps of a video, for looking at it before any of
 # it is fetched: the sheets that hold the moments asked for, and nothing else.
 function Run-Frames($look) {
-  $yt = Join-Path $Bin 'yt-dlp.exe'
   Log ("Looking at {0}" -f $look.ask)
-  $ErrorActionPreference = 'Continue'
-  $said = @(& $yt '--no-playlist' '--no-warnings' '--simulate' '-f' 'sb0/sb1/sb2' '--print' '%(.{title,channel,duration,upload_date,rows,columns,fps,width,height,fragments})j' '--' $look.ask 2>&1)
-  $ErrorActionPreference = 'Stop'
-  $json = ($said | Where-Object { $_ -is [string] -and $_.StartsWith('{') } | Select-Object -Last 1)
+  $said = Run-Yt @('--no-playlist', '--no-warnings', '--simulate', '-f', 'sb0/sb1/sb2', '--print', '%(.{title,channel,duration,upload_date,rows,columns,fps,width,height,fragments})j', '--', $look.ask) $LookSecs '' ''
+  $json = ($said.out | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1)
   if (-not $json) {
-    $why = ($said | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
+    $why = ($said.err | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
     if (-not $why) { $why = 'YouTube has no pictures of it' }
     throw $why
   }
@@ -199,7 +317,6 @@ function Run-Frames($look) {
     Remove-Item -Force -ErrorAction SilentlyContinue $pic
   }
   if ($got.Count -lt 1) { throw 'None of its pictures could be fetched' }
-  # As UTF-8 bytes: sent as text, Windows PowerShell turns every letter it has no old code for into a question mark.
   $body = @{ title = "$($v.title)"; channel = "$($v.channel)"; secs = $secs; date = "$($v.upload_date)"; w = [int]$v.width; h = [int]$v.height; rows = [int]$v.rows; cols = [int]$v.columns; every = $every; sheets = @($got) } | ConvertTo-Json -Compress
   Invoke-RestMethod -Method Post -Uri ("{0}/fetcher/look/{1}" -f $Site, $look.look) -Headers $Headers -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body)) | Out-Null
 }
@@ -208,30 +325,26 @@ function Run-Frames($look) {
 # Only words come back: nothing is downloaded but the caption file.
 function Run-Look($look) {
   if ($look.kind -eq 'frames') { Run-Frames $look; return }
-  $yt = Join-Path $Bin 'yt-dlp.exe'
   $base = Join-Path $Tmp ("look-{0}" -f $look.look)
   Remove-Item -Force -ErrorAction SilentlyContinue "$base*"
   Log ("Looking up {0}: {1}" -f $look.kind, $look.ask)
   $file = $null
-  $ErrorActionPreference = 'Continue'
   if ($look.kind -eq 'search') {
-    $said = @(& $yt '--flat-playlist' '-J' '--no-warnings' '--' $look.ask 2>&1)
-    # What yt-dlp writes out is text; what it complains of arrives as error records.
-    $json = (@($said | Where-Object { $_ -is [string] }) -join '')
+    $said = Run-Yt @('--flat-playlist', '-J', '--no-warnings', '--', $look.ask) $LookSecs '' ''
+    $json = ($said.out -join '')
     if ($json.StartsWith('{')) {
       $file = "$base.json"
       [IO.File]::WriteAllText($file, $json, (New-Object Text.UTF8Encoding($false)))
     }
   } else {
-    $said = @(& $yt '--skip-download' '--no-playlist' '--write-subs' '--write-auto-subs' '--sub-langs' 'en,en-orig,en-US,en-GB,en-CA' '--sub-format' 'json3' '--sleep-requests' '1' '-o' "$base.%(ext)s" '--' $look.ask 2>&1)
+    $said = Run-Yt @('--skip-download', '--no-playlist', '--write-subs', '--write-auto-subs', '--sub-langs', 'en,en-orig,en-US,en-GB,en-CA', '--sub-format', 'json3', '--sleep-requests', '1', '-o', "$base.%(ext)s", '--', $look.ask) $LookSecs '' ''
     foreach ($lang in 'en', 'en-US', 'en-GB', 'en-CA', 'en-orig') {
       $try = "$base.$lang.json3"
       if (-not $file -and (Test-Path $try)) { $file = $try }
     }
   }
-  $ErrorActionPreference = 'Stop'
   if (-not $file) {
-    $why = ($said | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
+    $why = ($said.err | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
     if (-not $why -and $look.kind -ne 'search') { $why = 'NO WORDS' }
     if (-not $why) { $why = 'yt-dlp gave no answer' }
     Log ("Nothing for {0}: {1}" -f $look.look, $why)
@@ -242,42 +355,66 @@ function Run-Look($look) {
   Remove-Item -Force -ErrorAction SilentlyContinue "$base*"
 }
 
+# A new version of this program, read whole before it takes this one's place: half of one, or a page saying sorry, would leave nothing running to fetch it again.
+function Get-Newer([string]$version) {
+  $to = Join-Path $Dir 'agent.ps1'
+  $new = Join-Path $Dir 'agent.new.ps1'
+  Invoke-WebRequest -UseBasicParsing "$Site/fetcher/agent.ps1" -OutFile $new
+  $text = Get-Content -Raw $new
+  $wrong = $null
+  [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$wrong) | Out-Null
+  if (@($wrong).Count -gt 0 -or -not $text.Contains(('$Version = ' + "'" + $version + "'")) -or -not $text.TrimEnd().EndsWith('# The end.')) { throw 'The new version did not arrive whole' }
+  Move-Item -Force $new $to
+}
+
 Log ("Started, version {0}" -f $Version)
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $Tmp '*')
 # After a look, Scout has the next question within seconds: ask again sooner for a while.
 $soon = 0
-$updated = Get-Date '2000-01-01'
+$new = 1
+$updated = [DateTime]::MinValue
+# A download that failed may be an old yt-dlp: YouTube changes, and yt-dlp with it. It is brought up to date then, at most every few hours.
+$script:stale = $false
 while ($true) {
   try {
     Ensure-Tools
-    if (((Get-Date) - $updated).TotalHours -ge 24) {
-      & { $ErrorActionPreference = 'Continue'; & (Join-Path $Bin 'yt-dlp.exe') -U 2>&1 | ForEach-Object { Log "$_" } }
-      $updated = Get-Date
+    $age = ([DateTime]::UtcNow - $updated).TotalHours
+    if ($age -ge 24 -or ($script:stale -and $age -ge 3)) {
+      $updated = [DateTime]::UtcNow
+      $script:stale = $false
+      try { $said = Run-Yt @('-U') 300 '' ''; foreach ($l in @($said.out) + @($said.err)) { Log $l } } catch { Log ("Updating yt-dlp: {0}" -f $_.Exception.Message) }
     }
-    $next = Invoke-RestMethod -Uri ("{0}/fetcher/next?v={1}" -f $Site, $Version) -Headers $Headers
+    $next = Invoke-RestMethod -Uri ("{0}/fetcher/next?v={1}&new={2}" -f $Site, $Version, $new) -Headers $Headers
+    $new = 0
     if ($next.agent -and $next.agent -ne $Version) {
       Log ("Updating to version {0}" -f $next.agent)
-      Invoke-WebRequest -UseBasicParsing "$Site/fetcher/agent.ps1" -OutFile (Join-Path $Dir 'agent.ps1')
+      Get-Newer $next.agent
       $mutex.ReleaseMutex()
-      Start-Process -WindowStyle Hidden powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Dir 'agent.ps1'))
+      Start-Process -WindowStyle Hidden powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Quote-Arg (Join-Path $Dir 'agent.ps1')))
       exit 0
     }
     if ($next.look) {
-      try { Run-Look $next } catch {
-        Log ("Look {0} failed: {1}" -f $next.look, $_.Exception.Message)
-        try { Post ("/fetcher/look/{0}/fail" -f $next.look) @{ error = $_.Exception.Message } | Out-Null } catch {}
+      try { Awake { Run-Look $next } } catch {
+        $why = $_.Exception.Message
+        Log ("Look {0} failed: {1}" -f $next.look, $why)
+        try { Post ("/fetcher/look/{0}/fail" -f $next.look) @{ error = $why } | Out-Null } catch {}
       }
       $soon = 12
     } elseif ($next.id) {
-      try { Run-Job $next } catch {
-        Log ("Job {0} failed: {1}" -f $next.id, $_.Exception.Message)
-        try { Post ("/fetcher/{0}/fail" -f $next.id) @{ error = $_.Exception.Message } | Out-Null } catch {}
+      try { Awake { Run-Job $next } } catch {
+        $why = $_.Exception.Message
+        Log ("Job {0} failed: {1}" -f $next.id, $why)
+        try { Post ("/fetcher/{0}/fail" -f $next.id) @{ error = $why } | Out-Null } catch {}
       }
-    } elseif ($soon -gt 0) { $soon--; Start-Sleep -Seconds 5 } else { Start-Sleep -Seconds 60 }
+      # A breath between one video and the next: YouTube asks a computer that takes them back to back to stop.
+      Start-Sleep -Seconds $RestSecs
+    } elseif ($soon -gt 0) { $soon--; Start-Sleep -Seconds 5 } else { Start-Sleep -Seconds $IdleSecs }
   } catch {
     Log ("Error: {0}" -f $_.Exception.Message)
-    Start-Sleep -Seconds 120
+    Start-Sleep -Seconds ([Math]::Min(30, $IdleSecs))
   }
 }
+# The end.
 `;
 }
 

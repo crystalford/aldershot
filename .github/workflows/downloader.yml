@@ -1,0 +1,29 @@
+name: The home downloader
+
+# The program people run on their own Windows computer (src/home-fetch-agent.ts),
+# run for real by the Windows PowerShell it is written for, against stand-ins
+# for the site and for yt-dlp (scripts/check-downloader.cjs). Nothing is
+# downloaded from anywhere, and no secret is here to be read.
+
+on:
+  pull_request:
+    paths: ["src/home-fetch*.ts", "src/home-look.ts", "scripts/check-downloader.cjs", ".github/workflows/downloader.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --experimental-strip-types scripts/check-downloader.cjs --strict
+      - name: Each guarantee, taken out, is missed
+        run: node --experimental-strip-types scripts/check-downloader.cjs --broken --strict

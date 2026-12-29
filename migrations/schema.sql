@@ -762,7 +762,9 @@ CREATE TABLE IF NOT EXISTS home_fetchers (
     tail TEXT NOT NULL,
     made_at INTEGER NOT NULL,
     seen_at INTEGER,
-    version TEXT
+    version TEXT,
+    pause_until INTEGER,
+    pauses INTEGER NOT NULL DEFAULT 0
   );
 
 CREATE TABLE IF NOT EXISTS home_fetch_jobs (
@@ -789,6 +791,8 @@ CREATE TABLE IF NOT EXISTS home_fetch_jobs (
     created_at INTEGER NOT NULL,
     claimed_at INTEGER,
     done_at INTEGER,
+    beat_at INTEGER,
+    again_at INTEGER,
     UNIQUE (project_id, section, block, url, at_s)
   );
 
@@ -1495,6 +1499,10 @@ ALTER TABLE film_takes ADD COLUMN out_ms INTEGER;
 ALTER TABLE renders ADD COLUMN tz TEXT;
 ALTER TABLE renders ADD COLUMN reframe TEXT;
 ALTER TABLE home_fetch_jobs ADD COLUMN ledger_id TEXT;
+ALTER TABLE home_fetch_jobs ADD COLUMN beat_at INTEGER;
+ALTER TABLE home_fetch_jobs ADD COLUMN again_at INTEGER;
+ALTER TABLE home_fetchers ADD COLUMN pause_until INTEGER;
+ALTER TABLE home_fetchers ADD COLUMN pauses INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE film_talk ADD COLUMN answer TEXT;
 ALTER TABLE film_drawings ADD COLUMN picture TEXT;
 ALTER TABLE film_drawings ADD COLUMN mime TEXT;

@@ -129,6 +129,9 @@ the cut and fills shots (`src/scout-*.ts`). What is left of each is in
   measure the file: that a freeze stops, and that Face Lock holds eyes to two
   pixels. Not in `check`: both want ffmpeg and an encoder running
   (`scripts/check-render.cjs`). Run them when the player or the encoder changes.
+- `npm run check:downloader` — runs the home downloader's program for real, against
+  stand-ins that freeze, crawl, refuse and fall asleep. Windows only: CI runs it
+  there on any change to it, with `-- --broken` to see each guarantee missed.
 - `npm run schema` — rewrites `migrations/schema.sql` from the CREATE
   statements in `src/`. The numbered migrations are hand-written history and
   were never run by anything; this one file is the current shape, and `check`

@@ -17,7 +17,7 @@ import { AGENT_DROP, AGENT_HEAD, AGENT_MAKE, AGENT_ONCE, AGENT_REMAKE, AGENT_SAY
 import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import { agoWords, MAX_TRIES, online, type FetcherStatus } from "../../home-fetch.ts";
+import { agoWords, MAX_TRIES, online, type FetcherStatus, restSays, waitingSays, whyOf } from "../../home-fetch.ts";
 import type { TrashRow } from "../../library-ops.ts";
 import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
 import { ASK_MODES, MODE_DOES, type AskMode } from "../../decide.ts";
@@ -914,7 +914,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
     ? ""
     : `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:${up ? ACCENT.green : st.seenAt ? ACCENT.red : "rgba(236,236,241,0.3)"}"></span>
-        <span data-content class="fetcher-seen" style="font-size:${SIZE.body};font-weight:600">${st.seenAt === null ? "Your computer hasn't asked for work yet." : up ? "Your computer is on and asking for work." : `Your computer last asked for work ${agoWords(st.seenAt, now)}.`}</span>
+        <span data-content class="fetcher-seen" style="flex:0 1 auto;max-width:calc(100% - 18px);font-size:${SIZE.body};font-weight:600;line-height:1.45">${st.seenAt === null ? "Your computer hasn't asked for work yet." : up ? (st.restUntil ? restSays(st.restUntil, now) : "Your computer is on and asking for work.") : st.partway ? waitingSays(st.seenAt, now, true) : `Your computer last asked for work ${agoWords(st.seenAt, now)}.`}</span>
         <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(st.tail ?? "")}${st.version ? ` · program version ${esc(st.version)}` : ""}</span>
       </div>
       <div data-content class="fetcher-week" style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">This week: ${st.done} fetched, ${st.waiting} waiting, ${st.failed} couldn't be fetched (each is tried ${MAX_TRIES} times).</div>
@@ -923,8 +923,8 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
           ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:1px;border-radius:${RADIUS.button};overflow:hidden">${st.recent
               .map(
                 (r) => `<a href="${isMaterialJob(r.section) ? `/p/${esc(r.project_id)}/material?piece=${esc(r.section.slice(9))}` : r.section === "mission" ? `/p/${esc(r.project_id)}/cut?view=footage#outside` : `/p/${esc(r.project_id)}/film/shot?at=${encodeURIComponent(`${r.section}:${r.block}`)}${r.status === "done" ? "" : "#fetch"}`}" style="display:flex;gap:12px;align-items:baseline;padding:8px 12px;background:${C.canvas};text-decoration:none;color:${C.ink}">
-                  <span style="flex:none;width:118px;font-size:${SIZE.meta};color:${r.status === "failed" ? ACCENT.red : r.status === "done" ? ACCENT.green : C.ink70}">${STATE_SAYS[r.status] ?? esc(r.status)}</span>
-                  <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc([r.channel, r.title].filter(Boolean).join(" · ") || r.url)}${r.status === "failed" && r.error ? ` <span style="color:${C.ink45}">${esc(r.error)}</span>` : ""}</span>
+                  <span style="flex:none;width:118px;font-size:${SIZE.meta};color:${r.status === "failed" ? ACCENT.red : r.status === "done" ? ACCENT.green : C.ink70}">${r.status === "claimed" && !up ? "Stopped partway" : STATE_SAYS[r.status] ?? esc(r.status)}</span>
+                  <span data-content style="flex:1;min-width:0;font-size:${SIZE.secondary};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc([r.channel, r.title].filter(Boolean).join(" · ") || r.url)}${r.status === "failed" && r.error ? ` <span style="color:${C.ink45}">${esc(whyOf(r.error))}</span>` : ""}</span>
                   <span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45}">${agoWords(r.created_at, now)}</span>
                 </a>`,
               )

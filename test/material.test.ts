@@ -158,7 +158,7 @@ test("the computer is sent a piece's clip like any other, and its file is the pi
 test("where a clip is, said truly for each way it can be", () => {
   const p = piece({ kind: "clip", url: YT, from_s: 134, to_s: 151 }), job = (o: object) => ({ url: YT, from_s: 124, to_s: 161, seconds: 37, tries: 0, not_before: null, error: null, ...o }) as never;
   assert.equal(clipStands(p, job({ status: "done" }), F, 2000)!.tag, "Fetched, 2:14 to 2:31");
-  assert.match(clipStands(p, job({ status: "failed", error: "Private video" }), F, 2000)!.line, /Private video/);
+  assert.match(clipStands(p, job({ status: "failed", error: "Private video" }), F, 2000)!.line, /The video is private/);
   assert.equal(clipStands(p, job({ status: "queued" }), { ...F, seenAt: 1 }, 10_000_000)!.tag, "Waiting for your computer");
   assert.match(clipStands(p, job({ status: "queued" }), { ...F, seenAt: 1 }, 39 * 3_600_000)!.line, /39 hours ago\. If it’s on, the downloader on it has stopped: sign out of Windows/);
   assert.doesNotMatch(clipStands(p, job({ status: "queued" }), { ...F, seenAt: 1 }, 10 * 60_000)!.line, /stopped/, "ten minutes quiet is a computer asleep");

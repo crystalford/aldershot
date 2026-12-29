@@ -165,6 +165,13 @@ test("a look is handed out once, put back when the computer went quiet, tried th
   await claimLook(db, "u1", T0 + 16 * 60_000);
   await failLook(db, "u1", a.id, "", T0);
   assert.deepEqual([row().status, row().tries, row().error], ["failed", LOOK_TRIES, "It said nothing"]);
+  /* YouTube wanting proof of a person is about the computer: nothing at all is looked up until the wait is over, and then it is. */
+  await newFetcherKey(db, "u5", T0);
+  await askLook(db, "u5", "h5", "words", VID, T0);
+  await askLook(db, "u5", "h6", "search", "a b", T0 + 1);
+  await failLook(db, "u5", (await claimLook(db, "u5", T0))!.id, "ERROR: [youtube] x: Sign in to confirm you’re not a bot.", T0);
+  assert.equal(await claimLook(db, "u5", T0 + 14 * 60_000), null, "the search waits too");
+  assert.ok(await claimLook(db, "u5", T0 + 15 * 60_000));
   /* No captions. */
   await askLook(db, "u1", "h3", "words", OTHER, T0);
   assert.equal(await looksDone(db, "h3"), false);
@@ -191,9 +198,9 @@ test("what a video says, read this week, isn't asked of the computer again for a
 });
 
 test("the program looks things up before it downloads, sends back words and nothing else, and an old one is told to update", async () => {
-  assert.equal(AGENT_VERSION, "3");
+  assert.equal(AGENT_VERSION, "4");
   const ps = agentPs1("https://aldershot.example");
-  for (const s of ["function Run-Look($look)", "'--flat-playlist' '-J' '--no-warnings' '--' $look.ask", "'--skip-download'", "'--write-auto-subs'", "'json3'", "'--' $look.ask", "/fetcher/look/{0}/fail", "'NO WORDS'", "-InFile $file"]) assert.ok(ps.includes(s), s);
+  for (const s of ["function Run-Look($look)", "'--flat-playlist', '-J', '--no-warnings', '--', $look.ask", "'--skip-download'", "'--write-auto-subs'", "'json3'", "'--', $look.ask", "/fetcher/look/{0}/fail", "'NO WORDS'", "-InFile $file"]) assert.ok(ps.includes(s), s);
   assert.ok(ps.indexOf("if ($next.look)") < ps.indexOf("elseif ($next.id)") && ps.indexOf("$next.agent -ne $Version") < ps.indexOf("if ($next.look)"));
   /* The new copy is started by the old one as it closes: it waits for the lock, and doesn't take the old one's still being there for a second program. */
   assert.ok(ps.includes("$mutex.WaitOne(20000)") && ps.includes("AbandonedMutexException") && !ps.includes("[ref]$created"));
