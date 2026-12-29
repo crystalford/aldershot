@@ -23,6 +23,12 @@ test("a part goes after what is there, in the last act, named by its heading; wh
   assert.deepEqual([plan.sections.slice(0, 1), plan.acts, plan.claim], [was.sections, was.acts, was.claim]);
   assert.deepEqual([added, plan.sections[1].id, plan.sections[1].title, plan.sections[1].act], [["s2"], "s2", "The novel", 0]);
   assert.deepEqual([plan.sections[1].blocks.at(0)!, plan.sections[1].blocks.at(-1)!].map((b) => [b.sound.mode, b.dur]), [["breathe", ROOM_IN_S], ["breathe", ROOM_OUT_S]], "with room to arrive and to go");
+  /* One that says what is seen gets no empty shots, and its clips stay on the shots they were written under. */
+  const V = "https://www.youtube.com/watch?v=aaaaaaaaaaa", clips = addToPlan(was, `# On the door\n\n"Get out."\n[clip: The owner | ${V} | 0:10-0:14 | A | free | own sound]\n\n[quiet: The street | ${V} | 0:20-0:24 | A | free]\n[stutter]`);
+  assert.ok(clips.plan.sections.at(-1)!.blocks.every((b) => b.sound.text !== "The picture comes up" && b.sound.text !== "It holds, and goes"));
+  assert.equal(clips.plan.sections.at(-1)!.blocks.length, 2);
+  assert.deepEqual(clips.links.map((l) => [l.section, l.i, l.link.atS]), [[clips.added[0], 0, 10], [clips.added[0], 1, 20]]);
+  assert.deepEqual(clips.over.map((o) => o.i), [1]);
   const twice = addToPlan(plan, "# Three\n\nWords here.\n\n# Four\n\nMore words here.");
   assert.deepEqual(twice.added, ["s3", "s4"]);
   const acts = addToPlan(plan, "Act 2: The machine\n\nThe act has words.");

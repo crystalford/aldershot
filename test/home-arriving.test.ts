@@ -73,11 +73,15 @@ test("the film says how many are in, which is downloading, how many are in front
 
 test("another film's clips in front of this one's count, since the computer takes them in turn", async () => {
   const { raw, db } = fresh();
-  await queueWanted(db, "u1", "first", [want(1, A, 1), want(2, A, 2)], T0 - 5);
+  await queueWanted(db, "u1", "first", [want(1, A, 1), want(2, `${A}x`, 2)], T0 - 5);
   await queueWanted(db, "u2", "theirs", [want(1, A, 1)], T0 - 9);
   await queueWanted(db, "u1", "p", [want(1, B, 1)], T0);
   const a = (await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!;
   assert.equal(a.shots.get("s1:1")!.says, "3rd in line to download", "and nobody else's");
+  /* Its place is its video's: a hundred stretches of one that is in front of it are one ask. */
+  raw.prepare("UPDATE home_fetch_jobs SET url = ? WHERE project_id = 'first'").run(A);
+  assert.equal((await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!.shots.get("s1:1")!.says, "2nd in line to download");
+  raw.prepare("UPDATE home_fetch_jobs SET url = url || 'x' WHERE project_id = 'first' AND block = 2").run();
   assert.match(arrivingStrip("p", a, T0), /Your computer is getting 2 clips for something else first\./);
   raw.prepare("UPDATE home_fetch_jobs SET status = 'claimed' WHERE project_id = 'first' AND block = 1").run();
   assert.equal((await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!.first, 2, "the one being fetched for another film counts too");
