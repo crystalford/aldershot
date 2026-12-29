@@ -201,6 +201,21 @@ test("a moment of a video that is in the film already", () => {
   assert.deepEqual(kinds(film(them(at("a", 10)), them(at("a", 15.5)), them(at("a", 30)))), [], "straight on from it is not the same moment");
 });
 
+test("ACCEPTANCE: in a film of 250 clips, two that use the same seconds of the same video are both named, whichever way its link is written and whether they are alone or under a line with others", () => {
+  const find = (id: string, atS: number, how = 0) => ({ find: { url: how ? `https://youtu.be/${id}?t=9` : `https://www.youtube.com/watch?v=${id}`, source: "", atS } as never }), id = (k: number) => `v${String(k).padStart(10, "0")}`;
+  const cut = (v: string, atS: number, more = {}) => ({ image: `/media/${v}.mp4`, credit: null, video: true, from: 0, told: { url: `https://www.youtube.com/watch?v=${v}`, atS }, ...more });
+  const under = (dur: number, ...cuts: object[]) => over({ look: "picture", dur, montage: { cuts } } as never);
+  const shots = Array.from({ length: 250 }, (_, i) => them({ dur: 6, ...find(id(i % 60), Math.floor(i / 60) * 20) }));
+  assert.deepEqual(pictureLints(film(...shots)).filter((f) => f.kind === "again"), [], "four stretches of one video, none of them the same");
+  shots[200] = them({ dur: 6, ...find(id(3), 3, 1) });
+  shots[220] = under(9, cut(id(5), 200), cut(id(7), 22), cut(id(5), 200.5));
+  shots[230] = under(9, cut(id(8), 300), cut(id(8), 303), cut(id(8), 306));
+  shots[240] = under(9, cut(id(9), 0, { view: { drain: 0.1 } }), cut(id(10), 400), { image: "/media/a.jpg", credit: null });
+  const f = one(film(...shots), "again");
+  assert.deepEqual(f.items.map((i) => [i.ref, i.note]), [["s1:200", "the same as scene 1, shot 4"], ["s1:220", "the same as scene 1, shot 68"], ["s1:220", "the same as another clip under this line"]]);
+  assert.match(JSON.stringify(f), /"3 clips use a moment/);
+});
+
 test("a clip is named by what is said on it, and a drawing by what it shows", () => {
   const clip = (i: number, text: string) => ({ section: "s1", sceneTitle: "", sceneN: 1, shot: i, shots: 1, startS: 0, dur: 10, look: "clip", what: "From the film", clip: { src: "a.mp4", durS: 60, fromS: 0, sound: false, view: { box: [0, 0, 1, 1], closer: [0.2, 0.4, 0.6, 0.8] } }, sound: { mode: "vo", says: "", text, take: null } } as never);
   const items = pictureLints([clip(1, "They were too sad, or too late.")]).flatMap((f) => f.items);
