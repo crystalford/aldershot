@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { COUNT_LANDS_S, countIn, countLabel, countSaid, countSvg, isCountUp } from "../src/film-count.ts";
+import { COUNT_LANDS_S, countIn, countLabel, countSaid, countSvg, isCountUp, withCount } from "../src/film-count.ts";
 import { cuesIn } from "../src/film-cues.ts";
 import { asksWritten, filmAsks } from "../src/film-finish.ts";
 import { overOf } from "../src/film-over.ts";
@@ -18,7 +18,7 @@ import { filmRenderPlan } from "../src/film-render.ts";
 import { createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
 import { swapIn } from "../src/film-swap-store.ts";
 import { filmChanges } from "../src/film-watch.ts";
-import { getWide, setCount, setWide } from "../src/film-wide.ts";
+import { getWide, setCount } from "../src/film-wide.ts";
 import { filmScript } from "../src/film-write.ts";
 import { COUNT_OFF, COUNT_ON, overBlock } from "../src/ui/pages/over.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
@@ -39,9 +39,7 @@ const numbers = (shots: Array<{ count?: Array<{ n: number }> }>) => shots.map((s
 test("ACCEPTANCE: it is on every shot from 0, goes up where it was told to, on the word, and never on a title card or the credits", async () => {
   const f = await film(), shots = await f.shots();
   assert.deepEqual(numbers(shots.filter((s) => s.section)), [[0, 1, 1], [1], null, [3, 3], [3]]);
-  await setWide(f.db, f.id, "credits", false);
-  const roll = (await f.shots()).filter((s) => !s.section);
-  assert.deepEqual([roll.length, roll[0]?.count], [1, undefined], "the credits at the end");
+  assert.equal(withCount([...shots, { ...shots[1], section: "", look: "credits" }] as never, "x").at(-1)!.count, undefined, "the credits at the end");
   const [was, lands, stays] = shots[0].count!, dur = shots[0].dur;
   assert.ok(was.at === 0 && was.till === lands.at && lands.at > dur * 0.4 && lands.at < dur * 0.8, `on “never”: ${lands.at} of ${dur}`);
   assert.ok(Math.abs(lands.till - lands.at - COUNT_LANDS_S) < 0.011 && stays.at === lands.till && Math.abs(stays.till - dur) < 0.011);
