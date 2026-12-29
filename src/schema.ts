@@ -380,6 +380,43 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, r2_key, spot)
    )`,
 
+  /* A name that is to be kept out of a film (src/film-names.ts), every time it was found in a clip, and what has been gone through for it. */
+  `CREATE TABLE IF NOT EXISTS film_names (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     ways TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     off_at INTEGER,
+     PRIMARY KEY (project_id, name)
+   )`,
+  `CREATE TABLE IF NOT EXISTS film_name_hits (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     r2_key TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     from_s REAL NOT NULL,
+     till_s REAL NOT NULL,
+     unsure INTEGER NOT NULL DEFAULT 0,
+     places TEXT,
+     tall REAL,
+     text TEXT,
+     answer TEXT,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_name_hits_by_project ON film_name_hits(project_id, r2_key)`,
+  `CREATE TABLE IF NOT EXISTS film_name_looks (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     r2_key TEXT NOT NULL,
+     from_s REAL NOT NULL,
+     till_s REAL NOT NULL,
+     heard INTEGER NOT NULL,
+     error TEXT,
+     at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_name_looks_by_project ON film_name_looks(project_id)`,
+
   /* A small copy of a film, made to be looked at and listened to before it is exported (src/film-check.ts): what the film was, where the copy is, and how loud it is. */
   `CREATE TABLE IF NOT EXISTS film_checks (
      id TEXT PRIMARY KEY,

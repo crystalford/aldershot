@@ -42,6 +42,7 @@ import { runFilmWords } from "./film-words.ts";
 import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runFilmFaces } from "./film-faces.ts";
+import { runFilmNames } from "./film-names-store.ts";
 import { runFilmDraw } from "./film-drawings.ts";
 import { loopStep } from "./loop-run.ts";
 import { runDepth } from "./film-depth.ts";
@@ -184,6 +185,8 @@ export type JobMessage =
   | { type: "film-words"; jobId: string; userId: string; projectId: string }
   /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
   | { type: "film-faces"; jobId: string; userId: string; projectId: string }
+  /* Going through a film's clips for a name that is to be kept out of it (src/film-names-store.ts). */
+  | { type: "film-names"; jobId: string; userId: string; projectId: string }
   /* Measuring the light in a film's clips, for matching them (src/film-light.ts). */
   | { type: "film-light"; jobId: string; userId: string; projectId: string }
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
@@ -555,6 +558,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "faces", ref_id: msg.projectId });
+        await env.JOBS.send({ ...msg, jobId: next.id });
+      }
+      return;
+    }
+    case "film-names": {
+      await startJob(env.DB, msg.jobId, "listening for the names");
+      const got = await runFilmNames(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `went through ${n} of ${of} clips`));
+      await finishJob(env.DB, msg.jobId);
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "names", ref_id: msg.projectId });
         await env.JOBS.send({ ...msg, jobId: next.id });
       }
       return;

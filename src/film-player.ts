@@ -63,6 +63,7 @@ import { isTitleCard, titleDrawing, withTitles } from "./film-title.ts";
 import { cardDrawing, lineDrawing, type Drawing, type Shown } from "./sketch.ts";
 import { findDrawing } from "./find-card.ts";
 import { withJoins } from "./film-joins.ts";
+import { withNamesOut, type KeptOut, type NameHit } from "./film-names.ts";
 import { withScenes, type FilmScene, type Stage } from "./film-staged.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
@@ -753,9 +754,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[] }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; names?: { names: KeptOut[]; hits: NameHit[] } }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []);
+  return withNamesOut(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.names);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

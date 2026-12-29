@@ -61,6 +61,8 @@ import { makePile } from "./pile-store.ts";
 import { fmt } from "./rules.ts";
 import { wrote } from "./connect-auth.ts";
 import { findLine } from "./find-line.ts";
+import { NAMES_MOST, namesWritten } from "./film-names.ts";
+import { addName, askNames, nameRows, namesOut, namesToLook, type NamesAsk } from "./film-names-store.ts";
 import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
 
@@ -104,6 +106,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("list_versions", "Every version of a film", "The film as it was before each change of its script, newest first: when, how long, its sections. Give version to read the whole script of one. Look here when the person asks where something went.", { film_id: FILM_ID, version: str("A version's id from this list, to read its script. Optional.") }, ["film_id"], false),
   def("go_back_to", "Go back to a version", "Makes the film what it was in one of its versions, with the clips and pictures that were on it. The film as it is now is kept as a version too. Tell the person which one first.", { film_id: FILM_ID, version: str("The version's id, from list_versions.") }, ["film_id", "version"], true),
   def("copy_film", "Copy a film", "Makes a separate film that starts as a copy of this one, clips and all, so another way of cutting it can be tried and this one stays as it is. Do this before replacing something the person may want to keep. Give version to copy an earlier one.", { film_id: FILM_ID, title: str("What to call the copy. Optional."), version: str("A version's id from list_versions. Optional.") }, ["film_id"], true),
+  def("keep_name_out", "Keep a name out of a film", "Looks for a person's name in every clip of a film, said or on the screen, so it can be bleeped and covered. The person says yes or no to each place on the film's own page: nothing is touched until they do, and you can't answer for them. The first call starts the looking, which takes some minutes in a long film. Call it again with the same name for what has been found.", { film_id: FILM_ID, name: str("The name, with a comma between the ways one person is said or written: Janice, Jan, Janice Weir.") }, ["film_id", "name"], true),
   def("start_collecting", "Start collecting", "Makes a new project with no script, to collect material in. add_to_film writes its first part of a script when there is one.", { title: str("What it is called, for now.") }, ["title"], true),
   def("read_material", "Read what has been collected", "Everything collected for a project, newest first (clips, quotes, figures, links, notes, questions), and what Aldershot's Scout found for it. Read this before writing or changing its script.", { film_id: str("The project's id, from list_films.") }, ["film_id"], false),
   def("add_material", "Save to a project's material", "Saves clips, quotes, figures, links, notes or questions to a project, for the person and Scout to see. A piece that is there already isn't saved again. Give a quote whole and exactly as it was said or written.", {
@@ -161,7 +164,7 @@ export function swapSays(s: SwapSeen): string {
 
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: CheckAsk) => Promise<void>) | null = null): McpServer {
+export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: CheckAsk | NamesAsk) => Promise<void>) | null = null): McpServer {
   const link = (id: string) => `${origin}/p/${id}/film`;
   const film = async (a: Record<string, unknown>) => {
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
@@ -426,6 +429,24 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!copy) return no("The copy couldn't be made. If you gave a version, check its id with list_versions.");
       await wrote(db, userId, grant, "copy_film", `Copied “${f.project.title}” as “${copy.title}”`, copy.id);
       return say(`“${copy.title}” (id ${copy.id}) is a separate film now, the same as “${f.project.title}”${given(a, "version", 64) ? " was in that version" : ""}, with its clips. Changing one doesn't change the other.\n${[await fetching(copy.id), link(copy.id)].filter(Boolean).join("\n")}`);
+    },
+    async keep_name_out(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      if (!make) return no("Clips can't be gone through just now.");
+      const had = (await namesOut(db, f.project.id)).names, got = await addName(db, f.project.id, given(a, "name", 200));
+      if ("problem" in got) return no(got.problem === "none" ? "It needs a name of two letters or more." : `A film can keep ${NAMES_MOST} names out, and this one does already. The person can stop looking for one on its page: ${origin}/p/${f.project.id}/film/names`);
+      if (!had.some((n) => n.name === got.name)) await wrote(db, userId, grant, "keep_name_out", `Started looking for a name to keep out of “${f.project.title}”`, f.project.id);
+      const now = await filmNow(db, f.project.id, f.plan), out = now.names!, left = namesToLook(now, out).filter((x) => x.names.some((n) => n.name === got.name)).length, rows = nameRows(now).filter((r) => r.hit.name === got.name), mine = namesWritten(shotsNow(now), out.names.filter((n) => n.name === got.name));
+      if (left) await askNames(db, (m) => make(m as NamesAsk), userId, f.project.id, now);
+      const each = (kind: "said" | "seen", what: string): string => { const rs = rows.filter((r) => r.hit.kind === kind), sure = rs.filter((r) => !r.hit.unsure); return rs.length ? `${what} in ${count(sure.length, "place")}${rs.length > sure.length ? `, and ${rs.length - sure.length} less likely` : ""}:\n${[...sure, ...rs.filter((r) => r.hit.unsure)].slice(0, 40).map((r) => `- Shot ${r.n}, at ${fmt(Math.floor(r.at))}${r.hit.unsure ? ", less likely" : ""}${r.hit.answer === "yes" ? `, ${kind === "said" ? "bleeped" : "covered"}` : r.hit.answer === "no" ? ", left as it is" : ""}`).join("\n")}${rs.length > 40 ? `\n- and ${rs.length - 40} more` : ""}` : ""; };
+      return say([
+        left ? `${count(left, "clip")} still to go through for “${got.name}”. Call this again in a few minutes.` : rows.length ? `Every clip has been gone through for “${got.name}”.` : `“${got.name}” wasn't found in any clip.`,
+        each("said", "Said"), each("seen", "On the screen"),
+        mine.length ? `And written by them:\n${mine.slice(0, 20).map((w) => `- Shot ${w.n}: ${w.how === "said" ? "the narrator says it, so the line has to be changed" : "it is in words on the screen"}`).join("\n")}` : "",
+        rows.some((r) => !r.hit.answer) ? `The person says yes or no to each here, and nothing is bleeped or covered until they do: ${origin}/p/${f.project.id}/film/names` : "",
+        "It can miss one that is shouted over or hard to read, so tell them to listen through before the film goes out.",
+      ].filter(Boolean).join("\n\n"));
     },
     async start_collecting(a) {
       const title = given(a, "title", 140).trim();

@@ -208,6 +208,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   "film-depth": { quick: "one picture's depth, one model call" },
   "film-words": { in: "src/queue.ts" },
   "film-faces": { in: "src/queue.ts" },
+  "film-names": { in: "src/queue.ts" },
   "film-light": { in: "src/queue.ts" },
   "film-reel": { in: "src/film-reels.ts" },
   "film-rhythm": { in: "src/film-rhythm-store.ts" },

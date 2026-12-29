@@ -197,6 +197,9 @@ import type { GenRoom } from "./film-direction.ts";
 import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
+import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesToLook, namesWaiting } from "./film-names-store.ts";
+import { namesWritten } from "./film-names.ts";
+import { renderNames } from "./ui/pages/film-names.ts";
 import { askFaces } from "./film-faces.ts";
 import { ahead, readAhead, timing } from "./read-ahead.ts";
 import { askLight } from "./film-light.ts";
@@ -2542,6 +2545,8 @@ app.get("/p/:id/film", async (c) => {
   await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
+  /* And one that hasn't been gone through for a name the film keeps out is (src/film-names-store.ts). */
+  await askNames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   /* And a post its script names is read from where it was posted (src/film-posts.ts): on the film as the page opens, or a moment after when X is slow. */
   if (postsToRead(now.film, now.drawings).length) {
     const reading = readPosts(c.env.DB, project.id, now.film, now.drawings).catch(() => 0);
@@ -3727,6 +3732,39 @@ const goThroughRhythm = async (c: Ctx, userId: string, projectId: string, id: st
   await dispatch(c.env, c.executionCtx, { type: "film-rhythm", jobId: job.id, userId, projectId, id });
 };
 /**
+ * A NAME KEPT OUT OF A FILM (src/film-names-store.ts, decision 166): the page,
+ * a name given to it, and a yes or a no to each place it is found.
+ */
+app.get("/p/:id/film/names", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  const plan = project && (await getFilmPlan(c.env.DB, project.id));
+  if (!project || !plan) return c.notFound();
+  const now = await filmNow(c.env.DB, project.id, plan), out = now.names ?? { names: [], hits: [], looks: [] }, left = namesToLook(now, out);
+  if (left.length) await askNames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
+  const going = left.length ? await jobNow(c.env.DB, "names", project.id) : null;
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Names", email: user.email }, renderNames({
+    projectId: project.id, names: out.names, rows: nameRows(now), written: namesWritten(shotsNow(now), out.names), left: left.length, of: namesToLook(now, { names: out.names, looks: [] }).length,
+    failed: new Set(out.looks.filter((l) => l.error).map((l) => l.key)).size, step: going?.running ? going.step : null, problem: c.req.query("why") ?? null, asked: (c.req.query("name") ?? "").slice(0, 200),
+  })));
+});
+app.post("/p/:id/film/names", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project || !(await getFilmPlan(c.env.DB, project.id))) return c.notFound();
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : ""), here = `/p/${project.id}/film/names`, say = text("say");
+  if (text("do") === "answer") return c.json({ kept: await answerNames(c.env.DB, project.id, text("ids").split(",").filter(Boolean).slice(0, 5000), say === "yes" || say === "no" ? say : null) });
+  if (text("do") === "drop") await dropName(c.env.DB, project.id, text("name"));
+  else if (text("do") === "again") await namesAgain(c.env.DB, project.id);
+  else {
+    const got = await addName(c.env.DB, project.id, text("name"));
+    if ("problem" in got) return c.redirect(`${here}?why=${got.problem}`, 303);
+  }
+  return c.redirect(here, 303);
+});
+/**
  * CUT IT LIKE THIS ONE (src/film-rhythm-store.ts, decision 146): the page, a
  * video given to it by its link or as a file, and what of it is put on the
  * film.
@@ -4204,6 +4242,7 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
     await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, j.project_id, after).catch(() => false);
     await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, j.project_id, after).catch(() => false);
     await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, j.project_id, after).catch(() => false);
+    await askNames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, j.project_id, after).catch(() => false);
   }
   return c.json({ ok: true, line: `${done.line} ${put.why}` });
 });
@@ -5092,6 +5131,7 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
     claims: now.wide.facts ? claimsOf(now.film, now.rules) : [],
     wide: now.wide,
     unread,
+    ...(now.names ? { names: { waiting: namesWaiting(now), left: namesToLook(now, now.names).length, failed: new Set(now.names.looks.filter((l) => l.error).map((l) => l.key)).size } } : {}),
     shots: shotsNow(now),
     voice: voiceInFilm(now.takes),
     /* How loud the newest finished render came out: the check's Sound line. */

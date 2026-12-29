@@ -196,6 +196,8 @@ export type JobType =
   | "words"
   /* Finding the faces in a film's clips (src/film-faces.ts): the same machine, a few seconds a clip. */
   | "faces"
+  /* Listening and looking for a name in a film's clips (src/film-names-store.ts): the same machine, a minute a clip at most. */
+  | "names"
   /* Measuring the light in a film's clips (src/film-light.ts): the same machine, a second a clip. */
   | "light"
   /* Sketch drawing a film's shots: one small model call a shot, and none for

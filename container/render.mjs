@@ -35,6 +35,7 @@ import { createServer } from "node:http";
 import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
+import { namesHandler } from "./names.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { shotMeter, FPS as SHOT_FPS, W as SHOT_W, H as SHOT_H } from "./shots.mjs";
@@ -2880,6 +2881,8 @@ createServer(async (req, res) => {
   if (path === "/faces") return facesOf(body, res);
   /* Where a thing pointed at is, for what is on it to stay on it (pointmap.py). */
   if (path === "/points") return facesOf(body, res, true);
+  /* Every place a name is said or shown in a clip, for a person to say yes to (names.mjs). */
+  if (path === "/names") return namesHandler(body, res, json, jsonError);
   /* Whoever is in it, cut out of it, for words to stand behind them (cutout.py). */
   if (path === "/cutout") return cutoutOf(body, res);
   if (path === "/light") return lightOf(body, res);

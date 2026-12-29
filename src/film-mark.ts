@@ -69,7 +69,7 @@ export interface MarkedOn {
 }
 const W = 960, H = 540;
 /** How much closer the picture is `u` of the way through the shot, and where a point that was at `x`, `y` (parts of the screen) has gone. The same sum as the picture's own framing (src/film-player.ts, reelView). */
-const moved = (o: MarkedOn, u: number, x: number, y: number): [number, number, number] => {
+export const moved = (o: MarkedOn, u: number, x: number, y: number): [number, number, number] => {
   const p = 1 + o.push * Math.max(0, Math.min(1, u)), j = Math.pow(1.18, o.closer.filter((c) => u >= c).length);
   const px = 0.5 + (x - 0.5) * p, py = 0.5 + (y - 0.5) * p;
   return [0.5 + (px - 0.5) * j, 0.25 + (py - 0.25) * j, p * j];
@@ -83,11 +83,11 @@ function shown(o: MarkedOn, s: number, file: number): [number, number, number, n
   return [l0 + (bw - w) / 2, t0 + (bh - h) * 0.4, w, h];
 }
 /** A place in the file, on the screen, and how many of the screen's heights one of the file's is. */
-function onto(o: MarkedOn, s: number, file: number, fx: number, fy: number): [number, number, number] {
+export function onto(o: MarkedOn, s: number, file: number, fx: number, fy: number): [number, number, number] {
   const [l, t, w, h] = shown(o, s, file), pl = o.place ?? [0, 0, 1, 1];
   return [pl[0] + ((fx - l) / w) * (pl[2] - pl[0]), pl[1] + ((fy - t) / h) * (pl[3] - pl[1]), (pl[3] - pl[1]) / h];
 }
-const secondOf = (o: MarkedOn, t: number): number => (o.still ? o.from : o.from + t * o.rate);
+export const secondOf = (o: MarkedOn, t: number): number => (o.still ? o.from : o.from + t * o.rate);
 
 /** Where the face is on the screen at a moment, and how tall it is there, or null where it isn't known. */
 function faceOn(o: MarkedOn, t: number): [number, number, number] | null {

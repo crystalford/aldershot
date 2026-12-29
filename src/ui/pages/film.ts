@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { NAMES_TO } from "./film-names.ts";
 import { renderWatch, watchParts } from "./film-watch.ts";
 import type { WatchFilm } from "../../film-watch.ts";
 import { ROOMS, type Room } from "../../film-pace.ts";
@@ -457,7 +458,8 @@ const ROOM_NAME: Record<Room, string> = { tight: "Tight", usual: "Usual", loose:
 function roomRow(projectId: string, on: Room | null): string {
   return `<div id="room" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${ROOM_HEAD}</div>
     <form method="post" action="/p/${esc(projectId)}/film/room" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${ROOMS.map((r) => `<button type="submit" name="room" value="${r}" aria-pressed="${r === on}" style="min-height:34px;padding:0 14px;border:none;border-radius:8px;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;background:${r === on ? C.ink : C.pill};color:${r === on ? C.canvas : C.ink}">${ROOM_NAME[r]}</button>`).join("")}</form>
-    <a href="/p/${esc(projectId)}/film/rhythm" style="display:inline-block;margin-top:12px;font-size:13px;color:${C.ink70};text-decoration:underline;text-underline-offset:3px">${RHYTHM_TO}</a></div>`;
+    <a href="/p/${esc(projectId)}/film/rhythm" style="display:inline-block;margin-top:12px;font-size:13px;color:${C.ink70};text-decoration:underline;text-underline-offset:3px">${RHYTHM_TO}</a></div>
+    <a href="/p/${esc(projectId)}/film/names" style="display:block;margin-top:10px;padding:13px 14px;border-radius:10px;background:#141418;font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${NAMES_TO}</a>`;
 }
 
 /** The six finishes, each a small picture of what it does to one frame, under the house look they are of. */

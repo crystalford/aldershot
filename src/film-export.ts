@@ -74,7 +74,7 @@ export interface Check {
   state: "ok" | "look" | "stop";
   line: string;
   /** The fix that matters first: what to press, and which shot it is about. */
-  fix: { label: string; to: "shot" | "booth" | "claim" | "rules" | "receipts" | "read"; ref?: BlockRef } | null;
+  fix: { label: string; to: "shot" | "booth" | "claim" | "rules" | "receipts" | "read" | "names"; ref?: BlockRef } | null;
 }
 
 export interface ExportParts {
@@ -90,6 +90,8 @@ export interface ExportParts {
   music?: { name: string; durMs: number | null } | null;
   /** With "read every line that names someone" on: how many such lines are still to read (src/film-review.ts). */
   unread?: number;
+  /** Where it keeps a name out (src/film-names.ts): places nobody has said yes or no to, clips not gone through yet, and ones that couldn't be. */
+  names?: { waiting: number; left: number; failed: number };
 }
 
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
@@ -162,6 +164,11 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
       : `Nothing generated, so nothing to label.${p.wide.strict ? " The film is set to Strict: nothing generated goes over a claim." : ""}`,
     fix: null,
   });
+  if (p.names) {
+    const { waiting, left, failed } = p.names, of = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
+    const says = [left ? `${of(left, "clip hasn’t", "clips haven’t")} been gone through yet.` : "", waiting ? `${of(waiting, "place", "places")} where it was found ${waiting === 1 ? "is" : "are"} waiting for a yes or a no.` : "", failed ? `${of(failed, "clip", "clips")} couldn’t be gone through.` : ""].filter(Boolean);
+    out.push({ name: "Names kept out", state: says.length ? "look" : "ok", line: says.join(" ") || "Every place one was found has been answered.", fix: { label: says.length ? "Go through them" : "See them", to: "names" } });
+  }
   out.push({ name: "Captions", state: "ok", line: "A subtitle file goes with it, timed to your lines.", fix: null });
   /* The canvas's Sound line, "measured on the render itself" — so it says so only once there is one. */
   if (p.sound) {
