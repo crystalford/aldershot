@@ -121,10 +121,13 @@ test("hours of footage and storage don't stop somebody with a balance, and they 
 test("keeping the files is taken a day at a time, once a day, from the month after they came, and only while something is left", async () => {
   const { db, raw } = setup();
   await addMoney(db, { userId: "ann", usd: 15, ref: "k", at: NOW - 60 * DAY });
-  const file = (id: string, who: string, gb: number, at: number) => raw.prepare("INSERT INTO sources (id, user_id, title, kind, bytes, created_at) VALUES (?, ?, 't', 'upload', ?, ?)").run(id, who, gb * 1e9, at);
+  const file = (id: string, who: string, gb: number, at: number) => raw.prepare("INSERT INTO sources (id, user_id, title, origin, r2_key, bytes, created_at) VALUES (?, ?, 't', 'upload', 'k', ?, ?)").run(id, who, gb * 1e9, at);
   file("old", "ann", 100, NOW - 31 * DAY); file("new", "ann", 500, NOW - 2 * DAY); file("theirs", "sub", 100, NOW - 90 * DAY);
   assert.equal(await chargeKeeping(db, NOW), 1);
   assert.equal(await chargeKeeping(db, NOW + 3_600_000), 0, "the next hour's sweep finds the day done");
+  /* Somebody who added money and then took a plan has storage in the plan. */
+  await addMoney(db, { userId: "sub", usd: 15, ref: "k2", at: NOW - 60 * DAY });
+  assert.equal(await chargeKeeping(db, NOW + 60_000), 0);
   const rows = raw.prepare("SELECT user_id, cost_usd FROM usage_events WHERE job_type = 'keeping'").all() as Array<{ user_id: string; cost_usd: number }>;
   assert.deepEqual(rows.map((r) => r.user_id), ["ann"]);
   assert.equal(Math.round(rows[0].cost_usd * 30 * 1000) / 1000, 1.5, "a hundred gigabytes is a dollar and a half a month");
