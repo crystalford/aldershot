@@ -166,6 +166,8 @@ export type JobType =
   | "render"
   /* A small copy of a film, to check before it is exported (src/film-check.ts). */
   | "film-check"
+  /* A day of keeping an account's files, past the month they came with (src/balance.ts). */
+  | "keeping"
   | "shorts"
   | "proxy"
   | "tts"

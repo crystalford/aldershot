@@ -75,7 +75,8 @@ import { ulid } from "./id.ts";
 import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
 import { type Project, blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
-import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
+import { addMoney, balanceOf, chargeKeeping, isAdd, payFirst, wentOn } from "./balance.ts";
+import { addMoneyUrl, applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
 import { beatId, moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
@@ -6004,7 +6005,7 @@ app.post("/film/draft", async (c) => {
   const show = (d: Parameters<typeof renderFilmNew>[0], status: 200 | 400 | 402 | 503 = 200) =>
     c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ topic, told: toldAsked(f.told), ...d })), status);
   /* A model call the person asked for: the same brake as the others (a free account's is the brake itself, src/spend.ts). */
-  const limit = await underAsk(c.env.DB, user.id);
+  const limit = await underAsk(c.env.DB, user.id, Date.now(), payFirst(c.env));
   if (!limit.allowed) return show({ topicProblem: limit.says }, 402);
   const out = await draftFilm(c.env, user.id, topic);
   if ("problem" in out) return show({ topicProblem: out.problem }, out.problem === DRAFT_PROBLEMS.away ? 503 : 400);
@@ -10047,7 +10048,7 @@ app.post("/api/beats/:id/write", async (c) => {
   if (!space.moments.length) return c.json({ error: NOTHING_TO_GO_ON }, 422);
 
   /* A model call the person asked for: the same brake as a generated voice (a free account's is the brake itself, src/spend.ts). */
-  const limit = await underAsk(c.env.DB, user.id);
+  const limit = await underAsk(c.env.DB, user.id, Date.now(), payFirst(c.env));
   if (!limit.allowed) return c.json({ error: limit.says }, 402);
 
   const out = await writeThreadLine(c.env, user.id, {
@@ -11059,6 +11060,22 @@ app.post("/api/billing/plan", async (c) => {
   }
 });
 
+/** Money that isn't, for trying the balance on one's own machine: only where signing in is pretend as well. */
+const pretends = (env: Env): boolean => env.PRETEND_MONEY === "on" && Boolean(env.DEV_LOGIN_EMAIL);
+
+/** ADD MONEY (src/balance.ts): a plain form that leads to Stripe's page. What was paid is believed when Stripe's webhook says so. */
+app.post("/api/balance/add", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), usd = Number((await c.req.parseBody()).usd);
+  if (!payFirst(c.env) || !isAdd(usd)) return c.redirect("/settings#balance", 303);
+  if (pretends(c.env)) {
+    await addMoney(c.env.DB, { userId: user.id, usd, ref: `pretend:${ulid()}` });
+    return c.redirect("/settings#balance", 303);
+  }
+  if (!billingReady(c.env)) return c.redirect("/settings#balance", 303);
+  return c.redirect(await addMoneyUrl(c.env, user, c.env.APP_ORIGIN || new URL(c.req.url).origin, usd), 303);
+});
+
 /** Manage or cancel an existing subscription, on Stripe's own portal. */
 app.post("/api/billing/portal", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -11653,6 +11670,9 @@ app.get("/settings", async (c) => {
         },
         meters,
         limit: { usd: limit.capUsd, chargedUsd: limit.spentUsd, free },
+        balance: user.plan === "balance" || (free && payFirst(c.env))
+          ? { ...(await balanceOf(c.env.DB, user.id)), went: await wentOn(c.env.DB, user.id, since), canAdd: payFirst(c.env) && (pretends(c.env) || billingReady(c.env)), pretend: pretends(c.env), added: c.req.query("added") === "1" }
+          : null,
         cost,
         /*
          * Owner-only: whether this product is working is a fact about our
@@ -12433,6 +12453,13 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     }
   } catch (err) {
     console.error(`[canary] the check itself threw: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* A day of keeping what an account with a balance has here (src/balance.ts). Once a day, however often this runs. */
+  try {
+    await chargeKeeping(env.DB);
+  } catch (err) {
+    console.log(`[sweep] keeping: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   /* A kept copy each week, for the films whose makers switched it on and that have changed since their last render (src/film-keep.ts): one film a sweep. */

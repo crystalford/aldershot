@@ -68,7 +68,7 @@ test("ACCEPTANCE: a free account's work stops when it has cost us a dollar, the 
   /* What the paying account's refusal says is untouched. */
   assert.match(capVerdict({ spentUsd: 500, capUsd: 400 }).says, /as far as your monthly limit lets it go\. Nothing else will run until you raise it in Settings\.$/);
   assert.match(capVerdict({ spentUsd: 500, capUsd: 400, free: false }).says, /raise it in Settings/);
-  assert.equal(src("src/queue.ts").match(/const cap = await underCap\(env\.DB, msg\.userId\);\s*if \(!cap\.allowed\) \{\s*await failJob\(env\.DB, msg\.jobId, cap\.says\);\s*return;/)?.length, 1, "and it is the dispatcher that asks, in front of every job");
+  assert.equal(src("src/queue.ts").match(/const cap = await underCap\(env\.DB, msg\.userId, Date\.now\(\), payFirst\(env\)\);\s*if \(!cap\.allowed\) \{\s*await failJob\(env\.DB, msg\.jobId, cap\.says\);\s*return;/)?.length, 1, "and it is the dispatcher that asks, in front of every job");
 });
 
 test("ACCEPTANCE: every free account together stops at five dollars, so a crowd trying it is never a bill; nobody who pays is stopped by it or counted in it, nor the owner", async () => {
@@ -126,7 +126,7 @@ test("a model call asked for in the request is the brake's question for a free a
   ran("paid", "tts", DEFAULT_LIMIT_USD / CHARGE_MULTIPLE);
   assert.match((await underAsk(db, "paid", NOW)).says, /raise it in Settings/);
   const index = src("src/index.ts");
-  assert.equal((index.match(/const limit = await underAsk\(c\.env\.DB, user\.id\);/g) ?? []).length, 2, "drafting a script and writing a line");
+  assert.equal((index.match(/const limit = await underAsk\(c\.env\.DB, user\.id, Date\.now\(\), payFirst\(c\.env\)\);/g) ?? []).length, 2, "drafting a script and writing a line");
 });
 
 test("Settings says it: no limit to set on a free account, and what its work has cost to run against the dollar", () => {
