@@ -9,7 +9,7 @@
  */
 
 import { OVER_SAYS } from "./film-over.ts";
-import { LINGER_S, MUSIC_HERE, type MusicHere, hasWords, type ClipLook, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { BEST_MOST, LINGER_S, MUSIC_HERE, type MusicHere, hasWords, type ClipLook, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { addFilmTake, filmTakes, readsIn, takeRules, type FilmTake } from "./film-takes.ts";
@@ -17,7 +17,7 @@ import type { TakeVoice } from "./film-voices.ts";
 import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
 import { OPENING_SAMPLE } from "./sample-scene2.ts";
 import { needsDepth } from "./depth-move.ts";
-import { CLIP_KINDS, clipOf, clipRules, clipSoundAt, filmClips, isPhoto, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
+import { ontoBest, CLIP_KINDS, clipOf, clipRules, clipSoundAt, filmClips, isPhoto, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
 import { huntRuns } from "./film-hunt-run.ts";
@@ -499,15 +499,26 @@ export async function setClipMark(db: D1Database, projectId: string, plan: FilmP
 
 /** Hold the faces in a shot's clips, or don't (decision 114). Said on the link they came by, which is what the script reads, and on the file itself where there is no link. */
 export const setClipFace = (db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now()): Promise<boolean> => setAllClips(db, projectId, plan, ref, "face", on, now);
+/** Start a shot's clips on the best moment of the face in them, or where they were told to (decision 161). With `cut`, only that one of them, and on its `n`th best. One that is heard starts on its words. */
+export async function setClipBest(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now(), one?: { cut: number; n: number }): Promise<boolean> {
+  const c = clipOf(await filmClips(db, projectId), ref);
+  if (!c || c.ownSound) return false;
+  if (!one) return setAllClips(db, projectId, plan, ref, "best", on, now);
+  const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link, n = Math.max(1, Math.min(BEST_MOST, Math.round(one.n)));
+  if (!link || !c.stock) return setAllClips(db, projectId, plan, ref, "best", on, now, false, n);
+  const say = <T extends { look?: ClipLook }>(l: T, k: number): T => (k === one.cut ? { ...l, look: { ...l.look, best: n } } : l);
+  await addFilmRule(db, projectId, linkRule(plan, { ...ref, link: { ...say(link, 0), ...(link.then ? { then: link.then.map((l, k) => say(l, k + 1)) } : {}) } }), plan.acts.length, now);
+  return true;
+}
 /** All of a line's clips on at once, or one after another (decision 119). Only a line with several, all by link, has a script to say it in. */
 export async function setClipsBeside(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now(), /** From side to side, where there are two (decision 156). */ swing = false): Promise<boolean> {
   const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
   return link?.then?.length && ![link, ...link.then].some((l) => l.look?.freeze || l.look?.place || l.look?.cover) ? (!swing || link.then.length === 1) ? setAllClips(db, projectId, plan, ref, "beside", on, now, swing) : false : false;
 }
-async function setAllClips(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, key: "face" | "beside", on: boolean, now: number, swing = false): Promise<boolean> {
+async function setAllClips(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, key: "face" | "beside" | "best", on: boolean, now: number, swing = false, best = 1): Promise<boolean> {
   const clips = await filmClips(db, projectId), clip = clipOf(clips, ref);
   if (!clip || isPhoto(clip)) return false;
-  const turn = (k: ClipLook | null | undefined): ClipLook | undefined => { const { [key]: _was, ...kept } = k ?? {}, { swing: _s, ...flat } = kept as ClipLook, rest: ClipLook = key === "beside" ? flat : kept, next: ClipLook = on && !k?.freeze && !k?.place ? { ...rest, [key]: true, ...(swing ? { swing: true as const } : {}) } : rest; return Object.keys(next).length ? next : undefined; };
+  const turn = (k: ClipLook | null | undefined): ClipLook | undefined => { const { [key]: _was, ...kept } = k ?? {}, { swing: _s, ...flat } = kept as ClipLook, rest: ClipLook = key === "beside" ? flat : kept, next: ClipLook = on && !k?.freeze && !k?.place ? { ...rest, [key]: key === "best" ? best : true, ...(swing ? { swing: true as const } : {}) } : rest; return Object.keys(next).length ? next : undefined; };
   const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
   if (link && clip.stock && [link.url, ...(link.then ?? []).map((n) => n.url)].includes(clip.stock.url)) {
     const say = <T extends { look?: ClipLook }>({ look, ...rest }: T) => { const next = turn(look); return { ...rest, ...(next ? { look: next } : {}) } as T; };
@@ -996,9 +1007,10 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
   /* What is on a section this film no longer has, since its script was changed (src/film-swap-store.ts), is kept and is not in the film. */
   const live = new Set([...plan.sections.map((s) => s.id), ...rules.flatMap((r) => (r.on && r.declared ? [r.declared.id] : []))]);
   const here = <T extends { ref: BlockRef; at?: number }>(xs: T[]): T[] => xs.filter((x) => live.has(x.ref.section) && !(then && (x.at ?? 0) > then.till));
-  const scouted = here(scouted0), takes = here(takes0), drawings = here(drawings0), clips1 = pointsAt(rules) ? await withPoints(db, projectId, here(clips0)) : here(clips0), clips = againsPlaced(plan, cutsOut(rules) ? await withCutouts(db, projectId, clips1) : clips1), scenes = scenes0.filter((s) => live.has(s.section));
+  const scouted = here(scouted0), takes = here(takes0), drawings = here(drawings0), clips1 = pointsAt(rules) ? await withPoints(db, projectId, here(clips0)) : here(clips0), clips2 = againsPlaced(plan, cutsOut(rules) ? await withCutouts(db, projectId, clips1) : clips1), scenes = scenes0.filter((s) => live.has(s.section));
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
   const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
+  const clips = ontoBest(clips2, finds);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
   const film = filmFrom(plan, { rules, finds, takes, drawings, clips, scenes, wide });

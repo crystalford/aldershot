@@ -51,6 +51,7 @@ export const EDITS = {
   stutter: "The clip catches as it starts. Only on a clip nobody is heard in.",
   light_sweep: "A band of light goes across the cut into the shot.",
   face_lock: "Keep the faces in the shot's clips in the same place on the screen.",
+  best_face: "Start each of the shot's clips where the person is facing the camera with their eyes open, and not on a blink. Only on clips nobody is heard in.",
   side_by_side: "Put a shot's clips on the screen at once. Only where it has two or more.",
   swing: "Go from one of the shot's two clips to the other and back, left and right, faster each time. Only where it has exactly two.",
   slow: "Slow the clip down. Only on a clip nobody is heard in.",
@@ -67,7 +68,7 @@ export const EDITS = {
   cold_open: "Open the film on what somebody says in this shot, before the title. `text`: the exact words, or nothing for all of it.",
   move: "Move the shot. `after`: the number of the shot it goes behind, or 0 for the start.",
   take_out: "Take the shot out of the film.",
-  undo_move: "Take an effect off the shot. `text`: freeze, hold, closer, words, ring, arrow, label, outline, lift, stutter, light_sweep, in_colour, face_lock, side_by_side, swing, slow or music.",
+  undo_move: "Take an effect off the shot. `text`: freeze, hold, closer, words, ring, arrow, label, outline, lift, stutter, light_sweep, in_colour, face_lock, best_face, side_by_side, swing, slow or music.",
 } as const;
 export type EditDo = keyof typeof EDITS;
 export interface Edit { shot: number; do: EditDo; text?: string; on?: string; after?: number; /** Why, in a sentence, where nobody asked for this one in particular (editorSystem). */ because?: string }
@@ -94,7 +95,7 @@ export function editShots(film: WatchFilm): EditShot[] {
 /** The film as the model is shown it: each shot by number, who is talking, and what is on it. No link and no time of one is in it. */
 export function editView(film: WatchFilm): string {
   const seen = (c: string): string => {
-    const h = head(c), first = inside(c).split("|")[0].trim(), extra = inside(c).split("|").slice(1).map((x) => x.trim()).filter((x) => /^(?:freeze|face lock|side by side|hold\b|slow\b)/i.test(x));
+    const h = head(c), first = inside(c).split("|")[0].trim(), extra = inside(c).split("|").slice(1).map((x) => x.trim()).filter((x) => /^(?:freeze|face lock|best face\b|side by side|hold\b|slow\b)/i.test(x));
     return [h === "then" ? "and" : h, /^https?:/.test(first) ? "" : first.slice(0, 120), ...extra].filter(Boolean).join(" ");
   };
   return editShots(film).map((s, i) => {
@@ -132,7 +133,7 @@ export function editSystem(): string {
  * without the ones that write: nobody asked for their words to change.
  */
 export const EDITOR_SAY = "Go over the whole film like an editor", EDITOR_MOST = 8, EDITOR_OUT_MOST = 3, BECAUSE_LETTERS = 140;
-const EDITOR_DOES: ReadonlySet<string> = new Set<EditDo>(["freeze", "hold", "run_back", "closer", "ring", "arrow", "outline", "lift", "stutter", "light_sweep", "in_colour", "face_lock", "side_by_side", "slow", "music", "keep_words", "move", "take_out", "undo_move", "cold_open"]);
+const EDITOR_DOES: ReadonlySet<string> = new Set<EditDo>(["freeze", "hold", "run_back", "closer", "ring", "arrow", "outline", "lift", "stutter", "light_sweep", "in_colour", "face_lock", "best_face", "side_by_side", "slow", "music", "keep_words", "move", "take_out", "undo_move", "cold_open"]);
 export const isEditorPass = (said: string): boolean => /^(?:(?:go|look|run|work) (?:over|through) (?:it|the (?:whole |entire )?(?:film|video|cut|thing|edit))(?: all)?(?: (?:like|as) an editor(?: would)?)?|edit (?:the|this) (?:whole |entire )?(?:film|video|thing)(?: for me)?|be (?:the|my) editor|do (?:an|the) edit(?:or's)? pass)$/i.test(plain(said));
 
 export function editorSystem(): string {
@@ -235,7 +236,7 @@ export const CANT = {
 } as const;
 type Why = keyof typeof CANT;
 
-const NAMES: Partial<Record<EditDo, string>> = { freeze: "Stopping it", hold: "Staying on them", run_back: "Running it back", closer: "Jumping in", on_screen: "Putting words up", ring: "A ring", arrow: "An arrow", label: "A name on them", outline: "A line round them", lift: "Lifting them out", stutter: "The stutter", light_sweep: "The light", words_behind: "Putting words behind them", in_colour: "Keeping them in colour", words_that_move: "Words that move", speed_ramp: "A speed ramp", montage: "A montage", face_lock: "Lining the faces up", side_by_side: "Side by side", slow: "Slowing it down", music: "The music", longer: "Making it longer", shorter: "Making it shorter", keep_words: "Trimming it", say: "Changing the line", cold_open: "Opening on it", kept: "Cutting to it", undo_move: "Taking it off", take_out: "Taking it out", move: "Moving it", title: "The title", add_line: "The new line", show: "Changing the picture", draw: "Changing the picture" };
+const NAMES: Partial<Record<EditDo, string>> = { freeze: "Stopping it", hold: "Staying on them", run_back: "Running it back", closer: "Jumping in", on_screen: "Putting words up", ring: "A ring", arrow: "An arrow", label: "A name on them", outline: "A line round them", lift: "Lifting them out", stutter: "The stutter", light_sweep: "The light", words_behind: "Putting words behind them", in_colour: "Keeping them in colour", words_that_move: "Words that move", speed_ramp: "A speed ramp", montage: "A montage", face_lock: "Lining the faces up", best_face: "Finding the best of their face", side_by_side: "Side by side", slow: "Slowing it down", music: "The music", longer: "Making it longer", shorter: "Making it shorter", keep_words: "Trimming it", say: "Changing the line", cold_open: "Opening on it", kept: "Cutting to it", undo_move: "Taking it off", take_out: "Taking it out", move: "Moving it", title: "The title", add_line: "The new line", show: "Changing the picture", draw: "Changing the picture" };
 /** Said about the shot by its words: a person has no numbers for them. */
 export const cantSays = (e: Edit, why: string, words = ""): string => {
   const on = words ? `On ${quoted(words)}` : "On the shot nobody talks on", name = NAMES[e.do] ?? "That";
@@ -247,9 +248,9 @@ export const quoted = (w: string): string => `“${(w.length > 44 ? `${w.slice(0
 export const ended = (t: string): string => (/[.!?…]”?$/.test(t) ? t : `${t}.`);
 
 /** A name a script knows an effect by, for taking it off. */
-const OFF: Record<string, RegExp> = { freeze: /^freeze$/, hold: /^hold$/, closer: /^closer$/, words: /^on screen$/, on_screen: /^on screen$/, ring: /^circle$/, arrow: /^arrow$/, label: /^label$/, outline: /^outline$/, lift: /^lift$/, stutter: /^stutter$/, words_that_move: /^words that move$/, speed_ramp: /^speed ramp$/, montage: /^montage$/, light_sweep: /^light sweep$/, words_behind: /^on screen$/, in_colour: /^them in colou?r$/, face_lock: /^face lock$/, side_by_side: /^side by side$/, swing: /^swing$/, slow: /^slow$/, music: new RegExp(`^(?:${Object.values(MUSIC_WORDS).join("|")})$`) };
+const OFF: Record<string, RegExp> = { freeze: /^freeze$/, hold: /^hold$/, closer: /^closer$/, words: /^on screen$/, on_screen: /^on screen$/, ring: /^circle$/, arrow: /^arrow$/, label: /^label$/, outline: /^outline$/, lift: /^lift$/, stutter: /^stutter$/, words_that_move: /^words that move$/, speed_ramp: /^speed ramp$/, montage: /^montage$/, light_sweep: /^light sweep$/, words_behind: /^on screen$/, in_colour: /^them in colou?r$/, face_lock: /^face lock$/, best_face: /^best face$/, side_by_side: /^side by side$/, swing: /^swing$/, slow: /^slow$/, music: new RegExp(`^(?:${Object.values(MUSIC_WORDS).join("|")})$`) };
 /** And as a part of a clip's own line. */
-const OFF_IN: Record<string, RegExp> = { freeze: /\s*\|\s*freeze(?=\s*[|\]])/gi, hold: /\s*\|\s*hold(?: [\d.]+)?(?=\s*[|\]])/gi, face_lock: /\s*\|\s*face lock(?=\s*[|\]])/gi, side_by_side: /\s*\|\s*side by side(?=\s*[|\]])/gi, swing: /\s*\|\s*swing(?=\s*[|\]])/gi, slow: /\s*\|\s*slow \d+(?=\s*[|\]])/gi };
+const OFF_IN: Record<string, RegExp> = { freeze: /\s*\|\s*freeze(?=\s*[|\]])/gi, hold: /\s*\|\s*hold(?: [\d.]+)?(?=\s*[|\]])/gi, face_lock: /\s*\|\s*face lock(?=\s*[|\]])/gi, best_face: /\s*\|\s*best (?:face|frame|moment)(?: \d)?(?=\s*[|\]])/gi, side_by_side: /\s*\|\s*side by side(?=\s*[|\]])/gi, swing: /\s*\|\s*swing(?=\s*[|\]])/gi, slow: /\s*\|\s*slow \d+(?=\s*[|\]])/gi };
 const clean = (t: string): string => t.replace(/[[\]|]/g, " ").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim();
 const SECS = /\s*\|\s*(\d+) seconds?(?=\s*[|\]])/i;
 
@@ -263,7 +264,7 @@ function one(items: Item[], e: Edit, shots: EditShot[]): Why | null {
   /* One clip on it, or the one before it stopped. */
   const alone = s.clips === 1 || (!s.clips && has("freeze"));
   const behind = (t: string): null => { items.splice(at + 1, 0, { n: 0, text: t }); return null; };
-  const picture = (c: string): Why | null => { if (s.heard) return "theirs"; it.text = [...L.filter((x) => !x.startsWith("[") || !/^(?:clip|video|footage|film|photo|picture|image|archive|quiet|draw|card|title|then|freeze|face lock|side by side|stutter|circle|arrow|label|outline|lift)$/.test(head(x))), c].join("\n"); return null; };
+  const picture = (c: string): Why | null => { if (s.heard) return "theirs"; it.text = [...L.filter((x) => !x.startsWith("[") || !/^(?:clip|video|footage|film|photo|picture|image|archive|quiet|draw|card|title|then|freeze|face lock|best face|side by side|stutter|circle|arrow|label|outline|lift)$/.test(head(x))), c].join("\n"); return null; };
   switch (e.do) {
     case "freeze": {
       /* His clip stops under the next thing you say; on a line of yours after a clip, it is that line. */
@@ -290,6 +291,7 @@ function one(items: Item[], e: Edit, shots: EditShot[]): Why | null {
     case "stutter": if (!s.clips) return "clip"; if (s.heard) return "quiet"; if (has("stutter")) return "there"; cue("[stutter]"); return null;
     case "light_sweep": if (items.findIndex((x) => !x.head) === at) return "first"; if (has("light sweep")) return "there"; cue("[light sweep]"); return null;
     case "face_lock": if (!s.clips) return "clip"; if (has("face_lock") || count("face lock")) return "there"; cue("[face lock]"); return null;
+    case "best_face": if (!s.clips) return "clip"; if (s.heard) return "quiet"; if (has("best_face") || count("best face")) return "there"; cue("[best face]"); return null;
     case "side_by_side": case "swing": {
       if (s.clips < 2 || (e.do === "swing" && s.clips !== 2)) return "two";
       if (has(e.do) || count(e.do === "swing" ? "swing" : "side by side")) return "there";
@@ -415,6 +417,7 @@ const RULES: Array<[RegExp, Read]> = [
   [rx("circle (?:him|her|(?:his|her|the) face)"), (_, shot) => ({ shot, do: "ring" })],
   [rx("(?:put |draw )?(?:an )?arrow (?:to|at|on|pointing (?:to|at)) (?:him|her|them|(?:his|her|their|the) (?:face|head))(?: (?:saying|that says|with) {q})?"), (m, shot) => ({ shot, do: "arrow", ...(m[1] ? { text: m[1] } : {}) })],
   [rx("(?:line|lock|match)(?: up)?(?: all)?(?: of)? (?:their|the|his|her|those|these) faces?(?: up)?|face lock(?: (?:this|it|them|here))?"), (_, shot) => ({ shot, do: "face_lock" })],
+  [rx("(?:use|find|pick|start on|show) (?:the |his |her |their )?best (?:of (?:his|her|their|the) faces?|faces?|frames?|moments?)(?: (?:in|of|from|for) (?:each|every|this|the|all|these)(?: (?:clips?|ones?|of them|one of them))?)?|best faces?|(?:no|avoid|take out|get rid of)(?: the)? blinks?(?:ing)?|(?:don't|do not) (?:start|land) on (?:a )?blinks?"), (_, shot) => ({ shot, do: "best_face" })],
   [rx("(?:put )?(?:them|these|those|the clips|these clips|those (?:two|three|four)|those clips)?(?: all)? ?side by side"), (_, shot) => ({ shot, do: "side_by_side" })],
   [rx("(?:swing|go back and forth|cut back and forth) between (?:them|these|those|the two|the clips)|swing(?: them)?"), (_, shot) => ({ shot, do: "swing" })],
   [rx("slow (?:him|her|them|it|this|that|this (?:clip|shot)) down|(?:make|play) (?:it|this|him|her) (?:slower|in slow motion)|slow motion here"), (_, shot) => ({ shot, do: "slow" })],

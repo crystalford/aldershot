@@ -53,6 +53,7 @@ test("ACCEPTANCE: said under the film, each move is done to the shot it is on, f
     ["Make it stutter", 1, /^Done\. Catches as it starts/, 1, /\[stutter\]/],
     ["circle his face", 1, /^Done\. Puts a ring round the face/, 1, /\[circle: the face\]/],
     ["line up their faces", 5, /^Done\. Holds the faces in one place/, 5, /face lock/],
+    ["use the best frame of each", 5, /^Done\. Starts where their eyes are open and they face you/, 5, /best face/],
     ["put them side by side", 5, /^Done\. Puts the clips on at once/, 5, /side by side/],
     ["slow it down", 1, /^Done\. Slows the clip down/, 1, /slow 60/],
     ["kill the music", 3, /^Done\. Takes the music out/, 3, /\[no music\]/],

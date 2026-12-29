@@ -18,7 +18,7 @@ import { encoderFor } from "./encode.ts";
 import type { Env } from "./env.ts";
 import { faceSays, holdAt } from "./face-lock.ts";
 import { presignGet } from "./r2sign.ts";
-import { clipOf } from "./film-clips.ts";
+import { toldStartMs, clipOf } from "./film-clips.ts";
 import { playerShots, type PlayShot, type ReelLook } from "./film-player.ts";
 import type { FilmNow } from "./film-store.ts";
 import { fmt } from "./rules.ts";
@@ -92,7 +92,7 @@ export function seeShot(now: FilmNow, n: number, which = 0): (Seen & { section: 
   for (const y of some) {
     const { c, from } = y, end = c.durMs! / 1000, long = y.long * (c.look?.rate ?? 1), a = Math.max(0, from - EITHER_SIDE_S), b = Math.min(end - 0.05, from + long + EITHER_SIDE_S), step = (b - a) / (each - 1);
     /* The file is a part of a longer video, and its times are the video's: where the link says it starts is where the clip was told to. */
-    const l = told[c.cut ?? 0]?.url === c.stock?.url ? told[c.cut ?? 0] : told.find((t) => t.url === c.stock?.url), off = l?.atS !== undefined ? l.atS - (c.words?.toldMs ?? c.fromMs) / 1000 : 0, name = many ? `Clip ${y.i + 1}` : `Shot ${n}`;
+    const l = told[c.cut ?? 0]?.url === c.stock?.url ? told[c.cut ?? 0] : told.find((t) => t.url === c.stock?.url), off = l?.atS !== undefined ? l.atS - toldStartMs(c) / 1000 : 0, name = many ? `Clip ${y.i + 1}` : `Shot ${n}`;
     for (let k = 0; k < each && tiles.length < TILES_MOST; k++) { const t = a + step * k; tiles.push({ key: c.key, at: t, ...(y.box ? { box: y.box } : {}), label: `${many ? `Clip ${y.i + 1}, ` : ""}${clock(t + off)}${t >= from - 0.001 && t <= from + long ? ", in the shot" : ""}` }); }
     lines.push(`${name} uses ${clock(from + off)} to ${clock(from + long + off)}${l ? ` of ${l.url}` : ""}. The file here has ${clock(off)} to ${clock(end + off)} of it.`);
   }

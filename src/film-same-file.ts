@@ -16,7 +16,7 @@
  * put on, and it is fetched as it always was.
  */
 import { clipsOfFind, type Find } from "./film-crew.ts";
-import { isPhoto, type FilmClip } from "./film-clips.ts";
+import { toldStartMs, isPhoto, type FilmClip } from "./film-clips.ts";
 import { wantedOf } from "./home-fetch.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { ulid } from "./id.ts";
@@ -37,7 +37,7 @@ export function sameFiles(was: Film, now: Film, from: ReadonlyMap<string, string
     const c = had.filter((x) => (x.cut ?? 0) === (w.cut ?? 0)).at(-1) ?? had.at(-1), part = c && old && clipsOfFind(old)[c.cut ?? 0];
     if (!c || !part || part.url !== w.find.url || !c.durMs) return [];
     /* Counted from where the file was playing from, which is not always where the script said: somebody can have moved it since. */
-    const startMs = Math.round((c.words?.toldMs ?? c.fromMs) + (w.find.startS - part.startS) * 1000), long = (w.find.tillS !== undefined ? w.find.tillS - w.find.startS : w.shotS) * 1000 * (w.find.look?.rate ?? 1);
+    const startMs = Math.round(toldStartMs(c) + (w.find.startS - part.startS) * 1000), long = (w.find.tillS !== undefined ? w.find.tillS - w.find.startS : w.shotS) * 1000 * (w.find.look?.rate ?? 1);
     return startMs < 0 || startMs + long > c.durMs + SHORT_MS ? [] : [{ clip: c.id, to: w.ref, cut: w.cut ?? null, startMs, heard: w.spoken, look: w.find.look ?? null, crop: w.find.crop ?? null }];
   });
 }

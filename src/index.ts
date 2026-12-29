@@ -131,7 +131,7 @@ import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, filmReads, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, sittingNow, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { setClipBest, setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, filmReads, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, sittingNow, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -4610,6 +4610,18 @@ app.post("/p/:id/film/shot/clip/face", async (c) => {
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 
+/** Start the shot's clips on the best moment of the face in them, one of them on its next best, or all where they were told to (src/face-best.ts). */
+app.post("/p/:id/film/shot/clip/best", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined), plan = await getFilmPlan(c.env.DB, project.id);
+  if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const next = /^(\d):(\d)$/.exec(typeof f.next === "string" ? f.next : ""), on = Boolean(next) || f.on === "1";
+  if ((await setClipBest(c.env.DB, project.id, plan, ref, on, Date.now(), next ? { cut: Number(next[1]), n: Number(next[2]) } : undefined)) && on) await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan)).catch(() => false);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
 /** A line's clips all on at once, or one after another (decision 119). */
 app.post("/p/:id/film/shot/clip/beside", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -4680,7 +4692,12 @@ app.post("/p/:id/film/shot/clip/start", async (c) => {
   const ref = shotRef(typeof f.at === "string" ? f.at : undefined);
   if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
   const ms = clipStartMs(typeof f.start === "string" ? f.start : "");
-  if (ms !== null) await setClipStart(c.env.DB, project.id, ref, ms);
+  if (ms !== null) {
+    await setClipStart(c.env.DB, project.id, ref, ms);
+    /* Set by hand, it starts there and not on the best of their face. */
+    const plan = await getFilmPlan(c.env.DB, project.id), on = plan && clipOf((await filmNow(c.env.DB, project.id, plan)).clips, ref);
+    if (plan && on && (on.picked || on.look?.best)) await setClipBest(c.env.DB, project.id, plan, ref, false);
+  }
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 
