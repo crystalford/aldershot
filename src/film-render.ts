@@ -501,7 +501,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.rewind && clipKey ? { rewind: s.rewind } : {}),
       ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
-      ...(s.notes?.some((n) => !n.behind) ? { notes: s.notes.filter((n) => !n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
+      ...(s.count || s.notes?.some((n) => !n.behind) ? { notes: [...(s.notes ?? []).filter((n) => !n.behind), ...(s.count ?? [])].map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
       ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), ...(s.cutout.them ? { them: { ...s.cutout.them, comes: PICKED.comes, ...PICKED[s.cutout.them.as] } } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),

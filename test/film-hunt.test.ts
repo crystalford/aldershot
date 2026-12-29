@@ -184,7 +184,7 @@ test("a look is handed out once, put back when the computer went quiet, tried th
   assert.equal((await looksOf(db, "h4", "search"))[0].error, "What came back couldn’t be read");
 });
 
-test("what a video says, read this week, isn't asked of the computer again for another shot; after a week it is", async () => {
+test("what a video says, read this month, isn't asked of the computer again for another shot; after a month it is", async () => {
   const { db } = fresh();
   await askLook(db, "u1", "h1", "words", VID, T0);
   await answerLook(db, "u1", (await claimLook(db, "u1", T0))!.id, json3(TALK), T0);
@@ -193,12 +193,12 @@ test("what a video says, read this week, isn't asked of the computer again for a
   assert.equal(unpacked((await looksOf(db, "h2", "words"))[0].answer)[3].t, TALK[3]);
   await askLook(db, "u2", "h3", "words", VID, T0 + 1000);
   assert.ok(await claimLook(db, "u2", T0 + 1000), "another person's is their own");
-  await askLook(db, "u1", "h4", "words", VID, T0 + 8 * 86_400_000);
-  assert.ok(await claimLook(db, "u1", T0 + 8 * 86_400_000));
+  await askLook(db, "u1", "h4", "words", VID, T0 + 31 * 86_400_000);
+  assert.ok(await claimLook(db, "u1", T0 + 31 * 86_400_000));
 });
 
 test("the program looks things up before it downloads, sends back words and nothing else, and an old one is told to update", async () => {
-  assert.equal(AGENT_VERSION, "7");
+  assert.equal(AGENT_VERSION, "8");
   const ps = agentPs1("https://aldershot.example");
   for (const s of ["function Run-Look($look)", "'--flat-playlist', '-J', '--no-warnings', '--', $look.ask", "'--skip-download'", "'--write-auto-subs'", "'json3'", "'--', $look.ask", "/fetcher/look/{0}/fail", "'NO WORDS'", "-InFile $file"]) assert.ok(ps.includes(s), s);
   assert.ok(ps.indexOf("if ($next.look)") < ps.indexOf("elseif ($next.id)") && ps.indexOf("$next.agent -ne $Version") < ps.indexOf("if ($next.look)"));

@@ -97,11 +97,15 @@ export const COPIED: Record<string, string> = {
   film_wide_rules: "rule, on_, created_at, value",
   film_faces: "section, block, created_at",
   film_link_checks: "url, state, result, created_at",
+  /* A name kept out of a film is kept out of its copy. */
+  film_name_hits: "name, r2_key, kind, from_s, till_s, unsure, places, tall, text, answer, created_at",
   material: "user_id, kind, words, who, note, url, title, from_s, to_s, part_of, r2_key, mime, created_at, off_at",
 };
 const COPIED_WHOLE: Record<string, string> = {
   film_points: "r2_key, spot, from_s, till_s, track, looked_at",
   film_cutouts: "r2_key, from_s, till_s, out_key, w, h, grid, made_at",
+  film_names: "name, ways, created_at, off_at",
+  film_name_looks: "name, r2_key, from_s, till_s, heard, error, at",
 };
 /** A film's own rows, over again under another project, as it is now or as it was in a version. The project is made already (src/library-ops.ts, duplicateProject). */
 export async function copyFilm(db: D1Database, from: string, to: string, version: string | null = null, at = Date.now()): Promise<boolean> {

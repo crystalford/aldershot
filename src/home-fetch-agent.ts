@@ -380,7 +380,9 @@ function Run-Look($look) {
       [IO.File]::WriteAllText($file, $json, (New-Object Text.UTF8Encoding($false)))
     }
   } else {
-    $said = Run-Yt @('--skip-download', '--no-playlist', '--write-subs', '--write-auto-subs', '--sub-langs', 'en,en-orig,en-US,en-GB,en-CA', '--sub-format', 'json3', '--sleep-requests', '1', '-o', "$base.%(ext)s", '--', $look.ask) $LookSecs '' ''
+    $about = "$base.about.txt"
+    $said = Run-Yt @('--skip-download', '--no-playlist', '--print-to-file', 'video:%(.{title,channel,uploader,channel_url,upload_date,duration})j', $about, '--write-subs', '--write-auto-subs', '--sub-langs', 'en,en-orig,en-US,en-GB,en-CA', '--sub-format', 'json3', '--sleep-requests', '1', '-o', "$base.%(ext)s", '--', $look.ask) $LookSecs '' ''
+    Send-About ("look/{0}" -f $look.look) $about
     foreach ($lang in 'en', 'en-US', 'en-GB', 'en-CA', 'en-orig') {
       $try = "$base.$lang.json3"
       if (-not $file -and (Test-Path $try)) { $file = $try }

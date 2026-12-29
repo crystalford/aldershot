@@ -1154,6 +1154,25 @@ async function main() {
          SELECT ${q(`fixture-rhythm-${id}-${sampleId}`)}, user_id, id, ${q(name)}, ${what ? q(JSON.stringify(what)) : "NULL"}, ${why ? q(why) : "NULL"}, ${Date.now()}, ${Date.now() - ago * 1000} FROM v2_projects WHERE id = ${q(sampleId)};`,
       );
   }
+  /* A name the film keeps out (src/film-names-store.ts): every clip gone through, one place answered, one less likely, and one clip that couldn't be read. The film never says it, so nothing else about the film changes. */
+  if (sampleId) {
+    d1(`INSERT OR REPLACE INTO film_names (project_id, name, ways, created_at) VALUES (${q(sampleId)}, 'Perry', '["Perry","Mr Perry"]', ${Date.now()});`);
+    d1(`DELETE FROM film_name_looks WHERE project_id = ${q(sampleId)}; INSERT INTO film_name_looks (project_id, name, r2_key, from_s, till_s, heard, error, at) SELECT DISTINCT project_id, 'Perry', r2_key, 0, 99999, 1, NULL, ${Date.now()} FROM film_clips WHERE project_id = ${q(sampleId)}; UPDATE film_name_looks SET error = 'fixture' WHERE rowid = (SELECT max(rowid) FROM film_name_looks WHERE project_id = ${q(sampleId)});`);
+    for (const [k, kind, from, till, unsure, answer] of [["a", "seen", 0, 2.4, 0, "NULL"], ["b", "seen", 2.6, 3.4, 0, "'no'"], ["c", "seen", 0.4, 1.2, 1, "NULL"], ["d", "said", 0.5, 0.9, 0, "NULL"], ["e", "said", 1.5, 1.9, 1, "NULL"]])
+      d1(`INSERT OR REPLACE INTO film_name_hits (id, project_id, name, r2_key, kind, from_s, till_s, unsure, places, tall, text, answer, created_at) SELECT 'fixture-name-${k}-' || rowid, project_id, 'Perry', r2_key, '${kind}', ${from}, ${till}, ${unsure}, ${kind === "seen" ? `'[[${from},${till},0.2,0.2,0.4,0.26]]'` : "NULL"}, ${kind === "seen" ? "0.75" : "NULL"}, ${kind === "seen" ? "'Perry'" : "NULL"}, ${answer}, ${Date.now()} FROM film_clips WHERE project_id = ${q(sampleId)} AND mime LIKE 'video/%';`);
+  }
+  /* What somebody said about a subject (src/said-by-year.ts): two videos read, one waiting, one subject gone through by meaning and one that couldn't be. */
+  if (sampleId) {
+    const vids = [["fixturesaid", "2016-05-04", "An early interview", [[4, 9, "we never lost a boat in the harbour"], [9, 14, "not one in all my years"]]], ["fixturesay2", "2021-11-20", "A later interview", [[31, 36, "the night of the storm took two boats"], [36, 41, "out of the harbour and we never saw them again"]]], ["fixturewait", null, null, null]];
+    for (const [v, up, title, lines] of vids) {
+      d1(`INSERT OR REPLACE INTO material (id, project_id, user_id, kind, words, url, title, created_at) SELECT 'fixture-said-${v}', id, user_id, 'link', '', 'https://www.youtube.com/watch?v=${v}', ${title ? q(title) : "NULL"}, 1 FROM v2_projects WHERE id = ${q(sampleId)};`);
+      d1(`INSERT OR REPLACE INTO home_looks (id, user_id, hunt_id, kind, ask, status, answer, created_at, done_at) SELECT 'fixture${v}', user_id, 'fixture', 'words', '${v}', ${lines ? "'done'" : "'queued'"}, ${lines ? q(JSON.stringify(lines)) : "NULL"}, ${Date.now()}, ${lines ? Date.now() : "NULL"} FROM v2_projects WHERE id = ${q(sampleId)};`);
+      if (up) d1(`INSERT OR REPLACE INTO video_about (user_id, video, title, channel, up, at) SELECT user_id, '${v}', ${q(title)}, 'A harbour channel', '${up}', 1 FROM v2_projects WHERE id = ${q(sampleId)};`);
+    }
+    const row = (v, says) => { const l = vids.find((x) => x[0] === v)[3]; return { video: v, from: l[0][0], to: l[1][1], text: l.map((x) => x[2]).join(" "), exact: true, marks: [4], says }; };
+    d1(`INSERT OR REPLACE INTO said_subjects (id, user_id, project_id, subject, ways, rows, pairs, videos, usd, asked_at, done_at) SELECT 'fixture-said', user_id, id, 'the storm', '[]', ${q(JSON.stringify([row("fixturesaid", "He says they never lost a boat."), row("fixturesay2", "He says the storm took two boats.")]))}, ${q(JSON.stringify([{ a: 0, b: 1, why: "He says no boat was ever lost, and later that two were." }]))}, 2, 0.05, 2, 3 FROM v2_projects WHERE id = ${q(sampleId)};`);
+    d1(`INSERT OR REPLACE INTO said_subjects (id, user_id, project_id, subject, videos, why, asked_at, done_at) SELECT 'fixture-said-no', user_id, id, 'the boats', 2, 'Claude’s answer couldn’t be used, so nothing was kept. Try again.', 1, 2 FROM v2_projects WHERE id = ${q(sampleId)};`);
+  }
   /*
    * AND A RECORDING OF SOMEBODY TALKING (src/film-voices.ts): one listened to,
    * one not back yet, and a search with one that can be used and one that

@@ -181,7 +181,7 @@ test("the page follows it while it is made", async () => {
 });
 
 test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot from the copy and what is wrong with the sound", async () => {
-  const w = await world(), looked: Array<{ key: string | null; at: number }> = [], s = connectServer(w.db, "u1", "g1", "https://x.test", async (_id, tiles) => { looked.push(...tiles); return new Uint8Array([255, 216]); }, null, undefined, w.send);
+  const w = await world(), looked: Array<{ key: string | null; at: number }> = [], s = connectServer(w.db, "u1", "g1", "https://x.test", async (_id, tiles) => { looked.push(...tiles); return new Uint8Array([255, 216]); }, null, undefined, w.send as never);
   const say = async () => { const r = await s.call("check_film", { film_id: w.id }); return r.content.map((c) => ("text" in c ? c.text : `[${c.type}]`)).join("\n"); };
   assert.match(await say(), /^A small copy of the film is being made\. It takes about 1 minute/);
   w.raw.prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, look, quiet) VALUES ('c1', ?, 's1', 0, 'u/u1/him.mp4', 'video/mp4', 60000, 0, ?, 10000, 1, 'A', ?, 'free', '{\"stop\":14}', '[]')").run(w.id, Date.now(), V);
@@ -195,7 +195,7 @@ test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot fro
   assert.equal(looked.length, 2);
   assert.ok(looked.every((t) => t.key?.includes("/checks/")), "from the copy, and not from the clips");
   assert.ok(looked[1].at > looked[0].at);
-  assert.equal((await connectServer(w.db, "u2", "g2", "https://x.test", null, null, undefined, w.send).call("check_film", { film_id: w.id })).isError, true, "nobody else's film");
+  assert.equal((await connectServer(w.db, "u2", "g2", "https://x.test", null, null, undefined, w.send as never).call("check_film", { film_id: w.id })).isError, true, "nobody else's film");
 });
 
 test("the export page: a button, how far it has got, what is wrong by its shot, and that the film has changed since", async () => {

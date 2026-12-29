@@ -630,12 +630,13 @@ test("the routes: outside the login and open only to a key whose person still ha
   /* An older program is told there is a newer one, and handed nothing to sit on while it replaces itself. */
   const nextDoor = doors.slice(doors.indexOf('app.get("/fetcher/next"'));
   assert.ok(nextDoor.indexOf("if (v !== AGENT_VERSION)") > 0 && nextDoor.indexOf("return c.json({ agent: AGENT_VERSION });") < nextDoor.indexOf("claimLook("));
-  for (const route of ['app.get("/fetcher/next"', 'app.post("/fetcher/look/:id/:fail{fail}?"', 'app.put("/fetcher/look/:id/sheet/:n{[0-9]{1,4}}"', 'app.post("/fetcher/:id/about"', 'app.post("/fetcher/:id/:step{begin|finish|fail}"', 'app.put("/fetcher/:id/part/:n{[0-9]{1,5}}"']) {
+  for (const route of ['app.get("/fetcher/next"', 'app.post("/fetcher/look/:id/:fail{fail}?"', 'app.put("/fetcher/look/:id/sheet/:n{[0-9]{1,4}}"', 'app.post("/fetcher/look/:id/about"', 'app.post("/fetcher/:id/about"', 'app.post("/fetcher/:id/:step{begin|finish|fail}"', 'app.put("/fetcher/:id/part/:n{[0-9]{1,5}}"']) {
     const body = doors.slice(doors.indexOf(route), doors.indexOf("\n});", doors.indexOf(route)));
     assert.ok(body.includes('const user = await fetcherFor(c, c.req.header("authorization"));\n  if (!user) return c.json({ error: "Not this key." }, 401);'), route);
   }
   assert.ok(doors.includes('if (!(await fetcherFor(c, key))) return c.text("That key isn\'t one. Make a new one in Settings.", 403);'));
-  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 6);
+  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 7);
+  assert.ok(doors.includes("WHERE id = ? AND user_id = ? AND kind = 'words' AND status = 'claimed'"), "and what a video is, only for one whose words it is reading");
   assert.ok(doors.includes("WHERE id = ? AND user_id = ? AND kind = 'frames' AND status = 'claimed'"), "a picture is taken only for a look this computer has in hand");
   assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === \"sync\" })"));
   /* A longer stretch takes the place of the shorter one of the same video, and of nothing else; the shot takes the clip's length unless one was set. */

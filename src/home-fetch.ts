@@ -50,7 +50,7 @@ import { clipsOfFind, type Find } from "./film-crew.ts";
 import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
 
 /** The program's version: one that asks with an older one is sent the new one. */
-export const AGENT_VERSION = "7";
+export const AGENT_VERSION = "8";
 /** Bytes in each uploaded part but the last: R2 wants equal parts of at least 5 MB. */
 export const PART_BYTES = 20 * 1024 * 1024;
 /** A claimed job not finished in this long goes back on the list. */
@@ -683,7 +683,7 @@ export async function attachFetched(
   if (!job.r2_key) return { onShot: false, why: "There is no file." };
   if (shot.hasClip) return { onShot: false, why: "The shot has footage of its own now." };
   if (!CLIP_KINDS.includes(shot.kind) || shot.kind === "you") return { onShot: false, why: "The shot isn't one that plays found footage now." };
-  if (!shot.find || shot.find.url !== job.url || Math.max(0, shot.find.startS) !== job.at_s) return { onShot: false, why: "The shot has another find now." };
+  if (!shot.find || shot.find.url !== job.url || (Math.max(0, shot.find.startS) !== job.at_s && !(shot.find.look?.carry && shot.find.startS >= (job.from_s ?? 0) && shot.find.startS < (job.from_s ?? 0) + (job.seconds ?? 0)))) return { onShot: false, why: "The shot has another find now." };
   const host = (() => {
     try {
       return new URL(job.url).hostname.replace(/^www\./, "");
