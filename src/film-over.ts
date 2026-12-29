@@ -15,29 +15,30 @@
  */
 import { markOf, markSaid, markSays, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { ANY, quoteWords } from "./clip-words.ts";
+import { CROSS_CUE, type CrossKind } from "./film-cross.ts";
 import type { ReelLook } from "./film-player.ts";
 import { FONT } from "./ui/tokens.ts";
 
 /** A few words on the screen: from the word they are on, or from the start. */
 export interface OverWords { text: string; on?: string; /** Large, and behind whoever is in the clip (src/film-cutout.ts). */ behind?: true }
-export interface Over { words?: OverWords[]; /** The words the picture jumps in on. */ closer?: string[]; /** Rings and arrows on it (src/film-mark.ts). */ marks?: Mark[]; /** Light goes across the cut into it. */ sweep?: true; /** It catches as it starts (src/film-stutter.ts). */ stutter?: true; /** Whoever is in the clip is in colour and the rest is grey (src/film-cutout.ts). */ colour?: true; /** Whoever is in the clip, picked out. */ them?: Them; /** What the person wrote to themselves about the shot. It is never on the film. */ note?: string }
+export interface Over { words?: OverWords[]; /** The words the picture jumps in on. */ closer?: string[]; /** Rings and arrows on it (src/film-mark.ts). */ marks?: Mark[]; /** Light goes across the cut into it. */ sweep?: true; /** How the picture gets here from the shot before: a whip pan, or in through somebody's eye (src/film-cross.ts). */ cross?: CrossKind; /** It catches as it starts (src/film-stutter.ts). */ stutter?: true; /** Whoever is in the clip is in colour and the rest is grey (src/film-cutout.ts). */ colour?: true; /** Whoever is in the clip, picked out. */ them?: Them; /** What the person wrote to themselves about the shot. It is never on the film. */ note?: string }
 /** Whoever is in the clip, picked out: a line drawn round them, or lifted off the picture; from the word it is on, or from the start (src/film-cutout.ts, decision 155). */
 export interface Them { as: "outline" | "lift"; on?: string }
 export const OVER_WORDS_MOST = 4, OVER_LETTERS = 90, CLOSER_MOST = 3, ON_LETTERS = 60, NOTE_LETTERS = 280;
-export const noOver = (o: Over | null | undefined): boolean => !o?.words?.length && !o?.closer?.length && !o?.marks?.length && !o?.sweep && !o?.stutter && !o?.colour && !o?.them && !o?.note;
+export const noOver = (o: Over | null | undefined): boolean => !o?.words?.length && !o?.closer?.length && !o?.marks?.length && !o?.sweep && !o?.cross && !o?.stutter && !o?.colour && !o?.them && !o?.note;
 
 /** One as a rule holds it, or null for anything that isn't one. Empty is a shot with none. */
 export function overOf(v: unknown): Over | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>, short = (t: unknown, most: number): t is string => typeof t === "string" && t.trim().length > 0 && t.length <= most;
-  if (Object.keys(o).some((k) => k !== "words" && k !== "closer" && k !== "marks" && k !== "sweep" && k !== "stutter" && k !== "colour" && k !== "them" && k !== "note") || (o.note !== undefined && !short(o.note, NOTE_LETTERS)) || (o.sweep !== undefined && o.sweep !== true) || (o.stutter !== undefined && o.stutter !== true) || (o.colour !== undefined && o.colour !== true)) return null;
+  if (Object.keys(o).some((k) => k !== "words" && k !== "closer" && k !== "marks" && k !== "sweep" && k !== "cross" && k !== "stutter" && k !== "colour" && k !== "them" && k !== "note") || (o.note !== undefined && !short(o.note, NOTE_LETTERS)) || (o.sweep !== undefined && o.sweep !== true) || (o.cross !== undefined && o.cross !== "whip" && o.cross !== "eye") || (o.stutter !== undefined && o.stutter !== true) || (o.colour !== undefined && o.colour !== true)) return null;
   const them = o.them as Them | undefined;
   if (them !== undefined && !(them && typeof them === "object" && Object.keys(them).every((k) => k === "as" || k === "on") && (them.as === "outline" || them.as === "lift") && (them.on === undefined || short(them.on, ON_LETTERS)))) return null;
   if (o.words !== undefined && !(Array.isArray(o.words) && o.words.length <= OVER_WORDS_MOST && o.words.every((w) => w && typeof w === "object" && Object.keys(w).every((k) => k === "text" || k === "on" || k === "behind") && (w.behind === undefined || w.behind === true) && short(w.text, OVER_LETTERS) && (w.on === undefined || short(w.on, ON_LETTERS))))) return null;
   if (o.closer !== undefined && !(Array.isArray(o.closer) && o.closer.length <= CLOSER_MOST && o.closer.every((w) => short(w, ON_LETTERS)))) return null;
   if (o.marks !== undefined && !(Array.isArray(o.marks) && o.marks.length <= MARKS_MOST && o.marks.every(markOf))) return null;
   const words = o.words as OverWords[] | undefined, closer = o.closer as string[] | undefined, marks = (o.marks as unknown[] | undefined)?.map((m) => markOf(m)!);
-  return { ...(words?.length ? { words: words.map((w) => ({ text: w.text, ...(w.on ? { on: w.on } : {}), ...(w.behind ? { behind: true as const } : {}) })) } : {}), ...(closer?.length ? { closer: [...closer] } : {}), ...(marks?.length ? { marks } : {}), ...(o.sweep ? { sweep: true as const } : {}), ...(o.stutter ? { stutter: true as const } : {}), ...(o.colour ? { colour: true as const } : {}), ...(them ? { them: { as: them.as, ...(them.on ? { on: them.on } : {}) } } : {}), ...(o.note ? { note: o.note as string } : {}) };
+  return { ...(words?.length ? { words: words.map((w) => ({ text: w.text, ...(w.on ? { on: w.on } : {}), ...(w.behind ? { behind: true as const } : {}) })) } : {}), ...(closer?.length ? { closer: [...closer] } : {}), ...(marks?.length ? { marks } : {}), ...(o.sweep ? { sweep: true as const } : {}), ...(o.cross ? { cross: o.cross as CrossKind } : {}), ...(o.stutter ? { stutter: true as const } : {}), ...(o.colour ? { colour: true as const } : {}), ...(them ? { them: { as: them.as, ...(them.on ? { on: them.on } : {}) } } : {}), ...(o.note ? { note: o.note as string } : {}) };
 }
 
 /** Where in a line some of its words start, counted in the aligner's words. Null when they aren't in it. */
@@ -103,10 +104,10 @@ export const jumps = (over: Over | undefined, dur: number, when: (phrase: string
   (over?.closer ?? []).flatMap((w) => { const at = when(w); return at === null || at >= dur - 0.1 ? [] : [Math.round((at / dur) * 1e4) / 1e4]; }).sort((a, b) => a - b);
 
 /** As a script says them. */
-export const overSays = (o: Over | undefined): string[] => [...(o?.words ?? []).map((w) => `[on screen: ${w.text}${w.on ? ` | on "${w.on}"` : ""}${w.behind ? " | behind them" : ""}]`), ...(o?.closer ?? []).map((w) => `[closer: "${w}"]`), ...(o?.marks ?? []).map(markSaid), ...(o?.sweep ? ["[light sweep]"] : []), ...(o?.stutter ? ["[stutter]"] : []), ...(o?.colour ? ["[them in colour]"] : []), ...(o?.them ? [`[${o.them.as}: them${o.them.on ? ` | on "${o.them.on}"` : ""}]`] : []), ...(o?.note ? [`[note: ${o.note}]`] : [])];
+export const overSays = (o: Over | undefined): string[] => [...(o?.words ?? []).map((w) => `[on screen: ${w.text}${w.on ? ` | on "${w.on}"` : ""}${w.behind ? " | behind them" : ""}]`), ...(o?.closer ?? []).map((w) => `[closer: "${w}"]`), ...(o?.marks ?? []).map(markSaid), ...(o?.sweep ? ["[light sweep]"] : []), ...(o?.cross ? [`[${CROSS_CUE[o.cross]}]`] : []), ...(o?.stutter ? ["[stutter]"] : []), ...(o?.colour ? ["[them in colour]"] : []), ...(o?.them ? [`[${o.them.as}: them${o.them.on ? ` | on "${o.them.on}"` : ""}]`] : []), ...(o?.note ? [`[note: ${o.note}]`] : [])];
 
 /** Words on the screen over a shot, or where it jumps in (src/film-over.ts). */
-export const OVER_SAYS = (o: Over): string => (noOver(o) ? "nothing is over it now" : [o.words?.length ? `“${o.words.map((w) => w.text).join("”, “")}” comes up ${o.words.every((w) => w.behind) ? "behind them" : "over it"}` : "", o.closer?.length ? `it jumps in on “${o.closer.join("”, “")}”` : "", o.marks?.length ? `it has ${o.marks.map(markSays).join(" and ")}` : "", o.sweep ? "light sweeps across the cut into it" : "", o.stutter ? "it catches as it starts" : "", o.colour ? "only the person in it is in colour" : "", o.them ? (o.them.as === "outline" ? "a line is drawn round the person in it" : "the person in it is lifted off the picture") : "", o.note ? `it has your note, “${o.note}”` : ""].filter(Boolean).join(", and "));
+export const OVER_SAYS = (o: Over): string => (noOver(o) ? "nothing is over it now" : [o.words?.length ? `“${o.words.map((w) => w.text).join("”, “")}” comes up ${o.words.every((w) => w.behind) ? "behind them" : "over it"}` : "", o.closer?.length ? `it jumps in on “${o.closer.join("”, “")}”` : "", o.marks?.length ? `it has ${o.marks.map(markSays).join(" and ")}` : "", o.sweep ? "light sweeps across the cut into it" : "", o.cross === "whip" ? "the picture whips across to it from the shot before" : o.cross ? "it is gone into through the eye of whoever is on before it" : "", o.stutter ? "it catches as it starts" : "", o.colour ? "only the person in it is in colour" : "", o.them ? (o.them.as === "outline" ? "a line is drawn round the person in it" : "the person in it is lifted off the picture") : "", o.note ? `it has your note, “${o.note}”` : ""].filter(Boolean).join(", and "));
 
 /** The framing a push ends on: a second line over the same stopped picture goes on from there, with its colour already gone. */
 export const settled = (v: ReelLook): ReelLook["box"] => {

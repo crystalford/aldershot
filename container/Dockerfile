@@ -159,6 +159,7 @@ COPY heard.mjs .
 COPY follow.mjs .
 COPY hold.mjs .
 COPY facemap.py .
+COPY crosses.py .
 COPY pointmap.py .
 COPY cutout.py .
 COPY models/ models/

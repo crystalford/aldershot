@@ -58,7 +58,9 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       return m ? put({ ...had, marks: [...marks, m] }) : null;
     }
     case "note": { const { note: _n, ...rest } = had, note = ask.text.slice(0, NOTE_LETTERS); return note === (had.note ?? "") ? null : put(note ? { ...rest, note } : rest); }
-    case "sweep": case "sweep-off": { const { sweep: _s, ...rest } = had; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
+    case "sweep": case "sweep-off": { const { sweep: _s, ...more } = had, { cross: _c, ...plain } = more, rest = ask.does === "sweep" ? plain : more; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
+    /* One way across a cut: light over a picture that is moving is neither. */
+    case "whip": case "eye": case "cross-off": { const { cross: _c, ...more } = had, { sweep: _s, ...plain } = more; return put(ask.does === "cross-off" ? more : { ...plain, cross: ask.does }); }
     case "stutter": case "stutter-off": { const { stutter: _s, ...rest } = had; return put(ask.does === "stutter" ? { ...rest, stutter: true } : rest); }
     case "colour": case "colour-off": { const { colour: _c, ...rest } = had; return put(ask.does === "colour" ? { ...rest, colour: true } : rest); }
     case "outline": case "lift": case "them-off": { const { them: _t, ...rest } = had; return put(ask.does === "them-off" ? rest : { ...rest, them: { as: ask.does, ...(ask.on ? { on: ask.on } : {}) } }); }

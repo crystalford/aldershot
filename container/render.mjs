@@ -1609,6 +1609,35 @@ function render(plan, res) {
       });
 
       /*
+       * A CUT GOT ACROSS BY MOVING THE PICTURE (src/film-cross.ts, decision
+       * 162): a whip pan, or in through an eye. After every part is made,
+       * since what is inside the eye is the start of the next one. The frames
+       * and where each goes are the page's own numbers (crosses.py). One that
+       * fails is a plain cut, and is said: a film isn't lost for it.
+       */
+      const crossing = parts.map((p, i) => i).filter((i) => cuts[i].cross && Array.isArray(cuts[i].cross.frames) && cuts[i].cross.frames.length && cuts[i].cross.frames.length <= 120);
+      if (crossing.length) {
+        job.stage = "moving across the cuts";
+        const starts = [...parts], made = new Map();
+        await pool(crossing, LANES, async (i) => {
+          const out = parts[i].replace(/\.mp4$/, "-cross.mp4"), ask = `${dir}/cross-${i}.json`;
+          writeFileSync(ask, JSON.stringify({ part: starts[i], out, w: Number(w), h: Number(h), frames: cuts[i].cross.frames, ...(cuts[i].cross.next && starts[i + 1] ? { next: starts[i + 1] } : {}) }));
+          const why = await new Promise((resolve) => {
+            const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.CROSS_SCRIPT || "/app/crosses.py", ask], { stdio: ["ignore", "pipe", "pipe"] });
+            job.running.add(py);
+            let said = "", err = "";
+            py.stdout.on("data", (d) => { said += d; });
+            py.stderr.on("data", (d) => { err = (err + d).slice(-400); });
+            py.on("error", (e) => { job.running.delete(py); resolve(String(e.message || e)); });
+            py.on("close", (code) => { job.running.delete(py); resolve(code === 0 ? "" : said.trim().slice(-300) || err || `it stopped with ${code}`); });
+          });
+          if (why) console.log(`render ${id}: the way across cut ${i} is a plain cut: ${why}`);
+          else made.set(i, out);
+        });
+        for (const [i, out] of made) await rename(out, parts[i]);
+      }
+
+      /*
        * LEVELS MATCHED ACROSS SOURCES (levels.mjs). A cut from two or more
        * videos: each part cut from footage is measured, the parts of each
        * video are taken together, and every part of a video gets that

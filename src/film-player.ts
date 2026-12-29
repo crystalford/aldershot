@@ -45,6 +45,7 @@ import type { Tone } from "./film-finish.ts";
 import { matched } from "./film-light.ts";
 import { postAt } from "./film-post-at.ts";
 import { stopsDead } from "./film-music.ts";
+import { CROSS_NEEDS_S, CROSS_S, eyePath, type CrossKind, type CrossWhy, type Entering, type Leaving } from "./film-cross.ts";
 import { STUTTER_NEEDS_S } from "./film-stutter.ts";
 import { coverMark, drawnMark, faceKnown, placeFollowed, RING_WIDE, sweepOf, type DrawnMark, type Mark, type MarkedOn } from "./film-mark.ts";
 import { behindAt, behindSvg, cutoutFor, wantsCutout, type CutoutAsked, type CutoutWhy, type ShotCutout } from "./film-cutout.ts";
@@ -140,6 +141,8 @@ export interface PlayShot {
   post?: string;
   /** Light goes across the cut into it (src/film-mark.ts, sweepOf). */
   sweep?: true;
+  /** The picture gets here from the shot before by moving (src/film-cross.ts): how, or why it is a plain cut. On the shot before, how it goes. */
+  cross?: CrossKind; crossWhy?: CrossWhy; enter?: Entering; leave?: Leaving;
   /** Its clip catches as it starts (src/film-stutter.ts). */
   stutter?: true;
   /** Rings and arrows on it (src/film-mark.ts), and how one that is to go round a face got on: the face still being looked for, or not there. */
@@ -651,7 +654,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         const notes = onScreen(over, whole, when, shot.captions || (wide.house && b.startS < s.startS + CHAPTER_S));
         if (notes.length) shot.notes = notes;
         if (wantsCutout(over)) cutting.push({ shot, colour: Boolean(over.colour), up: Boolean(shot.captions), ...(over.them && when(over.them.on) !== null ? { them: { as: over.them.as, at: Math.round(Math.max(0, Math.min(when(over.them.on)!, whole - 0.5)) * 100) / 100 } } : {}) });
-        if (over.sweep) shot.sweep = true;
+        if (over.cross) shot.cross = over.cross;
+        if (over.sweep && !over.cross) shot.sweep = true;
         if (over.stutter && canStutter(shot)) shot.stutter = true;
         if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = m.on ? when(m.on) : m.after ?? 0; return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
         const at = [...(twice ? [0] : []), ...jumps(over, whole, when)], put = (v: ReelLook | undefined, c: FilmClip | null, l: number[]): ReelLook | undefined => (l.length && (!v?.place || tiles) ? { ...(v ?? { box: c?.box ?? [0, 0, 1, 1], push: 0 }), closer: l } : v);
@@ -740,7 +744,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   /* Rings and arrows go on last, where each clip has ended up being framed and stopped. */
   for (const r of rings) { const k = out.indexOf(r.shot); if (k >= 0) stood[k] = ringed(stood[k], r.marks, r.clips); }
   const titled = withTitles(runBack(stood, agains), cards, wide.joins);
-  const done = swept(stopsDead(wide.joins ? withJoins(titled) : titled));
+  const done = crossed(swept(stopsDead(wide.joins ? withJoins(titled) : titled)), parts.clips ?? []);
   /* And whoever is cut out of a clip last of all, from the stretch of it that ends up playing. */
   for (const r of cutting) { const k = out.indexOf(r.shot); if (k >= 0) done[k] = cutFrom(done[k], r.colour, r.up, parts.clips ?? [], r.them); }
   return done;
@@ -827,6 +831,43 @@ export function kineticAt(text: string, lt: number, d: number): { chunk: string;
 export const canStutter = (s: Pick<PlayShot, "look" | "clip" | "dur">): boolean => s.look === "clip" && Boolean(s.clip) && !s.clip!.sound && !s.clip!.view?.hold && !s.clip!.view?.place && !s.clip!.view?.drain && s.dur >= STUTTER_NEEDS_S;
 
 /** The shot before one that is heard again: its picture runs back at its end to where the next plays from. Only over the one file: another copy has nothing to run back to. */
+/**
+ * The cuts that are got across by moving the picture (src/film-cross.ts): how
+ * the shot before goes, and how the one after comes. What would have been laid
+ * over the same moment goes: two ways across one cut is neither.
+ */
+function crossed(shots: PlayShot[], clips: FilmClip[]): PlayShot[] {
+  const out = [...shots];
+  shots.forEach((s, k) => {
+    if (!s.cross) return;
+    const as = s.cross, was = shots[k - 1], t = CROSS_S[as], plain = (crossWhy: CrossWhy): void => { out[k] = { ...out[k], crossWhy }; };
+    if (!was) return plain("first");
+    if (was.dur < CROSS_NEEDS_S.before || s.dur < CROSS_NEEDS_S.after) return plain("short");
+    const going: Leaving = { as, s: t.out };
+    if (as === "eye") {
+      const c = was.look === "clip" && !was.scene && was.inset?.layout !== "side" ? was.clip : null, v = c?.view, next = s.scene ? null : s.look === "clip" && s.clip ? { src: s.clip.src, from: s.clip.fromS, ...(s.clip.view ? { view: s.clip.view } : {}) } : s.look === "picture" && s.image ? { src: s.image, still: true as const, from: 0 } : null;
+      if (!c || v?.place) return plain("apart");
+      if (!next) return plain("inside");
+      const kept = clips.filter((x) => `/media/${x.key}` === c.src && x.face?.eye), rate = v?.drain ? 0 : v?.rate ?? 1, from = c.fromS + (was.dur - t.out) * rate, f = kept.find((x) => x.face!.from <= from + 0.05 && x.face!.till >= from + t.out * rate - 0.05)?.face;
+      if (!f) return plain("waiting");
+      const eye = f.track ? eyePath(f.track, from, t.out, rate, (at) => shownAt(v, f.track!.w / f.track!.h, at, was.dur - t.out + (rate ? (at - from) / rate : 0), was.dur)) : "noeye";
+      if (typeof eye === "string") return plain(eye);
+      going.eye = eye;
+      going.next = next;
+    }
+    const { rewind: _r, ...left } = out[k - 1], { mix: _m, ...came } = out[k];
+    out[k - 1] = { ...left, leave: going };
+    out[k] = { ...came, tin: "cut", ...(t.in ? { enter: { as, s: t.in } } : {}) };
+  });
+  return out;
+}
+/** The part of a clip's picture that is on the screen at a moment, `s` seconds into its file and `u` into its shot: what the page and the encoder both show. */
+export function shownAt(v: ReelLook | undefined, file: number, s: number, u: number, dur: number): [number, number, number, number] {
+  if (!v) { const w = Math.min(1, 16 / 9 / file), h = Math.min(1, file / (16 / 9)); return [(1 - w) / 2, (1 - h) / 2, (1 + w) / 2, (1 + h) / 2]; }
+  if (!v.hold) return reelView(v.box, file, 16 / 9, u / dur, v.push, v.closer ?? []);
+  const r = holdAt(v.hold, s), n = (v.closer ?? []).filter((c) => u / dur >= c).length, k = 0.5 / Math.pow(1.18, n), cx = (r[0] + r[2]) / 2, rw = r[2] - r[0], rh = r[3] - r[1], top = r[1] + rh * (1 - 2 * k) * 0.25;
+  return n ? [cx - rw * k, top, cx + rw * k, top + rh * 2 * k] : r;
+}
 /** Light across the cuts that ask for it: the end of one shot and the start of the next. */
 const swept = (shots: PlayShot[]): PlayShot[] =>
   shots.map((s, k) => { const out = shots[k + 1]?.sweep && s.section, into = s.sweep && k > 0; return out || into ? { ...s, marks: [...(s.marks ?? []), ...(into ? [sweepOf(s.dur, true)] : []), ...(out ? [sweepOf(s.dur, false)] : [])] } : s; });
