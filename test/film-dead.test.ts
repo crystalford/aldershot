@@ -58,9 +58,9 @@ test("a track of the person's own stops there and then in the file and in the pa
   assert.deepEqual(spans.map((x) => [x.level, x.dead ?? false]), [[MUSIC_UNDER, false], [0, true], [MUSIC_UNDER, false]]);
   assert.ok(Math.abs(spans[0].end - at) < 0.001 && Math.abs(spans[1].end - s[3].startS) < 0.001);
   assert.equal(spans.at(-1)!.end, s[3].startS + s[3].dur, "all of the film is in it");
-  const mjs = readFileSync("container/render.mjs", "utf8"), page = readFileSync("src/ui/pages/film-player.ts", "utf8");
+  const mjs = readFileSync("container/mix.mjs", "utf8"), page = readFileSync("src/ui/pages/film-player.ts", "utf8");
   assert.match(mjs, /over: x\.dead \? 0\.02 : ramp/);
-  assert.match(mjs, /spans\[i\]\.over\.toFixed\(3\)/);
+  assert.match(mjs, /x\.over\.toFixed\(3\)/);
   assert.match(page, /shots\[k\]\.dead !== undefined && T - shots\[k\]\.startS >= shots\[k\]\.dead\) \{ tune\.volume = 0;/);
   const bed = housePlan(s, { music: false, font: "" }).bed!;
   assert.deepEqual(bed.silent.map(([a, b]) => [Math.round(a * 100) / 100, Math.round(b * 100) / 100]), [[Math.round(at * 100) / 100, Math.round((s[1].startS + s[1].dur) * 100) / 100], [s[2].startS, Math.round((s[2].startS + s[2].dur) * 100) / 100]]);

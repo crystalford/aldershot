@@ -121,6 +121,11 @@ export async function advance(db: D1Database, id: string, pct: number, label?: s
     .run();
 }
 
+/** Somebody is still working on it. A long film is made over most of an hour, and what closes out jobs that have gone quiet goes by this (`reaping`). */
+export async function beatJob(db: D1Database, id: string, now = Date.now()): Promise<void> {
+  await db.prepare("UPDATE jobs SET beat_at = ? WHERE id = ? AND state IN ('queued', 'running') AND COALESCE(beat_at, 0) < ?").bind(now, id, now - 45_000).run();
+}
+
 /**
  * Job types that MUST register items, so forgetting to is caught.
  *
@@ -439,7 +444,7 @@ const reaping = (db: D1Database, userId: string, now = Date.now()): D1PreparedSt
                 error='That stopped partway and didn''t report why. Try it again.'
           WHERE user_id=? AND state IN ('queued','running')
             AND type IN (${types.map(() => "?").join(",")})
-            AND COALESCE(started_at, created_at) < ?`,
+            AND MAX(COALESCE(beat_at, 0), COALESCE(started_at, created_at)) < ?`,
       )
       .bind(now, userId, ...types, now - ms));
   }
@@ -452,7 +457,7 @@ const reaping = (db: D1Database, userId: string, now = Date.now()): D1PreparedSt
               error='That stopped partway and didn''t report why. Try it again.'
         WHERE user_id=? AND state IN ('queued','running')
           AND type NOT IN (${rest.map(() => "?").join(",")})
-          AND COALESCE(started_at, created_at) < ?`,
+          AND MAX(COALESCE(beat_at, 0), COALESCE(started_at, created_at)) < ?`,
     )
     .bind(now, userId, ...rest, now - STALE_AFTER_MS));
 
@@ -487,14 +492,21 @@ const reaping = (db: D1Database, userId: string, now = Date.now()): D1PreparedSt
    * stop lying. A render older than the deadline for a render is finished,
    * whatever the jobs table does or does not say about it — including the
    * rows written before the fix, which have nothing pointing at them at all.
+   *
+   * Unless its job is still going: the ones that went quiet are closed by now,
+   * so a job that is left has been heard from. Without that, no film that took
+   * more than half an hour to make could be finished with a page open: this
+   * said it was dead, and the render, asked whether it was still wanted, stopped
+   * (found 29 Dec 2026, making exports of two hours possible).
    */
   all.push(db
     .prepare(
       `UPDATE renders SET state='failed',
               error=COALESCE(error,'That stopped partway and didn''t report why. Try it again.')
-        WHERE user_id=? AND state IN ('queued','running') AND created_at < ?`,
+        WHERE user_id=? AND state IN ('queued','running') AND created_at < ?
+          AND id NOT IN (SELECT ref_id FROM jobs WHERE user_id=? AND state IN ('queued','running') AND ref_id IS NOT NULL)`,
     )
-    .bind(userId, now - STALE_BY_TYPE.render));
+    .bind(userId, now - STALE_BY_TYPE.render, userId));
 
   all.push(runsOf(db));
 

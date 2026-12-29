@@ -52,6 +52,7 @@ import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
 import { runFilmRender } from "./film-render.ts";
+import { LOOK_EVERY_S, runFilmPart, type LongAsk, type PartAsk } from "./film-long.ts";
 import { runFilmCheck, type CheckAsk } from "./film-check.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
@@ -213,7 +214,9 @@ export type JobMessage =
   /* A small copy of the film, to look at and listen to (src/film-check.ts): a row of its own, made before this is sent. */
   | CheckAsk
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
-  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string; /** Taken on from an earlier job (src/encode.ts, StillEncoding): the encoder's id for the render, and when it began. */ encodeId?: string; since?: number }
+  /* One part of a film too long to be made in one go (src/film-long.ts). */
+  | PartAsk
+  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string; /** Being made in parts: where that has got to. */ look?: LongAsk; /** Taken on from an earlier job (src/encode.ts, StillEncoding): the encoder's id for the render, and when it began. */ encodeId?: string; since?: number }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
   | { type: "outline"; jobId: string; userId: string; projectId: string; topic: string }
   /*
@@ -459,12 +462,20 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     case "film-check": {
-      const on = await runFilmCheck(env, msg);
+      const on = await runFilmCheck(env, msg, (m) => dispatch(env, { waitUntil: () => undefined }, m));
+      if (on && "look" in on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, look: on.look, since: on.since }, on.look.joining ? 0 : LOOK_EVERY_S));
+      if (on) await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since });
+      return;
+    }
+    case "film-part": {
+      const on = await runFilmPart(env, msg);
       if (on) await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since });
       return;
     }
     case "film-render": {
-      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}) });
+      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}), ...(msg.look ? { look: msg.look, since: msg.since } : {}) }, (m) => dispatch(env, { waitUntil: () => undefined }, m));
+      /* Made in parts (src/film-long.ts): this job looks in again in a few seconds, and holds no place in between. */
+      if (on && "look" in on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, look: on.look, since: on.since }, on.look.joining ? 0 : LOOK_EVERY_S));
       /* Still going on the encoder after as long as one job may wait: a new job takes it on, and this one ends (src/encode.ts, StillEncoding). */
       if (on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since }));
       await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
@@ -659,6 +670,8 @@ export async function dispatch(
   env: Env,
   ctx: { waitUntil(p: Promise<unknown>): void },
   msg: JobMessage,
+  /** In how many seconds, for a job that is looking in on something and not doing it. */
+  delay = 0,
 ): Promise<void> {
   /*
    * THE SPEND CAP, AT THE ONE DOOR EVERY JOB GOES THROUGH.
@@ -687,7 +700,7 @@ export async function dispatch(
   }
 
   if (env.JOBS) {
-    await env.JOBS.send(msg);
+    await env.JOBS.send(msg, delay ? { delaySeconds: delay } : undefined);
     return;
   }
   /*
@@ -710,7 +723,7 @@ export async function dispatch(
    * the honest thing is one attempt and a recorded failure.
    */
   ctx.waitUntil(
-    runJob(env, msg).catch(async (err) => {
+    (delay ? new Promise((r) => setTimeout(r, delay * 1000)) : Promise.resolve()).then(() => runJob(env, msg)).catch(async (err) => {
       const reason = err instanceof Error ? err.message : String(err);
       console.error(`job ${msg.jobId} (${msg.type}) failed outside the queue:`, err);
       try {

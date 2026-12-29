@@ -41,7 +41,9 @@ export interface LiveParts {
   /** What the film says, line by line (`saidOf`): a script changed from a connected chat is a change to the page too. */
   said?: string;
   /** The film's newest render (src/film-render.ts): where it is up to, so the export page follows it. */
-  render?: { id: string; state: string; pct: number; createdAt: number } | null;
+  render?: { id: string; state: string; pct: number; createdAt: number; /** When its job was last heard from. */ aliveAt?: number } | null;
+  /** One section of it by itself, exported or checked: the newest of each. */
+  apart?: Array<{ id: string; state: string; pct: number; createdAt: number; aliveAt?: number }>;
   /** And its small copy being made to be checked (src/film-check.ts). */
   check?: { id: string; state: string; pct: number } | null;
 }
@@ -79,6 +81,7 @@ export function filmStamp(p: LiveParts): string {
       p.talk.map((m) => [m.id, m.done]),
       p.directions.map((d) => [d.id, d.done, d.cleared, d.progress.done, d.progress.steps.map((s) => s.finished)]),
       p.render ? [p.render.id, p.render.state, p.render.pct] : null,
+      (p.apart ?? []).map((r) => [r.id, r.state, r.pct]),
       p.said ?? null,
       p.check ? [p.check.id, p.check.state, p.check.pct] : null,
     ]),
@@ -90,7 +93,8 @@ export function filmWaiting(p: LiveParts, at = Date.now()): boolean {
   if (p.now.busy.size) return true;
   /* A direction whose steps have all finished and that hasn't been said done yet changes the page on its next load. */
   if (p.directions.some((d) => !d.done)) return true;
-  if (p.render && (p.render.state === "queued" || p.render.state === "running") && at - p.render.createdAt < RENDER_WAIT_MS) return true;
+  if (p.render && (p.render.state === "queued" || p.render.state === "running") && at - (p.render.aliveAt ?? p.render.createdAt) < RENDER_WAIT_MS) return true;
+  if ((p.apart ?? []).some((r) => (r.state === "queued" || r.state === "running") && at - (r.aliveAt ?? r.createdAt) < RENDER_WAIT_MS)) return true;
   if (p.check?.state === "making") return true;
   return p.now.takes.some((t) => t.verdict === null && at - t.at < TAKE_WAIT_MS);
 }

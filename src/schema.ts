@@ -403,6 +403,23 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
 
+  /*
+   * THE PARTS OF A LONG FILM THAT ARE MADE, or being made (src/film-long.ts):
+   * each by a sum of what it is made from, so the same part is never made twice.
+   */
+  `CREATE TABLE IF NOT EXISTS film_parts (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     user_id TEXT NOT NULL,
+     title TEXT, secs REAL,
+     state TEXT NOT NULL,
+     tries INTEGER NOT NULL DEFAULT 0, pct INTEGER NOT NULL DEFAULT 0,
+     lane INTEGER, asked_at INTEGER, beat_at INTEGER, error TEXT,
+     bytes INTEGER, pictures INTEGER, heard TEXT,
+     made_at INTEGER, used_at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, name)
+   )`,
+
   /* Whoever is in a stretch of a file, cut out of it (src/film-cutout.ts): the video of it, or none where nobody was found. */
   `CREATE TABLE IF NOT EXISTS film_cutouts (
      project_id TEXT NOT NULL REFERENCES v2_projects(id),
@@ -2467,6 +2484,11 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* Why an editor going over the film did each thing (src/film-edit.ts, becauseOf), by the shot it was. */
   { table: "film_scripts", column: "because", ddl: "ALTER TABLE film_scripts ADD COLUMN because TEXT" },
   { table: "film_scripts", column: "moves", ddl: "ALTER TABLE film_scripts ADD COLUMN moves TEXT" },
+  /* When somebody was last heard from on it: a long film is made over most of an hour (src/film-long.ts). */
+  { table: "jobs", column: "beat_at", ddl: "ALTER TABLE jobs ADD COLUMN beat_at INTEGER" },
+  /* The one section of the film it is, where it isn't all of it. */
+  { table: "renders", column: "section", ddl: "ALTER TABLE renders ADD COLUMN section TEXT" },
+  { table: "film_checks", column: "section", ddl: "ALTER TABLE film_checks ADD COLUMN section TEXT" },
 ];
 
 /**
