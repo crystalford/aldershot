@@ -94,6 +94,21 @@ export function tilesFor(n: number): Array<[number, number, number, number]> {
   return rows.flatMap((k, row) => Array.from({ length: k }, (_, i): [number, number, number, number] => [r4(i ? i / k + GAP / 2 : 0), r4(row ? row / rows.length + up / 2 : 0), r4(i < k - 1 ? (i + 1) / k - GAP / 2 : 1), r4(row < rows.length - 1 ? (row + 1) / rows.length - up / 2 : 1)]));
 }
 
+/**
+ * FROM SIDE TO SIDE (decision 156): when each of two clips that are side by
+ * side is on, one and then the other, each time for less long: a long look at
+ * the first, and at the end about three a second and no faster, which is as
+ * much as may flash. Both go on running where they can't be seen.
+ */
+export const SWING = { first: 1.4, by: 0.8, least: 0.36 } as const;
+export function swingFor(dur: number): [Array<[number, number]>, Array<[number, number]>] {
+  const on: [Array<[number, number]>, Array<[number, number]>] = [[], []], r3 = (n: number): number => Math.round(n * 1000) / 1000;
+  /* A short shot starts faster, so there is still a swing in it. */
+  let at = 0, long = Math.min(SWING.first, dur / 4), k = 0;
+  while (at < dur - 0.01) { const to = dur - at - long < SWING.least ? dur : at + long; on[k % 2].push([r3(at), r3(to)]); at = to; k++; long = Math.max(SWING.least, long * SWING.by); }
+  return on;
+}
+
 export interface MontageShot extends Omit<Montage, "music"> {
   /** All of its cuts are on at once, each in its `place`. */
   together?: true;
@@ -112,7 +127,7 @@ export interface MontageShot extends Omit<Montage, "music"> {
    * `from` seconds into its file, by the page's player or by the encoder,
    * and the marks leave that cut's frame clear for it.
    */
-  cuts: Array<{ image: string; credit: string | null; video?: true; from?: number; /** Where in its file it stops and holds, for a shot of an old film (src/film-reels.ts). */ till?: number; /** Where on a black screen it is, and what is in its corner (decision 101). */ place?: [number, number, number, number]; corner?: string; /** The parts of the screen with a grey bar over them. */ cover?: Array<[number, number, number, number]> }>;
+  cuts: Array<{ image: string; credit: string | null; video?: true; from?: number; /** Where in its file it stops and holds, for a shot of an old film (src/film-reels.ts). */ till?: number; /** When it is on, of clips that are on together, in seconds into the shot; always, where it doesn't say (decision 156). */ shown?: Array<[number, number]>; /** Where on a black screen it is, and what is in its corner (decision 101). */ place?: [number, number, number, number]; corner?: string; /** The parts of the screen with a grey bar over them. */ cover?: Array<[number, number, number, number]> }>;
   ink: string;
   /** The dark behind the number and under the credit, so both read over a bright picture. */
   shade: string;
@@ -158,6 +173,7 @@ export function montageMarks(m: MontageShot, lt: number): string {
     const out: string[] = [], some = cuts.length > 2;
     for (const c of cuts) {
       const p = c.place || [0, 0, 1, 1];
+      if (c.shown && !c.shown.some((x) => lt >= x[0] && lt < x[1])) continue;
       if (!c.video && c.image) out.push('<image href="' + esc(c.image) + '" x="' + (p[0] * W).toFixed(1) + '" y="' + (p[1] * H).toFixed(1) + '" width="' + ((p[2] - p[0]) * W).toFixed(1) + '" height="' + ((p[3] - p[1]) * H).toFixed(1) + '" preserveAspectRatio="xMidYMid slice"/>');
       if (c.corner) for (const o of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5], [0, 0]]) out.push('<text text-anchor="end" font-family="' + esc(m.font) + '" font-size="' + (some ? 24 : 34) + '" font-weight="600" x="' + (p[2] * W - (some ? 18 : 28) + o[0]).toFixed(1) + '" y="' + (p[1] * H + (some ? 38 : 56) + o[1]).toFixed(1) + '" fill="' + (o[0] || o[1] ? m.shade : m.ink) + '">' + esc(c.corner) + "</text>");
     }

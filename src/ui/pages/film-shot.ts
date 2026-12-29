@@ -784,7 +784,7 @@ export const CUT_IN = "Make it a cut-in", CUT_IN_OFF = "Play it as a plain clip"
 /** What a shot is called on the shelf until somebody says: the line said in it, or what it shows. */
 const keptName = (b: { sound: { mode: string; said?: string }; picture: { what: string } }, c: FilmClip): string => ((b.sound.mode === "sync" ? b.sound.said : "") || (b.picture.what !== c.stock?.credit ? b.picture.what : "")).replace(/["“”\[\]|]/g, "").replace(/\s+/g, " ").trim().slice(0, 48).trim();
 /** Clips under one line, together or in turn (decision 119). */
-export const BESIDE_ON = "Put them side by side", BESIDE_OFF = "Show them one after another";
+export const BESIDE_ON = "Put them side by side", BESIDE_OFF = "Show them one after another", SWING_ON = "Swing between them";
 export const CLIP_FREEZE = "Freeze it", CLIP_UNFREEZE = "Let it play";
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
@@ -937,7 +937,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
         : clip && under
           ? `${strip}
            <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-             ${beside === null ? "" : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${beside ? "0" : "1"}"><button type="submit" style="${quiet}">${beside ? BESIDE_OFF : BESIDE_ON}</button></form>`}
+             ${beside === null ? "" : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${beside ? "0" : "1"}"><button type="submit" style="${quiet}">${beside ? BESIDE_OFF : BESIDE_ON}</button></form>${stills.length === 2 && !beside ? `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="1"><input type="hidden" name="way" value="swing"><button type="submit" style="${quiet}">${SWING_ON}</button></form>` : ""}`}
              ${pick("Use one clip of your own instead")}
              ${state()}
            </div>`

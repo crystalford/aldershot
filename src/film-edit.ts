@@ -52,6 +52,7 @@ export const EDITS = {
   light_sweep: "A band of light goes across the cut into the shot.",
   face_lock: "Keep the faces in the shot's clips in the same place on the screen.",
   side_by_side: "Put a shot's clips on the screen at once. Only where it has two or more.",
+  swing: "Go from one of the shot's two clips to the other and back, left and right, faster each time. Only where it has exactly two.",
   slow: "Slow the clip down. Only on a clip nobody is heard in.",
   music: "What the music does under the shot. `text`: up, down, none (no music here), out (everything stops dead before the shot, once in a film or twice), hold (hold music from here), film (the film's own music comes back).",
   longer: "A shot nobody talks on stays on longer.",
@@ -66,7 +67,7 @@ export const EDITS = {
   cold_open: "Open the film on what somebody says in this shot, before the title. `text`: the exact words, or nothing for all of it.",
   move: "Move the shot. `after`: the number of the shot it goes behind, or 0 for the start.",
   take_out: "Take the shot out of the film.",
-  undo_move: "Take an effect off the shot. `text`: freeze, hold, closer, words, ring, arrow, label, outline, lift, stutter, light_sweep, in_colour, face_lock, side_by_side, slow or music.",
+  undo_move: "Take an effect off the shot. `text`: freeze, hold, closer, words, ring, arrow, label, outline, lift, stutter, light_sweep, in_colour, face_lock, side_by_side, swing, slow or music.",
 } as const;
 export type EditDo = keyof typeof EDITS;
 export interface Edit { shot: number; do: EditDo; text?: string; on?: string; after?: number; /** Why, in a sentence, where nobody asked for this one in particular (editorSystem). */ because?: string }
@@ -246,9 +247,9 @@ export const quoted = (w: string): string => `“${(w.length > 44 ? `${w.slice(0
 export const ended = (t: string): string => (/[.!?…]”?$/.test(t) ? t : `${t}.`);
 
 /** A name a script knows an effect by, for taking it off. */
-const OFF: Record<string, RegExp> = { freeze: /^freeze$/, hold: /^hold$/, closer: /^closer$/, words: /^on screen$/, on_screen: /^on screen$/, ring: /^circle$/, arrow: /^arrow$/, label: /^label$/, outline: /^outline$/, lift: /^lift$/, stutter: /^stutter$/, words_that_move: /^words that move$/, speed_ramp: /^speed ramp$/, montage: /^montage$/, light_sweep: /^light sweep$/, words_behind: /^on screen$/, in_colour: /^them in colou?r$/, face_lock: /^face lock$/, side_by_side: /^side by side$/, slow: /^slow$/, music: new RegExp(`^(?:${Object.values(MUSIC_WORDS).join("|")})$`) };
+const OFF: Record<string, RegExp> = { freeze: /^freeze$/, hold: /^hold$/, closer: /^closer$/, words: /^on screen$/, on_screen: /^on screen$/, ring: /^circle$/, arrow: /^arrow$/, label: /^label$/, outline: /^outline$/, lift: /^lift$/, stutter: /^stutter$/, words_that_move: /^words that move$/, speed_ramp: /^speed ramp$/, montage: /^montage$/, light_sweep: /^light sweep$/, words_behind: /^on screen$/, in_colour: /^them in colou?r$/, face_lock: /^face lock$/, side_by_side: /^side by side$/, swing: /^swing$/, slow: /^slow$/, music: new RegExp(`^(?:${Object.values(MUSIC_WORDS).join("|")})$`) };
 /** And as a part of a clip's own line. */
-const OFF_IN: Record<string, RegExp> = { freeze: /\s*\|\s*freeze(?=\s*[|\]])/gi, hold: /\s*\|\s*hold(?: [\d.]+)?(?=\s*[|\]])/gi, face_lock: /\s*\|\s*face lock(?=\s*[|\]])/gi, side_by_side: /\s*\|\s*side by side(?=\s*[|\]])/gi, slow: /\s*\|\s*slow \d+(?=\s*[|\]])/gi };
+const OFF_IN: Record<string, RegExp> = { freeze: /\s*\|\s*freeze(?=\s*[|\]])/gi, hold: /\s*\|\s*hold(?: [\d.]+)?(?=\s*[|\]])/gi, face_lock: /\s*\|\s*face lock(?=\s*[|\]])/gi, side_by_side: /\s*\|\s*side by side(?=\s*[|\]])/gi, swing: /\s*\|\s*swing(?=\s*[|\]])/gi, slow: /\s*\|\s*slow \d+(?=\s*[|\]])/gi };
 const clean = (t: string): string => t.replace(/[[\]|]/g, " ").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim();
 const SECS = /\s*\|\s*(\d+) seconds?(?=\s*[|\]])/i;
 
@@ -289,7 +290,13 @@ function one(items: Item[], e: Edit, shots: EditShot[]): Why | null {
     case "stutter": if (!s.clips) return "clip"; if (s.heard) return "quiet"; if (has("stutter")) return "there"; cue("[stutter]"); return null;
     case "light_sweep": if (items.findIndex((x) => !x.head) === at) return "first"; if (has("light sweep")) return "there"; cue("[light sweep]"); return null;
     case "face_lock": if (!s.clips) return "clip"; if (has("face_lock") || count("face lock")) return "there"; cue("[face lock]"); return null;
-    case "side_by_side": if (s.clips < 2) return "two"; if (has("side_by_side") || count("side by side")) return "there"; cue("[side by side]"); return null;
+    case "side_by_side": case "swing": {
+      if (s.clips < 2 || (e.do === "swing" && s.clips !== 2)) return "two";
+      if (has(e.do) || count(e.do === "swing" ? "swing" : "side by side")) return "there";
+      /* One in place of the other. */
+      it.text = [...L.filter((x) => !/^(?:side by side|swing)$/.test(head(x))).map((x) => (x.startsWith("[") ? x.replace(OFF_IN.side_by_side, "").replace(OFF_IN.swing, "") : x)), e.do === "swing" ? "[swing]" : "[side by side]"].join("\n");
+      return null;
+    }
     case "slow": {
       if (!s.clips) return "clip";
       if (s.heard) return "quiet";
@@ -409,6 +416,7 @@ const RULES: Array<[RegExp, Read]> = [
   [rx("(?:put |draw )?(?:an )?arrow (?:to|at|on|pointing (?:to|at)) (?:him|her|them|(?:his|her|their|the) (?:face|head))(?: (?:saying|that says|with) {q})?"), (m, shot) => ({ shot, do: "arrow", ...(m[1] ? { text: m[1] } : {}) })],
   [rx("(?:line|lock|match)(?: up)?(?: all)?(?: of)? (?:their|the|his|her|those|these) faces?(?: up)?|face lock(?: (?:this|it|them|here))?"), (_, shot) => ({ shot, do: "face_lock" })],
   [rx("(?:put )?(?:them|these|those|the clips|these clips|those (?:two|three|four)|those clips)?(?: all)? ?side by side"), (_, shot) => ({ shot, do: "side_by_side" })],
+  [rx("(?:swing|go back and forth|cut back and forth) between (?:them|these|those|the two|the clips)|swing(?: them)?"), (_, shot) => ({ shot, do: "swing" })],
   [rx("slow (?:him|her|them|it|this|that|this (?:clip|shot)) down|(?:make|play) (?:it|this|him|her) (?:slower|in slow motion)|slow motion here"), (_, shot) => ({ shot, do: "slow" })],
   [rx("(?:turn |bring )?(?:the )?music up(?: here)?|turn up the music(?: here)?"), (_, shot) => ({ shot, do: "music", text: "up" })],
   [rx("(?:turn |bring )?(?:the )?music down(?: here)?|turn down the music(?: here)?"), (_, shot) => ({ shot, do: "music", text: "down" })],

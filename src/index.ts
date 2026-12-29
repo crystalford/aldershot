@@ -4608,7 +4608,7 @@ app.post("/p/:id/film/shot/clip/beside", async (c) => {
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined), plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
-  if (await setClipsBeside(c.env.DB, project.id, plan, ref, f.on === "1")) await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan)).catch(() => false);
+  if (await setClipsBeside(c.env.DB, project.id, plan, ref, f.on === "1", Date.now(), f.way === "swing")) await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan)).catch(() => false);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 

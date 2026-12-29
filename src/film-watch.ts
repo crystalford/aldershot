@@ -129,12 +129,13 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "freeze") return ["Stops the picture under your line", "The picture is no longer stopped", "Stopped"];
     if (h === "face lock") return ["Holds the faces in one place", "Lets the faces move again", "Face Lock"];
     if (h === "side by side") return ["Puts the clips on at once", "Plays the clips one after another", "Side by side"];
+    if (h === "swing") return ["Goes from one clip to the other and back", "No longer goes back and forth", "Swing"];
     if (h === "sound out") return ["The music stops dead", "The music no longer stops", "Sound"];
     if (h === "no music") return ["Takes the music out", "Brings the music back", "Sound"];
     if (h === "music up" || h === "music down" || h === "music back" || h === "hold music") return [({ "music up": "Turns the music up", "music down": "Turns the music down", "music back": "Brings the film\u2019s music back", "hold music": "Puts hold music on" } as Record<string, string>)[h], "The music is as it was", "Sound"];
     return at || h ? null : null;
   };
-  const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "label", "outline", "lift", "light sweep", "stutter", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "side by side", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "label", "outline", "lift", "light sweep", "stutter", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "side by side", "swing", "sound out", "no music", "music up", "music down", "music back", "hold music"];
   const timeless = (c: string): string => c.replace(/\|\s*[\d.]+ seconds?\s*(?=[|\]])/, ""), starts = (t: string): string => span(t).split(/[-\u2013]/)[0].trim();
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);

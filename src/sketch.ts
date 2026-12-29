@@ -506,9 +506,10 @@ export function drawingEngine() {
     }
     /* A drawing's words are its own — the shot's — so each is marked as the
        data's, with a value, because rsvg-convert reads these as XML. */
+    /* A row part of the way through being lit is in two pieces, and what turns a frame into a picture for the file drops the space where they meet unless it is told to keep it: "seen himrun for". */
     for (const x of s.texts) {
       if (x.op <= 0.001 || !x.t) continue;
-      out.push(`<text data-content="" x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}"${x.track ? ` letter-spacing="${n2(x.track * x.size)}"` : ""} fill="${x.fill}" opacity="${n2(x.op)}">${x.lit === undefined || x.lit >= x.t.length ? esc(x.t) : `<tspan data-content="">${esc(x.t.slice(0, x.lit))}</tspan><tspan data-content="" fill-opacity="0.3">${esc(x.t.slice(x.lit))}</tspan>`}</text>`);
+      out.push(`<text data-content="" x="${n2(x.x)}" y="${n2(x.y)}" text-anchor="${x.anchor}" font-family="${esc(font)}" font-size="${x.size}" font-weight="${x.weight}"${x.track ? ` letter-spacing="${n2(x.track * x.size)}"` : ""} fill="${x.fill}" opacity="${n2(x.op)}"${x.lit === undefined || x.lit >= x.t.length ? "" : ` xml:space="preserve"`}>${x.lit === undefined || x.lit >= x.t.length ? esc(x.t) : `<tspan data-content="">${esc(x.t.slice(0, x.lit))}</tspan><tspan data-content="" fill-opacity="0.3">${esc(x.t.slice(x.lit))}</tspan>`}</text>`);
     }
     return out.join("");
   }
