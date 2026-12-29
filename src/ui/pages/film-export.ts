@@ -12,6 +12,7 @@
 import type { YouTubeWords } from "../../film-youtube.ts";
 import { HELD_SHORT } from "../../film-review.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
+import { SHORTS_LINK_HEAD, SHORTS_LINK_SAYS, SHORTS_TO } from "./film-shorts.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import { esc } from "../shell.ts";
 import type { Check, PackageFile } from "../../film-export.ts";
@@ -237,6 +238,8 @@ export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId:
       .join("")}</div>
 
     ${d.youtube ? youtubeBlock(d.youtube) : ""}
+    <div style="margin-top:28px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${SHORTS_LINK_HEAD}</span><a href="${p}/shorts" style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${SHORTS_TO}</a></div>
+    <div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${SHORTS_LINK_SAYS}</div>
     <div style="margin-top:28px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span style="font-size:15px;font-weight:600">The package</span>
       ${d.held ? "" : `<a href="${p}/export/${esc(d.zipName)}" download style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Take all of it (.zip)</a>`}

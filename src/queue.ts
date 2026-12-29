@@ -55,6 +55,7 @@ import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
 import { runFilmRender } from "./film-render.ts";
+import { runFilmShort } from "./film-short-make.ts";
 import { LOOK_EVERY_S, runFilmPart, type LongAsk, type PartAsk } from "./film-long.ts";
 import { runFilmCheck, type CheckAsk } from "./film-check.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
@@ -222,6 +223,8 @@ export type JobMessage =
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
   /* A small copy of the film, to look at and listen to (src/film-check.ts): a row of its own, made before this is sent. */
   | CheckAsk
+  /* A stretch of the film as a vertical short (src/film-short-make.ts): a render row of its own kind, made before this is sent. */
+  | { type: "film-short"; jobId: string; userId: string; projectId: string; renderId: string }
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
   /* One part of a film too long to be made in one go (src/film-long.ts). */
   | PartAsk
@@ -629,6 +632,11 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await startJob(env.DB, msg.jobId, "Scout is looking for a clip");
       await advanceHunt(env, msg.id, msg.starting);
       await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "film-short": {
+      await runFilmShort(env, msg);
+      await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
       return;
     }
     case "film-original": {
