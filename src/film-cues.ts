@@ -22,6 +22,7 @@
  * link (invariant 9).
  */
 import { countIn } from "./film-count.ts";
+import { CARRY, CARRY_SAID } from "./film-carry.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { postAt } from "./film-post-at.ts";
 import { isToldCue, toldIn, toldSaid, type Told } from "./film-told.ts";
@@ -176,6 +177,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     } else if (EXACT.test(p)) look.exact = true;
     else if (FOLLOW.test(p)) look.follow = true;
     else if (FREEZE.test(p)) look.freeze = true;
+    else if (CARRY.test(p)) look.carry = true;
     else if (FACE.test(p)) look.face = true;
     else if (BEST.test(p)) {
       const n = Number(BEST.exec(p)![1] ?? 1);
@@ -213,6 +215,11 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   }
   if (crop && !link) return { problem: `${short} has a crop and no link to a clip.` };
   if (Object.keys(look).length && !link) return { problem: `${short} says how a clip is shown and has no link to one.` };
+  if (look.carry && (from !== undefined || till !== undefined)) return { problem: `${short} has a time and also carries on from where it last stopped. Leave one of them out.` };
+  if (look.carry && then) return { problem: `${short} is one of several clips under a line, and only a clip on its own can carry on.` };
+  if (look.carry && own && !quiet) return { problem: `${short} carries on and is heard under words. Write it as [quiet: …] with own sound and how many seconds, since nobody has written down what is said in it.` };
+  if (look.carry && look.freeze) return { problem: `${short} carries on and is stopped. Leave one of them out.` };
+  if (look.carry && quiet && secs === undefined) return { problem: `${short} carries on, so say how many seconds it is on for.` };
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
   if (look.face && (look.freeze || look.place)) return { problem: `${short} has face lock on a clip that is ${look.freeze ? "stopped" : "in one part of the screen"}. Leave one of them out.` };
   if (look.best && (own || look.freeze)) return { problem: `${short} asks for the best face on a clip that is ${own ? "heard, and that starts on their words" : "stopped where the clip before it had got to"}. Take best face out.` };
@@ -237,7 +244,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.carry ? [CARRY_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -491,6 +498,7 @@ Rules:
 - To say who or what something is, write [label: the face | "Her neighbour / said she saw nothing" | on "neighbour"] under the clip. A dot goes on them with a thin line out to the name, and it all goes where they go. What comes after the slash is smaller. A place in the picture works in the same way as for a ring.
 - To pick somebody out of a clip, write [outline: them] under it for a line drawn round them that moves as they do, or [lift: them] to have them come forward while everything behind goes dark and soft. Add | on "never" for either to happen on a word. One clip on the line, filling the screen, with one or two people in it. Once or twice in a film.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
+- To come back to one long clip and have it go on from where it last stopped, give the time it starts at where it is first used, and after that write carry on in place of a time: [clip: The call goes on | https://link | carry on | whose it is]. With nothing said over it, say how many seconds: [quiet: The call goes on | https://link | carry on | whose it is | 6 seconds]. Never work the time out yourself.
 - To keep a count on the screen through the whole film, write [running count: Times his story changes] once, on a line of its own: what it counts, in a few words. It starts at 0 and goes up where you write [count up] under a line; [count up: on "never"] on a word, [count up: 2] by more than one. Aldershot adds it up. It is for something the film shows happening again and again, and each one has to be on the screen when it goes up.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
 - To make a clip catch as it starts, its first quarter second three times and then on, write [stutter] under it. For a quiet clip only, on one hard moment, once or twice in a film.

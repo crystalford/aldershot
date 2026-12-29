@@ -683,7 +683,7 @@ export async function attachFetched(
   if (!job.r2_key) return { onShot: false, why: "There is no file." };
   if (shot.hasClip) return { onShot: false, why: "The shot has footage of its own now." };
   if (!CLIP_KINDS.includes(shot.kind) || shot.kind === "you") return { onShot: false, why: "The shot isn't one that plays found footage now." };
-  if (!shot.find || shot.find.url !== job.url || Math.max(0, shot.find.startS) !== job.at_s) return { onShot: false, why: "The shot has another find now." };
+  if (!shot.find || shot.find.url !== job.url || (Math.max(0, shot.find.startS) !== job.at_s && !(shot.find.look?.carry && shot.find.startS >= (job.from_s ?? 0) && shot.find.startS < (job.from_s ?? 0) + (job.seconds ?? 0)))) return { onShot: false, why: "The shot has another find now." };
   const host = (() => {
     try {
       return new URL(job.url).hostname.replace(/^www\./, "");

@@ -34,6 +34,7 @@
  */
 
 import { countSaid } from "./film-count.ts";
+import { videoKey } from "./video-about.ts";
 import { againSecs } from "./film-again.ts";
 import { filmAsks } from "./film-finish.ts";
 import { withColdOpen } from "./film-cold-open.ts";
@@ -189,6 +190,8 @@ export interface ScriptIn {
   /** What the film argues, in a sentence. The title stands in when it isn't given. */
   claim?: string;
   script: string;
+  /** It is a part of a film there is more of. */
+  more?: true;
 }
 
 /**
@@ -199,7 +202,7 @@ export interface ScriptIn {
  * acts of its own.
  */
 export function addToPlan(plan: FilmPlan, script: string, /** A number no section has had yet, where one the film no longer shows had a higher one than any it does (src/film-swap-store.ts). */ past = 0): FilmOf & { added: string[] } {
-  const stand = "\u0000", { plan: more, links, music, over, told } = scriptToFilm({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
+  const stand = "\u0000", { plan: more, links, music, over, told } = scriptToFilm({ title: stand, script, more: true }), own = more.acts[0] !== stand || more.acts.length > 1;
   const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
   let n = Math.max(past, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
   /*
@@ -408,6 +411,12 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   }
   nothing();
   close();
+  /* One that carries on needs the video to have been on already, in this script or, in a part put on the end of a film, in what is there (src/film-carry.ts). */
+  const been = new Set<string>();
+  for (const l of links.values()) {
+    if (l.look?.carry && !input.more && !been.has(videoKey(l.url))) problems.push(`${l.url} carries on, and nothing before it in the film uses that video. Give this one the time it starts at, like 2:14.`);
+    for (const x of [l, ...(l.then ?? [])]) been.add(videoKey(x.url));
+  }
   if (problems.length) throw new ScriptError(problems.length === 1 ? problems[0] : `${problems.length} cues can’t be read. The first: ${problems[0]}`);
   if (!sections.length) throw new ScriptError("There’s nothing to lay out yet. Paste the words you’ll say.");
 

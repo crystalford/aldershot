@@ -19,6 +19,7 @@ import type { TakeVoice } from "./film-voices.ts";
 import { linesWithClips, shotOfLine, type FilmScene } from "./film-staged.ts";
 import { OPENING_SAMPLE } from "./sample-scene2.ts";
 import { needsDepth } from "./depth-move.ts";
+import { carried, carriedKeys, carries, filesStart } from "./film-carry.ts";
 import { ontoBest, CLIP_KINDS, clipOf, clipRules, clipSoundAt, filmClips, isPhoto, piecesOn, withClipSound, type FilmClip } from "./film-clips.ts";
 import { isLook, LOOK_NAME, type Look } from "./picture-look.ts";
 import { depthToRead, drawFailures, drawingNow, drawingRules, filmDrawings, type FilmDrawing } from "./film-drawings.ts";
@@ -1017,11 +1018,14 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
   const here = <T extends { ref: BlockRef; at?: number }>(xs: T[]): T[] => xs.filter((x) => live.has(x.ref.section) && !(then && (x.at ?? 0) > then.till));
   const scouted = here(scouted0), takes = here(takes0), drawings = here(drawings0), clips1 = pointsAt(rules) ? await withPoints(db, projectId, here(clips0)) : here(clips0), clips2 = againsPlaced(plan, cutsOut(rules) ? await withCutouts(db, projectId, clips1) : clips1), scenes = scenes0.filter((s) => live.has(s.section));
   /* Scout's finds and the links the person pasted, one a shot, the newest — a link with what checking it found (src/link-check.ts). */
-  const finds = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
-  const clips = ontoBest(clips2, finds);
+  const finds1 = newestFinds([...scouted, ...linkFinds(rules).map((f) => (checks.has(f.url) ? { ...f, check: checks.get(f.url)! } : f))]);
+  const clips3 = ontoBest(clips2, finds1);
   /* The person's rules, the crew's finds, the takes and Sketch's drawings, in
      the order they happened. */
-  const film = filmFrom(plan, { rules, finds, takes, drawings, clips, scenes, wide });
+  const film0 = filmFrom(plan, { rules, finds: finds1, takes, drawings, clips: clips3, scenes, wide });
+  /* What goes on from where it was last left (src/film-carry.ts) is placed by how long everything before it is on for, so it is worked out from the film and then the film is what it is with it. */
+  const on = carries(finds1) ? carried(film0, finds1, clips3, await filesStart(db, carriedKeys(finds1, clips3))) : null, finds = on?.finds ?? finds1, clips = on?.clips ?? clips3;
+  const film = on ? filmFrom(plan, { rules, finds, takes, drawings, clips, scenes, wide }) : film0;
   /* What every page is handed is what is still true: nothing made for a shot
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings, clips });
