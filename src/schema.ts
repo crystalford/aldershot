@@ -907,8 +907,8 @@ const STATEMENTS: string[] = [
      seen_at INTEGER,
      version TEXT,
      pause_until INTEGER,
-     pauses INTEGER NOT NULL DEFAULT 0,
-     asked TEXT
+     asked TEXT,
+     told TEXT
    )`,
   `CREATE TABLE IF NOT EXISTS home_fetch_jobs (
      id TEXT PRIMARY KEY,
@@ -2389,7 +2389,7 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "home_fetch_jobs", column: "again_at", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN again_at INTEGER" },
   { table: "home_fetchers", column: "pause_until", ddl: "ALTER TABLE home_fetchers ADD COLUMN pause_until INTEGER" },
   { table: "home_fetchers", column: "asked", ddl: "ALTER TABLE home_fetchers ADD COLUMN asked TEXT" },
-  { table: "home_fetchers", column: "pauses", ddl: "ALTER TABLE home_fetchers ADD COLUMN pauses INTEGER NOT NULL DEFAULT 0" },
+  { table: "home_fetchers", column: "told", ddl: "ALTER TABLE home_fetchers ADD COLUMN told TEXT" },
   /* What a question to the film was answered with (src/film-ask.ts): the
      lines, each with its receipt, as JSON on the reply that leads them.
      film_talk shipped before questions were answered, so it arrives here. */

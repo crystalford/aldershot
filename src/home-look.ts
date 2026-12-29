@@ -12,7 +12,8 @@
  * person's own computer does, for them, and only an owner's (`mayFetch`).
  */
 import { linesOf, type Line } from "./film-hunt.ts";
-import { ASKED_TO_STOP, NOT_A_BOT, noteAsked, restFromYouTube, resting } from "./home-fetch.ts";
+import { ASKED_TO_STOP } from "./home-fetch.ts";
+import { noteAsked, restFromYouTube, resting } from "./home-pace.ts";
 import { FRAMES, partOf, readSeen } from "./see-video.ts";
 
 export type LookKind = "search" | "words" | "frames";
@@ -21,8 +22,6 @@ export interface Result { id: string; title: string; channel: string | null; sec
 
 /** Tries before one is given up, how long a claimed one is waited for, and how long words are kept. */
 export const LOOK_TRIES = 3;
-/** YouTube asking for a pause, and how long it is given. */
-export const SLOW_MS = 60 * 60_000;
 export const LOOK_CLAIM_MS = 5 * 60_000;
 export const WORDS_KEPT_MS = 7 * 86_400_000;
 /** The most a caption file may be: the longest streams' are a few megabytes. */
@@ -108,8 +107,10 @@ export async function failLook(db: D1Database, userId: string, id: string, error
     await db.prepare("UPDATE home_looks SET status = 'done', answer = '[]', error = NULL, done_at = ? WHERE id = ?").bind(now, id).run();
     return l.hunt_id;
   }
-  const slow = ASKED_TO_STOP.test(error), rest = NOT_A_BOT.test(error) ? await restFromYouTube(db, userId, now) : null, wait = rest !== null ? rest - now : slow ? SLOW_MS : 60_000, out = l.tries + 1 >= LOOK_TRIES;
+  const slow = ASKED_TO_STOP.test(error), wait = slow ? (await restFromYouTube(db, userId, now)) - now : 60_000, out = l.tries + 1 >= LOOK_TRIES;
   await db.prepare("UPDATE home_looks SET status = ?, tries = tries + 1, error = ?, claimed_at = NULL, not_before = ?, done_at = ? WHERE id = ?").bind(out ? "failed" : "queued", (error.trim() || "It said nothing").slice(0, 300), out ? null : now + wait, out ? now : null, id).run();
+  /* YouTube says it to the computer and not about one video: the other captions wait as long, rather than each being refused in turn. */
+  if (slow && l.kind === "words") await db.prepare("UPDATE home_looks SET not_before = ? WHERE user_id = ? AND kind = 'words' AND status = 'queued' AND (not_before IS NULL OR not_before < ?)").bind(now + wait, userId, now + wait).run();
   /* YouTube says it to the computer and not about one video: the other captions wait as long, rather than each being refused in turn. */
   if (slow && l.kind === "words") await db.prepare("UPDATE home_looks SET not_before = ? WHERE user_id = ? AND kind = 'words' AND status = 'queued' AND (not_before IS NULL OR not_before < ?)").bind(now + wait, userId, now + wait).run();
   return l.hunt_id;

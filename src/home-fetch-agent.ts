@@ -367,7 +367,7 @@ function Get-Newer([string]$version) {
   Move-Item -Force $new $to
 }
 
-# A breath between one thing asked of YouTube and the next, look-ups included: a computer that asks back to back is asked to stop. How many an hour is the site's to say (HOUR_MOST).
+# A breath between one thing asked of YouTube and the next, look-ups included: a computer that asks back to back is asked to stop. How many an hour is the site's to say (src/home-pace.ts).
 function Rest { Start-Sleep -Seconds (Get-Random -Minimum $RestSecs -Maximum ([Math]::Max($RestSecs, $RestMost) + 1)) }
 
 Log ("Started, version {0}" -f $Version)

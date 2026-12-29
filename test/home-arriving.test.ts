@@ -177,7 +177,7 @@ test("ACCEPTANCE: the bar always says what the home downloader is doing, nothing
   assert.deepEqual([c.says, c.now!.says, c.now!.each, c.more], ["Downloading 7 clips", "Downloading now", null, 2], "no time is given with nothing to go by");
   for (let k = 0; k < 3; k++) raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, title, created_at, claimed_at, done_at) VALUES (?, 'u1', 'gone', 's1', ?, 'https://x.example/v', 0, 'done', 'Older', 1, ?, ?)").run(`d${k}`, 20 + k, T0 - 200_000, T0 - 100_000);
   c = (await computerNow(db, "u1", T0))!;
-  assert.deepEqual([c.state, c.says, c.now!.what, c.now!.of, c.now!.href, c.now!.says], ["working", "Downloading 7 clips, about 13 minutes", "Video 1", "My film", "/p/p", "about a minute left"]);
+  assert.deepEqual([c.state, c.says, c.now!.what, c.now!.of, c.now!.href, c.now!.says], ["working", "Downloading 7 clips, about 14 minutes", "Video 1", "My film", "/p/p", "about a minute left"]);
   assert.deepEqual(c.next.map((x) => x.says), ["Next in line, about 3 minutes", "2nd in line, about 5 minutes", "3rd in line, about 7 minutes", "4th in line, about 9 minutes"]);
   assert.deepEqual(c.next.map((x) => x.what), ["Video 2", "Video 3", "Video 4", "Video 5"], "and nobody else's");
   assert.deepEqual(c.came.map((x) => [x.what, x.of, x.href, x.says])[0], ["Older", null, null, "Came in 2 minutes ago"], "one for a project that is gone has nowhere to go");
@@ -198,18 +198,18 @@ test("ACCEPTANCE: the bar always says what the home downloader is doing, nothing
   raw.prepare("UPDATE home_fetchers SET pause_until = ?").run(T0 + 14 * 60_000);
   c = (await computerNow(db, "u1", T0))!;
   assert.deepEqual([c.state, c.says], ["resting", "Downloader waiting, 6 clips to go"]);
-  assert.match(c.line, /^YouTube asked your computer to slow down.*in about 14 minutes\. 6 clips to go\.$/);
-  const a = (await arriving(db, "u1", "p", [want(3, A, 300)], [], T0, says, T0, { until: T0 + 14 * 60_000, why: "asked" }))!;
-  assert.match(a.stalled!, /in about 14 minutes\.$/);
+  assert.match(c.line, /^YouTube asked your computer to slow down.*in about 14 minutes, at up to 30 videos an hour\. 6 clips to go\.$/);
+  const a = (await arriving(db, "u1", "p", [want(3, A, 300)], [], T0, says, T0, { pause_until: T0 + 14 * 60_000 }))!;
+  assert.match(a.stalled!, /in about 14 minutes, at up to 30 videos an hour\.$/);
   assert.equal(a.left, null, "and no time is promised that leaves the wait out");
   assert.ok(c.next.length > 1 && c.next.every((x) => /in line$/.test(x.says)), "nor for each");
   assert.match(clipsSay(a), /^Tell the person: their computer is on and going slowly on purpose\. 0 of 1 clips of this film are here, and the rest come by themselves\. YouTube asked your computer to slow down/);
   assert.equal((await computerNow(db, "u1", T0 + 3_600_000))!.state, "off");
   /* The hour's worth asked for: waiting on purpose, and said to be. */
-  raw.prepare("UPDATE home_fetchers SET pause_until = NULL, asked = ?").run(JSON.stringify(Array.from({ length: 60 }, (_, k) => T0 - 2_400_000 + k * 30_000)));
+  raw.prepare("UPDATE home_fetchers SET pause_until = NULL, asked = ?").run(JSON.stringify(Array.from({ length: 30 }, (_, k) => T0 - 2_400_000 + k * 60_000)));
   c = (await computerNow(db, "u1", T0))!;
   assert.equal(c.state, "resting");
-  assert.match(c.line, /^Your computer has asked YouTube for 60 videos in the last hour.*in about 20 minutes\. 6 clips to go\.$/);
+  assert.match(c.line, /^Your computer has asked YouTube for 30 videos in the last hour.*in about 20 minutes\. 6 clips to go\.$/);
 });
 
 test("the place a shot's picture goes says where its clip is, and is never markup from somewhere else", async () => {
@@ -227,7 +227,8 @@ test("the place a shot's picture goes says where its clip is, and is never marku
   assert.deepEqual([wayTile(on(2)), wayTile(on(3))].map((t) => /<b>([^<]*)/.exec(t)![1]), ["Next", "Didn’t come"]);
   assert.deepEqual([0, 1, 2, 3, 10, 20, 21, 111].map(placeSays).map((x) => x.split(" ")[0]), ["Next", "2nd", "3rd", "4th", "11th", "21st", "22nd", "112th"]);
   assert.deepEqual([4, 34, 70, 200, 6000].map(aboutSays), ["about 10 seconds", "about 30 seconds", "about a minute", "about 3 minutes", "about 2 hours"]);
-  assert.deepEqual([tillIn(24, null, 59, T0), tillIn(24, null, 74, T0)].map((x) => Math.round(x / 60)), [41, 71], "an hour's worth is 60, and the rest wait for the next");
+  assert.ok(tillIn(24, null, 4, T0) < 5 * 60, "a few are fetched one after the other");
+  assert.deepEqual([tillIn(24, null, 29, T0), tillIn(24, null, 29, T0, { most: 12, used: 0 }), tillIn(24, null, 9, T0, { most: 12, used: 9 })].map((x) => Math.round(x / 60)), [56, 131, 51], "and many are spread out, as slowly as it is going now");
   assert.ok(tillIn(100, T0 - 900_000, -1, T0) > 0, "one that has gone on too long is never said to be done");
 });
 
