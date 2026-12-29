@@ -1173,6 +1173,15 @@ async function main() {
     d1(`INSERT OR REPLACE INTO said_subjects (id, user_id, project_id, subject, ways, rows, pairs, videos, usd, asked_at, done_at) SELECT 'fixture-said', user_id, id, 'the storm', '[]', ${q(JSON.stringify([row("fixturesaid", "He says they never lost a boat."), row("fixturesay2", "He says the storm took two boats.")]))}, ${q(JSON.stringify([{ a: 0, b: 1, why: "He says no boat was ever lost, and later that two were." }]))}, 2, 0.05, 2, 3 FROM v2_projects WHERE id = ${q(sampleId)};`);
     d1(`INSERT OR REPLACE INTO said_subjects (id, user_id, project_id, subject, videos, why, asked_at, done_at) SELECT 'fixture-said-no', user_id, id, 'the boats', 2, 'Claude’s answer couldn’t be used, so nothing was kept. Try again.', 1, 2 FROM v2_projects WHERE id = ${q(sampleId)};`);
   }
+  /* Shorts out of the film (src/film-short-make.ts): one being made and one that couldn't be. */
+  if (sampleId) {
+    const short = (id, state, pct, error, line, at) => {
+      d1(`INSERT OR REPLACE INTO renders (id, project_id, user_id, kind, format, aspect, state, error, span, created_at) SELECT '${id}', id, user_id, 'film-short', 'mp4_1080', '9:16', '${state}', ${error ? q(error) : "NULL"}, ${q(JSON.stringify({ from: "s2:0", till: at, line, title: "The storm" }))}, ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`);
+      d1(`INSERT OR REPLACE INTO jobs (id, user_id, type, ref_id, state, pct, stage_label, created_at) SELECT 'job-${id}', user_id, 'render', '${id}', '${state === "running" ? "ready" : state}', ${pct}, 'cutting', ${Date.now()} FROM v2_projects WHERE id = ${q(sampleId)};`);
+    };
+    short("fixture-short-1", "running", 34, null, "It was dark by the middle of the afternoon.", "s2:1");
+    short("fixture-short-2", "failed", 0, "Couldn’t read one of the film’s pictures.", "Nobody could see the road.", "s2:2");
+  }
   /* A film made from somebody else's uploads (src/film-original-store.ts): one clip whose original was found with something left out of the middle, one being looked for, one that can't be, one not looked for yet and one that is their own already. */
   {
     const T = "Clips from other people, a fixture", yt = (v) => `https://www.youtube.com/watch?v=${v}`, had = ((await (await fetch(BASE + "/api/films")).json().catch(() => null))?.films ?? []).find((f) => f.title === T)?.id;

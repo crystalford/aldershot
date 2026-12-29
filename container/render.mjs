@@ -44,6 +44,7 @@ import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
 import { endIn, HEARD_HZ, heardIn } from "./heard.mjs";
 import { cropX, pan, track } from "./follow.mjs";
+import { atCuts, fillOf, readTall, tallGraph, WORDS_UP } from "./tall.mjs";
 import { holdFilter } from "./hold.mjs";
 import { houseSound, laySounds } from "./mix.mjs";
 import { joinParts, pictures } from "./parts.mjs";
@@ -95,7 +96,12 @@ function writeAssFile(dir, cues, style, w, h) {
   const wordSize = Math.round(h * 0.066);
   /* A film's are as the player shows them (src/ui/pages/film-player.ts, now-caps): 3.1% of its width, which is 3.8% here because this format counts a letter's whole line. */
   const film = style === "Film", filmSize = Math.round(w * 0.038);
-  const styleLine = film
+  /* A short made out of a film (container/tall.mjs): two lines at most of it under the picture, clear of what an app lies over the bottom, and whose a clip is under them. */
+  const short = style === "Short", shortSize = Math.round(w * 0.064), bySize = Math.round(w * 0.03);
+  const styleLine = short
+    ? [`Style: Cap,Instrument Sans,${shortSize},&H00FFFFFF,&H00FFFFFF,&H00101013,&H78000000,-1,0,0,0,100,100,0,0,1,${Math.round(shortSize * 0.09)},${Math.round(shortSize * 0.05)},2,${marginH},${marginH},${Math.round(h * WORDS_UP)},1`,
+       `Style: By,Instrument Sans,${bySize},&H2EFFFFFF,&H2EFFFFFF,&H64101013,&H96000000,0,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(bySize * 0.08))},0,2,${marginH},${marginH},${Math.round(h * (WORDS_UP - 0.035))},1`].join("\n")
+    : film
     ? `Style: Cap,Instrument Sans,${filmSize},&H00FFFFFF,&H00FFFFFF,&H5A000000,&H5A000000,-1,0,0,0,100,100,0,0,3,${Math.round(filmSize * 0.16)},0,2,${marginH},${marginH},${Math.round(h * 0.09)},1`
     : byWord
     ? `Style: Cap,Instrument Sans,${wordSize},&H00FFFFFF,&H00A8A8A8,&H00101013,&H96000000,-1,0,0,0,100,100,0,0,1,${Math.round(wordSize * 0.1)},${Math.round(wordSize * 0.04)},2,${marginH},${marginH},${Math.round(h * 0.16)},1`
@@ -127,7 +133,7 @@ function writeAssFile(dir, cues, style, w, h) {
       const clean = (t) => String(t).replace(/\r?\n/g, " ").replace(/[{}]/g, "").trim();
       const text = byWord && Array.isArray(c.words) && c.words.length ? karaoke(c, clean) : clean(c.text);
       /* Above a section's title while that is up: 0 is the style's own margin. */
-      return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},Cap,,0,0,${film && c.up ? Math.round(h * 0.26) : 0},,${text}`;
+      return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},${short && c.by ? "By" : "Cap"},,0,0,${film && c.up ? Math.round(h * 0.26) : 0},,${text}`;
     })
     .join("\n");
 
@@ -894,7 +900,7 @@ function render(plan, res) {
        * count of parts followed goes back to the Worker as x-reframe.
        */
       const STEP = 0.5;
-      const followCentres = async (cut, i) => {
+      const facesOver = async (cut, i) => {
         const fdir = `${dir}/follow-${String(i).padStart(4, "0")}`;
         mkdirSync(fdir, { recursive: true });
         await runFfmpeg([
@@ -915,8 +921,11 @@ function render(plan, res) {
         });
         await rm(fdir, { recursive: true, force: true }).catch(() => {});
         if (!said || said.ok !== true || !Array.isArray(said.frames)) return null;
-        const xs = track(said.frames);
-        return xs.some((x) => x !== null) ? xs : null;
+        return said.frames;
+      };
+      const followCentres = async (cut, i) => {
+        const frames = await facesOver(cut, i), xs = frames && track(frames);
+        return xs && xs.some((x) => x !== null) ? xs : null;
       };
       job.reframe = { followed: 0, of: 0 };
       /*
@@ -996,7 +1005,34 @@ function render(plan, res) {
         return `${held ? held.then : ""},perspective=x0='W*${x}':y0='H*${y}':x1='W-W*${x}':y1='H*${y}':x2='W*${x}':y2='H*${e}':x3='W-W*${x}':y3='H*${e}':sense=source:eval=frame:interpolation=cubic${drainFor(view, holdS)}`;
       };
 
+      /* A stretch of a film, stood up (container/tall.mjs): each of its shots framed for itself, in the one pass. */
+      const tall = readTall(plan.tall, cuts.length === 1 ? cuts[0].end_s - cuts[0].start_s : 0);
+      const tallFor = async (cut) => {
+        const shape = shapes.get(cut.url), crop = shape ? w / (shape.w * (h / shape.h)) : 1, shots = [], wanted = crop < 0.98 && tall.some((s) => s.fill);
+        /* Every cut in it, to the frame: a clip has cuts of its own, and following somebody across one is a picture of nobody. */
+        const cutsIn = !wanted ? [] : await new Promise((resolve) => {
+          const ff = spawn("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS), "-i", at(cut.url), "-an", "-vf", "scale=320:-2,select='gt(scene,0.28)',metadata=print:file=-", "-f", "null", "-"], { stdio: ["ignore", "pipe", "ignore"] });
+          let so = ""; const timer = setTimeout(() => { try { ff.kill("SIGKILL"); } catch {} }, 180000);
+          ff.stdout.on("data", (d) => (so += d)); ff.on("error", () => { clearTimeout(timer); resolve([]); });
+          ff.on("close", () => { clearTimeout(timer); resolve([...so.matchAll(/pts_time:([\d.]+)/g)].map((m) => Number(m[1]) - cut.start_s)); });
+        });
+        let k = 0;
+        for (const s of tall) {
+          const pieces = wanted && s.fill ? atCuts(s.from, s.till, cutsIn) : [];
+          if (pieces.length) job.reframe.of++;
+          const seen = [];
+          for (const p of pieces) {
+            const frames = await facesOver({ url: cut.url, start_s: cut.start_s + p.from, end_s: cut.start_s + p.till }, 9000 + k++).catch(() => null);
+            if (!frames) break;
+            seen.push(frames);
+          }
+          const fill = pieces.length && seen.length === pieces.length ? fillOf(seen, STEP, crop, w / (shape.w * (w / shape.h))) : null;
+          if (fill) { job.reframe.followed++; shots.push(...pieces.map((p, n) => ({ ...p, xs: fill.xs[n], square: fill.square }))); } else shots.push({ from: s.from, till: s.till, xs: null });
+        }
+        return tallGraph(w, h, shots, STEP);
+      };
       const frameFor = async (cut, i) => {
+        if (tall && cut.url && !cut.clip) return tallFor(cut);
         const base = fillFor(cut.url);
         if (!cut.url || cut.clip) return base;
         if (plan.reframe === "whole") return PAD;
@@ -1768,7 +1804,7 @@ function render(plan, res) {
       }
 
       const outPath = `${dir}/out.mp4`;
-      const cues = Array.isArray(plan.captions) ? plan.captions : [];
+      const cues = [...(Array.isArray(plan.captions) ? plan.captions : []), ...(tall || []).filter((s) => s.by).map((s) => ({ start_ms: s.from * 1000, end_ms: s.till * 1000, text: s.by, by: true }))];
       const wantCaptions = cues.length > 0 && plan.captionStyle && plan.captionStyle !== "None";
 
       /* In a section of a long film they go on with the look, in the one pass: there is no sound to be cleaned up in this one, and a pass is a good part of what a section takes. */

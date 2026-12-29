@@ -736,12 +736,17 @@ export function sectionShots(shots: PlayShot[], section: string): PlayShot[] {
   return mine.map((s) => ({ ...s, startS: Math.round((s.startS - t) * 1000) / 1000 }));
 }
 
+/** The film's plan with its pictures left by their place in storage (src/film-parts.ts, pictureAt), for whatever makes only some of it. */
+export async function planByPlace(env: Pick<Env, "DB">, projectId: string, now: FilmNow, shots: PlayShot[]): Promise<FilmRenderPlan> {
+  const paths = new Set(shots.flatMap((s) => [s.scene ? null : s.depth, ...(s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])])]).filter((p): p is string => Boolean(p)));
+  return await planNow(env, projectId, now, shots, Object.fromEntries([...paths].map((p) => [p, pictureAt(p)])));
+}
+
 /** The film written down to be made in parts, or one section of it (src/film-long.ts). Its pictures are left by their place in storage, and put in as each part is made. */
 export async function startLong(env: Env, who: MakingWho, now: FilmNow, shots: PlayShot[], section: string | null, over: { format?: FilmRenderPlan["format"]; hear?: true } = {}): Promise<{ problem: string } | Making> {
   const parts = filmParts(shots).filter((p) => section === null || p.section === section);
   if (!parts.length) return { problem: "That section isn't in the film any more." };
-  const paths = new Set(shots.flatMap((s) => [s.scene ? null : s.depth, ...(s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])])]).filter((p): p is string => Boolean(p)));
-  const plan = await planNow(env, who.projectId, now, shots, Object.fromEntries([...paths].map((p) => [p, pictureAt(p)])));
+  const plan = await planByPlace(env, who.projectId, now, shots);
   return await startMaking(env, who, plan, parts, over);
 }
 
