@@ -49,16 +49,19 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       if (closer.length >= CLOSER_MOST) return "many";
       return put({ ...had, closer: [...closer, ask.on] });
     case "closer-off": return put({ ...had, closer: closer.filter((_, k) => k !== ask.k) });
-    case "circle": case "arrow": case "face": {
+    case "circle": case "arrow": case "face": case "label": case "label-face": {
+      const face = ask.does === "face" || ask.does === "label-face", shape = ask.does === "arrow" ? "arrow" : ask.does.startsWith("label") ? "label" : "circle";
       if (ask.text.length > MARK_LETTERS) return "beside";
+      if (shape === "label" && !ask.text) return "name";
       if (marks.length >= MARKS_MOST) return "many";
-      const at = ask.does === "face" ? "face" : (ask.place ?? [50, 50]).slice(0, ask.does === "arrow" ? 2 : 3).map((n) => Math.round(n)), m = markOf({ shape: ask.does === "arrow" ? "arrow" : "circle", at, ...(ask.text ? { text: ask.text } : {}), ...(ask.on ? { on: ask.on } : ask.after && ask.does !== "face" ? { after: ask.after } : {}) });
+      const at = face ? "face" : (ask.place ?? [50, 50]).slice(0, shape === "circle" ? 3 : 2).map((n) => Math.round(n)), m = markOf({ shape, at, ...(ask.text ? { text: ask.text } : {}), ...(ask.on ? { on: ask.on } : ask.after && !face ? { after: ask.after } : {}) });
       return m ? put({ ...had, marks: [...marks, m] }) : null;
     }
     case "note": { const { note: _n, ...rest } = had, note = ask.text.slice(0, NOTE_LETTERS); return note === (had.note ?? "") ? null : put(note ? { ...rest, note } : rest); }
     case "sweep": case "sweep-off": { const { sweep: _s, ...rest } = had; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
     case "stutter": case "stutter-off": { const { stutter: _s, ...rest } = had; return put(ask.does === "stutter" ? { ...rest, stutter: true } : rest); }
     case "colour": case "colour-off": { const { colour: _c, ...rest } = had; return put(ask.does === "colour" ? { ...rest, colour: true } : rest); }
+    case "outline": case "lift": case "them-off": { const { them: _t, ...rest } = had; return put(ask.does === "them-off" ? rest : { ...rest, them: { as: ask.does, ...(ask.on ? { on: ask.on } : {}) } }); }
     case "mark-off": return put({ ...had, marks: marks.filter((_, k) => k !== ask.k) });
     case "hold": case "hold-off": await setClipMark(db, project.id, plan, ref, "linger", ask.does === "hold"); return null;
     case "back": case "cold": {

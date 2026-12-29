@@ -276,6 +276,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       for (const w of over.words ?? []) { const b = at(w.on); if (b) by.set(b, { ...by.get(b), words: [...(by.get(b)?.words ?? []), w] }); else problems.push(`“${w.on}” isn’t in the words above [on screen: ${w.text}].`); }
       for (const w of over.closer ?? []) { const b = at(w); if (b) by.set(b, { ...by.get(b), closer: [...(by.get(b)?.closer ?? []), w] }); else problems.push(`“${w}” isn’t in the words above [closer: "${w}"].`); }
       for (const w of over.marks ?? []) { const b = at(w.on); if (b) by.set(b, { ...by.get(b), marks: [...(by.get(b)?.marks ?? []), w] }); else problems.push(`“${w.on}” isn’t in the words above ${markSaid(w)}.`); }
+      if (over.them) { const w = over.them, b = at(w.on); if (b) by.set(b, { ...by.get(b), them: w }); else problems.push(`“${w.on}” isn’t in the words above [${w.as}: them].`); }
       if (over.note && first) by.set(first, { ...by.get(first), note: over.note });
       if (over.sweep && first) by.set(first, { ...by.get(first), sweep: true });
       if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }

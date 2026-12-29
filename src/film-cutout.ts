@@ -19,7 +19,7 @@
  * person hides part of them and not half.
  */
 import type { FilmClip } from "./film-clips.ts";
-import type { Over } from "./film-over.ts";
+import type { Over, Them } from "./film-over.ts";
 import type { SectionRule } from "./film-plan.ts";
 import { FONT } from "./ui/tokens.ts";
 
@@ -28,7 +28,30 @@ export interface KeptCutout { from: number; till: number; made: { key: string; w
 /** One to make: the file, and the stretch of it. */
 export interface CutoutAsked { key: string; from: number; len: number }
 /** What a shot has of it: the video, how far into the clip's file it starts, and whether only they are in colour. */
-export interface ShotCutout { src: string; from: number; w: number; h: number; colour?: true }
+export interface ShotCutout { src: string; from: number; w: number; h: number; colour?: true; /** And picked out of the picture: how, and when it comes. */ them?: { as: Them["as"]; at: number } }
+
+/**
+ * SOMEBODY PICKED OUT OF THE PICTURE (decision 155). The owner, of the ring
+ * and the arrow: "if we could get even more advanced than that… really push
+ * it to the next level".
+ *
+ * A LINE DRAWN ROUND THEM, a little way out and smoother than they are, going
+ * up both sides of them to meet at the top, and the rest of the picture taken
+ * down behind it. Or LIFTED: they come forward a little with a shadow under
+ * them, and the rest goes dark and soft. Both from the same cut-out video as
+ * the words behind them, so either moves as they do.
+ *
+ * The page draws it on the graphics card and the encoder with its own
+ * filters, by these numbers. Lengths are parts of the picture's width.
+ */
+export const PICKED = {
+  /** How long either takes to come. */
+  comes: 0.7,
+  outline: { /** How far the edge is softened to find the line, */ soft: 0.0125, /** where in that it is drawn, from 0 to 1, */ level: 0.17, /** and half as wide as this. */ half: 0.055, dim: 0.62 },
+  lift: { /** How much of a pixel has to be them for it to come with them: less, and the old background comes too, as a bright rim. */ edge: 0.5, by: 0.07, dim: 0.46, soft: 0.009, colour: 0.4, shadow: 0.55, shadowSoft: 0.014, down: 0.007 },
+} as const;
+/** How far it has come, quick and then slowing. */
+export const picked = (since: number): number => { const u = Math.max(0, Math.min(1, since / PICKED.comes)); return 1 - (1 - u) * (1 - u) * (1 - u); };
 
 /** Why it isn't as it was asked for: still being made; nobody found; more of the clip than is made in one go; not one clip filling the screen; or nowhere behind them the words could be read. */
 export type CutoutWhy = "waiting" | "none" | "long" | "one" | "room";
@@ -42,7 +65,7 @@ export const CUTOUT_LEAST = 0.012;
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 /** Whether anything in a film asks for one. Most films don't, and nothing is read for them. */
 export const cutsOut = (rules: ReadonlyArray<Pick<SectionRule, "on" | "own">>): boolean => rules.some((r) => r.on && wantsCutout(r.own?.over));
-export const wantsCutout = (o: Over | undefined): boolean => Boolean(o?.colour || o?.words?.some((w) => w.behind));
+export const wantsCutout = (o: Over | undefined): boolean => Boolean(o?.colour || o?.them || o?.words?.some((w) => w.behind));
 
 /** The film's clips, each with what has been cut out of its file. */
 export async function withCutouts(db: D1Database, projectId: string, clips: FilmClip[]): Promise<FilmClip[]> {

@@ -146,7 +146,7 @@ test("the script says it and reads it back, and what is wrong with one is said",
   assert.match(wrong("[circle: over there]"), /needs to say where/);
   assert.match(wrong("[arrow: 120 40]"), /is off the picture/);
   assert.match(wrong(`[arrow: 20 40 | "${"x".repeat(80)}"]`), /more beside it than can be read/);
-  assert.match(wrong("[arrow: 1 1]\n".repeat(4)), /more than 3 rings and arrows/);
+  assert.match(wrong("[arrow: 1 1]\n".repeat(4)), /more than 3 rings, arrows and labels/);
   assert.throws(() => scriptToFilm({ title: "T", script: `He walked in.\n[clip: Him | ${v("him")} | 0:05-0:15 | A | free]\n[circle: the face | on "never"]` }), /“never” isn’t in the words above/);
   for (const bad of [null, {}, { shape: "square", at: "face" }, { shape: "circle", at: [1] }, { shape: "circle", at: [1, 2, 99] }, { shape: "circle", at: "face", more: 1 }, { shape: "arrow", at: [1, "2"] }]) assert.equal(markOf(bad), null, JSON.stringify(bad));
 });

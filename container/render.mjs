@@ -1037,10 +1037,34 @@ function render(plan, res) {
             const { drain: _d, ...undrained } = v || {};
             return `${from}${plain ? "crop=iw:ih/2:0:ih/2," : ""}${f || (plain ? fillFor(co.url) : vf)},fps=30,tpad=stop_mode=clone:stop_duration=${holdS.toFixed(3)}${f ? driftFor(plain ? undrained : v, holdS, url, cut.clip.from) : ""}[${tag}]`;
           };
+          /*
+           * PICKED OUT OF THE PICTURE (src/film-cutout.ts, PICKED, decision
+           * 155), by the numbers it is sent. What is round them goes down as
+           * it comes; then the line, which is where their softened edge
+           * crosses a level, let through from the bottom of the frame up; or
+           * they themselves, a little larger, over their own shadow.
+           */
+          const th = co && co.them && (co.them.as === "outline" || co.them.as === "lift") ? co.them : null, nz = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
+          const tAt = th ? nz(th.at, 0, 3600, 0) : 0, tIn = th ? nz(th.comes, 0.1, 3, 0.7) : 0.7, came = `(1-pow(1-clip((t-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1),3))`, line = th && th.as === "outline", lifted = th && th.as === "lift";
+          const dim = th ? nz(th.dim, 0, 1, 0.6) : 1, grey = lifted ? nz(th.colour, 0, 1, 0.4) : 1;
+          const down = th
+            ? `[g${cwords.length}]split[b0][b1];[b1]${lifted ? `gblur=sigma=${(w * nz(th.soft, 0, 0.05, 0.009)).toFixed(2)},` : ""}lutyuv=y='16+(val-16)*${dim.toFixed(3)}':u='128+(val-128)*${(dim * grey).toFixed(3)}':v='128+(val-128)*${(dim * grey).toFixed(3)}',format=yuva420p,fade=t=in:st=${tAt.toFixed(3)}:d=${tIn.toFixed(3)}:alpha=1[b2];[b0][b2]overlay=format=auto:eof_action=repeat[gz];`
+            : "";
+          /* The line's softened edge is worked out where they are a grey picture of themselves; what isn't through yet is under a black sheet going up. And they are brought forward from the foot of the frame, a part of a pixel at a time. */
+          const lv = 255 * nz(th && th.level, 0.02, 0.9, 0.17), hv = 255 * nz(th && th.half, 0.01, 0.4, 0.055), z = `(1+${nz(th && th.by, 0, 0.3, 0.07)}*(1-pow(1-clip((on/30-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1),3)))`;
+          const over = line
+            ? `[m2]gblur=sigma=${(w * nz(th.soft, 0.001, 0.05, 0.0125)).toFixed(2)},lut=c0='255*clip((${(hv * 1.35).toFixed(2)}-abs(val-${lv.toFixed(2)}))/${(hv * 0.7).toFixed(2)},0,1)'[ln];color=c=black:s=${w}x${h}:r=30:d=${(holdS + 0.1).toFixed(3)},format=gray[bk];` +
+              `[ln][bk]overlay=x=0:y='-${h}*${came}':eval=frame:eof_action=repeat,format=gray[la];color=c=white:s=${w}x${h}:r=30:d=${(holdS + 0.1).toFixed(3)},format=yuv444p[wl];[wl][la]alphamerge[lines];` +
+              `[gz][who]overlay=format=auto:eof_action=repeat[p0];[p0][lines]overlay=format=auto:shortest=0:eof_action=repeat[p];`
+            : lifted
+            ? `[who]perspective=x0='W/2-W/(2*${z})':y0='H-H/${z}':x1='W/2+W/(2*${z})':y1='H-H/${z}':x2='W/2-W/(2*${z})':y2=H:x3='W/2+W/(2*${z})':y3=H:interpolation=cubic:sense=source:eval=frame,split[w1][w2];` +
+              `[w2]alphaextract,gblur=sigma=${(w * nz(th.shadowSoft, 0, 0.05, 0.014)).toFixed(2)},lut=c0='val*${nz(th.shadow, 0, 1, 0.55)}'[sa];color=c=black:s=${w}x${h}:r=30:d=${(holdS + 0.1).toFixed(3)},format=yuv444p[sb];[sb][sa]alphamerge,fade=t=in:st=${tAt.toFixed(3)}:d=${tIn.toFixed(3)}:alpha=1[sh];` +
+              `[gz][sh]overlay=x=0:y=${Math.round(w * nz(th.down, 0, 0.05, 0.007))}:format=auto:eof_action=repeat[p0];[p0][w1]overlay=format=auto:eof_action=repeat[p];`
+            : co ? `[g${cwords.length}][who]overlay=format=auto:eof_action=repeat[p];` : "";
           const pic = co
-            ? `${lay("[0:v]", "q", false)};[q]split[q1][q2];[q1]${co.colour ? "hue=s=0," : ""}format=yuv420p[g0];${lay(`[${third}:v]`, "m", true)};[m]format=gray[m1];[q2]format=yuva444p[q3];[q3][m1]alphamerge[who];` +
+            ? `${lay("[0:v]", "q", false)};[q]split[q1][q2];[q1]${co.colour ? "hue=s=0," : ""}format=yuv420p[g0];${lay(`[${third}:v]`, "m", true)};[m]format=gray${line ? ",split[m1][m2]" : lifted ? `,lut=c0='255*clip((val/255-${nz(th.edge, 0, 0.9, 0.42)})/${(0.94 - nz(th.edge, 0, 0.9, 0.42)).toFixed(3)},0,1)'[m1]` : "[m1]"};[q2]format=yuva444p[q3];[q3][m1]alphamerge[who];` +
               cwords.map((x, k) => `[g${k}][${third + 1 + k}:v]overlay=format=auto:eof_action=repeat:enable='gte(t,${(Number(x.at) - 0.001).toFixed(3)})*lt(t,${(Number(x.till) - 0.001).toFixed(3)})'[g${k + 1}];`).join("") +
-              `[g${cwords.length}][who]overlay=format=auto:eof_action=repeat[p];[p][1:v]overlay=format=auto,format=yuv420p[v]`
+              down + over + `[p][1:v]overlay=format=auto,format=yuv420p[v]`
             : "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS, cut.url, cut.clip.from) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
           const cin = co ? ["-ss", Number(co.from).toFixed(3), ...stopAt(cut.clip), "-i", at(co.url), ...cpngs.flatMap((p) => ["-i", p])] : [];
           // Its own sound from its first word to its last (src/film-joins.ts):
