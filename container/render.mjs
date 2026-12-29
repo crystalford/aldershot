@@ -1178,7 +1178,7 @@ function render(plan, res) {
               const { place: _in, ...view } = p.view || { box: [0, 0, 1, 1], push: 0 }, t = tiles[k];
               inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));
               const seen = viewFor(p.url, view, p.from, lens[k], t.w, t.h);
-              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${seen || `scale=${t.w}:${t.h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${t.w}:${t.h},setsar=1`},fps=30,tpad=stop_mode=clone:stop_duration=${len}${seen ? driftFor(view, lens[k], p.url, p.from, t.w, t.h) : ""},trim=duration=${len},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[c${k}]`);
+              chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${seen || `scale=${t.w}:${t.h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${t.w}:${t.h},setsar=1`},fps=30,tpad=stop_mode=clone:stop_duration=${len}${seen ? driftFor(view, lens[k], p.url, p.from, t.w, t.h) : ""},trim=duration=${len},setpts=PTS-STARTPTS${Number(p.wait) > 0 ? `+${Number(p.wait).toFixed(3)}/TB` : ""},format=yuv420p,setsar=1[c${k}]`);
             } else if (p && p.url) {
               inputs.push(...(Number(p.from) > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-t", stopAt(p)[1] ? Math.min(Number(len), Number(stopAt(p)[1])).toFixed(3) : len, "-i", at(p.url));
               chains.push(`[${inputs.filter((x) => x === "-i").length - 1}:v]${viewFor(p.url, p.view, p.from, lens[k]) || fillFor(p.url)},fps=30,tpad=stop_mode=clone:stop_duration=${len}${viewFor(p.url, p.view, p.from, lens[k]) ? driftFor(p.view, lens[k], p.url, p.from) : ""},trim=duration=${len},setpts=PTS-STARTPTS[c${k}]`);
@@ -1190,11 +1190,13 @@ function render(plan, res) {
           const over = inputs.filter((x) => x === "-i").length;
           inputs.push("-framerate", String(PUSH_FPS), "-width", String(w), "-height", String(h), "-i", `${frames}/f%05d.svg`);
           const sound = over + 1;
+          // When each is on, of clips on together (src/film-montage.ts, swingFor), on the frame the page changes on.
+          const turns = (p) => { const s = (Array.isArray(p.shown) ? p.shown : []).filter((x) => Array.isArray(x) && Number.isFinite(Number(x[0])) && Number(x[1]) > Number(x[0])).slice(0, 80); return s.length ? `:enable='${s.map((x) => `gte(t,${(Number(x[0]) - 0.001).toFixed(3)})*lt(t,${(Number(x[1]) - 0.001).toFixed(3)})`).join("+")}'` : ""; };
           const set = tiles ? pieces.flatMap((p, k) => (p && p.url ? [k] : [])) : [];
           const graph =
             chains.join(";") + ";" +
             (tiles
-              ? `color=c=black:s=${w}x${h}:r=30:d=${holdS.toFixed(3)},format=yuv420p,setsar=1[t0];` + set.map((k, n) => `[t${n}][c${k}]overlay=x=${tiles[k].x}:y=${tiles[k].y}:eof_action=repeat${n === set.length - 1 ? "[base];" : `[t${n + 1}];`}`).join("")
+              ? `color=c=black:s=${w}x${h}:r=30:d=${holdS.toFixed(3)},format=yuv420p,setsar=1[t0];` + set.map((k, n) => `[t${n}][c${k}]overlay=x=${tiles[k].x}:y=${tiles[k].y}:eof_action=repeat${turns(pieces[k])}${n === set.length - 1 ? "[base];" : `[t${n + 1}];`}`).join("")
               : pieces.map((_, k) => `[c${k}]format=yuv420p,setsar=1`  + `[d${k}]`).join(";") + ";" +
                 pieces.map((_, k) => `[d${k}]`).join("") + `concat=n=${pieces.length}:v=1:a=0[base];`) +
             `[base][${over}:v]overlay=format=auto:shortest=0:eof_action=repeat,format=yuv420p[v]`;

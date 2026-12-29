@@ -57,7 +57,7 @@ export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "ou
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|words that move|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter", "them in colour", "them in color", "words that move", "montage"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter", "them in colour", "them in color", "swing", "words that move", "montage"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
@@ -173,6 +173,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     else if (FREEZE.test(p)) look.freeze = true;
     else if (FACE.test(p)) look.face = true;
     else if (BESIDE.test(p)) look.beside = true;
+    else if (/^swing$/i.test(p)) look.beside = look.swing = true;
     else if (LINGER.test(p)) {
       const n = Number(LINGER.exec(p)![1] ?? LINGER_S);
       if (n < LINGER_LEAST_S || n > LINGER_MOST_S) return { problem: `${short} holds for longer or shorter than it can. Write ${LINGER_LEAST_S} to ${LINGER_MOST_S} seconds, like hold 2.` };
@@ -225,7 +226,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? ["side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -343,14 +344,15 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       for (const l of fit) l.look = { ...l.look, face: true };
       continue;
     }
-    if (m[2] === undefined && bare === "side by side") {
+    if (m[2] === undefined && (bare === "side by side" || bare === "swing")) {
       const words = paragraph.slice(at, m.index).trim(), on = words ? undefined : open?.cues.at(-1) ?? open?.quiet.at(-1);
       if (words) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
       const all = on?.link ? [on.link, ...(on.link.then ?? [])] : [];
-      if (all.length < 2) { problems.push("[side by side] needs two clips above it: one as a clip, and the next under it as [then: …]."); continue; }
-      if (all.some((l) => l.look?.freeze || l.look?.place || l.look?.cover)) { problems.push("[side by side] is under a clip that is stopped, in one part of the screen, or covered in part."); continue; }
-      for (const l of all) l.look = { ...l.look, beside: true };
+      if (all.length < 2) { problems.push(`[${bare}] needs two clips above it: one as a clip, and the next under it as [then: …].`); continue; }
+      if (bare === "swing" && all.length > 2) { problems.push("[swing] goes between two clips, and there are more above it. Use [side by side], or take the others out."); continue; }
+      if (all.some((l) => l.look?.freeze || l.look?.place || l.look?.cover)) { problems.push(`[${bare}] is under a clip that is stopped, in one part of the screen, or covered in part.`); continue; }
+      for (const l of all) l.look = { ...l.look, beside: true, ...(bare === "swing" ? { swing: true as const } : {}) };
       continue;
     }
     if (bare === "hold" && m[2] === undefined) {
@@ -440,6 +442,8 @@ Rules:
 - If a chat or a banner in a clip shows people's names and can't be cropped out, cover that part of the screen: cover 0 50 20 100, one for each part. Over something that moves, add follow after it and the bar goes with it.
 - To stop somebody as I start talking, write [freeze] on its own under what I say. The clip just before it stops on its last frame, the colour goes out of it and it moves in slowly on them while I talk. It holds for the whole of what I say, and the next clip of them brings them back. Where I say two paragraphs one after the other, put [freeze] under each and it carries on. Don't cut away from a freeze with [then: …] unless I ask.
 - To have clips on the screen at the same time, write [side by side] on its own under the two or more of them that are under one line. Two or three stand in a row, and up to eight make a wall. It is for a comparison the line is making: then and now, what he said and what he did, the same thing in many places. Put corner 2016 on each to say which is which, and [face lock] under them as well to bring the eyes level.
+- To fill a wall a clip at a time, write [side by side] under them and say which word each comes in on: [then: the second one | https://link | 1:02-1:05 | on "and then"]. The first is there from the start, and each of the others arrives in its place on its word.
+- To go back and forth between two clips, faster each time, write [swing] under the two of them. One is on the left, then the other on the right. For two things that answer each other or can't both be true. Once in a film.
 - To hold people's faces still and matched, write [face lock] on its own under the clips of a line. Their eyes stay on one point at one size, across every clip under that line and on into the next line that has it too. It is for cutting between faces: one person over the years, or several people one after another. Only where a face is clear and fairly large in every clip.
 - To open the film on its strongest moment before its title, write [cold open: "their words"] on its own as the first thing in the script. The words are exact, five to twenty seconds of somebody who is heard later in the film, and the film has to come back to them. Aldershot writes in the clip and the title.
 - For one look over the whole film, write [finish: cold] on a line of its own at the top. There are six: house (what every film has), soft glow, old print, black and white, cold, vivid. [match the clips], also on a line of its own, brings footage from different places to about the same brightness, contrast and colour. Both are for the whole film, never one shot, and nobody asks for either without a reason.

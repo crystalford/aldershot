@@ -419,10 +419,13 @@ function mount(root, dataEl, drive) {
     openTiles(sh);
     tilesEl.hidden = false;
     sh.montage.cuts.filter((c) => c.video).forEach((c, i) => {
-      const v = tilesEl.children[i], far = lt * ((c.view && c.view.rate) || 1), end = Math.min(c.durS ? Math.max(0, c.durS - (c.from || 0) - 0.05) : Infinity, c.till ? Math.max(0, c.till - (c.from || 0) - 0.05) : Infinity);
+      const v = tilesEl.children[i], far = Math.max(0, lt - (c.wait || 0)) * ((c.view && c.view.rate) || 1), end = Math.min(c.durS ? Math.max(0, c.durS - (c.from || 0) - 0.05) : Infinity, c.till ? Math.max(0, c.till - (c.from || 0) - 0.05) : Infinity);
       const want = (c.from || 0) + Math.min(far, end), off = Math.abs((v.currentTime || 0) - want);
       frameClip(v, c.view, lt / Math.max(0.1, sh.dur));
-      if (playing && far < end) {
+      /* Not there yet, or not its turn. */
+      const on = !c.shown || c.shown.some((x) => lt >= x[0] && lt < x[1]);
+      if ((v.style.visibility !== "hidden") !== on) v.style.visibility = on ? "" : "hidden";
+      if (playing && far < end && lt >= (c.wait || 0)) {
         if (off > 0.35) { try { v.currentTime = want; } catch (e) {} }
         if (v.paused) v.play().catch(() => {});
       } else {
