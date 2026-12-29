@@ -17,7 +17,7 @@ import { noteAsked, restFromYouTube, resting } from "./home-pace.ts";
 import { FRAMES, partOf, readSeen } from "./see-video.ts";
 
 export type LookKind = "search" | "words" | "frames";
-export interface Look { id: string; user_id: string; hunt_id: string; kind: LookKind; ask: string; status: "queued" | "claimed" | "done" | "failed"; answer: string | null; error: string | null; tries: number }
+export interface Look { id: string; user_id: string; hunt_id: string; kind: LookKind; ask: string; status: "queued" | "claimed" | "done" | "failed"; answer: string | null; error: string | null; tries: number; /** "one" while the one program for both sites has it (src/home-one.ts). */ taken_by?: string | null }
 export interface Result { id: string; title: string; channel: string | null; secs: number | null; views: number | null }
 
 /** Tries before one is given up, how long a claimed one is waited for, and how long words are kept. */
@@ -109,10 +109,10 @@ export async function failLook(db: D1Database, userId: string, id: string, error
     await db.prepare("UPDATE home_looks SET status = 'done', answer = '[]', error = NULL, done_at = ? WHERE id = ?").bind(now, id).run();
     return l.hunt_id;
   }
-  const slow = ASKED_TO_STOP.test(error), wait = slow ? (await restFromYouTube(db, userId, now)) - now : 60_000, out = l.tries + 1 >= LOOK_TRIES;
-  await db.prepare("UPDATE home_looks SET status = ?, tries = tries + 1, error = ?, claimed_at = NULL, not_before = ?, done_at = ? WHERE id = ?").bind(out ? "failed" : "queued", (error.trim() || "It said nothing").slice(0, 300), out ? null : now + wait, out ? now : null, id).run();
-  /* YouTube says it to the computer and not about one video: the other captions wait as long, rather than each being refused in turn. */
-  if (slow && l.kind === "words") await db.prepare("UPDATE home_looks SET not_before = ? WHERE user_id = ? AND kind = 'words' AND status = 'queued' AND (not_before IS NULL OR not_before < ?)").bind(now + wait, userId, now + wait).run();
+  /* Said to the one program, which keeps the pace for both sites: it waits its turn again, and uses no try. */
+  if (l.taken_by === "one" && ASKED_TO_STOP.test(error)) { await db.prepare("UPDATE home_looks SET status = 'queued', error = ?, claimed_at = NULL, taken_by = NULL WHERE id = ?").bind(error.trim().slice(0, 300), id).run(); return l.hunt_id; }
+  const slow = ASKED_TO_STOP.test(error), wait = slow ? (await restFromYouTube(db, userId, now)) - now : 60_000, out = !slow && l.tries + 1 >= LOOK_TRIES;
+  await db.prepare("UPDATE home_looks SET status = ?, tries = tries + ?, error = ?, claimed_at = NULL, taken_by = NULL, not_before = ?, done_at = ? WHERE id = ?").bind(out ? "failed" : "queued", slow ? 0 : 1, (error.trim() || "It said nothing").slice(0, 300), out ? null : now + wait, out ? now : null, id).run();
   /* YouTube says it to the computer and not about one video: the other captions wait as long, rather than each being refused in turn. */
   if (slow && l.kind === "words") await db.prepare("UPDATE home_looks SET not_before = ? WHERE user_id = ? AND kind = 'words' AND status = 'queued' AND (not_before IS NULL OR not_before < ?)").bind(now + wait, userId, now + wait).run();
   return l.hunt_id;

@@ -20,6 +20,9 @@ import { sendCrew } from "./film-crew-send.ts";
 import { canHunt, huntRead, huntSays, sendHunts } from "./film-hunt-send.ts";
 import { huntFor, shotLive } from "./film-hunt-run.ts";
 import { HUNT } from "./film-hunt.ts";
+import { aliveFor, backFor, claimFor, idsIn, ONE_VERSION, oneRuns, workFor } from "./home-one.ts";
+import { ONE_UNINSTALL_PS1, oneInstallLine, oneInstallPs1, onePs1 } from "./home-one-agent.ts";
+import { readPace } from "./home-pace.ts";
 import { answerLook, askLook, claimLook, failLook, LOOK_MAX_BYTES, lookForAgent, looksDone, watchUrl, WHOLE_PILE } from "./home-look.ts";
 import { saidSoFar, videosOf } from "./film-said-where.ts";
 import { doorOf, scriptTitle } from "./door.ts";
@@ -4207,9 +4210,49 @@ app.get("/fetcher/install.ps1", async (c) => {
   if (!(await fetcherFor(c, key))) return c.text("That key isn't one. Make a new one in Settings.", 403);
   return c.body(installPs1(new URL(c.req.url).origin, key), 200, PS1);
 });
+/**
+ * THE ONE PROGRAM FOR BOTH SITES (src/home-one.ts, decision 174): what is
+ * waiting, everything due for one video, not now, and still at it. Its files
+ * come in by the same routes as the older program's, below.
+ */
+app.get("/fetcher/one/agent.ps1", (c) => c.body(onePs1(new URL(c.req.url).origin), 200, PS1));
+app.get("/fetcher/one/uninstall.ps1", (c) => c.body(ONE_UNINSTALL_PS1, 200, PS1));
+/* With no key in it, it uses the ones already on the computer, so there is nothing in the line to keep to oneself. */
+app.get("/fetcher/one/install.ps1", async (c) => {
+  const key = c.req.query("t") ?? null;
+  if (key !== null && !(await fetcherFor(c, key))) return c.text("Write-Host 'That key does not work any more. Make a new one in Settings and paste its line.'", 200, PS1);
+  return c.body(oneInstallPs1(new URL(c.req.url).origin, key), 200, PS1);
+});
+app.post("/fetcher/:ask{work|claim|back|alive}", async (c, next) => {
+  const user = await fetcherFor(c, c.req.header("authorization"));
+  if (!user) return c.json({ error: "Not this key." }, 401);
+  const db = c.env.DB, ask = c.req.param("ask"), b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!b || typeof b !== "object") return c.json({ ok: false }, 400);
+  switch (ask) {
+    case "work": {
+      const program = typeof b.program === "string" ? b.program : "", got = await workFor(db, user.id, { program, started: b.started === true, youtube: b.youtube !== false, pace: readPace(b.pace), off: b.off === true });
+      /* An older one of itself updates first, and is shown nothing to start on. */
+      return c.json({ ok: true, agent: ONE_VERSION, jobs: program === ONE_VERSION ? got.jobs : [], pace: got.pace });
+    }
+    case "claim": {
+      const id = typeof b.id === "string" && JOB_ID.test(b.id) ? b.id : undefined, url = typeof b.url === "string" ? b.url.slice(0, 2000) : undefined;
+      return id || url ? c.json({ ok: true, jobs: await claimFor(db, user.id, id ? { id } : { url }) }) : c.json({ ok: false }, 400);
+    }
+    case "back":
+      await backFor(db, user.id, idsIn(b.ids));
+      return c.json({ ok: true });
+    default:
+      /* The older program says it another way, with the one clip it has. */
+      if (!Array.isArray(b.ids)) return next();
+      await aliveFor(db, user.id, idsIn(b.ids));
+      return c.json({ ok: true });
+  }
+});
 app.get("/fetcher/next", async (c) => {
   const user = await fetcherFor(c, c.req.header("authorization"));
   if (!user) return c.json({ error: "Not this key." }, 401);
+  /* The one program is running: this one is left there and given nothing, so the two never ask YouTube at once. */
+  if (await oneRuns(c.env.DB, user.id)) return c.json({ agent: AGENT_VERSION });
   const v = c.req.query("v") ?? "";
   /* An older program updates itself before it does anything else, so it is told that and given nothing: a job handed to it would sit claimed until it was taken back. */
   if (v !== AGENT_VERSION) {
@@ -4445,9 +4488,10 @@ app.post("/settings/fetcher", async (c) => {
     await dropFetcher(c.env.DB, user.id);
     return c.redirect("/settings?fetcher=removed#computer", 303);
   }
-  const key = await newFetcherKey(c.env.DB, user.id);
+  /* Whichever program is there takes the new key: the one for both sites, or the older one. */
+  const one = Boolean((await fetcherStatus(c.env.DB, user.id)).one), key = await newFetcherKey(c.env.DB, user.id), site = new URL(c.req.url).origin;
   /* The line is shown on the page this answers, once, and never stored: the page after a reload doesn't have it. */
-  return c.html(surface("settings", "Settings", "Your computer — Aldershot", fetcherKeyPage(installLine(new URL(c.req.url).origin, key)), user.email));
+  return c.html(surface("settings", "Settings", "Your computer — Aldershot", fetcherKeyPage(one ? oneInstallLine(site, key) : installLine(site, key), one), user.email));
 });
 
 /**

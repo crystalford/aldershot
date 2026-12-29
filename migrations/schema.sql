@@ -841,7 +841,9 @@ CREATE TABLE IF NOT EXISTS home_fetchers (
     version TEXT,
     pause_until INTEGER,
     asked TEXT,
-    told TEXT
+    told TEXT,
+    one_seen_at INTEGER,
+    one_alone INTEGER NOT NULL DEFAULT 0
   );
 
 CREATE TABLE IF NOT EXISTS home_fetch_jobs (
@@ -870,6 +872,7 @@ CREATE TABLE IF NOT EXISTS home_fetch_jobs (
     done_at INTEGER,
     beat_at INTEGER,
     again_at INTEGER,
+    taken_by TEXT,
     UNIQUE (project_id, section, block, url, at_s)
   );
 
@@ -901,7 +904,8 @@ CREATE TABLE IF NOT EXISTS home_looks (
     not_before INTEGER,
     created_at INTEGER NOT NULL,
     claimed_at INTEGER,
-    done_at INTEGER
+    done_at INTEGER,
+    taken_by TEXT
   );
 
 CREATE INDEX IF NOT EXISTS home_looks_by_user ON home_looks(user_id, status, created_at);
@@ -1581,6 +1585,10 @@ ALTER TABLE home_fetch_jobs ADD COLUMN again_at INTEGER;
 ALTER TABLE home_fetchers ADD COLUMN pause_until INTEGER;
 ALTER TABLE home_fetchers ADD COLUMN asked TEXT;
 ALTER TABLE home_fetchers ADD COLUMN told TEXT;
+ALTER TABLE home_fetchers ADD COLUMN one_seen_at INTEGER;
+ALTER TABLE home_fetchers ADD COLUMN one_alone INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT;
+ALTER TABLE home_looks ADD COLUMN taken_by TEXT;
 ALTER TABLE film_talk ADD COLUMN answer TEXT;
 ALTER TABLE film_drawings ADD COLUMN picture TEXT;
 ALTER TABLE film_drawings ADD COLUMN mime TEXT;
