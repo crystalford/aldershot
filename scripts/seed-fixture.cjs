@@ -1189,6 +1189,8 @@ async function main() {
       row(2, 30, 36, "searching", null, []);
       row(3, 10, 14, "none", "This video has no captions, so there is nothing to find it by.", []);
       d1(`DELETE FROM film_originals WHERE project_id = ${q(id)} AND video = 'fixturecop4';`);
+      /* The oldest there is, so nothing opens on it as the film somebody was last in. */
+      d1(`UPDATE v2_projects SET created_at = 1, updated_at = 1 WHERE id = ${q(id)};`);
     }
   }
   /*
