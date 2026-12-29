@@ -45,13 +45,13 @@ export interface ShortPick {
   missing: number;
 }
 const at = (s: Pick<PlayShot, "section" | "shot">): string => `${s.section}:${s.shot - 1}`;
-const bare = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
+const bare = (t: string): string => { const x = t.trim(), all = /^["“]([^"“”]*)["”]$/.exec(x); return (all ? all[1] : x).trim(); };
 /** A line as it is said, ended: a quotation is written down without its full stop as often as with one. One that stops at a comma was cut off there, and is left saying so. */
-const ended = (t: string): string => (/[.!?…]["'”’)\]]*$/.test(t) || !t ? t : `${t}.`);
-/** What is said on a shot: a clip heard, or the narrator. Nothing on a card, a quiet shot or a silence. */
+const ended = (t: string): string => (/[.!?…]["'”’)\]]*$/.test(t) || !t ? t : t.replace(/(["'”’)\]]*)$/, ".$1"));
+/** What is said on a shot: a clip heard, the narrator, or a line of theirs told in words on the picture. Nothing on a card, a quiet shot or a silence. */
 export function saidOn(s: PlayShot): SaidHere | null {
   const text = bare(s.sound.text || (s.sound.mode === "sync" ? s.sound.under ?? "" : ""));
-  if (!text || (s.sound.mode !== "vo" && s.sound.mode !== "sync")) return null;
+  if (!text || !(s.sound.mode === "vo" || s.sound.mode === "sync" || s.sound.mode === "words")) return null;
   const theirs = s.sound.mode === "sync";
   return { theirs, text: theirs && !/[,;:–—-]$/.test(text) ? ended(text) : text, ...(theirs && s.by ? { who: s.by } : {}) };
 }

@@ -11,6 +11,7 @@ import { SHORT_LEAST_S, type SaidHere, type ShortPick } from "../../film-shorts.
 import { RENDER_WAIT_MS } from "../../film-live.ts";
 import { fmt } from "../../rules.ts";
 import { GRADE_NAME } from "../../shorts.ts";
+import { playerBar } from "../player-bar.ts";
 import { esc } from "../shell.ts";
 import { C, RADIUS, SIZE } from "../tokens.ts";
 
@@ -56,7 +57,7 @@ function pick(d: ShortsData, p: ShortPick): string {
   return `<article class="short-pick" style="padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface}">
     <div style="display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.secondary};font-weight:600">${GRADE_NAME[p.grade]}</span><span data-content style="${small}">${Math.round(p.secs)} seconds, ${fmt(p.startS)} in, ${esc(p.title)}</span></div>
     <div data-content style="margin-top:4px;max-width:640px;${say}">${esc(p.reason)}</div>
-    <div style="margin-top:12px;display:grid;gap:8px;max-width:640px">${saidLines(p.said).map((s) => `<div><div data-content style="${small}">${esc(s.who)}</div><div data-content style="font-size:${SIZE.body};line-height:1.55;overflow-wrap:anywhere;color:${s.theirs ? C.ink : C.ink70}">${s.theirs ? `“${esc(s.text)}”` : esc(s.text)}</div></div>`).join("")}</div>
+    <div style="margin-top:12px;display:grid;gap:8px;max-width:640px">${saidLines(p.said).map((s) => `<div><div data-content style="${small}">${esc(s.who)}</div><div data-content style="font-size:${SIZE.body};line-height:1.55;overflow-wrap:anywhere;color:${s.theirs ? C.ink : C.ink70}">${s.theirs && !/[“”]/.test(s.text) ? `“${esc(s.text)}”` : esc(s.text)}</div></div>`).join("")}</div>
     ${p.missing ? `<div data-content style="margin-top:12px;${small}">${p.missing === 1 ? "One of its clips hasn’t" : `${p.missing} of its clips haven’t`} been fetched yet, and would be a card with the credit on it.</div>` : ""}
     <div style="margin-top:14px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">${make(d, p.from, p.till, SHORT_MAKE, strong)}<a href="/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(p.from)}" style="${say};color:${C.ink70}">${SHORT_SEE}</a></div>
   </article>`;
@@ -65,7 +66,7 @@ function one(d: ShortsData, m: MadeShort): string {
   const src = m.key ? `/media/${esc(m.key)}` : "", going = shortGoing(m, d.now), ready = m.state === "ready" && src;
   const box = "width:100%;aspect-ratio:9/16;border-radius:8px;background:#000;display:block";
   return `<article class="short-made" style="min-width:0">
-    ${ready ? `<video controls playsinline preload="metadata" src="${src}" style="${box}"></video>`
+    ${ready ? `<div><video playsinline preload="metadata" src="${src}" style="${box}"></video>${playerBar(fmt(m.secs ?? 0), true)}</div>`
       : `<div${going ? ' role="status"' : ""} style="${box};background:${C.surface};display:grid;align-content:center;padding:18px;box-sizing:border-box;${say}">${going ? `<span data-content>${esc((m.stage ?? "waiting for a machine").replace(/^./, (c) => c.toUpperCase()))}, ${Math.max(0, Math.min(100, m.pct))}%.</span><span style="margin-top:6px;${small}">${SHORT_WAIT}</span>` : `<span data-content>${esc(m.state === "failed" ? m.error ?? SHORT_QUIET : SHORT_QUIET)}</span>`}</div>`}
     <div data-content style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.45;overflow-wrap:anywhere">${esc(m.line.length > 90 ? `${m.line.slice(0, 88).replace(/\s+\S*$/, "")}…` : m.line)}</div>
     <div data-content style="${small}">${m.secs ? `${m.secs} seconds, ` : ""}${esc(m.title)}</div>
@@ -76,14 +77,14 @@ function one(d: ShortsData, m: MadeShort): string {
 export function renderShorts(d: ShortsData): string {
   const going = d.made.some((m) => shortGoing(m, d.now)), seen = new Set<string>(), made = d.made.filter((m) => { const k = `${m.from}|${m.till}`; return !seen.has(k) && seen.add(k); }), left = d.picks.filter((p) => !seen.has(`${p.from}|${p.till}`));
   const field = `width:100%;min-width:0;font-family:inherit;font-size:${SIZE.secondary};padding:9px 10px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.canvas};color:${C.ink}`;
-  const options = (): string => { let on = "", out = ""; for (const s of d.shots) { if (s.scene !== on) { out += `${on ? "</optgroup>" : ""}<optgroup label="${esc(s.scene)}">`; on = s.scene; } out += `<option value="${esc(s.at)}">${s.n}. ${esc(s.text)}</option>`; } return out + (on ? "</optgroup>" : ""); };
+  const options = (): string => { let on = "", out = ""; for (const s of d.shots) { if (s.scene !== on) { out += `${on ? "</optgroup>" : ""}<optgroup label="${esc(s.scene)}">`; on = s.scene; } out += `<option data-content value="${esc(s.at)}">${s.n}. ${esc(s.text)}</option>`; } return out + (on ? "</optgroup>" : ""); };
   return `<div id="shorts" style="max-width:860px;margin:0 auto"${going ? ' data-going="1"' : ""}>
     <a href="/p/${esc(d.projectId)}/film/export" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the export</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${SHORTS_HEAD}</h1>
     <p style="margin:10px 0 0;max-width:640px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${SHORTS_SAYS} ${SHORTS_HOW}</p>
     ${d.problem && WHY[d.problem] ? `<div role="alert" style="margin-top:14px;font-size:${SIZE.body}">${WHY[d.problem]}</div>` : ""}
     ${d.held ? `<div data-held data-content style="margin-top:14px;max-width:640px;${say}">${esc(d.held)}</div>` : ""}
-    ${made.length ? `<h2 style="${h2}">${SHORTS_MADE}</h2><div style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:20px 16px">${made.map((m) => one(d, m)).join("")}</div>` : ""}
+    ${made.length ? `<h2 style="${h2}">${SHORTS_MADE}</h2><div style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(max(146px,22%),1fr));gap:20px 16px">${made.map((m) => one(d, m)).join("")}</div>` : ""}
     ${left.length || !made.length ? `<h2 style="${h2}">${SHORTS_PICKS}</h2>${left.length ? `<div style="margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px">${left.map((p) => pick(d, p)).join("")}</div>` : `<div style="margin-top:8px;max-width:640px;${say}">${SHORTS_NONE}</div>`}` : ""}
     ${d.held || d.shots.length < 2 ? "" : `<details style="margin-top:28px"${d.problem && d.problem !== "busy" ? " open" : ""}><summary style="cursor:pointer;font-size:${SIZE.body};font-weight:600">${SHORT_OWN}</summary>
       <form method="post" action="/p/${esc(d.projectId)}/film/shorts" style="margin:12px 0 0;display:grid;gap:12px;max-width:640px"><input type="hidden" name="own" value="1">
