@@ -3743,10 +3743,9 @@ app.get("/p/:id/film/names", async (c) => {
   if (!project || !plan) return c.notFound();
   const now = await filmNow(c.env.DB, project.id, plan), out = now.names ?? { names: [], hits: [], looks: [] }, left = namesToLook(now, out);
   if (left.length) await askNames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
-  const going = left.length ? await jobNow(c.env.DB, "names", project.id) : null;
   return c.html(page({ title: project.title, view: "room", screenLabel: "Names", email: user.email }, renderNames({
     projectId: project.id, names: out.names, rows: nameRows(now), written: namesWritten(shotsNow(now), out.names), left: left.length, of: namesToLook(now, { names: out.names, looks: [] }).length,
-    failed: new Set(out.looks.filter((l) => l.error).map((l) => l.key)).size, step: going?.running ? going.step : null, problem: c.req.query("why") ?? null, asked: (c.req.query("name") ?? "").slice(0, 200),
+    failed: new Set(out.looks.filter((l) => l.error).map((l) => l.key)).size, problem: c.req.query("why") ?? null, asked: (c.req.query("name") ?? "").slice(0, 200),
   })));
 });
 app.post("/p/:id/film/names", async (c) => {

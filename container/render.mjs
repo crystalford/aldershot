@@ -1088,7 +1088,7 @@ function render(plan, res) {
           const come = hd ? Math.max(0, num(hd.come, 0)) : 0, go = hd ? Math.max(0, num(hd.go, 0)) : 0;
           const gate = (come > 0 ? `afade=t=in:st=${Math.max(0, num(hd.from, 0)).toFixed(3)}:d=${come.toFixed(3)},` : "") + (go > 0 ? `afade=t=out:st=${Math.max(0, num(hd.to, holdS)).toFixed(3)}:d=${go.toFixed(3)},` : "");
           // A word bleeped (src/film-plan.ts, ClipLook): the clip silent for that moment and a tone in its place.
-          const words = (own && Array.isArray(cut.clip.bleep) ? cut.clip.bleep : []).filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[0] >= 0 && x[1] > x[0]).slice(0, 20);
+          const words = (own && Array.isArray(cut.clip.bleep) ? cut.clip.bleep : []).filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[0] >= 0 && x[1] > x[0]);
           const when = words.map((x) => `between(t,${x[0].toFixed(3)},${x[1].toFixed(3)})`).join("+");
           const bleep = words.length ? `volume=0:enable='${when}',` : "";
           const heardAs = words.length
@@ -1574,7 +1574,8 @@ function render(plan, res) {
          * it is where the page has it. Frames that come out the same are one
          * picture held, and the pictures are laid over in one pass.
          */
-        const marks = markSvg && Array.isArray(cut.marks) ? cut.marks.slice(0, 12) : [];
+        /* Every bar there is: one left off is a name left on the screen. */
+        const drawn = markSvg && Array.isArray(cut.marks) ? cut.marks : [], marks = [...drawn.filter((m) => m && m.shape === "cover"), ...drawn.filter((m) => m && m.shape !== "cover").slice(0, 12)];
         if (marks.length) {
           const total = Math.max(1, Math.round((cut.end_s - cut.start_s) * 30)), runs = [];
           for (let f = 0; f < total; f++) { const svg = String(markSvg(marks, f / 30, plan.markFont || "Inter")) || EMPTY_SVG; if (runs.length && runs[runs.length - 1].svg === svg) runs[runs.length - 1].n++; else runs.push({ svg, n: 1 }); }

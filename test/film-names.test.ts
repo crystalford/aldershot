@@ -7,6 +7,7 @@
  * there, in the player and in the export, and still does when the clip moves.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 // @ts-expect-error The encoder's own file, plain JavaScript.
@@ -79,6 +80,12 @@ test("ACCEPTANCE: what is shown is covered from before it was seen to after, and
   for (const y of [0.8, 0.78, 0.76]) assert.ok(on(2.25, y));
   assert.ok(!on(5, 0.76) && !on(0.2, 0.8));
   assert.deepEqual([hits[0].text, hits[0].unsure, hits[1].from], ["janice_w:", false, 13.5]);
+  /* Not read for a second and a half while it went up three lines: covered all the way. */
+  const missed = seenHits({ tall: 0.5625, fps: 2, seen: [see(4, 0.88), see(4.5, 0.88), see(6, 0.8, "JANlCE_W")] }, asked, 0, 20)[0].at!;
+  for (const [t, y] of [[4.9, 0.88], [5.2, 0.84], [5.7, 0.84], [5.9, 0.8]]) assert.ok(missed.some(([a, b, , top, , m]) => t >= a && t < b && top <= y + 1e-4 && m >= y + 0.0199), `at ${t}`);
+  /* The same name on six lines that all go up one: each is covered on its own way, and nothing else on the screen is. */
+  const lines = seenHits({ tall: 0.5625, fps: 2, seen: [0, 1, 2, 3, 4, 5].flatMap((k) => [see(1, 0.5 + k * 0.04), see(1.5, 0.68 - k * 0.04)]) }, asked, 0, 20)[0].at!;
+  assert.ok(lines.every(([, , , t, , b]) => b - t <= 0.0601), "no bar taller than the way it went");
   assert.equal(seenHits({ tall: 0.5625, fps: 2, seen: [{ ...see(1, 0.8), sure: 0.6 }] }, asked, 0, 20)[0].unsure, true);
   assert.equal(seenHits({ tall: 0.5625, fps: 2, seen: [see(0, 0.8)] }, asked, 0, 20)[0].from, 0, "never before the start of what was looked at");
 });
@@ -201,11 +208,18 @@ test("gone through again, what was answered stays answered; an answer that isn't
   assert.ok(readHeard(JSON.parse(JSON.stringify(HIM))));
 });
 
+test("the encoder is given every bar and every bleep, however many there are", () => {
+  const enc = readFileSync("container/render.mjs", "utf8"), marks = /const drawn = markSvg && Array\.isArray\(cut\.marks\) \? cut\.marks : \[\], marks = (.*);/.exec(enc)![1];
+  const cover = (n: number) => ({ shape: "cover", at: n }), of = new Function("drawn", `return ${marks}`) as (d: unknown[]) => Array<{ shape: string }>;
+  assert.equal(of([...Array.from({ length: 300 }, (_, n) => cover(n)), ...Array(20).fill({ shape: "circle" })]).filter((m) => m.shape === "cover").length, 300);
+  assert.ok(!/cut\.clip\.bleep[^\n]*slice/.test(enc));
+});
+
 test("the page: a row for each place with a yes and a no, the less likely folded and none left out", async () => {
   const f = await film();
   await addName(f.db, f.id, "Janice <b>");
   await f.look(both);
-  const n = await f.now(), h = renderNames({ projectId: f.id, names: n.names!.names, rows: nameRows(n), written: [], left: 1, of: 2, failed: 1, step: null, problem: null });
+  const n = await f.now(), h = renderNames({ projectId: f.id, names: n.names!.names, rows: nameRows(n), written: [], left: 1, of: 2, failed: 1, problem: null });
   assert.equal([...h.matchAll(/class="name-row"/g)].length, 3);
   const fold = h.indexOf("<details"), ids = nameRows(n);
   assert.ok(h.indexOf(ids[1].hit.id) > fold && h.indexOf(ids[0].hit.id) < fold);

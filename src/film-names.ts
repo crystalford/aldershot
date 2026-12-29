@@ -79,6 +79,10 @@ export function saidHits(said: NamesHeard["said"], asked: ReadonlyArray<{ name: 
   return out.sort((a, b) => a.from - b.from).map(({ cost: _c, ...h }) => h);
 }
 
+type Seen = NamesHeard["seen"][number];
+interface Place { from: number; till: number; box: [number, number, number, number]; last: number }
+/** For as long as this something on the screen can go unread and still have been there. */
+const UNREAD_S = 2;
 /** Longer than this out of sight and it is another time it is shown. */
 const APART_S = 3;
 /**
@@ -95,17 +99,38 @@ export function seenHits(h: Pick<NamesHeard, "seen" | "fps" | "tall">, asked: Re
     const times: Array<NamesHeard["seen"]> = [];
     for (const s of all) { const was = times.at(-1); if (was && s.at - was.at(-1)!.at <= APART_S) was.push(s); else times.push([s]); }
     for (const one of times) {
-      const places: Array<{ from: number; till: number; box: [number, number, number, number]; last: number }> = [];
-      for (const s of one) {
-        const tall = s.box[3] - s.box[1], [x, y] = mid(s.box);
-        const here = places.find((p) => { const [px, py] = mid(p.box); return s.at - p.last <= step * 2.6 && Math.abs(px - x) < tall * h.tall * 0.8 && Math.abs(py - y) < tall * 0.5; });
-        if (here) { here.till = s.at + step; here.last = s.at; here.box = join(here.box, s.box); continue; }
-        /* The same words a look ago, near enough to be the same thing gone somewhere. */
-        const came = one.find((o) => Math.abs(o.at - (s.at - step)) < step * 0.4 && letters(o.text) === letters(s.text) && Math.hypot(mid(o.box)[0] - x, (mid(o.box)[1] - y) * h.tall) < 0.3);
-        if (came) places.push({ from: s.at - step, till: s.at, box: join(came.box, s.box), last: -1 });
-        places.push({ from: s.at - step, till: s.at + step, box: [...s.box], last: s.at });
-      }
-      const at = places.map((p) => [r3(Math.max(from, p.from)), r3(Math.min(till, p.till)), ...p.box.map((v) => Math.round(v * 1e4) / 1e4)] as [number, number, number, number, number, number]).filter((p) => p[1] > p[0]);
+      const stays = (a: Seen, b: Seen): boolean => { const tall = b.box[3] - b.box[1], [ax, ay] = mid(a.box), [bx, by] = mid(b.box); return Math.abs(ax - bx) < tall * h.tall * 0.8 && Math.abs(ay - by) < tall * 0.5; };
+      /** Through its looks, one way in time or the other. `guessed` are places it wasn't read in and must have been, going by the rest. */
+      const through = (seen: Seen[]): { places: Place[]; guessed: Place[] } => {
+        const places: Place[] = [], guessed: Place[] = [], add = (to: Place[], a: number, b: number, box: Place["box"], last = Infinity): void => { to.push({ from: Math.min(a, b), till: Math.max(a, b), box, last }); };
+        /* Seen, and not where it was in a later look; where it has got to, as far as is known. */
+        let lost: Array<Seen & { since: number }> = [], last: Seen[] = [];
+        for (const at of [...new Set(seen.map((s) => s.at))]) {
+          const now = seen.filter((s) => s.at === at), fresh: Seen[] = [], went: Array<[number, number]> = [];
+          for (const s of now) {
+            const here = places.find((p) => Math.abs(at - p.last) <= UNREAD_S + 0.01 && stays({ ...s, box: p.box }, s));
+            if (here) { here.from = Math.min(here.from, at - step); here.till = Math.max(here.till, at + step); here.last = at; here.box = join(here.box, s.box); } else fresh.push(s);
+          }
+          /* The same words a look or a few ago that aren't where they were: the nearest of them came here, one for one. A chat has the same name in it many times, and they all go up a line together; and one of them is sometimes not read for a second on the way. */
+          lost = [...lost, ...last.map((o) => ({ ...o, since: o.at }))].filter((o) => Math.abs(at - o.since) <= UNREAD_S + 0.01 && !now.some((s) => stays(o, s)));
+          last = now;
+          for (const s of fresh) {
+            const tall = s.box[3] - s.box[1], far = (o: Seen): number => Math.hypot((mid(o.box)[0] - mid(s.box)[0]) / h.tall, mid(o.box)[1] - mid(s.box)[1]) / tall;
+            const alike = (o: Seen): boolean => { const w = (o.box[2] - o.box[0]) / (s.box[2] - s.box[0]); return w > 0.8 && w < 1.25; };
+            const came = lost.filter((o) => alike(o) && far(o) < 4 + (4 * Math.abs(at - o.at)) / step).sort((a, b) => far(a) - far(b))[0];
+            if (came) { lost.splice(lost.indexOf(came), 1); add(places, came.at, at, join(came.box, s.box)); if (Math.abs(at - came.at) < step * 1.4) went.push([s.box[0] - came.box[0], s.box[1] - came.box[1]]); }
+            add(places, at - step, at + step, [...s.box], at);
+          }
+          /* One not read this time, while others of it stayed or went up a line, stayed or went with them. */
+          const stayed = now.length - fresh.length, half = (k: 0 | 1): number => went.map((w) => w[k]).sort((a, b) => a - b)[went.length >> 1], by: [number, number] | null = went.length > stayed ? [half(0), half(1)] : stayed ? [0, 0] : null;
+          if (by) lost = lost.map((o) => { const box: Place["box"] = [o.box[0] + by[0], o.box[1] + by[1], o.box[2] + by[0], o.box[3] + by[1]]; add(guessed, o.at, at, join(o.box, box)); add(guessed, at - step, at + step, box); return { ...o, at, box }; });
+        }
+        return { places, guessed };
+      };
+      const on = through(one), places = [...on.places, ...on.guessed, ...through([...one].reverse()).guessed].filter((p) => p.box[3] > 0 && p.box[1] < 1);
+      const all = places.map((p) => [r3(Math.max(from, p.from)), r3(Math.min(till, p.till)), ...p.box.map((v) => Math.round(v * 1e4) / 1e4)] as [number, number, number, number, number, number]).filter((p) => p[1] > p[0]);
+      /* One that is inside another for as long as it is there covers nothing. */
+      const at = all.filter((p, i) => !all.some((q, k) => k !== i && q[0] <= p[0] && q[1] >= p[1] && q[2] <= p[2] && q[3] <= p[3] && q[4] >= p[4] && q[5] >= p[5] && (k < i || q.some((v, n) => v !== p[n]))));
       if (at.length) out.push({ name, kind: "seen", from: Math.min(...at.map((p) => p[0])), till: Math.max(...at.map((p) => p[1])), unsure: one.every((s) => s.sure < 1), at, tall: h.tall, text: one.reduce((a, b) => (b.sure > a.sure ? b : a)).text });
     }
   }

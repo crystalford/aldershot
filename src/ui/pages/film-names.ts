@@ -19,7 +19,7 @@ export const NAMES_HEAD = "Keep a name out", NAMES_TO = "Keep a name out of the 
   NAMES_SAYS = "Give the name once. Every clip in the film is listened to and looked at for it, and each place it is found is listed here for you to say yes or no to. A yes puts a tone over it, or a grey bar.",
   NAMES_BOX = "Janice, Jan", NAMES_LABEL = "The name", NAMES_GO = "Look for it",
   NAMES_HOW = "Put a comma between the ways one person is said or written.",
-  NAMES_SAID = "Said", NAMES_SEEN = "On the screen", NAMES_LESS = "that are less likely",
+  NAMES_SAID = "Said", NAMES_SEEN = "On the screen", NAMES_LESS = "less likely",
   NAMES_BLEEP = "Bleep it", NAMES_COVER = "Cover it", NAMES_LEAVE = "Leave it", NAMES_DROP = "Stop looking for it",
   NAMES_YOURS = "You wrote it yourself", NAMES_YOURS_SAID = "You say it in this line. The tone only goes over clips, so change the line and record it again.", NAMES_YOURS_SHOWN = "It is written on this shot. Change what it says.",
   NAMES_MISS = "It can miss a name that is shouted over or hard to read, and a short name sounds like other words. Listen through the film before it goes out. In captions the name is written as [name].",
@@ -38,7 +38,6 @@ export interface NamesPage {
   left: number; of: number;
   /** Ones that couldn't be. */
   failed: number;
-  step: string | null;
   problem: string | null;
   /** The name it was opened with, put in the box and not looked for until somebody presses. */
   asked?: string;
@@ -48,19 +47,20 @@ const quiet = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;p
 const strong = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:10px 16px;border-radius:${RADIUS.button};border:none;cursor:pointer;background:${C.ink};color:${C.canvas}`;
 const say = `font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}`;
 
+const secs = (s: number): string => { const n = Math.max(1, Math.round(s)); return `${n} second${n === 1 ? "" : "s"}`; };
 function row(d: NamesPage, r: NameRow): string {
   const h = r.hit, said = h.kind === "said", on = (v: string): string => `aria-pressed="${h.answer === v}"`;
   return `<div class="name-row" data-id="${esc(h.id)}" data-src="/media/${esc(h.key)}" data-from="${h.from}" data-till="${h.till}"${h.at ? ` data-at="${esc(JSON.stringify(h.at))}"` : ""} style="padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface}">
     <div style="display:flex;gap:12px 14px;align-items:center;flex-wrap:wrap">
       <button type="button" class="name-play" aria-label="${said ? "Hear it" : "See it"}" style="flex:none;width:34px;height:34px;border-radius:50%;border:none;cursor:pointer;background:${C.pill};color:${C.ink};font-size:12px;padding:0 0 0 2px">▶</button>
-      <a data-content href="/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(r.ref)}" style="flex:1 1 220px;min-width:0;color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.line)}</span><span style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">Shot ${r.n}, at ${fmt(Math.floor(r.at))}${!said ? ` for ${Math.max(1, Math.round(h.till - h.from))} seconds` : ""}${h.text ? `, “${esc(h.text)}”` : ""}</span></a>
+      <a data-content href="/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(r.ref)}" style="flex:1 1 220px;min-width:0;color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.line)}</span><span style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">Shot ${r.n}, at ${fmt(Math.floor(r.at))}${!said ? ` for ${secs(h.till - h.from)}` : ""}${h.text ? `, “${esc(h.text)}”` : ""}</span></a>
       <span style="flex:none;display:flex;gap:6px"><button type="button" class="name-say" data-say="yes" ${on("yes")} style="${quiet}">${said ? NAMES_BLEEP : NAMES_COVER}</button><button type="button" class="name-say" data-say="no" ${on("no")} style="${quiet}">${NAMES_LEAVE}</button></span>
     </div></div>`;
 }
 
 function group(d: NamesPage, head: string, rows: NameRow[]): string {
   if (!rows.length) return "";
-  const sure = rows.filter((r) => !r.hit.unsure), less = rows.filter((r) => r.hit.unsure), kind = rows[0].hit.kind === "said" ? "Bleep" : "Cover", list = (rs: NameRow[]): string => `<div style="margin-top:10px;display:grid;gap:8px">${rs.map((r) => row(d, r)).join("")}</div>`;
+  const sure = rows.filter((r) => !r.hit.unsure), less = rows.filter((r) => r.hit.unsure), kind = rows[0].hit.kind === "said" ? "Bleep" : "Cover", list = (rs: NameRow[]): string => `<div style="margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px">${rs.map((r) => row(d, r)).join("")}</div>`;
   return `<section style="margin-top:28px"><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div style="font-size:${SIZE.body};font-weight:600">${head}<span style="font-weight:400;color:${C.ink45}">, ${sure.length || less.length}</span></div>${sure.length > 1 ? `<button type="button" class="name-all" style="${quiet}">${kind} all ${sure.length}</button>` : ""}</div>
     ${sure.length ? `<div class="name-sure">${list(sure)}</div>` : ""}
     ${less.length ? `<details style="margin-top:10px"${sure.length ? "" : " open"}><summary style="cursor:pointer;padding:6px 0;font-size:${SIZE.secondary};color:${C.ink70}">${less.length} ${NAMES_LESS}</summary>${list(less)}</details>` : ""}</section>`;
@@ -68,7 +68,7 @@ function group(d: NamesPage, head: string, rows: NameRow[]): string {
 
 export function renderNames(d: NamesPage): string {
   const p = esc(d.projectId), going = d.left > 0;
-  const status = !d.names.length ? "" : `<div id="names-status" role="status" data-going="${going ? 1 : 0}" style="margin-top:18px;${say}"><span data-content>${going ? `${d.of - d.left} of ${d.of} clips gone through.${d.step ? ` ${esc(d.step[0].toUpperCase() + d.step.slice(1))}.` : ""} You can leave this page: it carries on.` : d.rows.length ? `All ${d.of} clips have been gone through.` : ""}</span></div>`;
+  const status = !d.names.length ? "" : `<div id="names-status" role="status" data-going="${going ? 1 : 0}" style="margin-top:18px;${say}"><span data-content>${going ? `${d.of - d.left} of ${d.of} clips gone through. You can leave this page: it carries on.` : d.rows.length ? `All ${d.of} clips have been gone through.` : ""}</span></div>`;
   return `<div style="max-width:760px;margin:0 auto">
     <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${NAMES_HEAD}</h1>
@@ -86,7 +86,7 @@ export function renderNames(d: NamesPage): string {
     ${d.written.length ? `<section style="margin-top:28px"><div style="font-size:${SIZE.body};font-weight:600">${NAMES_YOURS}</div><div style="margin-top:10px;display:grid;gap:8px">${d.written.map((w) => `<a data-content href="/p/${p}/film/shot?at=${encodeURIComponent(w.ref)}" style="display:block;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};line-height:1.45">${esc(w.text)}</span><span style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">Shot ${w.n}. ${w.how === "said" ? NAMES_YOURS_SAID : NAMES_YOURS_SHOWN}</span></a>`).join("")}</div></section>` : ""}</div>
     ${d.names.length ? `<p style="margin:28px 0 0;max-width:640px;${say};color:${C.ink45}">${NAMES_MISS}</p>` : ""}
   </div>
-<style>.name-say[aria-pressed="true"]{background:${C.ink} !important;color:${C.canvas} !important}</style>
+<style>.name-say[aria-pressed="true"],.name-say[aria-pressed="true"]:hover{background:${C.ink} !important;color:${C.canvas} !important}</style>
 <script type="module">
 const found = document.getElementById("names-found"), go = "/p/${p}/film/names";
 const answer = async (rows, say) => {
