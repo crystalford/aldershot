@@ -1,4 +1,4 @@
-/** The bar under a video (client.ts, wirePlayer), in the same wrapper as the video it plays. `small` leaves out the clock that runs and the speed, for a video no wider than a phone's. */
+/** The bar under a video (client.ts, wirePlayer), in the same wrapper as the video it plays. `small` leaves out the clock, the length and the speed, for a video no wider than a phone's. */
 import { iconPause, iconPlay } from "./icons.ts";
 import { esc } from "./shell.ts";
 import { C, FONT, RADIUS, SIZE } from "./tokens.ts";
@@ -15,7 +15,7 @@ export const playerBar = (length: string, small = false): string => `<div class=
           <div class="pl-played" style="position:absolute;left:0;top:7px;width:0;height:2px;background:${C.ink}"></div>
           <div class="pl-knob" style="position:absolute;left:0;top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:${C.ink}"></div>
         </div>
-        <span class="pl-dur" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(length)}</span>
+        ${small ? "" : `<span class="pl-dur" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(length)}</span>`}
         ${small ? "" : `<button class="pl-rate" aria-label="Speed" style="flex:none;padding:0 6px;background:transparent;border:none;color:${C.ink70};cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:600"><span data-content>1×</span></button>`}
         <button class="pl-full" aria-label="Fullscreen" style="flex:none;padding:0 6px;background:transparent;border:none;color:${C.ink70};cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:600">Full</button>
       </div>`;
