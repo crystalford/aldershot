@@ -17,7 +17,8 @@ import { AGENT_DROP, AGENT_HEAD, AGENT_MAKE, AGENT_ONCE, AGENT_REMAKE, AGENT_SAY
 import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
-import { agoWords, MAX_TRIES, online, type FetcherStatus, restSays, waitingSays, whyOf } from "../../home-fetch.ts";
+import { agoWords, MAX_TRIES, online, type FetcherStatus, waitingSays, whyOf } from "../../home-fetch.ts";
+import { paceSays, restSays } from "../../home-pace.ts";
 import type { TrashRow } from "../../library-ops.ts";
 import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
 import { ASK_MODES, MODE_DOES, type AskMode } from "../../decide.ts";
@@ -918,6 +919,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
         <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(st.tail ?? "")}${st.version ? ` · program version ${esc(st.version)}` : ""}</span>
       </div>
       <div data-content class="fetcher-week" style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">This week: ${st.done} fetched, ${st.waiting} waiting, ${st.failed} couldn't be fetched (each is tried ${MAX_TRIES} times).</div>
+      <div data-content class="fetcher-pace" style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};max-width:620px">${paceSays(st.pace, (at) => agoWords(at, now), now)}</div>
       ${
         st.recent.length
           ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:1px;border-radius:${RADIUS.button};overflow:hidden">${st.recent

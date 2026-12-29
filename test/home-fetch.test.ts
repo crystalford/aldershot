@@ -14,9 +14,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AGAIN_MS, AGENT_VERSION, agoWords, askLonger, attachFetched, awayOr, beginUpload, CLAIM_TIMEOUT_MIN, claimNext, dropFetcher, endedEarly, failFetch, fetchable, FETCHED_TERMS, fetchedSource, fetcherStatus, fetcherUser, finishUpload, jobForAgent, jobForShot, jobsForMissions, LEAD_S, LEAST_S, MAX_TRIES, mayFetch, missionSays, missionsWanted, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, PAUSE_MS, putPart, queueMissions, queueWanted, QUIET_MIN, resting, HOUR_MOST, restOf, restShown, restSays, retryMission, retryShot, shotSays, SPOKEN_S, stillThere, TAIL_S, type FetchJob, upcomingWait, wantedOf, wholeClipS, whyOf, windowOf } from "../src/home-fetch.ts";
+import { AGAIN_MS, AGENT_VERSION, agoWords, askLonger, attachFetched, awayOr, beginUpload, CLAIM_TIMEOUT_MIN, claimNext, dropFetcher, endedEarly, failFetch, fetchable, FETCHED_TERMS, fetchedSource, fetcherStatus, fetcherUser, finishUpload, jobForAgent, jobForShot, jobsForMissions, LEAD_S, LEAST_S, MAX_TRIES, mayFetch, missionSays, missionsWanted, MOST_S, newFetcherKey, ONLINE_MS, PART_BYTES, putPart, queueMissions, queueWanted, QUIET_MIN, retryMission, retryShot, shotSays, SPOKEN_S, stillThere, TAIL_S, type FetchJob, upcomingWait, wantedOf, wholeClipS, whyOf, windowOf } from "../src/home-fetch.ts";
 import { outsideFootage } from "../src/ui/pages/cut.ts";
 import { askLook, claimLook } from "../src/home-look.ts";
+import { BURST, noteAsked, PACES, paceSays, PAUSE_MS, QUIET_MS, restFromYouTube, resting, restOf, restSays, stepOf } from "../src/home-pace.ts";
 import { agentPs1, installLine, installPs1, siteOf, UNINSTALL_PS1 } from "../src/home-fetch-agent.ts";
 import { addFilmClip, filmClips } from "../src/film-clips.ts";
 import { createFilmFromScript, editShot, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -392,9 +393,10 @@ test("a shot's page says where its fetch is, and offers to try again only when i
   html = renderSettings({ ...(base as object), fetcher: { status: st({ seenAt: Date.now() - 3 * 3600_000 }), site: "https://a.example", removed: true } } as never);
   const mid = (o: object) => renderSettings({ ...(base as object), fetcher: { status: st({ recent: [{ project_id: "p1", section: "s1", block: 2, url: "https://x.example", status: "claimed", error: null, created_at: 1, title: "Launch", channel: "NASA" }], ...o }), site: "https://a.example" } } as never);
   assert.ok(mid({ seenAt: Date.now() }).includes("Getting it now"));
+  assert.ok(mid({ seenAt: Date.now(), pace: { told: JSON.stringify([{ at: Date.now() - 60_000, hour: 22 }]) } }).includes(`up to ${PACES[1]} videos an hour. YouTube asked it to slow down once this week, last 1 minute ago, after 22 videos in an hour.`), "how fast it goes, and why");
   const gone = mid({ seenAt: Date.now() - 21 * 60_000, partway: true });
   assert.ok(gone.includes("The downloader stopped partway through a clip") && gone.includes("Stopped partway") && !gone.includes("Getting it now"));
-  assert.ok(mid({ seenAt: Date.now(), rest: { until: Date.now() + 600_000, why: "asked" } }).includes("YouTube asked your computer to slow down"));
+  assert.ok(mid({ seenAt: Date.now(), rest: { until: Date.now() + 600_000, why: "asked", most: 20 } }).includes("YouTube asked your computer to slow down"));
   assert.ok(html.includes("Your computer last asked for work 3 hours ago.") && html.includes("irm 'https://a.example/fetcher/uninstall.ps1' | iex"));
   /* The key page: the line, and every step. */
   const kp = fetcherKeyPage(installLine("https://a.example", "ab".repeat(24)));
@@ -433,40 +435,64 @@ test("ACCEPTANCE: YouTube asking for a rest costs no clip a try; YouTube is left
     assert.equal(await claimNext(db, "u1", "4", until - 1), null);
     at = until;
   }
-  /* One comes through: the next time is the first again. */
-  raw.prepare("UPDATE home_fetch_jobs SET status = 'claimed', upload_id = 'u', r2_key = 'k', parts = '[{\"partNumber\":1,\"etag\":\"e\"}]' WHERE id = ?").run(ONE);
-  const bucket = { resumeMultipartUpload: () => ({ complete: async () => ({ size: 5 }) }) } as never;
-  assert.equal((await finishUpload(db, bucket, "u1", ONE, { seconds: 1, parts: 1 }, at)).ok, true);
-  assert.equal((await claimNext(db, "u1", "4", at))!.id, TWO);
-  await failFetch(db, "u1", TWO, "HTTP Error 429: Too Many Requests", at);
+  /* A day without being asked: the next time is the first again. */
+  at += 86_400_000;
+  assert.ok(await claimNext(db, "u1", "4", at));
+  await failFetch(db, "u1", raw.prepare("SELECT id FROM home_fetch_jobs WHERE status = 'claimed'").get()!.id as string, "HTTP Error 429: Too Many Requests", at);
   assert.equal((await resting(db, "u1", at))!.until - at, PAUSE_MS[0]);
   const st = await fetcherStatus(db, "u1", at);
-  assert.match(awayOr(st, at), /^YouTube asked their computer to slow down, so it’s waiting\. It carries on by itself in about 60 minutes\. Tell the person/);
+  assert.match(awayOr(st, at), /^YouTube asked their computer to slow down, so it’s waiting\. It carries on by itself in about 60 minutes, at up to 6 videos an hour\. Tell the person/);
 });
 
-test("ACCEPTANCE: YouTube is asked for so many things an hour and no more, look-ups counted; what isn't on YouTube goes on; and it is said why", async () => {
-  const { raw, db } = fresh(), ids = Array.from({ length: HOUR_MOST + 1 }, (_, k) => `e${String(k).padStart(15, "0")}`);
-  listed(raw, ids);
+test("ACCEPTANCE: YouTube is asked for the first few at once, the rest spread over the hour, and so many in one and no more, look-ups counted; what isn't on YouTube goes on", async () => {
+  const { raw, db } = fresh();
+  listed(raw, Array.from({ length: 80 }, (_, k) => `e${String(k).padStart(15, "0")}`));
   await newFetcherKey(db, "u1", T0);
   await askLook(db, "u1", "h1", "search", "a b", T0);
   assert.ok(await claimLook(db, "u1", T0));
-  for (let k = 1; k < HOUR_MOST; k++) assert.ok(await claimNext(db, "u1", "5", T0 + k * 30_000), `${k}`);
-  const full = T0 + HOUR_MOST * 30_000, until = T0 + 3_600_000;
-  assert.equal(await claimNext(db, "u1", "5", full), null, "that is the hour's");
-  await askLook(db, "u1", "h2", "search", "c d", full);
-  assert.equal(await claimLook(db, "u1", full), null, "for looking things up too");
-  assert.deepEqual(await resting(db, "u1", full), { until, why: "enough" });
-  assert.match(restSays((await fetcherStatus(db, "u1", full)).rest!, full), /^Your computer has asked YouTube for 60 videos in the last hour, which is as many as it will, so it’s waiting\. It carries on by itself in about 30 minutes\.$/);
+  for (let k = 1; k < BURST; k++) assert.ok(await claimNext(db, "u1", "5", T0 + k * 1000), `${k} straight after`);
+  const last = T0 + (BURST - 1) * 1000, gap = (3600 / PACES[0]) * 1000;
+  assert.equal(await claimNext(db, "u1", "5", last + gap - 1), null, "and then one at a time");
+  assert.deepEqual([(await resting(db, "u1", last + 1))!.why, (await fetcherStatus(db, "u1", last + 1)).rest], ["pace", null], "which is its pace, and isn't said to be a wait");
+  await askLook(db, "u1", "h2", "search", "c d", last);
+  assert.equal(await claimLook(db, "u1", last + gap - 1), null, "looking things up too");
   raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('d000000000000002', 'u1', 'p', 's2', 0, 'https://archive.org/details/x', 0, 'queued', 999)").run();
-  assert.equal((await claimNext(db, "u1", "5", full))!.id, "d000000000000002");
-  /* As each one is an hour old there is room for one more, and a wait of seconds isn't made a thing of. */
-  assert.equal(await claimNext(db, "u1", "5", until - 1), null);
-  assert.ok(await claimLook(db, "u1", until));
-  assert.equal(await claimNext(db, "u1", "5", until + 1), null, "one, and not the lot");
-  const row = raw.prepare("SELECT pause_until, asked FROM home_fetchers").get() as never;
-  assert.ok(restOf(row, until + 1) && !restShown(row, until + 1));
-  /* YouTube asking is said over it, whichever is longer. */
-  assert.equal((await resting(db, "u2", full)), null, "nobody else's");
+  assert.equal((await claimNext(db, "u1", "5", last + 1))!.id, "d000000000000002");
+  assert.ok(await claimLook(db, "u1", last + gap));
+  /* Asked every few seconds for an hour, it is never given more than the hour's. */
+  let got = BURST + 1, at = last + gap;
+  for (; at < T0 + 3_600_000; at += 5000) if (await claimNext(db, "u1", "5", at)) got++;
+  assert.equal(got, PACES[0]);
+  const full = T0 + 3_600_000 - 200_000, r = restOf(raw.prepare("SELECT pause_until, asked, told FROM home_fetchers").get() as never, full)!;
+  assert.deepEqual([r.why, r.until], ["enough", T0 + 3_600_000]);
+  assert.match(restSays(r, full), /^Your computer has asked YouTube for 30 videos in the last hour, which is as many as it will, so it’s waiting\. It carries on by itself in about 3 minutes\.$/);
+  assert.equal(await resting(db, "u2", full), null, "nobody else's");
+});
+
+test("ACCEPTANCE: each time YouTube asks for a rest it goes a step slower and stays there, a step faster after three days of quiet, and Settings says all of it", () => {
+  const day = 86_400_000, told = (...at: number[]) => at.map((t) => ({ at: t, hour: 24 })), steps = (t: ReturnType<typeof told>, now: number) => stepOf(t, now);
+  assert.equal(steps([], T0), 0);
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => steps(told(...Array.from({ length: n }, (_, k) => T0 + k * 1000)), T0 + 9000)), [1, 2, 3, 3, 3], "never slower than the slowest");
+  const two = told(T0, T0 + 1000);
+  assert.deepEqual([QUIET_MS - 1, QUIET_MS, 2 * QUIET_MS, 9 * QUIET_MS].map((x) => steps(two, T0 + 1000 + x)), [2, 1, 0, 0]);
+  assert.equal(steps(told(T0, T0 + 1000, T0 + 1000 + QUIET_MS), T0 + 2000 + QUIET_MS), 2, "it had gone up one, and comes back down one");
+  const row = { told: JSON.stringify(two), asked: "[]" }, now = T0 + 60_000, ago = (t: number) => agoWords(t, now);
+  assert.equal(paceSays(row, ago, now), `It asks YouTube for up to ${PACES[2]} videos an hour. YouTube asked it to slow down twice this week, last 1 minute ago, after 24 videos in an hour. It goes slower each time, and a step faster after three days without being asked.`);
+  assert.equal(paceSays(null, ago, now), "It asks YouTube for up to 30 videos an hour. YouTube hasn’t asked it to slow down this week.");
+  assert.equal(paceSays(row, ago, T0 + 8 * day), "It asks YouTube for up to 30 videos an hour. YouTube hasn’t asked it to slow down this week.");
+  for (const bad of ["nope", "{}", "[1,null,\"x\"]"]) assert.equal(restOf({ told: bad, asked: bad }, T0)?.why ?? null, null, "a row it can't read holds nothing up");
+});
+
+test("what YouTube objected to is written down once each time: when, and how many it had been asked for", async () => {
+  const { raw, db } = fresh(), told = () => JSON.parse((raw.prepare("SELECT told FROM home_fetchers").get() as { told: string }).told) as unknown;
+  await newFetcherKey(db, "u1", T0);
+  await noteAsked(db, "u1", T0 - 2 * 3_600_000);
+  for (let k = 0; k < 7; k++) await noteAsked(db, "u1", T0 + k);
+  await restFromYouTube(db, "u1", T0 + 10);
+  await restFromYouTube(db, "u1", T0 + 20);
+  assert.deepEqual(told(), [{ at: T0 + 10, hour: 7 }], "said again while it rests is the same once");
+  await newFetcherKey(db, "u1", T0 + 30);
+  assert.deepEqual(told(), [{ at: T0 + 10, hour: 7 }], "it is about the connection, which a new key doesn't change");
 });
 
 test("an age check is about the video and not the computer: it is a try, and YouTube goes on being asked", async () => {
@@ -510,8 +536,8 @@ test("why a clip didn't come is said the way a person would, and never with a pr
     ["", "it gave no reason"], [null, "it gave no reason"],
   ];
   for (const [e, says] of cases) assert.equal(whyOf(e), says);
-  assert.match(restSays({ until: T0 + 60_000, why: "asked" }, T0), /in about a minute\.$/);
-  assert.match(restSays({ until: T0 + 2 * 3_600_000, why: "asked" }, T0), /in about 2 hours\.$/);
+  assert.match(restSays({ until: T0 + 60_000, why: "asked", most: 20 }, T0), /in about a minute, at up to 20 videos an hour\.$/);
+  assert.match(restSays({ until: T0 + 2 * 3_600_000, why: "asked", most: 12 }, T0), /in about 2 hours, at/);
 });
 
 // ── the program ────────────────────────────────────────────────────────

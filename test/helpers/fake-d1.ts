@@ -267,7 +267,7 @@ export function schema(db: DatabaseSync): void {
       credit TEXT NOT NULL, from_url TEXT NOT NULL, licence TEXT NOT NULL, r2_key TEXT, stills_key TEXT, bytes INTEGER NOT NULL DEFAULT 0,
       seconds REAL, cut INTEGER, shots TEXT, box TEXT, sees TEXT, why TEXT, asked_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE agent_keys (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER);
-    CREATE TABLE home_fetchers (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER, version TEXT, pause_until INTEGER, pauses INTEGER NOT NULL DEFAULT 0, asked TEXT);
+    CREATE TABLE home_fetchers (user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, tail TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER, version TEXT, pause_until INTEGER, asked TEXT, told TEXT);
     CREATE TABLE plan_loops (plan_id TEXT PRIMARY KEY, round INTEGER NOT NULL DEFAULT 0, quiet INTEGER NOT NULL DEFAULT 0, stopped INTEGER NOT NULL DEFAULT 0, left_json TEXT, challenger TEXT, updated_at INTEGER NOT NULL);
     CREATE TABLE plan_angles (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, idx INTEGER NOT NULL, lead INTEGER NOT NULL DEFAULT 0, live INTEGER NOT NULL DEFAULT 1, claim TEXT NOT NULL, take TEXT, beats_json TEXT NOT NULL, backed INTEGER NOT NULL, missing INTEGER NOT NULL, band TEXT NOT NULL, why TEXT, created_at INTEGER NOT NULL);
     CREATE TABLE scout_watch (project_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, on_ INTEGER NOT NULL DEFAULT 1, since INTEGER NOT NULL, last_at INTEGER, last_run_id TEXT);

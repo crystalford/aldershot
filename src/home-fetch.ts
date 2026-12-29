@@ -44,6 +44,7 @@
  */
 
 import { sha256 } from "./auth.ts";
+import { noteAsked, resting, restFromYouTube, restSays, restShown, type PaceRow, type Rest } from "./home-pace.ts";
 import { addFilmClip, CLIP_KINDS, clipOf, type FilmClip } from "./film-clips.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
 import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
@@ -62,15 +63,7 @@ export const QUIET_MIN = 10;
 /** After a clip fails, how long before it is asked for again: once, then twice. Others go first meanwhile. */
 export const AGAIN_MS = [60_000, 10 * 60_000];
 /** YouTube asking the computer to slow down, or to prove a person is there. It is about the computer and not about the clip. */
-export const NOT_A_BOT = /not a (?:ro)?bot\b|rate-limited by youtube|content isn['’]t available, try again later/i, ASKED_TO_STOP = /\b429\b|too many requests|not a (?:ro)?bot\b|rate-limited by youtube|content isn['’]t available, try again later/i;
-/**
- * The most YouTube is asked for in any hour, downloads and look-ups together
- * (decision 159). yt-dlp's own guide puts the limit without an account near
- * 300, and YouTube says no number: this is well under it, on purpose.
- */
-export const HOUR_MOST = 60;
-/** How long it is left alone then: longer each time in a row it asks. */
-export const PAUSE_MS = [60, 120, 240].map((m) => m * 60_000);
+export const ASKED_TO_STOP = /\b429\b|too many requests|not a (?:ro)?bot\b|rate-limited by youtube|content isn['’]t available, try again later/i;
 /** A job failing this many times is given up, with the last reason. */
 export const MAX_TRIES = 3;
 /** The program is online when it asked for work this recently. */
@@ -145,7 +138,7 @@ export async function newFetcherKey(db: D1Database, userId: string, now = Date.n
   await db
     .prepare(
       `INSERT INTO home_fetchers (user_id, token_hash, tail, made_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, tail = excluded.tail, made_at = excluded.made_at, seen_at = NULL, version = NULL, pause_until = NULL, pauses = 0, asked = NULL`,
+       ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, tail = excluded.tail, made_at = excluded.made_at, seen_at = NULL, version = NULL`,
     )
     .bind(userId, await sha256(key), key.slice(-4), now)
     .run();
@@ -578,42 +571,7 @@ export async function claimNext(db: D1Database, userId: string, version: string,
   return { ...next, status: "claimed", claimed_at: now };
 }
 
-/** Why nothing is being asked of YouTube, and until when: it asked for a rest, or it has been asked for enough this hour. */
-export interface Rest { until: number; why: "asked" | "enough" }
-/** What the program's row says about it. */
-export interface RestRow { pause_until?: number | null; asked?: string | null }
-const askedLately = (row: RestRow | null | undefined, now: number): number[] => { try { return (JSON.parse(row?.asked || "[]") as number[]).filter((t) => t > now - 3_600_000 && t <= now); } catch { return []; } };
-export function restOf(row: RestRow | null | undefined, now = Date.now()): Rest | null {
-  if (row?.pause_until && row.pause_until > now) return { until: row.pause_until, why: "asked" };
-  const lately = askedLately(row, now);
-  return lately.length >= HOUR_MOST ? { until: lately[lately.length - HOUR_MOST] + 3_600_000, why: "enough" } : null;
-}
-/** The same for a page: a wait of seconds is only its pace, and isn't said. */
-export const restShown = (row: RestRow | null | undefined, now = Date.now()): Rest | null => { const r = restOf(row, now); return r && r.until - now > 90_000 ? r : null; };
-export const resting = async (db: D1Database, userId: string, now = Date.now()): Promise<Rest | null> => restOf(await db.prepare("SELECT pause_until, asked FROM home_fetchers WHERE user_id = ?").bind(userId).first<RestRow>(), now);
-/** One more thing asked of YouTube, counted for an hour. */
-export async function noteAsked(db: D1Database, userId: string, now = Date.now()): Promise<void> {
-  const row = await db.prepare("SELECT asked FROM home_fetchers WHERE user_id = ?").bind(userId).first<RestRow>();
-  await db.prepare("UPDATE home_fetchers SET asked = ? WHERE user_id = ?").bind(JSON.stringify([...askedLately(row, now), now]), userId).run();
-}
-
 const ON_YOUTUBE = "(url LIKE '%youtube.com/%' OR url LIKE '%youtu.be/%')";
-
-/** Until when YouTube is being left alone on this person's computer, or null. */
-export async function restingUntil(db: D1Database, userId: string, now = Date.now()): Promise<number | null> {
-  const r = await db.prepare("SELECT pause_until FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ pause_until: number | null }>();
-  return r?.pause_until && r.pause_until > now ? r.pause_until : null;
-}
-
-/** YouTube asked it to stop: nothing more is asked of YouTube until this is up. Asked again straight after, longer. */
-export async function restFromYouTube(db: D1Database, userId: string, now = Date.now()): Promise<number> {
-  const had = await restingUntil(db, userId, now);
-  if (had !== null) return had;
-  const r = await db.prepare("SELECT pauses FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ pauses: number | null }>();
-  const until = now + PAUSE_MS[Math.min(PAUSE_MS.length - 1, Number(r?.pauses ?? 0))];
-  await db.prepare("UPDATE home_fetchers SET pause_until = ?, pauses = COALESCE(pauses, 0) + 1 WHERE user_id = ?").bind(until, userId).run();
-  return until;
-}
 
 /** The program saying it is still there, and still at the clip it names. */
 export async function stillThere(db: D1Database, userId: string, id: string | null, now = Date.now()): Promise<boolean> {
@@ -678,8 +636,6 @@ export async function finishUpload(db: D1Database, bucket: Bucket, userId: strin
     .prepare("UPDATE home_fetch_jobs SET status = 'done', bytes = ?, seconds = ?, done_at = ?, error = NULL WHERE id = ?")
     .bind(obj.size, Number.isFinite(secs) && secs > 0 ? secs : null, now, id)
     .run();
-  /* YouTube let one through: the next time it asks for a rest is the first again. */
-  await db.prepare("UPDATE home_fetchers SET pauses = 0, pause_until = NULL WHERE user_id = ?").bind(userId).run();
   return { ok: true, line: `Kept ${(obj.size / 1048576).toFixed(1)} MB.`, onShot: false, job: { ...j, status: "done", seconds: Number.isFinite(secs) && secs > 0 ? secs : null, bytes: obj.size }, size: obj.size };
 }
 
@@ -790,6 +746,8 @@ export interface FetcherStatus {
   version: string | null;
   /** YouTube is being left alone until then, and why. */
   rest?: Rest | null;
+  /** What its pace is worked out from (src/home-pace.ts). */
+  pace?: PaceRow | null;
   /** It went quiet with a clip in hand. */
   partway?: boolean;
   waiting: number;
@@ -799,7 +757,7 @@ export interface FetcherStatus {
 }
 
 export async function fetcherStatus(db: D1Database, userId: string, now = Date.now()): Promise<FetcherStatus> {
-  const a = await db.prepare("SELECT tail, seen_at, version, pause_until, asked FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null } & RestRow>();
+  const a = await db.prepare("SELECT tail, seen_at, version, pause_until, asked, told FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null } & PaceRow>();
   const { results: counts } = await db
     .prepare("SELECT status, COUNT(*) AS n FROM home_fetch_jobs WHERE user_id = ? AND created_at >= ? GROUP BY status")
     .bind(userId, now - 7 * 86_400_000)
@@ -809,7 +767,7 @@ export async function fetcherStatus(db: D1Database, userId: string, now = Date.n
     .prepare("SELECT project_id, section, block, url, status, error, created_at, title, channel FROM home_fetch_jobs WHERE user_id = ? AND status != 'dropped' ORDER BY created_at DESC LIMIT 8")
     .bind(userId)
     .all<FetcherStatus["recent"][number]>();
-  return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, rest: restShown(a, now), partway: n("claimed") > 0 && !online(a?.seen_at ?? null, now), waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };
+  return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, rest: restShown(a, now), pace: a, partway: n("claimed") > 0 && !online(a?.seen_at ?? null, now), waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };
 }
 
 export const online = (seenAt: number | null, now = Date.now()): boolean => seenAt !== null && now - seenAt < ONLINE_MS;
@@ -839,12 +797,6 @@ export const waitingSays = (seenAt: number | null, now = Date.now(), partway = f
     : partway
       ? `The downloader stopped partway through a clip, and was last heard from ${agoWords(seenAt, now)}. If your computer is asleep, it carries on when it wakes. If it’s on, sign out of Windows and back in to start it.`
       : `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.${now - seenAt > STOPPED_MS ? " If it’s on, the downloader on it has stopped: sign out of Windows and back in to start it." : ""}`;
-
-/** Why it is waiting, and "about 12 minutes" till YouTube is asked again. */
-export const restSays = (rest: Rest, now = Date.now()): string => {
-  const m = Math.max(1, Math.round((rest.until - now) / 60_000));
-  return `${rest.why === "asked" ? "YouTube asked your computer to slow down, so it’s waiting." : `Your computer has asked YouTube for ${HOUR_MOST} videos in the last hour, which is as many as it will, so it’s waiting.`} It carries on by itself in about ${m === 1 ? "a minute" : m > 90 ? `${Math.round(m / 60)} hours` : `${m} minutes`}.`;
-};
 
 /** The same for a connected chat, which has to tell the person and can carry on without it. */
 export const awaySays = (seenAt: number | null, now = Date.now(), partway = false): string =>
