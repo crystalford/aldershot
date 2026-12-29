@@ -55,6 +55,10 @@ test("ACCEPTANCE: a whip pan is asked for in the script; the shot before runs of
   assert.ok(cuts[0].cross!.frames.length >= 6 && cuts[1].cross!.frames.length >= 12 && !cuts[0].cross!.next);
   assert.ok((await plain.plan()).cuts.every((c) => !c.cross));
   assert.match(filmScript(await f.now()), /\n\[whip pan\]/);
+  /* Both written over the same cut: the picture is already moving, so no light goes over it. */
+  const both = (await (await film(THREE("[light sweep]\n[whip pan]"))).shots())[1];
+  assert.deepEqual([both.cross, both.sweep], ["whip", undefined]);
+  assert.equal((await (await film(THREE("[light sweep]"))).shots())[1].sweep, true);
 });
 test("ACCEPTANCE: three words in brackets are read as one cue, and the next shot is inside the eye of the one before", async () => {
   const f = await looked(THREE("[through the eye]"), track()), [a, b] = await f.shots();
@@ -105,10 +109,10 @@ test("an eye is followed as the picture shows it: cropped in, it is somewhere el
 test("ACCEPTANCE: across two parts of a long film, the start of the next shot goes along to be seen in the eye, and isn't in the part", () => {
   const cut = (k: number, o: Partial<FilmCut> = {}): FilmCut => ({ svg: `<svg id="${k}"/>`, start_s: 0, end_s: 10, clipKey: `${k}.mp4`, clip: { over: "", from: 3, sound: true }, ...o }) as unknown as FilmCut;
   const p = { cuts: [cut(0), cut(1, { cross: { frames: [], next: true } }), cut(2, { voiceKey: "v", cross: { frames: [] } }), cut(3)], format: "mp4_1080", aspect: "16:9", durationS: 40 } as unknown as FilmRenderPlan;
-  const a = planOf(p, 0, 2), b = planOf(p, 2, 4), whole = planOf(p, 0, 4), middle = planOf(p, 0, 1);
+  const a = planOf(p, 0, 2), b = planOf(p, 2, 4), whole = planOf(p, 0, 4), middle = planOf(p, 0, 1), whipped = planOf(p, 0, 3);
   assert.equal(a.durationS, 20);
   assert.deepEqual([a.cuts.length, a.cuts[2].peek, a.cuts[2].end_s, a.cuts[2].clip!.sound, a.cuts[2].voiceKey, a.cuts[2].cross, a.cuts[2].clipKey], [3, true, 0.5, false, undefined, undefined, "2.mp4"]);
-  assert.ok([b, whole, middle].every((x) => x.cuts.every((c) => !c.peek)), "only where it is needed");
+  assert.ok([b, whole, middle, whipped].every((x) => x.cuts.every((c) => !c.peek)), "only where it is needed");
   assert.equal(p.cuts[2].end_s, 10, "and the film's own is as it was");
   const enc = readFileSync("container/render.mjs", "utf8"), at = enc.indexOf("cuts[cuts.length - 1].peek) { cuts.pop(); parts.pop(); }");
   assert.ok(at > enc.indexOf("moving across the cuts") && at < enc.indexOf('job.stage = "joining it up"'), "let go after it has been seen and before anything is joined");
