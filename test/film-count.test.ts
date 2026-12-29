@@ -39,7 +39,7 @@ const numbers = (shots: Array<{ count?: Array<{ n: number }> }>) => shots.map((s
 test("ACCEPTANCE: it is on every shot from 0, goes up where it was told to, on the word, and never on a title card or the credits", async () => {
   const f = await film(), shots = await f.shots();
   assert.deepEqual(numbers(shots.filter((s) => s.section)), [[0, 1, 1], [1], null, [3, 3], [3]]);
-  assert.equal(withCount([...shots, { ...shots[1], section: "", look: "credits" }] as never, "x").at(-1)!.count, undefined, "the credits at the end");
+  assert.equal(withCount([...shots, { ...shots[1], section: "", look: "credits", count: undefined }] as never, "x").at(-1)!.count, undefined, "the credits at the end");
   const [was, lands, stays] = shots[0].count!, dur = shots[0].dur;
   assert.ok(was.at === 0 && was.till === lands.at && lands.at > dur * 0.4 && lands.at < dur * 0.8, `on “never”: ${lands.at} of ${dur}`);
   assert.ok(Math.abs(lands.till - lands.at - COUNT_LANDS_S) < 0.011 && stays.at === lands.till && Math.abs(stays.till - dur) < 0.011);
