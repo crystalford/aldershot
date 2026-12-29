@@ -1,5 +1,5 @@
 /**
- * THE SIGNED-OUT PAGE (decision 144).
+ * THE SIGNED-OUT PAGE (decisions 144 and 168).
  *
  * What a stranger reads first, so what is held here is that everything it
  * shows is true: each sentence at the top does what it says when it is typed
@@ -12,10 +12,11 @@ import { readdirSync, readFileSync, statSync, writeFileSync, mkdtempSync, exists
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHANGED, DOORS, HERO_HEAD, HERO_SAYS, renderLanding, SAID, SAID_FROM } from "../src/ui/pages/landing.ts";
+import { CHANGED, DOORS, everything, FILM_S, HERO_HEAD, HERO_SAYS, renderLanding, SAID, SAID_FROM, SAMPLE_SAYS, SHOTS } from "../src/ui/pages/landing.ts";
 import { applyEdits, quickEdit, type EditDo } from "../src/film-edit.ts";
 import { filmChanges, type WatchFilm } from "../src/film-watch.ts";
 import { doorOf } from "../src/door.ts";
+import { GUIDE } from "../src/guide.ts";
 
 const page = (d: Partial<Parameters<typeof renderLanding>[0]> = {}) => renderLanding({ google: false, error: null, sentTo: null, devLink: null, ...d });
 const html = page();
@@ -47,6 +48,20 @@ test("each has its clip and a still, small enough for a phone, and the page says
   assert.ok(!/cut .{0,30}by hand/.test(text));
 });
 
+test("ACCEPTANCE: it says what the whole of it is, from an idea to a file, and everything the manual has is on it", () => {
+  const steps = [...text.matchAll(/<h2><span class="n">(\d)<\/span>([^<]+)<\/h2>/g)].map((m) => [Number(m[1]), m[2]]);
+  assert.deepEqual(steps, [[1, "Start with whatever you have."], [2, "It writes the script with you."], [3, "You can watch the whole film the same day."], [4, "It finds real footage, and keeps where it came from."], [5, "Say how you want it cut."], [6, "It’s checked before it goes out."]]);
+  for (const g of GUIDE) if (g.id !== "lines") for (const i of g.items) assert.ok(text.includes(`<a href="/manual/all#${i.id}">`), `${g.id}: ${i.name}`);
+  assert.ok(everything().every((g) => g.items.length > 2));
+});
+
+test("the film at the top is one made here, and its strip is its shots", () => {
+  assert.match(SAMPLE_SAYS, /cut in Aldershot/);
+  assert.deepEqual(SHOTS.map(([at, s]) => Math.round((at + s) * 100) / 100), [...SHOTS.slice(1).map(([at]) => at), FILM_S], "end to end");
+  assert.equal((text.match(/<button type="button" data-at=/g) ?? []).length, SHOTS.length);
+  assert.ok(statSync("public/assets/dust-bowl/film.mp4").size < 6_000_000);
+});
+
 test("the changes further down are said as the app says them", () => {
   const a = film(`This is Howard.\n${clip("howard")}`, `He thinks a mark was unfair.\n${clip("mark")}`, `"You can't expect other people to judge your work exactly as you judge it."\n${clip("judge", " | own sound")}`, `Everybody had a problem.\n${clip("all")}`, `She has been on the telephone since dinner.\n${clip("phone")}`, `Then it is morning.\n${clip("bed")}`);
   const b = film(a.shots[0].t, a.shots[4].t, a.shots[1].t, `${a.shots[2].t}\n[closer: "exactly"]`, a.shots[3].t);
@@ -55,7 +70,7 @@ test("the changes further down are said as the app says them", () => {
 });
 
 test("clips on the public pages are served in parts, which Safari needs, and nothing else is", () => {
-  const src = readFileSync("src/index.ts", "utf8"), at = src.indexOf('app.get("/sample/:set{said|moves}/:file{[a-z-]+\\\\.mp4}"'), route = src.slice(at, src.indexOf('app.get("/media/*"'));
+  const src = readFileSync("src/index.ts", "utf8"), at = src.indexOf('app.get("/sample/:set{said|moves|dust-bowl}/:file{[a-z-]+\\\\.mp4}"'), route = src.slice(at, src.indexOf('app.get("/media/*"'));
   assert.ok(at > 0 && route.includes("status: 206") && route.includes('"content-range": `bytes ${from}-${to}/${total}`') && route.includes("status: 416"));
   assert.ok(html.includes('"/sample/said/"') && html.includes(`src="/sample/said/${SAID[0].clip}.mp4"`) && !/src="\/assets\/[^"]*\.mp4"/.test(html));
   assert.ok(!/src="\/assets\/[^"]*\.mp4"/.test(readFileSync("src/ui/pages/guide.ts", "utf8")), "nor on the manual");
@@ -71,7 +86,7 @@ test("the page's script parses, plays nothing by itself for a person who asked f
   assert.match(scripts[0], /if \(near && !calm\.matches && !document\.hidden\)/);
   assert.ok(html.includes("@media (prefers-reduced-motion:reduce){*{animation:none!important"));
   assert.match(html, /<video id="clip" muted playsinline[^>]* aria-label="/);
-  assert.match(html, /id="clip-play" aria-pressed="false" aria-label="Play"/, "and it can be stopped");
+  assert.match(html, /id="clip-play" class="pp" aria-pressed="false" aria-label="Play"/, "and it can be stopped");
 });
 
 test("the box: a sentence, then the sign-in it needs; what the last sign-in answered is said there", () => {
@@ -105,7 +120,7 @@ test("a plain subject from somebody with no footage becomes a film, which is wha
 
 test("nothing is sold that isn't built", () => {
   assert.match(text, /<summary>Can it publish to YouTube\?<\/summary><p>Not yet\./);
-  assert.doesNotMatch(text, /[Tt]railer|[Ee]very version|earlier cut|Story and Supercut/, "none of these is in the app");
+  assert.doesNotMatch(text, /[Tt]railer|earlier cut|Story and Supercut/, "none of these is in the app");
   assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
   assert.match(text, /<a href="\/manual">Manual<\/a>/);
   assert.ok(!/downloader/i.test(text));

@@ -1,8 +1,13 @@
 /**
- * The signed-out site (decision 144). It opens on what the app does: a
- * sentence, and the cut it makes, with clips of a film made here. The owner
- * chose it from two rough directions on 28 Dec 2026; the page before it was
- * ported from "design/canvas/Front page.dc.html" (decision 62).
+ * The signed-out site (decision 168): what Aldershot is, whole. The owner, 29
+ * Dec 2026: "it comes off as almost just like a feature page instead of like
+ * the home page … of the entire system", and each new version had wiped "the
+ * ones you deleted before". So it goes the way a film goes, from an idea to a
+ * file, and what an earlier version said is a step of it.
+ *
+ * NOTHING NEW TAKES THE PLACE OF WHAT WAS HERE. A feature that is added turns up
+ * under "Everything it does" by itself, since that list is the manual's
+ * (src/guide.ts). It is shown further up by adding it to the step it belongs to.
  *
  * `/` is this page when nobody is signed in and Home when they are
  * (10-ROUTES-AND-KEYS.md), so a shared link works for both.
@@ -26,6 +31,8 @@ import { iconPause, iconPlay } from "../icons.ts";
 import { FONT_CSS } from "../fontfaces.ts";
 import { PLANS as PLANS_SOLD } from "../../plans.ts";
 import { FREE_CAP_USD } from "../../spend.ts";
+import { GUIDE } from "../../guide.ts";
+import { ART } from "../../landing-art.ts";
 
 const GOLD = "#8FB4FF";
 const MONO = "'IBM Plex Mono',monospace";
@@ -244,8 +251,15 @@ export interface LandingData {
 }
 
 
-export const HERO_HEAD = "Say how you want it cut.";
-export const HERO_SAYS = "Write the script and paste the clips you want to use. Aldershot cuts them together, and you change the film by telling it what to do.";
+export const HERO_HEAD = "From an idea to a finished film.";
+export const HERO_SAYS = "Aldershot researches your subject, writes the script with you, finds real footage, cuts the film and checks it before it goes out. You say what you want in plain words.";
+
+/** The film at the top, and where each shot of it starts. It is made in Aldershot, from a script (scripts/landing-film.md). */
+export const SAMPLE_SAYS = "The Dust Bowl, a short film cut in Aldershot from a 1936 film and a photograph, both in the public domain.";
+export const SHOTS: ReadonlyArray<[at: number, secs: number]> = [
+  [0, 3], [3, 2], [5, 2], [7, 2], [9, 1.5], [10.5, 2], [12.5, 1.8], [14.3, 3], [17.3, 2.5], [19.8, 2], [21.8, 2], [23.8, 3], [26.8, 2], [28.8, 2], [30.8, 2.7], [33.5, 4],
+];
+export const FILM_S = 37.5;
 
 /**
  * SAID, AND WHAT IT DOES. Each sentence is one that works as it is written, in
@@ -311,6 +325,22 @@ const D = ${data};
 const $ = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const pressed = (list, on) => list.forEach((b) => b.setAttribute("aria-pressed", b === on ? "true" : "false"));
+
+/* the film at the top: its strip follows its clock, and it rests when it is off the screen */
+const film0 = $("#film"), shots = all("#shots button"), filmBtn = $("#film-play");
+let near0 = true, held = false;
+const settle0 = () => { if (!held && near0 && !calm.matches && !document.hidden) { const p = film0.play(); if (p) p.catch(() => {}); } else if (!held || !near0 || document.hidden) film0.pause(); };
+const follow = () => { let i = 0; shots.forEach((b, n) => { if (film0.currentTime >= Number(b.dataset.at) - 0.01) i = n; }); shots.forEach((b, n) => b.classList.toggle("on", n === i)); if (!film0.paused) requestAnimationFrame(follow); };
+film0.addEventListener("play", () => { filmBtn.setAttribute("aria-pressed", "true"); filmBtn.setAttribute("aria-label", "Pause the film"); follow(); });
+film0.addEventListener("pause", () => { filmBtn.setAttribute("aria-pressed", "false"); filmBtn.setAttribute("aria-label", "Play the film"); });
+film0.addEventListener("seeked", follow);
+filmBtn.addEventListener("click", () => { held = true; if (film0.paused) film0.play().catch(() => {}); else film0.pause(); });
+shots.forEach((b) => b.addEventListener("click", () => { film0.currentTime = Number(b.dataset.at) + 0.02; }));
+film0.muted = true;
+calm.addEventListener("change", settle0);
+document.addEventListener("visibilitychange", settle0);
+if ("IntersectionObserver" in window) new IntersectionObserver((e) => { near0 = e[0].isIntersecting; settle0(); }, { threshold: 0.15 }).observe(film0);
+settle0();
 
 /* the sentences, and the clip of each */
 const clip = $("#clip"), says = all("[data-said]"), playBtn = $("#clip-play"), frame = $("#clip-frame");
@@ -400,14 +430,59 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .ln-s{font-size:16px;line-height:1.5;color:rgba(236,236,241,0.68);text-wrap:pretty}
 .ln-sec{padding-top:128px}
 .ln-2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:64px;align-items:center}
-.hero{padding-top:34px}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:center;padding-top:44px}
+.hero h1{font-size:clamp(40px,4.7vw,62px)}
+.n{display:block;margin-bottom:12px;font-size:19px;font-weight:600;color:#8FB4FF}
+.lead{max-width:760px}
+.fr16{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000 center/cover no-repeat}
+.fr16 video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pp{position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:50%;background:rgba(12,12,15,0.6);display:grid;place-items:center;opacity:0;transition:opacity .2s}
+.fr16:hover .pp,.pp:focus-visible,.pp[aria-pressed="false"]{opacity:1}
+.pp span{display:flex}
+#shots{--th:42px;--tw:calc(var(--th)*16/9);position:relative;display:flex;gap:3px;height:var(--th);margin-top:10px}
+#shots button{min-width:3px;padding:0;border-radius:4px;opacity:.55;background-image:url(/assets/dust-bowl/shots.jpg);background-repeat:no-repeat;background-size:auto 100%;background-color:#0B0B0D;transition:opacity .2s}
+#shots button:hover,#shots button.on{opacity:1}
+#shots button.on{box-shadow:0 0 0 2px #ECECF1}
+.sh{background:#0B0B0D url(/assets/dust-bowl/shots.jpg) no-repeat;background-size:1600% 100%}
+.box{border-radius:16px;background:#17171C;overflow:hidden}
+.ln-row{display:grid;grid-template-columns:132px minmax(0,1fr);gap:0 18px;align-items:center;padding:12px 16px}
+.ln-row .sh{aspect-ratio:16/9;border-radius:8px}
+.ln-row p{font-size:18px;line-height:1.35;font-weight:500}
+.ok,.no{margin-top:4px;font-size:15px;color:#8FDDB0}
+.no{color:#E3A29B}
+.board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:20px 14px;margin-top:38px}
+.board .sc{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden}
+.board .dr{background:radial-gradient(120% 100% at 50% 32%,#191732 0%,#0D0C18 58%,#09090F 100%)}
+.board b{display:block;margin-top:9px;font-size:15px;line-height:1.35;font-weight:500}
+.board em{font-style:normal;font-size:14px;color:rgba(236,236,241,0.6)}
+.sk{fill:none;stroke:#B7AEE6;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.wipe{position:relative;aspect-ratio:3/2;border-radius:16px;overflow:hidden;background:radial-gradient(120% 100% at 50% 32%,#191732 0%,#0D0C18 58%,#09090F 100%)}
+.wipe>div{position:absolute;inset:0;background:url(/assets/dust-bowl/fence.jpg) center/cover;clip-path:inset(0 0 0 50%);animation:lnWipe 9s cubic-bezier(.65,0,.35,1) infinite}
+.wipe>i{position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#FFFFFF;animation:lnBar 9s cubic-bezier(.65,0,.35,1) infinite}
+@keyframes lnWipe{0%,14%{clip-path:inset(0 0 0 100%)}44%,72%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+@keyframes lnBar{0%,14%{left:100%}44%,72%{left:0%}100%{left:100%}}
+.marks{display:grid;gap:16px;margin-top:28px}
+.marks div{font-size:17px;line-height:1.5;color:rgba(236,236,241,0.68)}
+.marks b,.ten b{display:block;font-weight:600;color:#ECECF1}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px;margin-top:72px}
+.pair h3{margin-bottom:6px;font-size:22px}
+.plan{margin-top:22px;padding:20px 22px;border-radius:16px;background:#17171C;font-size:16px;line-height:1.45}
+.plan p{margin-bottom:14px;color:rgba(236,236,241,0.68)}
+.plan div{display:flex;justify-content:space-between;gap:16px;padding:9px 0}
+.plan div span:last-child{color:rgba(236,236,241,0.55);white-space:nowrap}
+.chk{padding:10px 22px}
+.chk div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;font-size:17px}
+.chk div span:last-child{color:#8FDDB0;font-variant-numeric:tabular-nums}
+.all{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 56px;margin-top:40px}
+.all h3{margin-bottom:8px}
+.all p{font-size:17px;line-height:1.75;color:rgba(236,236,241,0.68);text-wrap:pretty}
+.all a:hover{color:#ECECF1;text-decoration:underline;text-underline-offset:3px}
+.all i{font-style:normal;color:rgba(236,236,241,0.3)}
+.ten{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 56px;margin-top:38px}
+.ten div{font-size:16px;line-height:1.5;color:rgba(236,236,241,0.68)}
+.ten b{margin-bottom:2px;font-size:18px}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:16px;margin-top:26px}
 .stage>*{min-width:0}
-#clip-frame{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000 center/cover no-repeat}
-#clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#clip-play{position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:50%;background:rgba(12,12,15,0.6);display:grid;place-items:center;opacity:0;transition:opacity .2s}
-#clip-frame:hover #clip-play,#clip-play:focus-visible,#clip-play[aria-pressed="false"]{opacity:1}
-#clip-play span{display:flex}
 [aria-pressed="true"] .i-off,[aria-pressed="false"] .i-on{display:none}
 #clip-does{margin-top:14px;min-height:27px;font-size:17px;line-height:1.55}
 .said{display:flex;flex-direction:column;gap:6px;align-self:start;aspect-ratio:auto;height:100%}
@@ -418,7 +493,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .said button:not([aria-pressed="true"])::after{display:none}
 .from-says{margin-top:30px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)}
 .from-says a,.ln-s a{text-decoration:underline;text-underline-offset:3px}
-#start{margin-top:20px;max-width:860px;scroll-margin-top:90px}
+#start{margin-top:26px;scroll-margin-top:90px}
 #say-form{position:relative;display:flex;gap:8px;align-items:center;padding:8px;border-radius:14px;background:#1A1A20;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.16)}
 #say-form:focus-within{box-shadow:inset 0 0 0 1.5px #6F8CFF}
 #say-form label{position:absolute;left:-9999px}
@@ -427,7 +502,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .doors button{min-height:36px;padding:0 14px;border-radius:99px;background:#1C1C21;color:rgba(236,236,241,0.86);font-size:15px}
 .doors button:hover{background:#232329}
 .doors button[aria-pressed="true"]{background:rgba(111,140,255,0.2);color:#FFFFFF}
-#say-note{margin-left:6px;line-height:1.5}
+#say-note{flex-basis:100%;line-height:1.5}
 #sign-says{margin-bottom:14px;font-size:17px;line-height:1.5}
 .chs{display:flex;flex-direction:column}
 .ch{display:flex;gap:16px;align-items:center;min-height:52px;padding:8px 0;font-size:17px;line-height:1.4;opacity:.22;transition:opacity .35s}
@@ -470,9 +545,11 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .said{flex-flow:row wrap;height:auto}
 .said button{flex:0 1 auto;min-height:44px}
 .ways{grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 24px}
-.ln-2{grid-template-columns:minmax(0,1fr);gap:32px}
+.ln-2,.hero,.pair{grid-template-columns:minmax(0,1fr);gap:36px}
+.pic{order:2}
+.board{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-@media (max-width:760px){.nav-anchor{display:none}.ln-sec{padding-top:88px}.hero{padding-top:28px}.end{margin-top:96px;min-height:460px}}
+@media (max-width:760px){.nav-anchor{display:none}.ln-sec{padding-top:88px}.hero{padding-top:28px}.pair{margin-top:56px}.end{margin-top:96px;min-height:460px}}
 @media (max-width:560px){
 .ln-w{padding-left:18px;padding-right:18px}
 .ln-bar{gap:14px}
@@ -482,7 +559,9 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 #clip-does{min-height:81px}
 .go{padding:0 16px}
 #say{padding:0 8px;font-size:16px}
-.ways,.lst{grid-template-columns:minmax(0,1fr)}
+.ways,.lst,.ten,.all{grid-template-columns:minmax(0,1fr)}
+.board{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ln-row{grid-template-columns:104px minmax(0,1fr);gap:0 14px;padding:10px 12px}
 #say-note{margin-left:0;flex-basis:100%}
 }
 `;
@@ -490,6 +569,45 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 const PLAY = `<span class="i-off">${iconPlay(18)}</span><span class="i-on">${iconPause(18)}</span>`;
 /** The shots the changes are played on: a still of each, and how many seconds it is on. */
 const STRIP: Array<[string, number]> = [["faces", 3], ["ring", 2.6], ["closer", 3], ["freeze", 2.4], ["stutter", 2.6], ["morning", 2.4]];
+
+/** A shot of the film at the top, by its number from 0: the stills are side by side in one picture. */
+const still = (n: number): string => `background-position:${((n / (SHOTS.length - 1)) * 100).toFixed(2)}% 0`;
+/** A script as it is written: the shot each line is on, the line, and what backs it. */
+const LINES: Array<[number, string, string, boolean]> = [
+  [0, "The grass held the soil.", "2 sources back this", true], [3, "Then came the plow.", "3 sources back this", true],
+  [5, "Wheat paid, so more grass was plowed under.", "2 sources back this", true], [8, "Then the rain stopped for eight years.", "Nothing backs “eight years” yet", false],
+];
+/** A film the day it is started. A number is a shot of the film at the top; a name, a drawing that stands in. */
+const BOARD: Array<[string, string, number | "wheat" | "states" | "fence"]> = [
+  ["The grass", "Footage", 0], ["The plow", "Footage", 3], ["The price of wheat", "Drawn from the figures", "wheat"], ["The great plow-up", "Footage", 6], ["Harvest at night", "Footage", 7], ["The rain stops", "Footage", 8],
+  ["Five states", "A map", "states"], ["Black blizzards", "Footage", 9], ["The road", "Photograph", 11], ["The fence line", "Scout is looking", "fence"], ["Buried farms", "Footage", 13], ["Leaving", "Footage", 14],
+];
+/** One thing asked for, and the plan it becomes. */
+const PLAN = { ask: "Make act two slower, and use real photographs wherever they exist", steps: [["Look for 4 photographs in public archives", "Free"], ["Hold each picture longer in act two", "Free"], ["Draw the 2 shots that have no photograph", "Your key"]] as Array<[string, string]> };
+/** The promises, each held by a test (docs/handoff/00-START-HERE.md, the invariants). */
+const WONT: Array<[string, string]> = [
+  ["It won’t make up a source.", "“Nothing backs this” is an answer it gives."],
+  ["It won’t pass off a made picture as real.", "One made by AI is never photorealistic, and always labelled."],
+  ["It won’t let AI place the cuts.", "AI suggests. Ordinary code works out the timing and checks it."],
+  ["It won’t score your work.", "You get Strong, Worth a look or Long shot, with the reason."],
+  ["It won’t hide that something failed.", "If part of a job fails, you’re told which part."],
+  ["It won’t throw anything away.", "Every change can be undone, and what you delete is kept for 30 days."],
+  ["It won’t charge you twice for footage.", "It’s read once. Editing it after that is free."],
+  ["It won’t download what it shouldn’t.", "Clips from other platforms are linked and credited."],
+];
+/**
+ * EVERYTHING IT DOES, from the manual (src/guide.ts), so a thing that is
+ * added is here the day it is, and nothing leaves but by leaving the app. What
+ * the manual has no entry for, since it is about films, is said here.
+ */
+export function everything(): Array<{ name: string; items: Array<{ name: string; to?: string }> }> {
+  const first = ["find", "write"], groups = GUIDE.filter((g) => g.id !== "lines");
+  return [
+    ...[...groups.filter((g) => first.includes(g.id)).sort((a, b) => first.indexOf(a.id) - first.indexOf(b.id)), ...groups.filter((g) => !first.includes(g.id))].map((g) => ({ name: g.name, items: g.items.map((i) => ({ name: i.name, to: `/manual/all#${i.id}` })) })),
+    { name: "Start from a long recording", items: [{ name: "The best shorts in it, with a reason for each" }, { name: "A tighter cut of it" }, { name: "A reaction to somebody else’s video" }, { name: "Search it by meaning or by exact words" }] },
+    { name: "Work the way you like", items: [{ name: "From your own Claude chat" }, { name: "A few scenes a day, about twenty minutes" }, { name: "Every version of a film kept" }, { name: "A limit on spending, every month" }] },
+  ];
+}
 
 export function renderLanding(d: LandingData): string {
   const long = STRIP.reduce((n, [, s]) => n + s, 0);
@@ -508,7 +626,7 @@ export function renderLanding(d: LandingData): string {
   <div class="ln-top">
     <div class="ln-w ln-bar">
       <a href="#top" aria-label="Aldershot" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:17px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:#ECECF1;border-radius:2px"></span><span style="width:5.5px;height:11px;background:#ECECF1;opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:#ECECF1;opacity:.22;border-radius:2px"></span></span></a>
-      <nav class="nav-anchor"><a href="#how">How it works</a><a href="#pricing">Price</a><a href="/manual">Manual</a></nav>
+      <nav class="nav-anchor"><a href="#how">How it works</a><a href="#cutting">Editing</a><a href="#everything">Everything it does</a><a href="#pricing">Price</a><a href="/manual">Manual</a></nav>
       <div style="flex:1"></div>
       <a href="/signin" style="color:rgba(236,236,241,0.8);white-space:nowrap">Sign in</a>
       <a href="#start" class="go" style="min-height:40px;padding:0 15px;font-size:15px">Start a film</a>
@@ -516,45 +634,29 @@ export function renderLanding(d: LandingData): string {
   </div>
 
   <div class="ln-w hero">
-    <h1>${HERO_HEAD}</h1>
-    <p class="ln-p">${HERO_SAYS}</p>
-    <div class="stage">
-      <div>
-        <div id="clip-frame" style="background-image:url(/assets/said/${SAID[0].clip}.jpg)">
-          <video id="clip" muted playsinline preload="metadata" poster="/assets/said/${SAID[0].clip}.jpg" src="/sample/said/${SAID[0].clip}.mp4" aria-label="${esc(`${SAID[0].say}. ${SAID[0].does}`)}"></video>
-          <button type="button" id="clip-play" aria-pressed="false" aria-label="Play">${PLAY}</button>
-        </div>
-        <p id="clip-does">${SAID[0].does}</p>
-      </div>
-      <div class="said" role="group" aria-label="Things to say">
-        ${SAID.map((s, i) => `<button type="button" data-said="${i}" aria-pressed="${i === 0}">${s.say}</button>`).join("\n        ")}
+    <div>
+      <h1>${HERO_HEAD}</h1>
+      <p class="ln-p">${HERO_SAYS}</p>
+      <div id="start">
+        ${startBox(d)}
       </div>
     </div>
-    <div id="start">
-      ${startBox(d)}
+    <div>
+      <div class="fr16" style="background-image:url(/assets/dust-bowl/poster.jpg)">
+        <video id="film" muted loop playsinline preload="metadata" poster="/assets/dust-bowl/poster.jpg" src="/sample/dust-bowl/film.mp4" aria-label="A short film about the Dust Bowl, with a few words on screen"></video>
+        <button type="button" id="film-play" class="pp" aria-pressed="false" aria-label="Play the film">${PLAY}</button>
+      </div>
+      <div id="shots">${SHOTS.map(([at, secs], i) => `<button type="button" data-at="${at}" tabindex="-1" aria-label="Shot ${i + 1}" style="flex:${secs};background-position:calc(50% - ${i - (SHOTS.length - 1) / 2} * var(--tw)) 0"></button>`).join("")}</div>
+      <p class="cap">${SAMPLE_SAYS}</p>
     </div>
-    <p class="from-says">${SAID_FROM} <a href="/manual">Everything you can say is in the manual</a>.</p>
   </div>
 
   <div id="how" class="ln-sec">
-    <div class="ln-w ln-2">
-      <div>
-        <h2>You see every change it makes.</h2>
-        <p class="ln-p">When you ask for something, each change plays on the shot it was made to. Keep the ones you like and undo the rest.</p>
-      </div>
-      <div>
-        <div id="strip" aria-hidden="true">${STRIP.map(([pic, s]) => `<i data-s="${s}" style="--pic:url(/assets/said/${pic}-s.jpg);width:calc(${((s / long) * 100).toFixed(2)}% - 4px)"></i>`).join("")}</div>
-        <div class="chs">${CHANGED.map((t) => `<div class="ch"><span>${t}</span><b>Undo</b></div>`).join("")}</div>
-      </div>
-    </div>
-  </div>
-
-  <div class="ln-sec">
     <div class="ln-w">
-      <h2>Start with whatever you have.</h2>
+      <h2><span class="n">1</span>Start with whatever you have.</h2>
       <div class="ways">
         <div>
-          <div class="way"><div class="typed">The Dust Bowl, and what caused it</div><p style="margin-top:15px">Then came the plow.</p><em>3 sources back this</em><p>Then the rain stopped for eight years.</p><em>nothing backs this yet</em></div>
+          <div class="way"><div class="typed">The Dust Bowl</div><p style="margin-top:15px">Then came the plow.</p><em>3 sources back this</em><p>The rain stopped.</p><em>nothing backs this yet</em></div>
           <h3>A sentence</h3>
           <p class="ln-s">Say what it’s about. Aldershot researches it and writes the script with you.</p>
         </div>
@@ -580,12 +682,72 @@ export function renderLanding(d: LandingData): string {
   <div class="ln-sec">
     <div class="ln-w ln-2">
       <div>
-        <img class="ph" src="/assets/dust-bowl/fence.jpg" width="1600" height="1067" loading="lazy" alt="Sand drifted along a fence line, north of Dalhart, Texas, 1938">
+        <h2><span class="n">2</span>It writes the script with you.</h2>
+        <p class="ln-p">Every line sits beside the picture that goes with it. Each claim is checked against a source, and you’re told when nothing backs one. You choose how the film is told: words on screen, your voice, or you on camera.</p>
+      </div>
+      <div class="box" style="padding:8px 0">
+        ${LINES.map(([shot, line, says, ok]) => `<div class="ln-row"><div class="sh" style="${still(shot)}"></div><div><p>${line}</p><div class="${ok ? "ok" : "no"}">${says}</div></div></div>`).join("\n        ")}
+      </div>
+    </div>
+  </div>
+
+  <div class="ln-sec">
+    <div class="ln-w">
+      <div class="lead"><h2><span class="n">3</span>You can watch the whole film the same day.</h2>
+      <p class="ln-p">Every scene is in place from the start. Where there is no footage yet a drawing stands in, so the film always plays from beginning to end.</p></div>
+      <div class="board">
+        ${BOARD.map(([name, kind, pic]) => `<div><div class="sc${typeof pic === "number" ? " sh" : " dr"}"${typeof pic === "number" ? ` style="${still(pic)}"` : ""}>${typeof pic === "number" ? "" : ART[pic]}</div><b>${name}</b><em>${kind}</em></div>`).join("\n        ")}
+      </div>
+    </div>
+  </div>
+
+  <div class="ln-sec">
+    <div class="ln-w ln-2">
+      <div class="pic">
+        <div class="wipe" role="img" aria-label="A drawing of a fence line, and the photograph that takes its place">${ART.sketchBig}<div></div><i></i></div>
         <p class="cap">Photograph by Dorothea Lange, 1938. Library of Congress.</p>
       </div>
       <div>
-        <h2>It finds real footage, and keeps where it came from.</h2>
-        <p class="ln-p">Scout looks through public archives, old films, the news and podcasts for what a line needs. The source stays with the shot, on screen and in the credits. When nothing backs a line, he says so.</p>
+        <h2><span class="n">4</span>It finds real footage, and keeps where it came from.</h2>
+        <p class="ln-p">Scout looks through public archives, old films, NASA’s library, the news, podcasts and your own recordings for what each line needs. The drawing goes when the real thing turns up.</p>
+        <div class="marks">
+          <div><b>Found</b>Checked, and credited on screen or at the end.</div>
+          <div><b>Traced</b>Where it was first said or shown: the programme, the publication, the date.</div>
+          <div><b>Nothing backs this</b>The line stays marked until something does, or you take it out.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="cutting" class="ln-sec">
+    <div class="ln-w">
+      <div class="lead"><h2><span class="n">5</span>Say how you want it cut.</h2>
+      <p class="ln-p">Type it the way you’d say it to an editor. Each of these is something you can ask for, and what it does.</p></div>
+    <div class="stage">
+      <div>
+        <div id="clip-frame" class="fr16" style="background-image:url(/assets/said/${SAID[0].clip}.jpg)">
+          <video id="clip" muted playsinline preload="metadata" poster="/assets/said/${SAID[0].clip}.jpg" src="/sample/said/${SAID[0].clip}.mp4" aria-label="${esc(`${SAID[0].say}. ${SAID[0].does}`)}"></video>
+          <button type="button" id="clip-play" class="pp" aria-pressed="false" aria-label="Play">${PLAY}</button>
+        </div>
+        <p id="clip-does">${SAID[0].does}</p>
+      </div>
+      <div class="said" role="group" aria-label="Things to say">
+        ${SAID.map((s, i) => `<button type="button" data-said="${i}" aria-pressed="${i === 0}">${s.say}</button>`).join("\n        ")}
+      </div>
+    </div>
+      <p class="from-says">${SAID_FROM} <a href="/manual">Everything you can say is in the manual</a>.</p>
+      <div class="pair">
+        <div>
+          <h3>You see every change it makes.</h3>
+          <p class="ln-s">Each one plays on the shot it was made to. Keep the ones you like and undo the rest.</p>
+          <div id="strip" aria-hidden="true" style="margin-top:22px">${STRIP.map(([pic, s]) => `<i data-s="${s}" style="--pic:url(/assets/said/${pic}-s.jpg);width:calc(${((s / long) * 100).toFixed(2)}% - 4px)"></i>`).join("")}</div>
+          <div class="chs">${CHANGED.map((t) => `<div class="ch"><span>${t}</span><b>Undo</b></div>`).join("")}</div>
+        </div>
+        <div>
+          <h3>For something bigger, it shows you the plan first.</h3>
+          <p class="ln-s">You see the steps, the shots they change and what they cost. Say go, and it works through them while you do something else.</p>
+          <div class="plan"><p>“${PLAN.ask}”</p>${PLAN.steps.map(([t, n]) => `<div><span>${t}</span><span>${n}</span></div>`).join("")}</div>
+        </div>
       </div>
     </div>
   </div>
@@ -593,14 +755,36 @@ export function renderLanding(d: LandingData): string {
   <div class="ln-sec">
     <div class="ln-w ln-2" style="align-items:start">
       <div>
-        <h2>Take the film with you.</h2>
-        <p class="ln-p">Finish it here, or carry on in your own editor.</p>
+        <h2><span class="n">6</span>It’s checked before it goes out.</h2>
+        <p class="ln-p">You’re told what is still open: a shot with no picture, a claim with no source, somebody cut off in the middle of a word. Then it’s yours, to publish or to finish in your own editor.</p>
+        <div class="box chk" style="margin-top:28px"><div><span>Every shot has its picture</span><span>12 of 12</span></div><div><span>Every claim has a source</span><span>9 of 9</span></div><div><span>Nobody is cut off</span><span>Checked</span></div></div>
       </div>
-      <div class="lst">
-        <div><h3>The video</h3><p class="ln-s">1080p, with captions if you want them.</p></div>
+      <div class="lst" style="padding-top:36px">
+        <div><h3>The video</h3><p class="ln-s">1080p, with captions if you want them, at any length.</p></div>
         <div><h3>The timeline</h3><p class="ln-s">Premiere and Resolve open it. Each shot has a marker with its source.</p></div>
         <div><h3>Captions and credits</h3><p class="ln-s">As files, ready to paste.</p></div>
-        <div><h3>The sources</h3><p class="ln-s">A list of what backs each line.</p></div>
+        <div><h3>The sources</h3><p class="ln-s">A list of what backs each line, and a page your viewers can open.</p></div>
+        <div><h3>Shorts</h3><p class="ln-s">The best moments of a long recording, upright and captioned, with a reason for each.</p></div>
+        <div><h3>Your own Claude chat</h3><p class="ln-s">Connect it, and it can write a film, look at it and change it with you.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="everything" class="ln-sec">
+    <div class="ln-w">
+      <h2>Everything it does.</h2>
+      <p class="ln-p">Each has an entry in the manual, with what to write or press.</p>
+      <div class="all">
+        ${everything().map((g) => `<div><h3>${esc(g.name)}</h3><p>${g.items.map((i) => (i.to ? `<a href="${i.to}">${esc(i.name)}</a>` : `<span>${esc(i.name)}</span>`)).join(" <i>/</i> ")}</p></div>`).join("\n        ")}
+      </div>
+    </div>
+  </div>
+
+  <div id="promises" class="ln-sec">
+    <div class="ln-w">
+      <h2>What it won’t do.</h2>
+      <div class="ten">
+        ${WONT.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join("\n        ")}
       </div>
     </div>
   </div>
@@ -629,6 +813,7 @@ export function renderLanding(d: LandingData): string {
       <h2>What people ask first.</h2>
       <div class="qs">
         <details><summary>Do I have to be on camera?</summary><p>No. You choose how the film is told: with words on screen, with your voice over the pictures, or with you on camera.</p></details>
+        <details><summary>How long does it take?</summary><p>You can watch a rough version of the whole film the day you start it. Finishing one is usually a week of short sittings.</p></details>
         <details><summary>Do I need to know how to edit?</summary><p>No. Say what you want in a sentence. If you do know how to edit, every shot also has its own page, with every setting on it.</p></details>
         <details><summary>What if I don’t have the footage?</summary><p>Scout looks for it. Until there is something real, a sketch stands in, so the film always plays from beginning to end.</p></details>
         <details><summary>Whose footage can I use?</summary><p>Your own, anything in the public domain or openly licensed, and other people’s clips by link and credit, the way commentary videos use them. You’re told when something isn’t cleared.</p></details>
