@@ -652,6 +652,16 @@ async function main() {
       const ok = (s) => s.up && s.him[3] > 240 && s.him[0] > 180 && s.beside[3] < 12 && s.words && !s.over && s.grey && !s.his;
       const stood = await until(async () => ok(await is()) || "stopped: " + JSON.stringify(await is()), 10000);
       if (stood !== true) return stood;
+      /* And a line round him (decision 155): white just outside his edge, and nothing further out. */
+      const lined = async (as) => { await page.evaluate((as) => { const el = document.getElementById("film-play"), d = JSON.parse(el.textContent), c = d.shots[0].cutout; if (as) c.them = { as, at: 0 }; else delete c.them; el.textContent = JSON.stringify(d); const p = document.getElementById("now").player; p.reload(); p.seek(0.9); }, as); };
+      await lined("outline");
+      const line = await until(async () => { const s = await page.evaluate(() => { const them = document.querySelector("#now .now-them"), c = document.createElement("canvas"); c.width = 128; c.height = 72; const x = c.getContext("2d"); if (!them.hidden && them.width) x.drawImage(them, 0, 0, 128, 72); const row = [...Array(128)].map((_, i) => [...x.getImageData(i, 36, 1, 1).data]); return { white: row.map((p, i) => (p[3] > 150 && p[1] > 150 ? i : -1)).filter((i) => i >= 0), far: row[120][3], dim: /brightness\(0\.62/.test(document.querySelector("#now .now-round").style.filter) }; }); return (s.white.length > 0 && s.white.length < 12 && s.far < 12 && s.dim) || "the line: " + JSON.stringify(s); }, 10000);
+      if (line !== true) return line;
+      await lined("lift");
+      const lifted = await until(async () => { const s = await page.evaluate(() => [document.querySelector("#now .now-them").style.transform, document.querySelector("#now .now-round").style.filter]); return (/scale\(1\.07/.test(s[0]) && /blur\(/.test(s[1])) || "lifted: " + s.join(" / "); }, 10000);
+      if (lifted !== true) return lifted;
+      await lined("");
+      await page.evaluate(() => document.getElementById("now").player.seek(0.5));
       await page.locator(".now-play").click();
       return await until(async () => { const t = await page.evaluate(() => document.getElementById("now").player.at()); return (t > 0.9 && ok(await is())) || "playing, at " + t + ": " + JSON.stringify(await is()); }, 10000);
     });

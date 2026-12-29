@@ -27,6 +27,7 @@
  * section. Within a section a shot cuts in. The server says which shots get
  * which (src/film-player.ts); the script only draws them.
  */
+import { PICKED, picked } from "../../film-cutout.ts";
 import { markSvg, MARK_FONT } from "../../film-mark.ts";
 import { MUSIC_OUT_S, MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
 import { C, FONT, SIZE } from "../tokens.ts";
@@ -214,6 +215,7 @@ const bleeping = (on) => {
 const stillMove = ${stillMove.toString()};
 const reelView = ${reelView.toString()};
 const holdAt = ${holdAt.toString()};
+const PICKED = ${JSON.stringify(PICKED)}, picked = ${picked.toString()};
 const markSvg = ${markSvg.toString()}, MARK_FONT = ${JSON.stringify(MARK_FONT)};
 const OVER_OPEN = ${JSON.stringify(OVER_OPEN).replace(/</g, "\\u003c")};
 /* A shot of an old film fills the frame (reelView): the part of the file to show is stretched over the whole stage. Anything else is the file as it is. */
@@ -466,24 +468,34 @@ function mount(root, dataEl, drive) {
   };
   /* WHOEVER IS IN THE CLIP, CUT OUT OF IT (src/film-cutout.ts). The video of it has the picture in its top half and where they are in its bottom half: the first goes on one canvas, grey where it is asked for, the words over that, and them on another, by a small program for the graphics card. Both are framed as the clip is, from the clip's own style, and the clip goes on under them for its sound and its time. Until the first frame of it is there, and on a machine that can't, the clip is what is seen. */
   const cutEl = q("now-cut"), roundEl = q("now-round"), behindEl = q("now-behind"), themEl = q("now-them");
-  let gl = null, glBroke = false, behindWas = "", cutAt = -1;
+  let gl = null, glBroke = false, behindWas = "", cutAt = -1, cutDraw = null, lineWas = -1;
   const glOf = () => {
     if (gl || glBroke) return gl;
     try {
       const g = themEl.getContext("webgl", { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true });
       const make = (kind, src) => { const s = g.createShader(kind); g.shaderSource(s, src); g.compileShader(s); return s; };
-      const p = g.createProgram();
-      g.attachShader(p, make(g.VERTEX_SHADER, "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}"));
-      g.attachShader(p, make(g.FRAGMENT_SHADER, "precision mediump float;uniform sampler2D t;varying vec2 v;void main(){float m=texture2D(t,vec2(v.x,.501+v.y*.498)).g;m=clamp((m-.06)/.88,0.,1.);gl_FragColor=vec4(texture2D(t,vec2(v.x,v.y*.499)).rgb*m,m);}"));
-      g.linkProgram(p);
-      if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error("no program");
-      g.useProgram(p);
+      const V = "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}", F = "precision highp float;varying vec2 v;uniform sampler2D t;";
+      const prog = (src) => { const p = g.createProgram(); g.attachShader(p, make(g.VERTEX_SHADER, V)); g.attachShader(p, make(g.FRAGMENT_SHADER, F + src)); g.bindAttribLocation(p, 0, "a"); g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error("no program"); return p; };
+      /* Where they are, small, each of its pixels the mean of the ones it stands for: the line is found in this, and in the video's own it came out in steps. */
+      const small = prog("void main(){float s=0.;for(int i=0;i<4;i++)for(int j=0;j<4;j++)s+=texture2D(t,vec2(v.x+(float(i)-1.5)*.25/160.,.501+clamp(1.-v.y+(float(j)-1.5)*.25/90.,0.,1.)*.498)).g;gl_FragColor=vec4(s/16.);}");
+      const p = prog("uniform sampler2D e;uniform vec4 line;uniform float wide,edge;void main(){float m=texture2D(t,vec2(v.x,.501+v.y*.498)).g;m=clamp((m-edge)/(.94-edge),0.,1.);vec4 who=vec4(texture2D(t,vec2(v.x,v.y*.499)).rgb*m,m);if(line.x>0.&&v.y>1.-line.w){float s=0.,n=0.;for(int i=-4;i<=4;i++)for(int j=-4;j<=4;j++){vec2 o=vec2(float(i),float(j))*.6;float k=exp(-.5*dot(o,o));vec2 q=v+vec2(o.x,o.y*wide)*line.x;s+=k*texture2D(e,q).r;n+=k;}float a=clamp((line.z*1.35-abs(s/n-line.y))/(line.z*.7),0.,1.);who=vec4(vec3(a),a)+who*(1.-a);}gl_FragColor=who;}");
       g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
       g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
-      const a = g.getAttribLocation(p, "a");
-      g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
-      g.bindTexture(g.TEXTURE_2D, g.createTexture());
-      for (const [k, x] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, x);
+      g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+      const tex = (unit) => { const x = g.createTexture(); g.activeTexture(unit); g.bindTexture(g.TEXTURE_2D, x); for (const [k, v] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, v); return x; };
+      const e = tex(g.TEXTURE1); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 160, 90, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+      const fb = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, fb); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, e, 0); g.bindFramebuffer(g.FRAMEBUFFER, null);
+      tex(g.TEXTURE0);
+      const at = Object.fromEntries(["t", "e", "line", "wide", "edge"].map((k) => [k, g.getUniformLocation(p, k)]));
+      /* One frame of it: them, and round them the line, as far up as it has got. */
+      cutDraw = (line, lifted) => {
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, cutEl);
+        if (line) { g.useProgram(small); g.bindFramebuffer(g.FRAMEBUFFER, fb); g.viewport(0, 0, 160, 90); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, null); g.activeTexture(g.TEXTURE0); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); g.bindFramebuffer(g.FRAMEBUFFER, null); }
+        g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, e); g.activeTexture(g.TEXTURE0);
+        g.useProgram(p); g.viewport(0, 0, themEl.width, themEl.height);
+        g.uniform1i(at.t, 0); g.uniform1i(at.e, 1); g.uniform4f(at.line, line ? PICKED.outline.soft : 0, PICKED.outline.level, PICKED.outline.half, line); g.uniform1f(at.wide, themEl.width / themEl.height); g.uniform1f(at.edge, lifted ? PICKED.lift.edge : 0.06);
+        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      };
       gl = g;
     } catch (e) { glBroke = true; }
     return gl;
@@ -521,20 +533,32 @@ function mount(root, dataEl, drive) {
       if (Math.abs(far) > 0.02 && !cutEl.seeking) { try { cutEl.currentTime = at; } catch (e) {} }
     }
     if (cutEl.readyState < 2 || (cutEl.seeking && cutAt < 0)) return off();
-    if (cutAt !== cutEl.currentTime && !cutEl.seeking) {
+    /* Picked out of the picture (src/film-cutout.ts, PICKED): how far that has come, and by which way. */
+    const th = c.them, come = th ? picked(lt - th.at) : 0, line = th && th.as === "outline" ? come : 0;
+    const fine = line ? 2 : 1;
+    if (themEl.width !== c.w * fine) { themEl.width = c.w * fine; themEl.height = c.h * fine; cutAt = -1; }
+    if ((cutAt !== cutEl.currentTime || lineWas !== line) && !cutEl.seeking) {
       const g = glOf();
       if (!g) return off();
       try {
         roundEl.getContext("2d").drawImage(cutEl, 0, 0, cutEl.videoWidth, cutEl.videoHeight / 2, 0, 0, roundEl.width, roundEl.height);
-        g.viewport(0, 0, themEl.width, themEl.height);
-        g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, cutEl);
-        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+        cutDraw(line, Boolean(th && th.as === "lift" && come));
       } catch (e) { glBroke = true; return off(); }
-      cutAt = cutEl.currentTime;
+      cutAt = cutEl.currentTime; lineWas = line;
     }
     for (const x of [roundEl, themEl]) { x.style.transform = clipEl.style.transform; x.style.transformOrigin = "0 0"; x.style.objectFit = clipEl.style.objectFit || "cover"; x.hidden = false; }
     themEl.style.filter = clipEl.style.filter;
     roundEl.style.filter = (clipEl.style.filter + (c.colour ? " grayscale(1)" : "")).trim();
+    if (come) {
+      const by = PICKED[th.as], to = (v) => 1 - (1 - v) * come;
+      roundEl.style.filter += (th.as === "lift" ? " blur(" + (by.soft * 100 * come).toFixed(3) + "cqw) saturate(" + to(by.colour).toFixed(3) + ")" : "") + " brightness(" + to(by.dim).toFixed(3) + ")";
+      if (th.as === "lift") {
+        const z = 1 + by.by * come;
+        themEl.style.filter = (clipEl.style.filter + " drop-shadow(0 " + (by.down * 100).toFixed(2) + "cqw " + (by.shadowSoft * 200).toFixed(2) + "cqw rgba(0,0,0," + (by.shadow * come).toFixed(3) + "))").trim();
+        /* From the foot of the frame, over however the clip itself is framed. */
+        themEl.style.transform = "translate(50%,100%) scale(" + z.toFixed(4) + ") translate(-50%,-100%) " + clipEl.style.transform;
+      }
+    }
     const n = (sh.notes || []).find((x) => x.behind && lt >= x.at && lt < x.till), svg = n ? n.svg : "";
     if (svg !== behindWas) { behindWas = svg; behindEl.innerHTML = svg; const s = behindEl.firstElementChild; if (s) { s.setAttribute("width", "100%"); s.setAttribute("height", "100%"); s.style.display = "block"; } }
     behindEl.hidden = !svg;

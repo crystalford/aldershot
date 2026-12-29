@@ -29,7 +29,7 @@ export function toFind(film: ComputedFilm, clips: FilmClip[]): ToFind[] {
     if (!c || !c.ownSound || isPhoto(c)) return [];
     const words = quoteWords(b.sound.said!), from = c.words?.toldMs ?? c.fromMs, stop = c.words ? c.words.toldStop : c.look?.stop ?? null, key = cutKey(b.sound.said!, from, stop);
     /* One looked in before the words' own times were kept is looked in again, where something is to land on one of them. */
-    const placed = Boolean(b.own?.over?.closer?.length || b.own?.over?.words?.some((w) => w.on) || b.own?.over?.marks?.some((w) => w.on));
+    const placed = Boolean(b.own?.over?.closer?.length || b.own?.over?.words?.some((w) => w.on) || b.own?.over?.marks?.some((w) => w.on) || b.own?.over?.them?.on);
     /* One told to be exactly there has nothing to be found but for what lands on a word of it. */
     if (c.look?.exact && !placed) return [];
     if (!words.some((w) => w !== ANY) || (c.lookedFor === key && !(placed && c.words && !c.words.heard && !c.words.guess))) return [];

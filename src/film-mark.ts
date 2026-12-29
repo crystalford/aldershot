@@ -23,11 +23,13 @@ import { FONT } from "./ui/tokens.ts";
 /** The letters its words are in, as an attribute holds them. */
 export const MARK_FONT = FONT.ui.replace(/"/g, "&quot;");
 
-export const MARK_SHAPES = ["circle", "arrow"] as const;
+/* A label (decision 155): a dot on the thing, a thin line up and out from it, and its name on the line. What it is, where a ring or an arrow is only that it matters. */
+export const MARK_SHAPES = ["circle", "arrow", "label"] as const;
 export interface Mark {
   shape: (typeof MARK_SHAPES)[number];
   /** The face in the picture, or a place: across, down, and for a ring how wide, in hundredths of the screen. */
   at: "face" | number[];
+  /** A few words beside it. A label is nothing without them, and what comes after a slash is set smaller, under its line. */
   text?: string;
   /** The word it comes up on. */
   on?: string;
@@ -44,6 +46,7 @@ export function markOf(v: unknown): Mark | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const m = v as Record<string, unknown>, short = (t: unknown, most: number): boolean => t === undefined || (typeof t === "string" && t.trim().length > 0 && t.length <= most);
   if (Object.keys(m).some((k) => !["shape", "at", "text", "on", "after", "stays"].includes(k)) || (m.after !== undefined && !(typeof m.after === "number" && m.after >= 0.1 && m.after <= 120)) || (m.stays !== undefined && m.stays !== true) || !MARK_SHAPES.includes(m.shape as "circle") || !short(m.text, MARK_LETTERS) || !short(m.on, ON_LETTERS)) return null;
+  if (m.shape === "label" && !m.text) return null;
   const at = m.at;
   if (at !== "face" && !(Array.isArray(at) && (at.length === 2 || at.length === 3) && at.every((n, k) => typeof n === "number" && Number.isFinite(n) && n >= (k === 2 ? 3 : 0) && n <= (k === 2 ? 80 : 100)))) return null;
   return { shape: m.shape as Mark["shape"], at: at === "face" ? "face" : [...(at as number[])], ...(m.text ? { text: m.text as string } : {}), ...(m.on ? { on: m.on as string } : {}), ...(m.after && !m.on ? { after: m.after as number } : {}), ...(m.stays ? { stays: true as const } : {}) };
@@ -122,6 +125,8 @@ function labelled(text: string | undefined): string[] {
   return best;
 }
 export const LABEL = { size: 26, step: 33, pad: 16, letter: 0.56 } as const;
+/** A label's two rows, the name and what is said of it. */
+const named = (text: string | undefined): string[] => (text ?? "").split(/\s*\/\s*/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 2);
 const labelWide = (lines: string[]): number => (lines.length ? Math.max(...lines.map((l) => l.length)) * LABEL.size * LABEL.letter + LABEL.pad * 2 : 0);
 
 /** A mark over a shot, from the moment it comes up to the shot's end, or null where its face isn't there to go round. */
@@ -150,13 +155,14 @@ export function drawnMark(m: Mark, at: number, o: MarkedOn, /** Where what it is
     if (!k) {
       if (m.at === "face") { ry = tall * H * 0.72; rx = ry * 0.82; }
       else { rx = ((m.at[2] ?? RING_WIDE) / 100) * W * 0.5 * more; ry = rx; }
+      if (m.shape === "label") { /* Off the edge of the head and not on the face: what is measured is the face alone. */ rx = m.at === "face" ? tall * H * 0.85 : 0; ry = m.at === "face" ? tall * H * 0.3 : 0; }
       if (m.shape === "arrow") { rx = m.at === "face" ? tall * H * 0.46 : 10; ry = m.at === "face" ? tall * H * 0.5 : 10; }
     }
   }
-  const same = path.every((v, i) => Math.abs(v - path[i % 3]) < 0.15 || (i % 3 === 2 && Math.abs(v - path[2]) < 0.002)), lines = labelled(m.text), wide = labelWide(lines);
-  const xs = path.filter((_, i) => i % 3 === 0), ys = path.filter((_, i) => i % 3 === 1), hi = Math.max(...xs), lo = Math.min(...xs), out = m.shape === "arrow" ? 96 : 26;
+  const same = path.every((v, i) => Math.abs(v - path[i % 3]) < 0.15 || (i % 3 === 2 && Math.abs(v - path[2]) < 0.002)), lines = m.shape === "label" ? named(m.text) : labelled(m.text), wide = labelWide(lines);
+  const xs = path.filter((_, i) => i % 3 === 0), ys = path.filter((_, i) => i % 3 === 1), hi = Math.max(...xs), lo = Math.min(...xs), out = m.shape === "arrow" ? 96 : m.shape === "label" ? 52 : 26;
   /* Its words go to whichever side there is room for them, the wider one first, and up from it if it is low. */
-  const right = W - hi - rx - out - wide, left = lo - rx - out - wide, side: [number, number] = [right >= left ? 1 : -1, Math.max(...ys) > H * 0.6 ? -1 : 1];
+  const right = W - hi - rx - out - wide, left = lo - rx - out - wide, side: [number, number] = [right >= left ? 1 : -1, m.shape === "label" ? (ys[0] - ry < 60 ? 1 : -1) : Math.max(...ys) > H * 0.6 ? -1 : 1];
   return { shape: m.shape, at: start, till, fps: FPS, path: same ? path.slice(0, 3) : path, rx: r1(rx), ry: r1(ry), lines, side };
 }
 
@@ -186,6 +192,15 @@ export function markSvg(marks: ReadonlyArray<DrawnMark>, t: number, font: string
   const x = get(0), y = get(1), z = get(2) / m.path[2], rx = m.rx * z, ry = m.ry * z, r = (v: number): string => (Math.round(v * 10) / 10).toString();
   /* The same grey as a bar that stays put (src/film-montage.ts). */
   if (m.shape === "cover") return "<rect x=\"" + r(x - rx) + "\" y=\"" + r(y - ry) + "\" width=\"" + r(rx * 2) + "\" height=\"" + r(ry * 2) + "\" fill=\"#77777C\"/>";
+  if (m.shape === "label") {
+    const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), go = (a: number, z: number): number => { const q = Math.max(0, Math.min(1, (t - m.at - a) / (z - a))); return 1 - Math.pow(1 - q, 2.6); };
+    /* On its edge, on the side its name is; up, or down where there is no room above; and along under the name. */
+    const [s, up] = m.side, ax = x + s * rx, ay = y + up * ry, big = 30, small = 20, wide = Math.max(m.lines[0].length * big * 0.56, (m.lines[1] || "").length * small * 0.54) + 8;
+    const ex = Math.max(s > 0 ? 24 : 24 + wide, Math.min(s > 0 ? W - 24 - wide : W - 24, ax + s * 46)), ey = Math.max(big + 26, Math.min(H - 70, ay + up * 44)), fx = ex + s * wide;
+    const one = Math.sqrt((ex - ax) * (ex - ax) + (ey - ay) * (ey - ay)), all = one + wide, d = go(0.08, 0.5) * all, a = Math.min(1, d / Math.max(1, one)), b = Math.max(0, d - one), left = Math.min(ex, fx), dot = go(0, 0.16) * 5.5, w = go(0.34, 0.66);
+    const path = "M" + r(ax) + " " + r(ay) + "L" + r(ax + (ex - ax) * a) + " " + r(ay + (ey - ay) * a) + (b > 0 ? "L" + r(ex + s * b) + " " + r(ey) : ""), words = (l: string, dy: number, size: number, weight: number, o: number): string => "<text x=\"" + r(left + 2) + "\" y=\"" + r(ey + dy) + "\" font-family=\"" + font + "\" font-size=\"" + size + "\" font-weight=\"" + weight + "\" fill=\"#FFFFFF\" fill-opacity=\"" + o + "\" stroke=\"#000000\" stroke-opacity=\"0.7\" stroke-width=\"5.4\" stroke-linejoin=\"round\" paint-order=\"stroke\">" + esc(l) + "</text>";
+    return "<path d=\"" + path + "\" fill=\"none\" stroke=\"#000000\" stroke-opacity=\"0.6\" stroke-width=\"6.4\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"" + path + "\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"2.8\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><circle cx=\"" + r(ax) + "\" cy=\"" + r(ay) + "\" r=\"" + r(dot) + "\" fill=\"#FFFFFF\" stroke=\"#000000\" stroke-opacity=\"0.42\" stroke-width=\"2\"/>" + (w > 0 ? "<g opacity=\"" + (Math.round(w * 100) / 100) + "\">" + words(m.lines[0], -11 + (1 - w) * 8, big, 700, 1) + (m.lines[1] ? words(m.lines[1], 26 - (1 - w) * 6, small, 500, 0.9) : "") + "</g>" : "");
+  }
   /* Drawn on in under half a second, quick and then slowing, and its words after it. */
   const e = Math.max(0, Math.min(1, (t - m.at) / 0.42)), d = 1 - Math.pow(1 - e, 2.4), w = Math.max(0, Math.min(1, (t - m.at - 0.24) / 0.2));
   let line = "", head = "", sx = x + m.side[0] * rx * 0.94, sy = y + m.side[1] * ry * 0.34;
@@ -220,4 +235,4 @@ export const sweepOf = (dur: number, coming: boolean): DrawnMark => { const r2 =
 /** How a script says one. */
 export const markSaid = (m: Mark): string => `[${m.shape}: ${[m.at === "face" ? "the face" : m.at.join(" "), m.text ? `"${m.text}"` : "", m.on ? `on "${m.on}"` : "", m.after ? `after ${m.after} second${m.after === 1 ? "" : "s"}` : "", m.stays ? "stays" : ""].filter(Boolean).join(" | ")}]`;
 /** What one does, to finish "it has …". */
-export const markSays = (m: Mark): string => `${m.shape === "circle" ? "a ring round" : "an arrow to"} ${m.at === "face" ? "the face" : "a place in it"}${m.text ? ` saying “${m.text}”` : ""}`;
+export const markSays = (m: Mark): string => `${m.shape === "circle" ? "a ring round" : m.shape === "label" ? "a name on" : "an arrow to"} ${m.at === "face" ? "the face" : "a place in it"}${m.text ? `${m.shape === "label" ? "," : " saying"} “${m.text}”` : ""}`;

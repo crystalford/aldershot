@@ -48,6 +48,7 @@ import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.t
 import type { Env } from "./env.ts";
 import { designName, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Shown } from "./sketch.ts";
 import { shotCues } from "./film-captions.ts";
+import { PICKED } from "./film-cutout.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
@@ -324,7 +325,7 @@ export interface FilmCut {
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
   notes?: Array<{ svg: string; at: number; till: number }>;
   /** Whoever is in the clip, cut out of it (src/film-cutout.ts): the video of it, how far into that the shot starts, the words that go behind them, and whether the rest is grey. */
-  cutout?: { key: string; from: number; w: number; h: number; colour?: true; words: Array<{ svg: string; at: number; till: number }> };
+  cutout?: { key: string; from: number; w: number; h: number; colour?: true; /** Whoever it is picked out of the picture, and by what numbers (src/film-cutout.ts, PICKED). */ them?: { as: "outline" | "lift"; at: number; comes: number; [how: string]: number | string }; words: Array<{ svg: string; at: number; till: number }> };
   marks?: DrawnMark[];
   montageClips?: { /** All on at once, each at its size and in its place (decision 119). */ together?: true; starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string; view?: ReelLook } | null> };
   /**
@@ -499,7 +500,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
       ...(s.notes?.some((n) => !n.behind) ? { notes: s.notes.filter((n) => !n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
-      ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
+      ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), ...(s.cutout.them ? { them: { ...s.cutout.them, comes: PICKED.comes, ...PICKED[s.cutout.them.as] } } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),
     };

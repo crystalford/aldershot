@@ -1616,5 +1616,8 @@ from the script is 153, and a copy to check is 154. The rest, in the order to bu
   time; a wall that fills up a clip at a time; and one clip that carries on
   from where it stopped at each chapter.
 
-And from decision 149: words behind somebody, and only them in colour, under a
-line with several clips, or on a title card.
+And from decisions 149 and 155: words behind somebody, only them in colour, a line
+round them and lifting them, under a line with several clips, or on a title card.
+Three of the six looks the owner was shown for pointing are not built: lines going
+out from behind somebody, a part of the picture larger in a lens, and a marker by
+hand.

@@ -25,7 +25,7 @@ import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { postAt } from "./film-post-at.ts";
 import { isToldCue, toldIn, toldSaid, type Told } from "./film-told.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
-import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over } from "./film-over.ts";
+import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them } from "./film-over.ts";
 import { readLink } from "./film-crew.ts";
 import { LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
@@ -53,7 +53,7 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "note"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|words that move|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
@@ -233,14 +233,22 @@ const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”
 /** "after 3 seconds": with no word to come up on, how far into the shot. */
 const AFTER = /^after\s+(\d+(?:\.\d)?)\s*(?:s|secs?|seconds?)?$/i;
 const STAYS = /^stays?(?: (?:put|there|still))?$/i;
-function markIn(shape: "circle" | "arrow", text: string): Mark | string {
+function markIn(shape: Mark["shape"], text: string): Mark | string {
   const [where = "", ...rest] = text.split("|").map((x) => x.trim()), face = /^(?:(?:the|his|her|their|my)\s+)?(?:face|head)$/i.test(where), nums = /^\d+(?:\.\d+)?(?:[\s,]+\d+(?:\.\d+)?){1,2}$/.test(where) ? where.split(/[\s,]+/).map(Number) : null;
   if (!face && !nums) return "needs to say where: “the face”, or how far across and down the picture in hundredths, like 62 40.";
   const on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean), stays = rest.some((x) => STAYS.test(x)), say = rest.filter((x) => x && !/^on\s+\S/i.test(x) && !STAYS.test(x) && !AFTER.test(x)), after = rest.map((x) => AFTER.exec(x)?.[1]).find(Boolean);
   if (say.length > 1) return "can have one thing beside it.";
+  if (shape === "label" && !bareWords(say[0] ?? "")) return "needs what it says, like [label: the face | \"Her neighbour / said she saw nothing\"].";
   const words = bareWords(say[0] ?? "");
   if (words.length > MARK_LETTERS) return `has more beside it than can be read. Keep it to ${MARK_LETTERS} letters.`;
   return markOf({ shape, at: face ? "face" : nums, ...(stays && !face ? { stays: true } : {}), ...(after && !on ? { after: Number(after) } : {}), ...(words ? { text: words } : {}), ...(on ? { on: bareWords(on) } : {}) }) ?? "is off the picture. Across and down are from 0 to 100, and a ring is 3 to 80 wide.";
+}
+/** Whoever is in the clip, picked out of it: "them", and the word it is on if there is one. */
+function themIn(as: Them["as"], text: string): Them | string {
+  const [who = "", ...rest] = text.split("|").map((x) => x.trim()), on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean);
+  if (!/^(?:them|him|her|it|the (?:person|people|man|woman))$/i.test(who)) return `goes on whoever is in the clip: write [${as}: them].`;
+  if (rest.length > 1 || (rest.length && !on)) return `can only say which word it comes up on, like [${as}: them | on "never"].`;
+  return { as, ...(on ? { on: bareWords(on) } : {}) };
 }
 /** Only whoever is in the clip is in colour, in either spelling. */
 const IN_COLOUR = /^them in colou?r$/;
@@ -284,10 +292,17 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else if (say) has.note = both;
         continue;
       }
-      if (over === "circle" || over === "arrow") {
+      if (over === "outline" || over === "lift") {
+        const them = themIn(over, m[2]);
+        if (typeof them === "string") problems.push(`${short} ${them}`);
+        else if (has.them) problems.push(`One shot has more than one of [outline: them] and [lift: them]. Keep one.`);
+        else has.them = them;
+        continue;
+      }
+      if (over === "circle" || over === "arrow" || over === "label") {
         const mark = markIn(over, m[2]);
         if (typeof mark === "string") problems.push(`${short} ${mark}`);
-        else if ((has.marks?.length ?? 0) >= MARKS_MOST) problems.push(`One shot has more than ${MARKS_MOST} rings and arrows.`);
+        else if ((has.marks?.length ?? 0) >= MARKS_MOST) problems.push(`One shot has more than ${MARKS_MOST} rings, arrows and labels.`);
         else has.marks = [...(has.marks ?? []), mark];
         continue;
       }
@@ -438,6 +453,8 @@ Rules:
 - To leave me a note about a shot, write [note: The date here is a guess, check it] under it. I see it on the shot's page and in the storyboard, and it is never on the film. Any note already there is mine: keep it, and do what it asks if it asks for something.
 - To show something posted on X, write [post: https://x.com/name/status/123] under the line, with its real address. Who wrote it, what they wrote and the day are read from the post. Never write out a post's words yourself, and never give an address you haven't got.
 - To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, at the moment it comes up, and for a ring a third number for how wide: it stays with that too, and goes when that goes out of sight. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.
+- To say who or what something is, write [label: the face | "Her neighbour / said she saw nothing" | on "neighbour"] under the clip. A dot goes on them with a thin line out to the name, and it all goes where they go. What comes after the slash is smaller. A place in the picture works in the same way as for a ring.
+- To pick somebody out of a clip, write [outline: them] under it for a line drawn round them that moves as they do, or [lift: them] to have them come forward while everything behind goes dark and soft. Add | on "never" for either to happen on a word. One clip on the line, filling the screen, with one or two people in it. Once or twice in a film.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
 - To make a clip catch as it starts, its first quarter second three times and then on, write [stutter] under it. For a quiet clip only, on one hard moment, once or twice in a film.
