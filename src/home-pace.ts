@@ -18,7 +18,10 @@
 export const PACES = [30, 20, 12, 6];
 /** This long without YouTube asking for a rest, and it goes a step faster. */
 export const QUIET_MS = 3 * 86_400_000;
-/** The first few in an hour go one after the other: somebody waiting on one clip isn't what YouTube minds. */
+/**
+ * The first few in an hour go one after the other: somebody waiting on one clip isn't what YouTube minds. Not in the hour after a rest it asked for (`slow`): the
+ * owner, 29 Dec 2026: "Come back slowly after a pause … Send one, wait the full gap, and allow no burst until an hour has gone by without trouble."
+ */
 export const BURST = 5;
 /** How long YouTube is left alone when it asks: longer for each time in a day. */
 export const PAUSE_MS = [60, 120, 240].map((m) => m * 60_000);
@@ -44,24 +47,26 @@ export function stepOf(told: readonly Told[], now: number): number {
   return Math.max(0, step - Math.floor((now - last) / QUIET_MS));
 }
 /** The most it takes in an hour now, and how many it has. */
-export const paceNow = (row: PaceRow | null | undefined, now = Date.now()): { most: number; used: number } => ({ most: PACES[stepOf(toldOf(row, now), now)], used: askedLately(row, now).length });
+export const paceNow = (row: PaceRow | null | undefined, now = Date.now()): { most: number; used: number; gently: boolean } => ({ most: PACES[stepOf(toldOf(row, now), now)], used: askedLately(row, now).length, gently: slow(row, now) });
 
+/** A rest it asked for was up less than an hour ago: one at a time, each after the whole gap. */
+export const slow = (row: PaceRow | null | undefined, now = Date.now()): boolean => Boolean(row?.pause_until && row.pause_until <= now && now - row.pause_until < HOUR);
 /** Seconds from the start of one to the start of the next, with this many already asked for in the hour: spread over it, not all at once and then nothing. */
-export const betweenS = (used: number, most: number): number => (used < BURST ? 0 : 3600 / most);
+export const betweenS = (used: number, most: number, gently = false): number => (used < BURST && !(gently && used) ? 0 : 3600 / most);
 
 export function restOf(row: PaceRow | null | undefined, now = Date.now()): Rest | null {
-  const { most, used } = paceNow(row, now);
+  const { most, used, gently } = paceNow(row, now);
   if (row?.pause_until && row.pause_until > now) return { until: row.pause_until, why: "asked", most };
   const lately = askedLately(row, now);
   if (used >= most) return { until: lately[used - most] + HOUR, why: "enough", most };
-  const last = lately[used - 1], until = used ? last + betweenS(used, most) * 1000 : 0;
+  const last = lately[used - 1], until = used ? last + betweenS(used, most, gently) * 1000 : 0;
   return until > now ? { until, why: "pace", most } : null;
 }
 /** The same for a page. The time between two is its pace and isn't said, and nor is a wait that is nearly over. */
 export const restShown = (row: PaceRow | null | undefined, now = Date.now()): Rest | null => { const r = restOf(row, now); return r && r.why !== "pace" && r.until - now > 90_000 ? r : null; };
 
 /** The seconds each of the next ones waits its turn, beside being fetched. */
-export const waitsS = (at: { most: number; used: number }, n: number, turnS: number): number => { let s = 0; for (let k = 0; k < n; k++) s += Math.max(turnS, betweenS(at.used + k, at.most) - TAKES_S); return s; };
+export const waitsS = (at: { most: number; used: number; gently?: boolean }, n: number, turnS: number): number => { let s = 0; for (let k = 0; k < n; k++) s += Math.max(turnS, betweenS(at.used + k, at.most, at.gently) - TAKES_S); return s; };
 
 const rowOf = (db: D1Database, userId: string): Promise<PaceRow | null> => db.prepare("SELECT pause_until, asked, told FROM home_fetchers WHERE user_id = ?").bind(userId).first<PaceRow>();
 export const resting = async (db: D1Database, userId: string, now = Date.now()): Promise<Rest | null> => restOf(await rowOf(db, userId), now);
@@ -92,6 +97,8 @@ export const restSays = (rest: Rest, now = Date.now()): string => {
 export function paceSays(row: PaceRow | null | undefined, ago: (at: number) => string, now = Date.now()): string {
   const { most } = paceNow(row, now), told = toldOf(row, now).filter((t) => t.at > now - 7 * DAY), last = told.at(-1), step = stepOf(toldOf(row, now), now);
   const first = `It asks YouTube for up to ${most} videos an hour.`;
+  /* How many it had asked for in the hour before, each time: what the pace is worked out from. */
+  const hours = told.map((t) => t.hour).filter((n) => n > 0), after = hours.length ? `, after ${hours.length > 1 ? `${hours.slice(0, -1).join(", ")} and ${hours.at(-1)}` : hours[0]} video${hours.length === 1 && hours[0] === 1 ? "" : "s"} in an hour` : "";
   if (!last) return `${first} YouTube hasn’t asked it to slow down this week.`;
-  return `${first} YouTube asked it to slow down ${times(told.length)} this week, last ${ago(last.at)}${last.hour ? `, after ${last.hour} video${last.hour === 1 ? "" : "s"} in an hour` : ""}.${step ? " It goes slower each time, and a step faster after three days without being asked." : ""}`;
+  return `${first} YouTube asked it to slow down ${times(told.length)} this week, last ${ago(last.at)}${after}.${step ? " It goes slower each time, and a step faster after three days without being asked." : ""}`;
 }

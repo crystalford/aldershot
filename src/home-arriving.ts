@@ -121,10 +121,10 @@ const START_S = 30;
 /** How long a clip has to have been going before a silent computer is taken to have gone: it doesn't ask for work while it is working. */
 export const WORKING_MS = 15 * 60_000;
 
-/** How long one clip takes this person's computer, in seconds, from the last dozen; null with too few to go by. */
+/** How long one video takes this person's computer, in seconds, with whatever is wanted of it, from the last dozen; null with too few to go by. */
 export async function paceOf(db: D1Database, userId: string): Promise<number | null> {
   const p = await db
-    .prepare("SELECT AVG(took) AS s, COUNT(*) AS n FROM (SELECT (done_at - claimed_at) / 1000.0 AS took FROM home_fetch_jobs WHERE user_id = ? AND status = 'done' AND done_at IS NOT NULL AND claimed_at IS NOT NULL AND done_at > claimed_at ORDER BY done_at DESC LIMIT 12)")
+    .prepare("SELECT AVG(took) AS s, SUM(clips) AS n FROM (SELECT (MAX(done_at) - claimed_at) / 1000.0 AS took, COUNT(*) AS clips FROM home_fetch_jobs WHERE user_id = ? AND status = 'done' AND done_at IS NOT NULL AND claimed_at IS NOT NULL AND done_at > claimed_at GROUP BY claimed_at ORDER BY claimed_at DESC LIMIT 12)")
     .bind(userId)
     .first<{ s: number | null; n: number }>();
   return p?.n && p.n >= 3 && p.s ? p.s : null;
@@ -163,11 +163,12 @@ export async function arriving(db: D1Database, userId: string, projectId: string
   if (!jobs.length) return null;
   /* The computer takes them in the order they were asked for, whichever film they are for. */
   const [queued, going, each] = await Promise.all([
-    db.prepare("SELECT id FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY tries, created_at, rowid").bind(userId, now).all<{ id: string }>(),
+    db.prepare("SELECT id, url FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY tries, created_at, rowid").bind(userId, now).all<{ id: string; url: string }>(),
     goingOf(db, userId),
     paceOf(db, userId),
   ]);
-  const line = (queued.results ?? []).map((r) => r.id);
+  /* Its place in line is its video's: everything wanted of one video comes with the first of it. */
+  const urls = [...new Set((queued.results ?? []).map((r) => r.url))], place = new Map((queued.results ?? []).map((r) => [r.id, urls.indexOf(r.url)])), line = { indexOf: (id: string): number => place.get(id) ?? -1 };
   const other = going && going.project_id !== projectId ? 1 : 0, since = going ? going.claimed_at ?? now : null;
   const on = online(seenAt, now) || (since !== null && !going!.beat_at && now - since < WORKING_MS), rest = on && !going ? restShown(row, now) : null, pace = paceNow(row, now), shots = new Map<string, OnItsWay>();
   let doing: Arriving["now"] = null, waiting = 0, failed = 0, firstFailed: string | null = null, last = -1, next = -1;
