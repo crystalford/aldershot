@@ -133,7 +133,8 @@ test("nothing is sold that isn't built", () => {
   assert.doesNotMatch(text, /[Tt]railer|earlier cut|Story and Supercut/, "none of these is in the app");
   assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
   assert.match(text, /<nav class="nav-anchor"><a href="#how">How it works<\/a><a href="#pricing">Pricing<\/a><a href="\/manual">Help<\/a><\/nav>/, "three words anybody knows");
-  assert.match(text, /<h3>Credits, with nothing to set up<\/h3>[\s\S]*?<span class="soon">Coming next\. Not on sale yet\.<\/span>/, "until they can be bought");
+  assert.match(text, /<h3>We run everything<\/h3>[\s\S]*?<span class="soon">Not on sale yet\.<\/span>[\s\S]*?<h3>Use your own Claude, and pay much less<\/h3>[\s\S]*?<span class="soon">Not on sale yet\.<\/span>/, "until they can be bought");
+  assert.ok(!/<h3>Free|Free with|own Claude key/.test(text), "nothing says a film is free: reading, exporting and keeping it cost us, whoever pays for Claude");
   assert.ok(!/downloader/i.test(text));
 });
 

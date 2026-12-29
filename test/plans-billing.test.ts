@@ -11,9 +11,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { billingReady, checkoutUrl, priceParams, switchPlan } from "../src/billing.ts";
 import { renderSettings } from "../src/ui/pages/settings.ts";
-import { footageLine, renderLanding } from "../src/ui/pages/landing.ts";
-import { FREE_CAP_USD } from "../src/spend.ts";
-import { PLANS } from "../src/plans.ts";
+import { renderLanding } from "../src/ui/pages/landing.ts";
+import { PAID, PLANS } from "../src/plans.ts";
 
 const canvas = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Settings.dc.html"), "utf8");
 
@@ -131,15 +130,12 @@ test("Settings: your plan, then the canvas's Change plan — each tagged, and on
   assert.doesNotMatch(owner, /plan-pick|planAction|Change plan/);
 });
 
-test("the landing page sells what can be had: free on your own keys, and credits named as planned; none of the four plans nobody can buy", () => {
+test("the landing page sells one balance, two ways to run Claude, and says neither is on sale yet; none of the four plans nobody can buy", () => {
   const html = renderLanding({ sentTo: null, devLink: null, error: null, google: false });
   const pricing = html.slice(html.indexOf('id="pricing"'), html.indexOf("What people ask first."));
   assert.ok(pricing.length > 500);
-  /* Decision 58: what a free account gets is read from what enforces it. */
-  assert.ok(pricing.includes(`<span>${footageLine(PLANS.free.footageHours)}</span>`) && pricing.includes(`<span>About $${FREE_CAP_USD} of exporting each month, at 1080p</span>`));
-  assert.deepEqual([footageLine(1), footageLine(3)], ["1 hour of footage read each month", "3 hours of footage read each month"]);
-  assert.ok(pricing.includes("Free with your own Claude key.") && pricing.includes(">Credits</span>") && pricing.includes(">Planned, not on sale yet</span>"));
-  assert.equal((pricing.match(/<a /g) ?? []).length, 1, "one button, for the one thing that can be had");
-  assert.ok(!/\?plan=/.test(html));
-  for (const k of ["starter", "creator", "studio", "byok"] as const) assert.ok(!pricing.includes(`$${PLANS[k].price}`), k);
+  assert.ok(pricing.includes("We run everything") && pricing.includes("Use your own Claude, and pay much less"));
+  assert.equal((pricing.match(/Not on sale yet\./g) ?? []).length, 2);
+  assert.equal((pricing.match(/<a /g) ?? []).length, 0, "no button on something nobody can buy");
+  for (const p of PAID) assert.ok(!pricing.includes(PLANS[p].label) && !pricing.includes(`$${PLANS[p].price}`), p);
 });

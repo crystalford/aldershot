@@ -38,7 +38,6 @@ import { ACCENT } from "../tokens.ts";
 import { esc, noDevNotes } from "../shell.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import { FONT_CSS } from "../fontfaces.ts";
-import { PLANS as PLANS_SOLD } from "../../plans.ts";
 import { ART } from "../../landing-art.ts";
 
 const GOLD = "#8FB4FF";
@@ -284,16 +283,13 @@ export const SAID: Array<{ say: string; clip: string; does: string; hue: string 
 ];
 export const SAID_FROM = "Cut in Aldershot, from public domain films made around 1950 (Prelinger Archives).";
 
-/** What a free account gets, read from what enforces it (src/plans.ts). */
-export const footageLine = (hours: number): string => `${hours} ${hours === 1 ? "hour" : "hours"} of footage read each month`;
-
 /** ONE BOX, THREE DOORS (src/door.ts): what you start from, what the box is filled with, and what you get back. */
 export const DOORS: Array<[string, string, string]> = [
   ["A subject", "A video essay about the Dust Bowl, and what caused it", "You get a script, and a film of it you can play today."],
   ["A script", "", "Sign in and paste your script. You get a film you can play today, with real footage wherever Scout can find it."],
   ["A long video", "Find the ten best short clips in this recording", "Sign in and add the video. You get your ten best short clips, ranked, captioned and cut vertical."],
 ];
-const BOX_NOTE = "Free with your own Claude key. No card.";
+const BOX_NOTE = "You see the price before anything runs.";
 
 /** Three changes, in the words the page a film is on says them (src/film-watch.ts, filmChanges); test/landing.test.ts makes the changes and compares. */
 export const CHANGED = ["Jumps in on “exactly”", "Moves “She has been on the telephone since dinner.” to after “This is Howard.”", "Takes out “Then it is morning.”"] as const;
@@ -766,19 +762,20 @@ export function renderLanding(d: LandingData): string {
     <div class="ln-w">
       <h2>Pricing.</h2>
       <div class="cards">
-        <div class="card price" style="--h:${ACCENT.cyan}">
-          <h3>Free, with your own Claude key</h3>
-          <p class="ln-s">You pay Anthropic for what Claude does, at their price, and nothing to us.</p>
-          <ul><li>${footageLine(PLANS_SOLD.free.footageHours)}</li><li>Exports at 1080p, with a monthly limit</li><li>Plain edits cost nothing at all</li></ul>
-          <a href="#start" class="go">Start a film</a>
-        </div>
         <div class="card price" style="--h:${ACCENT.gold}">
-          <h3>Credits, with nothing to set up</h3>
-          <p class="ln-s">For anybody who would rather pay and get on with it. No key and no monthly plan.</p>
-          <ul><li>Claude, the footage and the exports, all included</li><li>You see the price before anything runs</li><li>It stops when they run out, so there is never a bill</li></ul>
-          <span class="soon">Coming next. Not on sale yet.</span>
+          <h3>We run everything</h3>
+          <p class="ln-s">Nothing to set up. Add money when you want to make something.</p>
+          <ul><li>Claude, the footage and the exports, all included</li><li>You see the price before anything runs</li><li>It stops when your money runs out, so there is never a bill</li></ul>
+          <span class="soon">Not on sale yet.</span>
+        </div>
+        <div class="card price" style="--h:${ACCENT.green}">
+          <h3>Use your own Claude, and pay much less</h3>
+          <p class="ln-s">Connect the Claude you already have, and it does the writing and the directing.</p>
+          <ul><li>You only pay for reading footage, exporting and storage</li><li>Any Claude account can connect, paid or not</li><li>The same balance, and it lasts far longer</li></ul>
+          <span class="soon">Not on sale yet.</span>
         </div>
       </div>
+      <p class="ln-s" style="margin-top:20px">From $15, with no monthly plan. Before you pay anything, you can open a finished film and change it.</p>
     </div>
   </div>
 
