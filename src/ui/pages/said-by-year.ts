@@ -63,7 +63,7 @@ const say = `font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}`;
 const field = `box-sizing:border-box;padding:0 14px;border:none;border-radius:${RADIUS.button};background:${C.surface};color:${C.ink};font-family:inherit;font-size:16px`;
 
 /** The words of a passage, with the ones it was found by picked out. */
-export const marked = (text: string, marks: readonly number[]): string => { const on = new Set(marks); return text.split(/\s+/).map((w, i) => (on.has(i) ? `<b style="font-weight:600;color:${C.ink}">${esc(w)}</b>` : esc(w))).join(" "); };
+export const marked = (text: string, marks: readonly number[]): string => { const on = new Set(marks), runs: Array<{ on: boolean; words: string[] }> = []; text.split(/\s+/).forEach((w, i) => { const last = runs.at(-1); if (last?.on === on.has(i)) last.words.push(w); else runs.push({ on: on.has(i), words: [w] }); }); return runs.map((r) => (r.on ? `<b data-content style="font-weight:600;color:${C.ink}">${esc(r.words.join(" "))}</b>` : `<span data-content>${esc(r.words.join(" "))}</span>`)).join(" "); };
 export const keptKey = (p: Pick<Passage, "video" | "from">): string => `${p.video}:${Math.floor(p.from)}`;
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
@@ -89,7 +89,7 @@ function years(d: SaidPageData, rows: ReadonlyArray<Passage & { marks: readonly 
 function pairs(d: SaidPageData, rows: readonly SaidRow[], all: readonly Pair[]): string {
   if (!all.length) return "";
   return `<section id="said-pairs" style="margin-top:28px"><h2 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-0.015em">${SAID_PAIRS}</h2><div style="margin-top:4px;${say}">${SAID_PAIRS_SAYS}</div>
-    ${all.map((p) => `<div style="margin-top:16px"><div data-content style="font-size:${SIZE.body};line-height:1.5">${esc(p.why)}</div><div style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px;align-items:start">${part(d, rows[p.a], true)}${part(d, rows[p.b], true)}</div></div>`).join("")}</section>`;
+    ${all.map((p) => `<div style="margin-top:16px"><div data-content style="font-size:${SIZE.body};line-height:1.5">${esc(p.why)}</div><div style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px;align-items:start">${part(d, rows[p.a], true)}${part(d, rows[p.b], true)}</div></div>`).join("")}</section>`;
 }
 
 export function renderSaid(d: SaidPageData): string {
