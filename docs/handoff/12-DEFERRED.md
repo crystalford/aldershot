@@ -1609,8 +1609,9 @@ missing and small is decision 150, seeing a video first is 152, every move
 from the script is 153, a copy to check is 154, and swing and
 the wall that fills are 156. The rest, in the order to build it:
 
-- **A time-lapse maker.** A channel and "one a month": a clear, straight face
-  from each, the eyes matched, and a grid to swap a bad one.
+- **A time-lapse maker.** A clear, straight face from each clip, the eyes matched,
+  and a press to swap a bad one are built (114, 161). Choosing the videos, one a
+  month from a channel, is not.
 - **More of what somebody else did to a clip.** Their cuts are found (157).
   Their added words and sound are not.
 - **One clip that carries on** from where it stopped, at each chapter. A chat

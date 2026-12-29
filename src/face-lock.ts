@@ -20,12 +20,13 @@
  * to be blown up until it was soft is worse than a plain cut, and so is one
  * whose face was guessed at for half of it.
  */
+import type { BestMoment } from "./face-best.ts";
 import type { Box } from "./film-plan.ts";
 
 /** What the machine said of one stretch of a clip. Places are parts of the frame; `from` is seconds into the file. */
 export interface FaceTrack { w: number; h: number; fps: number; from: number; held: number; turned: number; tall: number; /** A 1 for each reading that was sure, a 0 for one filled in from those near it. */ sure: string; /** Where the picture cuts to something else, in seconds into the file. */ cuts: number[]; x: number[]; y: number[] }
 /** As it is kept on the clip: the stretch looked at, when, and what was there. */
-export interface KeptFace { from: number; till: number; at: number; track: FaceTrack | null }
+export interface KeptFace { from: number; till: number; at: number; track: FaceTrack | null; /** The best moments of it, best first, where they were asked for (src/face-best.ts); which of them the rest here is about, and how long it was to be on for. */ picks?: BestMoment[]; n?: number; len?: number }
 /** The framing of a locked clip: how much of its picture is shown, and where that is at each reading, left then top, from `from` seconds into its file. */
 export interface FaceHold { w: number; h: number; fps: number; from: number; at: number[] }
 export type LockWhy = "waiting" | "none" | "unsure" | "cut" | "small";
@@ -56,10 +57,16 @@ export function readFace(raw: string | null | undefined): KeptFace | undefined {
   try {
     const k = JSON.parse(raw ?? "null") as Record<string, unknown> | null;
     if (!k || !num(k.from) || !num(k.till) || !num(k.at)) return undefined;
-    return { from: k.from, till: k.till, at: k.at, track: k.track === null ? null : readTrack(k.track) };
+    const picks = Array.isArray(k.picks) ? (k.picks as BestMoment[]).filter((p) => p && num(p.s) && p.s >= 0 && num(p.open)).map((p) => ({ s: p.s, open: p.open })) : undefined;
+    return { from: k.from, till: k.till, at: k.at, track: k.track === null ? null : readTrack(k.track), ...(picks ? { picks, n: num(k.n) ? k.n : 1, len: num(k.len) ? k.len : 0 } : {}) };
   } catch {
     return undefined;
   }
+}
+/** A longer reading, cut down to a part of it. */
+export function trackPart(t: FaceTrack, from: number, till: number): FaceTrack {
+  const n = t.x.length, a = Math.max(0, Math.min(n - 1, Math.floor((from - t.from) * t.fps))), z = Math.max(a + 1, Math.min(n, Math.ceil((till - t.from) * t.fps) + 1));
+  return { ...t, from: Math.round((t.from + a / t.fps) * 1000) / 1000, sure: t.sure.slice(a, z), x: t.x.slice(a, z), y: t.y.slice(a, z) };
 }
 /** Whether what was looked at has all of this stretch in it. */
 export const looked = (k: KeptFace | null | undefined, from: number, len: number): k is KeptFace => Boolean(k && k.from <= from + 0.05 && k.till >= from + len - 0.05);

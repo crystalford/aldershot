@@ -148,6 +148,7 @@ export function swapSays(s: SwapSeen): string {
     ...s.film,
     again ? `${count(again, "reworded line")} had a recording of the old words, which would need recording again.` : "",
     ...lines.filter((l) => l.faces !== undefined).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” Face Lock ${l.faces ? "comes on" : "goes off"}.`),
+    ...lines.filter((l) => l.best !== undefined).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” ${l.best ? "its clips start on the best of their face" : "its clips start where they were told to again"}.`),
     ...lines.filter((l) => l.stays !== undefined).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” it ${l.stays ? "holds on them after their last word" : "no longer holds on them"}.`),
     ...lines.filter((l) => l.over).slice(0, 12).map((l) => `On “${cut(l.words || l.what)}” ${OVER_SAYS(l.over!)}.`),
     ...lines.filter((l) => l.told !== undefined).slice(0, 12).map((l) => `“${cut(l.words || l.what)}” ${toldSays(l.told!)}.`),

@@ -613,7 +613,7 @@ test("the shot's page: the box with where it starts now, what the clip is said t
   const route = src.slice(src.indexOf('app.post("/p/:id/film/shot/clip/start"'));
   const body = route.slice(0, route.indexOf("\n});"));
   assert.match(body, /if \(!project\) return c\.notFound\(\);/);
-  assert.match(body, /const ms = clipStartMs\(typeof f\.start === "string" \? f\.start : ""\);\s+if \(ms !== null\) await setClipStart\(c\.env\.DB, project\.id, ref, ms\);/);
+  assert.match(body, /const ms = clipStartMs\(typeof f\.start === "string" \? f\.start : ""\);\s+if \(ms !== null\) \{\s+await setClipStart\(c\.env\.DB, project\.id, ref, ms\);[\s\S]*await setClipBest\(c\.env\.DB, project\.id, plan, ref, false\);/);
 });
 
 test("Start here: the clip has the one player's bar in its own wrapper, and a button that takes the start from where it is playing", async () => {

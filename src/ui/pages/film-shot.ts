@@ -51,6 +51,7 @@ import { depthOfShot, drawingOf, HAND_DESIGNS, pictureOf, pictureSrc, receiptSta
 import type { DepthNow } from "../../film-depth.ts";
 import { needsDepth } from "../../depth-move.ts";
 import { CLIP_SOUND_NAME, MADE_LABEL, type PlayShot } from "../../film-player.ts";
+import type { BestOn } from "../../film-player.ts";
 import type { CameBack, Unheard } from "../../scout-unheard.ts";
 import { whoFills } from "../../film-needs.ts";
 import { cardsOf, CLIP_SOUND, isSaid, quietSays, sceneFrameAt, shotThumb, unvoiced } from "./film-board.ts";
@@ -778,6 +779,15 @@ export function clipCutSays(clip: Pick<FilmClip, "words" | "unheard" | "fromMs">
 export const CLIP_FROZEN = "It is stopped on the last frame of the clip before it. The colour goes out of it and it moves in slowly while you talk.";
 /** Face Lock on a shot's clips (src/face-lock.ts, decision 114). */
 export const FACE_ON = "Lock their face", FACE_OFF = "Turn Face Lock off";
+export const BEST_ON = "Find the best of their face", BEST_OFF = "Start them where they were", BEST_NEXT = "Try the next best";
+export const BEST_SAYS = "Starts each clip where they face you with their eyes open, instead of on a blink.";
+/** How it went, in a sentence. */
+export function bestSays(best: readonly BestOn[]): string {
+  const looking = best.filter((b) => b.of === null).length, none = best.filter((b) => b.of === 0).length;
+  return [looking ? "Their best moments are being looked for, and this page shows them the next time you open it." : `${best.length === 1 ? "It starts" : "They start"} where they face you with their eyes open.`, none && !looking ? `${none === best.length ? "No face was found" : `No face was found in ${none} of them`}, so ${none === 1 ? "it starts" : "they start"} where the script says.` : ""].filter((x, i) => x && (i || none !== best.length || looking)).join(" ");
+}
+/** A press for a clip's next best, inside a form that says which shot it is on. */
+const nextBest = (projectId: string, b: BestOn | undefined, quiet: string): string => (b?.of && b.of > 1 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/best" name="next" value="${b.cut}:${(b.n % b.of) + 1}" style="${quiet}">${BEST_NEXT}</button>` : "");
 export const FACE_SAYS = "Keeps their eyes on one point while they move. Do it on two shots in a row and the next face lands on the same point.";
 /** A line cut in to answer what was just said (decision 116). */
 export const CUT_IN = "Make it a cut-in", CUT_IN_OFF = "Play it as a plain clip", CUT_IN_SAYS = "It answers the line before it: in on the last word with the music out, and straight back to you.";
@@ -874,7 +884,7 @@ export function clipBar(length: string): string {
 /** What the strip says where several clips run under one line (decision 99). */
 const besideSay = (n: number): string => `${n} clips are on at once under this line, for all of it.`;
 const cutsSay = (n: number, secs: number): string => (n === 1 ? "One of the clips under this line is in." : `${n} clips run under this line, in this order, about ${Math.max(1, Math.round(secs / n))} seconds each.`);
-function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">, keep = "", /** A line's clips on at once, or one after another. Null when they can't be. */ beside: boolean | null = null): string {
+function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">, keep = "", /** A line's clips on at once, or one after another. Null when they can't be. */ beside: boolean | null = null, /** The clips that start on the best moment of their face. */ best?: readonly BestOn[]): string {
   const under = clip?.cut !== undefined;
   /* More than one still on the shot: all of them, in the order a montage cuts through them, each with its own way off. */
   const strip =
@@ -889,7 +899,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
               /* A video in the strip shows the frame it comes in on. */
               isPhoto(s)
                 ? `<img alt="" src="${esc(clipSrc(s))}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">`
-                : `<video muted playsinline preload="metadata" src="${esc(clipSrc(s))}#t=${(Math.max(0, s.fromMs) / 1000).toFixed(1)}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000"></video>`
+                : `<video muted playsinline preload="metadata" src="${esc(clipSrc(s))}#t=${(Math.max(0, s.fromMs) / 1000).toFixed(s.picked ? 3 : 1)}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000"></video>`
             }
             <span data-content style="font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k + 1}${s.stock ? ` · ${esc(s.stock.credit)}` : ""}</span>
             <span style="display:flex;gap:4px">${
@@ -897,6 +907,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
               under ? "" : (k > 0 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="earlier" aria-label="Move picture ${k + 1} earlier" style="${quiet};flex:1;padding:4px 0">${STILL_EARLIER}</button>` : "") +
               (k < stills.length - 1 ? `<button type="submit" formaction="/p/${esc(projectId)}/film/shot/clip/move" name="to" value="later" aria-label="Move picture ${k + 1} later" style="${quiet};flex:1;padding:4px 0">${STILL_LATER}</button>` : "")
             }</span>
+            ${nextBest(projectId, best?.find((b) => b.cut === (s.cut ?? 0)), `${quiet};padding:4px 0`)}
             <button type="submit" style="${quiet};padding:4px 8px">Take it off</button>
           </form>`,
           )
@@ -919,6 +930,10 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
   const face = !clip || isPhoto(clip) || clip.look?.freeze || clip.look?.place ? "" : `<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
              <form method="post" action="/p/${esc(projectId)}/film/shot/clip/face" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${faces ? "0" : "1"}"><button type="submit" style="${quiet}">${faces ? FACE_OFF : FACE_ON}</button></form>
              <span data-content class="face-says" style="flex:1 1 260px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${faces ? esc(faceSays(faces)) : FACE_SAYS}</span>
+           </div>`;
+  const bests = !clip || isPhoto(clip) || clip.look?.freeze || clip.ownSound ? "" : `<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+             <form method="post" action="/p/${esc(projectId)}/film/shot/clip/best" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${best ? "0" : "1"}"><button type="submit" style="${quiet}">${best ? BEST_OFF : BEST_ON}</button></form>${best?.length === 1 && !under && best[0].of! > 1 ? `<form method="post" style="margin:0"><input type="hidden" name="at" value="${esc(at)}">${nextBest(projectId, best[0], quiet)}</form>` : ""}
+             <span data-content class="best-says" style="flex:1 1 260px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${best ? esc(bestSays(best)) : BEST_SAYS}</span>
            </div>`;
   return `<div id="clip" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
     <div style="font-size:13px;font-weight:600">${CLIP_HEAD[kind] ?? "Your archive"}</div>
@@ -980,7 +995,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              ${state(CLIP_LIMIT)}
            </div>`
     }
-    ${face}
+    ${face}${bests}
     ${clip ? keep : ""}
     ${moments}
   </div>`;
@@ -1423,7 +1438,7 @@ export function renderShot(d: ShotPageData): string {
       ["scout", unheardBlock(d.projectId, at, unheard, quiet)],
       ["material", d.material ? materialBlock(d.projectId, at, d.material) : ""],
       ["gen", d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""],
-      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces, d.shelf && d.clip?.stock && !isPhoto(d.clip) ? keepForm(d.projectId, at, d.shelf.kept ? "" : keptName(b, d.clip), d.shelf) : "", ((x) => (x?.montage && d.clip?.cut !== undefined ? Boolean(x.montage.together) : null))((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1))) : ""],
+      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces, d.shelf && d.clip?.stock && !isPhoto(d.clip) ? keepForm(d.projectId, at, d.shelf.kept ? "" : keptName(b, d.clip), d.shelf) : "", ((x) => (x?.montage && d.clip?.cut !== undefined ? Boolean(x.montage.together) : null))((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)), (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.best) : ""],
       [
         "lib",
         (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }, STOCK_KINDS.includes(b.picture.kind) ? commonsBlock(d.projectId, at, d.commons ?? null, d.stockWhy ?? null, quiet) : "") + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +

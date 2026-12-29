@@ -123,6 +123,8 @@ export interface FilmClip {
   quiet?: Array<[number, number]>;
   /** It is heard from its first word to its last (src/clip-words.ts): `fromMs` and `look.stop` are then where the words are, and this is what was told and when that was worked out. */
   words?: { at: number; toldMs: number; toldStop: number | null; mid: boolean; /** When each word starts, in seconds into its file. */ heard?: Array<number | null>; /** Somebody has given the shot a length since: it goes out where they said. */ hand?: true; /** Nobody has found them yet: about where they should be (src/film-again.ts). */ guess?: true };
+  /** It starts on the best moment of their face, and this is where it was told to (src/face-best.ts). */
+  picked?: { toldMs: number };
   /** What its words were last looked for with (`cutKey`). */
   lookedFor?: string;
   /** The words of its line weren't found in it, so it plays as it was told. */
@@ -169,6 +171,22 @@ export const allBeside = (on: readonly FilmClip[], find: Find | null | undefined
 export function faceMarked(c: FilmClip, find: Find | null | undefined): boolean {
   const look = toldLook(c, find);
   return Boolean(look?.face) && !look?.freeze && !look?.place && !c.look?.freeze && !c.look?.place;
+}
+
+/** Which of the best moments of their face a clip is to start on, from 1, or null: it isn't asked for, or can't be (one that is heard starts on its words). */
+export function bestAsked(c: FilmClip, find: Find | null | undefined): number | null {
+  const look = toldLook(c, find);
+  return look?.best && !look.freeze && !c.look?.freeze && !c.ownSound && !isPhoto(c) ? look.best : null;
+}
+/** Where a clip was told to start, whatever has been found in it since. */
+export const toldStartMs = (c: Pick<FilmClip, "words" | "picked" | "fromMs">): number => c.words?.toldMs ?? c.picked?.toldMs ?? c.fromMs;
+/** Every clip that asks for it started on the best moment of its face, where one has been found. */
+export function ontoBest(clips: FilmClip[], finds: readonly Find[]): FilmClip[] {
+  return clips.map((c) => {
+    const n = c.face?.picks?.length ? bestAsked(c, finds.filter((f) => f.ref.section === c.ref.section && f.ref.i === c.ref.i).at(-1)) : null;
+    if (!n || c.words) return c;
+    return { ...c, fromMs: Math.round(c.face!.picks![Math.min(n, c.face!.picks!.length) - 1].s * 1000), picked: { toldMs: c.fromMs } };
+  });
 }
 
 /** A clip as it is heard: from its first word to its last, where they have been found for the start and length it has now. */

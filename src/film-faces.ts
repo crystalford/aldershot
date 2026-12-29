@@ -11,8 +11,9 @@
  */
 import { encoderFor } from "./encode.ts";
 import type { Env } from "./env.ts";
-import { FACE_AFTER_S, FACE_BEFORE_S, FACE_MOST_S, looked, readTrack, type FaceTrack, type KeptFace } from "./face-lock.ts";
-import { allBeside, clipOf, cutsOn, faceMarked, isPhoto, setClipFaceTrack, type FilmClip } from "./film-clips.ts";
+import { bestMoments, readSaid, type FaceSaid } from "./face-best.ts";
+import { FACE_AFTER_S, FACE_BEFORE_S, FACE_MOST_S, looked, readTrack, trackPart, type FaceTrack, type KeptFace } from "./face-lock.ts";
+import { allBeside, bestAsked, clipOf, cutsOn, faceMarked, isPhoto, setClipFaceTrack, toldStartMs, type FilmClip } from "./film-clips.ts";
 import type { Find } from "./film-crew.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
@@ -22,7 +23,7 @@ import { presignGet } from "./r2sign.ts";
 import { cutouts, CUTOUTS_AT_ONCE, cutoutsToMake, keepCutout, type MakeCutout } from "./film-cutouts.ts";
 import { keepPoint, pointsToFind, pointTracks, type AskPoints } from "./film-points.ts";
 
-export interface FaceToFind { clip: FilmClip; /** Seconds into its file to look from, and to. */ from: number; till: number; /** The part of that it plays: where it starts, and for how long. */ use: [number, number] }
+export interface FaceToFind { clip: FilmClip; /** Seconds into its file to look from, and to. */ from: number; till: number; /** The part of that it plays: where it starts, and for how long. */ use: [number, number]; /** Which of its best moments it is to start on, where that is asked for. */ best?: number }
 
 /** The clips marked for it whose face hasn't been looked for where they now play, in the film's order. */
 export function facesToFind(film: ComputedFilm, clips: FilmClip[], finds: Find[]): FaceToFind[] {
@@ -33,6 +34,14 @@ export function facesToFind(film: ComputedFilm, clips: FilmClip[], finds: Find[]
     was = !end0 ? was : stopped !== null && on.length === 1 ? was : { key: end0.key, at: end0.fromMs / 1000 + (on.length > 1 ? b.dur / on.length : b.dur) * (end0.look?.rate ?? 1) };
     return on.flatMap((c, k) => {
       /* For Face Lock, and for a ring that goes round one (src/film-mark.ts). */
+      /* The best of what there is of them: the whole of the file is looked through, or as much either side as is read at once. */
+      const best = bestAsked(c, find);
+      if (best) {
+        const long = Math.max(0.1, (on.length > 1 && !allBeside(on, find) ? b.dur / on.length : b.dur) * (c.look?.rate ?? 1)), told = toldStartMs(c) / 1000, k = c.face;
+        if (k?.picks && k.n === best && Math.abs((k.len ?? 0) - long) <= Math.max(0.12, long * 0.3)) return [];
+        const a = Math.max(0, told - FACE_MOST_S / 2);
+        return [{ clip: c, from: a, till: Math.min(c.durMs ? c.durMs / 1000 : told + FACE_MOST_S / 2, a + FACE_MOST_S), use: [told, long], best }];
+      }
       if (isPhoto(c) || !(faceMarked(c, find) || b.own?.over?.marks?.some((m) => m.at === "face"))) return [];
       if (c.look?.freeze) {
         const at = Math.max(0, Math.min(k === 0 && stopped !== null ? stopped : c.fromMs / 1000, c.durMs ? c.durMs / 1000 - 0.1 : Infinity));
@@ -45,6 +54,14 @@ export function facesToFind(film: ComputedFilm, clips: FilmClip[], finds: Find[]
       return [{ clip: c, from: a, till: Math.min(end, a + FACE_MOST_S, from + len + FACE_AFTER_S), use: [from, len] }];
     });
   }); });
+}
+
+const strip = (t: (FaceTrack & { said?: FaceSaid }) | null | undefined): FaceTrack | null => { if (!t) return null; const { said: _said, ...rest } = t; return rest; };
+/** What is kept of a face looked through for its best moment: the moments, and where the face is round the one that is used. With none to be had it starts where it was told to. */
+export function bestKept(t: FaceToFind, got: (FaceTrack & { said?: FaceSaid }) | null, at: number): KeptFace {
+  const len = t.use[1], picks = got?.said ? bestMoments({ fps: got.fps, from: got.from, said: got.said, cuts: got.cuts }, Math.min(len, t.till - t.from)) : [], track = strip(got);
+  const s = picks.length ? picks[Math.min(t.best ?? 1, picks.length) - 1].s : t.use[0], from = Math.max(t.from, s - FACE_BEFORE_S), till = Math.min(t.till, s + len * 1.6 + FACE_AFTER_S);
+  return { from, till: till >= t.till - 0.01 ? t.till + 0.5 : till, at, track: track && trackPart(track, from, till), picks, n: t.best ?? 1, len };
 }
 
 /** How many one job looks at before it hands on to another. */
@@ -61,7 +78,7 @@ export async function askFaces(db: D1Database, send: (m: JobMessage) => Promise<
   return true;
 }
 
-export type AskFace = (key: string, on: string, spans: Array<{ from: number; for: number; use: [number, number] }>) => Promise<Array<FaceTrack | null>>;
+export type AskFace = (key: string, on: string, spans: Array<{ from: number; for: number; use: [number, number]; best?: true }>) => Promise<Array<(FaceTrack & { said?: FaceSaid }) | null>>;
 /** The machine, asked about some stretches of one file. */
 export const faceTracks = (env: Env): AskFace => async (key, on, spans) => {
   const encoder = encoderFor(env, on);
@@ -71,7 +88,7 @@ export const faceTracks = (env: Env): AskFace => async (key, on, spans) => {
   const res = await encoder.fetch("http://container/faces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, spans }), signal: AbortSignal.timeout(10 * 60 * 1000) });
   const body = (await res.json().catch(() => null)) as { ok?: boolean; spans?: unknown[]; error?: string } | null;
   if (!res.ok || !body?.ok || !Array.isArray(body.spans) || body.spans.length !== spans.length) throw new Error((body?.error ?? "").slice(0, 200) || `finding faces failed (${res.status})`);
-  return body.spans.map((s) => { if (s === null) return null; const t = readTrack(s); if (!t) throw new Error("the machine's answer about a face couldn't be read"); return t; });
+  return body.spans.map((s) => { if (s === null) return null; const t = readTrack(s); if (!t) throw new Error("the machine's answer about a face couldn't be read"); const said = readSaid((s as { said?: unknown }).said, t.x.length); return said ? { ...t, said } : t; });
 };
 
 /** Find the next few, and say how many are left. `ask` is the machine, passed in so a test can stand in for it. */
@@ -85,10 +102,10 @@ export async function runFilmFaces(env: Pick<Env, "DB">, userId: string, project
   let done = 0, why: unknown = null;
   for (const [key, ts] of files) {
     try {
-      const got = await ask(key, `film-${projectId}`, ts.map((t) => ({ from: t.from, for: t.till - t.from, use: t.use })));
+      const got = await ask(key, `film-${projectId}`, ts.map((t) => ({ from: t.from, for: t.till - t.from, use: t.use, ...(t.best ? { best: true as const } : {}) })));
       for (const [k, t] of ts.entries()) {
         /* Kept as having looked as far as was asked, wherever the file turned out to end: it isn't looked for again. */
-        await setClipFaceTrack(env.DB, projectId, t.clip.id, { from: t.from, till: t.till + 0.5, at: now(), track: got[k] ?? null } satisfies KeptFace);
+        await setClipFaceTrack(env.DB, projectId, t.clip.id, t.best ? bestKept(t, got[k] ?? null, now()) : ({ from: t.from, till: t.till + 0.5, at: now(), track: strip(got[k]) } satisfies KeptFace));
         done++;
       }
     } catch (e) {

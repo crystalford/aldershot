@@ -25,6 +25,7 @@ licences has not been checked here; check it before building on it.
 | Move | How it is asked for |
 |---|---|
 | Face Lock: eyes on one point across cuts | `[face lock]`, decision 114 |
+| Each face on its best moment, eyes open and facing you | `[best face]`, 161 |
 | Somebody stopped as you start talking | `[freeze]`, 108 |
 | A line out of something else, answering what you said | `[cut in: …]`, 116 |
 | Any of these kept by name and used in another film | `[kept: name]`, 118 |

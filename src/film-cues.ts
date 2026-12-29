@@ -27,7 +27,7 @@ import { isToldCue, toldIn, toldSaid, type Told } from "./film-told.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them } from "./film-over.ts";
 import { readLink } from "./film-crew.ts";
-import { LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
+import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
 export type CueLink = NonNullable<SectionRule["link"]>;
 export interface Cue {
@@ -57,7 +57,7 @@ export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "ou
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|words that move|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter", "them in colour", "them in color", "swing", "words that move", "montage"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
@@ -86,6 +86,8 @@ const MOMENT = /^((?:\d{1,3}:){0,2}\d{1,2}(?:\.\d{1,3})?)\s*(?:-|–|—|to)\s*(
 const FREEZE = /^(?:freeze|frozen|freeze frame)$/i;
 /** "face lock": their eyes stay on one point (src/face-lock.ts). */
 const FACE = /^(?:face ?lock|lock (?:the )?faces?)$/i;
+/** "best face", or "best face 2": it starts where their face is best (src/face-best.ts). */
+const BEST = /^best (?:face|frame|moment)(?:\s+(\d))?$/i;
 /** "side by side": every clip under the line is on at once (src/film-montage.ts, `tilesFor`). */
 const BESIDE = /^side by side$/i;
 /** "hold", or "hold 2": it stays on them after their last word. */
@@ -172,6 +174,11 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     else if (FOLLOW.test(p)) look.follow = true;
     else if (FREEZE.test(p)) look.freeze = true;
     else if (FACE.test(p)) look.face = true;
+    else if (BEST.test(p)) {
+      const n = Number(BEST.exec(p)![1] ?? 1);
+      if (n < 1 || n > BEST_MOST) return { problem: `${short} asks for a best face there isn’t. There are ${BEST_MOST} to choose from: best face, best face 2, up to best face ${BEST_MOST}.` };
+      look.best = n;
+    }
     else if (BESIDE.test(p)) look.beside = true;
     else if (/^swing$/i.test(p)) look.beside = look.swing = true;
     else if (LINGER.test(p)) {
@@ -205,6 +212,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (Object.keys(look).length && !link) return { problem: `${short} says how a clip is shown and has no link to one.` };
   if (own && look.freeze) return { problem: `${short} is stopped and heard. Leave out own sound, or leave out freeze.` };
   if (look.face && (look.freeze || look.place)) return { problem: `${short} has face lock on a clip that is ${look.freeze ? "stopped" : "in one part of the screen"}. Leave one of them out.` };
+  if (look.best && (own || look.freeze)) return { problem: `${short} asks for the best face on a clip that is ${own ? "heard, and that starts on their words" : "stopped where the clip before it had got to"}. Take best face out.` };
   if (look.beside && (look.freeze || look.place || look.cutin || look.cover)) return { problem: `${short} is side by side with others and also ${look.freeze ? "stopped" : look.place ? "in one part of the screen" : look.cover ? "covered in part, and that is a part of the whole screen" : "cut in on its own"}. Leave one of them out.` };
   if (look.exact && !(own && look.stop)) return { problem: `${short} says exact, which is for a clip that is heard with the time it starts and ends. Add own sound and both times, or take exact out.` };
   if (look.follow && !look.cover) return { problem: `${short} has nothing covered for it to follow. Say what to cover first, like cover 40 30 55 50.` };
@@ -226,7 +234,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -332,6 +340,15 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
       (open.over ??= {})[bare === "stutter" ? "stutter" : bare === "light sweep" ? "sweep" : "colour"] = true;
+      continue;
+    }
+    if (m[2] === undefined && bare === "best face") {
+      const words = paragraph.slice(at, m.index).trim(), on = words ? undefined : open?.cues.at(-1) ?? open?.quiet.at(-1);
+      if (words) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      const fit = on?.link && !on.own ? [on.link, ...(on.link.then ?? [])].filter((l) => !l.look?.freeze) : [];
+      if (!fit.length) problems.push(on?.link ? "[best face] is under a clip that is heard or stopped. It is for a clip nobody is heard in." : "[best face] has no clip above it. Put it straight under the clips it is for.");
+      for (const l of fit) l.look = { ...l.look, best: l.look?.best ?? 1 };
       continue;
     }
     if (m[2] === undefined && bare === "face lock") {
@@ -445,6 +462,7 @@ Rules:
 - To fill a wall a clip at a time, write [side by side] under them and say which word each comes in on: [then: the second one | https://link | 1:02-1:05 | on "and then"]. The first is there from the start, and each of the others arrives in its place on its word.
 - To go back and forth between two clips, faster each time, write [swing] under the two of them. One is on the left, then the other on the right. For two things that answer each other or can't both be true. Once in a film.
 - To hold people's faces still and matched, write [face lock] on its own under the clips of a line. Their eyes stay on one point at one size, across every clip under that line and on into the next line that has it too. It is for cutting between faces: one person over the years, or several people one after another. Only where a face is clear and fairly large in every clip.
+- To land each clip on the best moment of somebody's face, write [best face] on its own under the clips. Aldershot looks through the part of the video it has and starts each clip where they face the camera with their eyes open, instead of on a blink. It is for faces that go by quickly: one person over the years, with [face lock] under them too. Write best face 2 on one clip to have the next best moment instead. Only on clips nobody is heard in.
 - To open the film on its strongest moment before its title, write [cold open: "their words"] on its own as the first thing in the script. The words are exact, five to twenty seconds of somebody who is heard later in the film, and the film has to come back to them. Aldershot writes in the clip and the title.
 - For one look over the whole film, write [finish: cold] on a line of its own at the top. There are six: house (what every film has), soft glow, old print, black and white, cold, vivid. [match the clips], also on a line of its own, brings footage from different places to about the same brightness, contrast and colour. Both are for the whole film, never one shot, and nobody asks for either without a reason.
 - To put a few words of mine on the screen over somebody talking, or over my own line, write [on screen: He voted against it. Twice. | on "never"] under it. "on" is the word it comes up on, out of the words that are being said; leave it out and it is there from the start. It is for correcting them as they say it, or saying what it means. Under ten words, and nothing the film can't back up. It never just repeats what is being said.

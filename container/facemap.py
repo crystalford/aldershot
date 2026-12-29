@@ -2,7 +2,7 @@
 WHERE A FACE'S EYES ARE, all through a clip: what Face Lock holds still
 (src/face-lock.ts, decision 114).
 
-  python facemap.py '{"url": "...", "spans": [{"from": 12.4, "for": 5.0, "use": [12.9, 3.3]}]}'
+  python facemap.py '{"url": "...", "spans": [{"from": 12.4, "for": 5.0, "use": [12.9, 3.3], "best": false}]}'
   prints  {"ok": true, "spans": [{"w", "h", "fps", "from", "held", "turned", "tall", "sure", "cuts", "x": [...], "y": [...]}, null, ...]}
   or      {"ok": false, "error": "..."}   and exits 1
 
@@ -26,6 +26,14 @@ reading, and is tilted with the head. The points model is the one file out of
 Google's face_landmarker.task, turned from tflite to ONNX once and kept in
 this folder (models/README.md), so it runs on the onnxruntime already here
 rather than bringing a second machine-learning library in.
+
+HOW GOOD A MOMENT IT IS (`best` on a span; decision 161). A clip that is on
+for a fraction of a second as somebody ages is only as good as the frame it
+lands on, and one in five lands on a blink. With `best`, every reading also
+says how open the eyes are, how far the head is turned and tipped, how far off
+the middle they are looking, how open the mouth is, how sharp the face is, and
+how far apart its own readings were: a hand across a face pulls them apart.
+Those are measurements and nothing is chosen here: src/face-best.ts chooses.
 
 A FRAME IT ISN'T SURE OF IS LEFT OUT. Each is read twice from two squares, and
 five times where those two disagree; where the readings put the eyes further
@@ -150,7 +158,29 @@ class Marks:
         across, down = q[454] - q[234], q[152] - q[10]
         return {"there": there, "a": p[RIGHT].mean(0), "b": p[LEFT].mean(0), "c": (p.min(0) + p.max(0)) / 2, "p": p,
                 "yaw": math.degrees(math.atan2(across[2], across[0])), "pitch": math.degrees(math.atan2(down[2], down[1])),
-                "tall": float(np.linalg.norm(p[10] - p[152])), "open": float(np.linalg.norm(p[13] - p[14]))}
+                "tall": float(np.linalg.norm(p[10] - p[152])), "open": float(np.linalg.norm(p[13] - p[14])), **eyes(p)}
+
+
+# Each eye: its corners, its upper lid, its lower lid, and the middle of its iris.
+EYES = (((33, 133), (160, 159, 158), (144, 145, 153), 468), ((362, 263), (385, 386, 387), (380, 374, 373), 473))
+
+
+def eyes(p):
+    """How open they are, as a part of how wide they are, and how far to a side they look, as a part of the same."""
+    lids, look = [], []
+    for (a, b), up, low, iris in EYES:
+        across = p[b] - p[a]
+        wide = max(float(np.linalg.norm(across)), 1e-3)
+        lids.append(float(np.mean([np.linalg.norm(p[u] - p[v]) for u, v in zip(up, low)])) / wide)
+        look.append(float(np.dot(p[iris] - (p[a] + p[b]) / 2, across / wide)) / wide)
+    return {"lids": float(np.mean(lids)), "look": float(np.mean(look))}
+
+
+def sharpness(img, m):
+    """How much fine detail there is in the face, at one size whatever size it is in the picture."""
+    side = m["tall"] * 0.9
+    crop, _ = square(img, float(m["c"][0]), float(m["c"][1]), side)
+    return float(cv2.Laplacian(cv2.resize(cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY), (160, 160), interpolation=cv2.INTER_AREA), cv2.CV_32F).std())
 
 
 def spread(ms):
@@ -161,7 +191,7 @@ def spread(ms):
 
 
 def settle(ms):
-    return {k: np.median([m[k] for m in ms], 0) for k in ("a", "b", "c", "yaw", "pitch", "tall", "open", "p")}
+    return {k: np.median([m[k] for m in ms], 0) for k in ("a", "b", "c", "yaw", "pitch", "tall", "open", "lids", "look", "p")}
 
 
 def seek(marks, img, t):
@@ -226,7 +256,7 @@ def frames(url, start, dur):
     return w, h, go()
 
 
-def follow(det, marks, it):
+def follow(det, marks, it, best=False):
     """Every face in a run of frames: where it starts, and a reading for each frame after it or None."""
     live, done, cuts, was, n = [], [], [], None, -1
     for n, img in enumerate(it):
@@ -248,7 +278,7 @@ def follow(det, marks, it):
                 t["lost"] = 99
                 t["at"].append(None)
                 continue
-            aim(t, m)
+            aim(t, m, sharpness(img, m) if best else 0.0)
         # Two tracks on one face are one track: the longer stays.
         for t in sorted(live, key=lambda t: -t["n"]):
             for u in live:
@@ -268,16 +298,16 @@ def follow(det, marks, it):
                     t = {"from": n, "cx": cx, "cy": cy, "side": side * 1.7, "roll": 0.0, "lost": 0, "n": 0, "at": []}
                     m = see(marks, img, t)
                     if m is not None:
-                        aim(t, m)
+                        aim(t, m, sharpness(img, m) if best else 0.0)
                         live.append(t)
     return n + 1, done + live, cuts
 
 
-def aim(t, m):
+def aim(t, m, sharp=0.0):
     """Point a track at what was just read, and keep the reading."""
     a, b = m["a"], m["b"]
     t.update(cx=float(m["c"][0]), cy=float(m["c"][1]), side=float(m["tall"] * 1.6), roll=math.atan2(b[1] - a[1], b[0] - a[0]), lost=0, n=t["n"] + 1)
-    t["at"].append((float(a[0] + b[0]) / 2, float(a[1] + b[1]) / 2, float(m["tall"]), float(m["yaw"]), m["off"]))
+    t["at"].append((float(a[0] + b[0]) / 2, float(a[1] + b[1]) / 2, float(m["tall"]), float(m["yaw"]), m["off"], float(m["lids"]), float(m["pitch"]), float(m["look"]), float(m["open"] / m["tall"]), sharp))
 
 
 def smooth(x, ok, sig):
@@ -290,10 +320,10 @@ def smooth(x, ok, sig):
     return np.interp(np.arange(len(x)), have, n[have] / d[have])
 
 
-def one(det, marks, url, start, dur, use=None):
+def one(det, marks, url, start, dur, use=None, best=False):
     """The face a span is of: the one that is largest for longest in the part of it that is used."""
     w, h, it = frames(url, start, dur)
-    n, people, cuts = follow(det, marks, it)
+    n, people, cuts = follow(det, marks, it, best)
     if not n:
         return None
     a0, z0 = (0, n) if not use else (max(0, int((use[0] - start) * FPS)), min(n, int(math.ceil((use[0] + use[1] - start) * FPS)) + 1))
@@ -308,7 +338,7 @@ def one(det, marks, url, start, dur, use=None):
         return sum(v[2] for i, v in enumerate(t["at"]) if v and a <= t["from"] + i < z)
 
     main = max(people, key=lambda t: (size(t, a0, z0), size(t, 0, n)))
-    a = np.full((n, 5), np.nan)
+    a = np.full((n, 10), np.nan)
 
     def lay(t):
         for i, v in enumerate(t["at"]):
@@ -334,8 +364,10 @@ def one(det, marks, url, start, dur, use=None):
             ok[i] = False
     if ok.sum() < 3:
         return None
+    # Not smoothed: a blink is two readings long, and smoothing is what would hide it. None where it wasn't sure.
+    said = {k: [round(float(v), d) if o and np.isfinite(v) else None for v, o in zip(a[:, i], ok)] for k, i, d in (("yaw", 3, 1), ("lids", 5, 3), ("pitch", 6, 1), ("look", 7, 3), ("mouth", 8, 3), ("sharp", 9, 1), ("off", 4, 4))} if best else None
     x, y = smooth(a[:, 0], ok, SMOOTH) / w, smooth(a[:, 1], ok, SMOOTH) / h
-    return {"w": w, "h": h, "fps": FPS, "from": round(start, 3), "held": round(float(ok[a0:max(z0, a0 + 1)].mean()), 3), "sure": "".join("1" if k else "0" for k in ok), "cuts": [round(start + c / FPS, 3) for c in cuts], "turned": round(float(np.median(np.abs(a[ok, 3]))), 1), "tall": round(float(np.median(a[ok, 2])) / h, 4), "x": [round(float(v), 5) for v in x], "y": [round(float(v), 5) for v in y]}
+    return {"w": w, "h": h, "fps": FPS, "from": round(start, 3), "held": round(float(ok[a0:max(z0, a0 + 1)].mean()), 3), "sure": "".join("1" if k else "0" for k in ok), "cuts": [round(start + c / FPS, 3) for c in cuts], "turned": round(float(np.median(np.abs(a[ok, 3]))), 1), "tall": round(float(np.median(a[ok, 2])) / h, 4), "x": [round(float(v), 5) for v in x], "y": [round(float(v), 5) for v in y], **({"said": said} if said else {})}
 
 
 def main():
@@ -343,7 +375,7 @@ def main():
     det, marks = detector(), Marks()
     out = []
     for s in ask["spans"]:
-        out.append(one(det, marks, ask["url"], max(0.0, float(s["from"])), min(MOST_S, float(s["for"])), s.get("use")))
+        out.append(one(det, marks, ask["url"], max(0.0, float(s["from"])), min(MOST_S, float(s["for"])), s.get("use"), bool(s.get("best"))))
     print(json.dumps({"ok": True, "spans": out}, separators=(",", ":")))
 
 

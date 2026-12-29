@@ -10,7 +10,7 @@ import { gripOf, pulled, type EdgeShot, type Grip, type Pull } from "./film-edge
 import { keepFiles } from "./film-same-file.ts";
 import { ScriptError } from "./film-script.ts";
 import { cutKey, quoteWords, readCut } from "./clip-words.ts";
-import { clipOf, clipSrc, isPhoto, setWordCut, type FilmClip } from "./film-clips.ts";
+import { toldStartMs, clipOf, clipSrc, isPhoto, setWordCut, type FilmClip } from "./film-clips.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { sayAt } from "./film-takes.ts";
 import type { PlayShot } from "./film-player.ts";
@@ -30,7 +30,7 @@ export function edgeShots(now: Pick<FilmNow, "film" | "rules" | "clips" | "takes
     const i = play.shot - 1, at = `${play.section}:${i}`, part = parts.get(at), b = now.film.sections.find((s) => s.id === play.section)?.blocks[i];
     if (!part || !b) continue;
     const clip = play.sound.mode === "sync" ? clipOf(now.clips, { section: play.section, i }) : null, take = play.sound.mode === "vo" && b.sound.status === "rec" ? now.takes.filter((t) => t.ref.section === play.section && t.ref.i === i).at(-1) : undefined;
-    const on = clipsOn(now.clips, { section: play.section, i }).map((c) => c && { src: isPhoto(c) ? "" : clipSrc(c), from: (c.words?.toldMs ?? c.fromMs) / 1000, ...(c.words ? { lead: (c.fromMs - c.words.toldMs) / 1000 } : {}), durS: c.durMs ? c.durMs / 1000 : null });
+    const on = clipsOn(now.clips, { section: play.section, i }).map((c) => c && { src: isPhoto(c) ? "" : clipSrc(c), from: toldStartMs(c) / 1000, ...(c.words || c.picked ? { lead: (c.fromMs - toldStartMs(c)) / 1000 } : {}), durS: c.durMs ? c.durMs / 1000 : null });
     out.set(at, { part, play, files: on, dur: b.readS ?? clip?.look?.stop ?? b.dur, heard: clip?.words?.heard?.map((s) => (s === null ? null : s - clip.fromMs / 1000)) ?? null, sayAt: take ? sayAt(take) : null });
   }
   return out;

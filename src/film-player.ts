@@ -68,7 +68,7 @@ import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
 import { holdAt, lockRun, type FaceHold, type LockCut, type LockWhy } from "./face-lock.ts";
-import { allBeside, CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, cutsOn, faceMarked, isPhoto, piecesOn, toldLook, type FilmClip } from "./film-clips.ts";
+import { allBeside, bestAsked, CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, cutsOn, faceMarked, isPhoto, piecesOn, toldLook, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, MusicHere, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
@@ -86,6 +86,8 @@ export const RAMP_LOOKS: readonly ShotLook[] = ["picture", "ghost", "framed", "d
 /** How a shot of an old film is framed: its picture's box, and the push. */
 export interface ReelLook { /** Its light and colour brought to the rest of the film's (src/film-light.ts). */ tone?: Tone; box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number; /** It is stopped (decision 108), and the colour goes out of it over this much of its time, from 0 to 1. */ drain?: number; /** It jumps in closer at each of these, as parts of its time (src/film-over.ts, decision 121). */ closer?: number[]; /** Its face is held on one point (src/face-lock.ts, decision 114): the part shown is read from this at each moment, not from `box`. */ hold?: FaceHold }
 
+/** A clip that starts on the best moment of its face, for the shot's page. */
+export interface BestOn { cut: number; n: number; of: number | null; src: string; at: number; /** Where across the picture the face is. */ x: number }
 export interface PlayShot {
   /** What the music does on it, when the script or the person said (src/film-underscore.ts). */
   music?: MusicHere;
@@ -149,7 +151,7 @@ export interface PlayShot {
   cutWhy?: CutoutWhy;
   cutAsk?: CutoutAsked;
   /** Marked for Face Lock: how that went for each of its clips, in order (src/face-lock.ts). */
-  faces?: Array<LockWhy | "on">;
+  faces?: Array<LockWhy | "on">; /** Each clip on it that starts on the best moment of its face: which one, of how many, and where in its file; `of` is null while it is being looked for, and 0 where no face was found (src/face-best.ts). */ best?: BestOn[];
   /** What a clip in one part of the screen, or with words in its corner, has laid over it (src/film-montage.ts, `lookOver`). */
   over?: string;
   /** The still is a photo the person uploaded (src/film-clips.ts), not a generated picture: it plays the same way and is labelled as nothing. */
@@ -664,6 +666,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       /* FACE LOCK: what each clip on this shot is on for, kept until the whole run is known. A clip that isn't marked ends the run; a drawing or a card between two doesn't. */
       const made = out[out.length - 1], linked = (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1);
       const playing: Array<{ c: FilmClip; len: number; look: { view?: ReelLook } }> = made.montage ? made.montage.cuts.map((cut, k) => ({ c: onScreenCuts[k], len: lenOf(k), look: cut })) : made.clip && clip ? [{ c: clip, len: whole, look: made.clip }] : [];
+      playing.forEach((p) => {
+        const n = bestAsked(p.c, linked), f = p.c.face;
+        if (n) (made.best ??= []).push({ cut: p.c.cut ?? 0, n, of: f?.picks && f.n === n ? f.picks.length : null, src: clipSrc(p.c), at: p.c.fromMs / 1000, x: f?.track?.x[0] ?? 0.5 });
+      });
       /* MATCHED (src/film-light.ts): each brought to the light of the rest, before anything else is done with it. */
       for (const p of playing) { const tone = isPhoto(p.c) ? undefined : tones.get(p.c.id); if (tone) p.look.view = { ...(p.look.view ?? { box: p.c.box ?? [0, 0, 1, 1], push: 0 }), tone }; }
       /* A file that ends before its line does stands on its last frame, and a face is only ever looked for in what there is. */

@@ -130,6 +130,8 @@ export function gripOf(x: EdgeShot): Grip | null {
     }).filter((s) => s.back + s.on >= 0.2);
     if (slides.length) g.slides = slides;
   }
+  /* One that starts on the best of a face is put there by that: pulled by hand it would go straight back. */
+  if (/\|\s*best (?:face|frame|moment)\b/i.test(x.part)) { delete g.start; delete g.slides; }
   if (one?.src && told) g.file = { src: one.src, from: r2(one.from) };
   return g.end || g.start || g.joins || g.slides ? g : null;
 }
