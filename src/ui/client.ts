@@ -2680,22 +2680,14 @@ if (switcherBtn && switcherPanel) {
 /*
  * THE MARK CYCLES, one colour per visit.
  *
- * MARK_PALETTE in tokens.ts, which is the prototype's own four:
+ * MARK_PALETTE in tokens.ts, the same five in the same order. It is not a
+ * status light: nothing on the page decides which one it is.
  *
- *   const PAL = ["#5EB8C9", "#5EC98F", "#E06A6A", "#8FB4FF"];
- *   markStart() { ... (parseInt(localStorage.getItem(k) || "-1", 10) + 1) % 4 }
- *
- * It is not a status light. The build read it as one — a lookup from the
- * surface you were on, gold for Home, cyan for the archive — which was right
- * for the retired design's several surfaces and wrong for a product with one
- * room. The owner spotted it from a screenshot: the build was gold where the
- * prototype was teal.
- *
- * The server paints the first of the four, so a browser with no storage at
+ * The server paints the first of them, so a browser with no storage at
  * all still gets a mark; this moves it to wherever the cycle had got to, and
  * hovering steps it on.
  */
-const MARK_PALETTE = ["#5EB8C9", "#5EC98F", "#E06A6A"];
+const MARK_PALETTE = ["#ECECF1", "#F54651", "#4F99F9", "#3CDE93", "#F1E84B"];
 const markEl = document.querySelector("[data-mark]");
 if (markEl) {
   const bars = markEl.querySelectorAll(".mark-bar");
