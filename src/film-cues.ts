@@ -70,7 +70,9 @@ const FREEZE_WHAT = "The clip before it, stopped";
 export const AGAIN_WHAT = "The clip before it, again";
 /** Minutes and seconds, and a tenth or a hundredth of one where it is needed: "5:27.2-6:34". Minutes past a hundred too, as a long stream is given: "114:53". */
 const TIME = /^(\d{1,3}(?::\d{1,2}){0,2}(?:\.\d{1,2})?)(?:\s*(?:-|–|—|to)\s*(\d{1,3}(?::\d{1,2}){0,2}(?:\.\d{1,2})?))?$/i;
-const SECS = /^(\d{1,3})\s*(?:s|secs?|seconds?)$/i;
+const SECS = /^(\d{1,3}(?:\.\d{1,2})?)\s*(?:s|secs?|seconds?)$/i;
+/** A shot is whole seconds: "2.5 seconds" is the nearest of them, and at least one. */
+const secsOf = (n: string): number => Math.max(1, Math.round(Number(n)));
 const OWN = /^(?:with )?(?:its |his |her |their )?own (?:sound|voice|words)$/i;
 /** "crop 0 12 74 88": the part of its frame to show, left, top, right and bottom, in hundredths of it. */
 const CROP = /^crop\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
@@ -116,7 +118,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (!kind) return { problem: `${short} starts with “${name.trim()}”, which isn’t something a script can ask for. Use clip, photo, draw, card, me or quiet.` };
   if (word === "post" || word === "tweet") {
     const all = body.split("|").map((x) => x.trim()).filter(Boolean), at = all.map(postAt).find(Boolean), secs = all.map((x) => SECS.exec(x)?.[1]).find(Boolean);
-    return at ? { kind: "sketch", what: at, ...(secs ? { secs: Number(secs) } : {}) } : { problem: `${short} needs the address of a post on X, like [post: https://x.com/name/status/123]. What it says is read from there.` };
+    return at ? { kind: "sketch", what: at, ...(secs ? { secs: secsOf(secs) } : {}) } : { problem: `${short} needs the address of a post on X, like [post: https://x.com/name/status/123]. What it says is read from there.` };
   }
   const [first, ...rest] = body.split("|").map((x) => x.trim()), cutin = word === "cut in";
   const look: ClipLook = cutin ? { cutin: true } : {}, bleeps: Array<[number, number]> = [];
@@ -132,7 +134,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     if (/^https?:\/\//i.test(p)) {
       if (url) return { problem: `${short} has two links in it. Give each clip a line of its own.` };
       url = p;
-    } else if (s) secs = Number(s[1]);
+    } else if (s) secs = secsOf(s[1]);
     else if (t) {
       from = clock(t[1]);
       if (t[2]) till = clock(t[2]);
