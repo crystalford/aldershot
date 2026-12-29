@@ -235,7 +235,7 @@ test("Settings and the routes: the address, a switch, a test, the last thing tha
   assert.match(index, /said: WEBHOOK_SAID\[c\.req\.query\("webhook"\) \?\? ""\] \?\? null,/);
   assert.match(index, /const out = await deliverWebhook\(c\.env, user\.id, \{ event: "test" \}\);/);
   const queue = readFileSync("src/queue.ts", "utf8");
-  assert.equal((queue.match(/await tellRenderFinished\(env, msg\.userId, msg\.renderId, env\.APP_ORIGIN\);/g) ?? []).length, 3, "the cut, the short and the film");
+  assert.equal((queue.match(/await tellRenderFinished\(env, msg\.userId, msg\.renderId, env\.APP_ORIGIN\);/g) ?? []).length, 4, "the cut, the short, the film and a short out of a film");
   /* The secret and the address are never logged. */
   const src = readFileSync("src/webhook.ts", "utf8");
   for (const m of src.matchAll(/console\.log\(([^\n]*)\)/g)) assert.doesNotMatch(m[1], /secret|row\.url|err\.message|String\(err\)/);

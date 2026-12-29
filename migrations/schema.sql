@@ -1651,6 +1651,7 @@ ALTER TABLE film_scripts ADD COLUMN because TEXT;
 ALTER TABLE film_scripts ADD COLUMN moves TEXT;
 ALTER TABLE jobs ADD COLUMN beat_at INTEGER;
 ALTER TABLE renders ADD COLUMN section TEXT;
+ALTER TABLE renders ADD COLUMN span TEXT;
 ALTER TABLE film_checks ADD COLUMN section TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).

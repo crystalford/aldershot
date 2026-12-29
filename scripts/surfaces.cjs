@@ -321,6 +321,9 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/originals") {
       /* The same moment in their own videos (src/film-original-store.ts): one channel chosen, one found with something left out, one being looked for and one that couldn't be. Looking asks nobody for anything. */
       add(route, filmId ? [`/p/${filmId}/film/originals`, ...(fromOthers ? [`/p/${fromOthers}/film/originals`] : [])] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/shorts") {
+      /* Shorts out of the film (src/film-shorts.ts): what would stand by itself, and the fixture's own: one made, one being made, one that couldn't be. Looking makes nothing. */
+      add(route, filmId ? [`/p/${filmId}/film/shorts`, `/p/${filmId}/film/shorts?why=long`, ...(fromOthers ? [`/p/${fromOthers}/film/shorts`] : [])] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/names") {
       /* A name kept out of the film (src/film-names-store.ts): the fixture's, found in some places and answered in one. Looking at it asks a machine for nothing the film has already been gone through for. */
       add(route, filmId ? [`/p/${filmId}/film/names`, `/p/${filmId}/film/names?name=Perry`] : [], filmId ? null : "no film in this account");

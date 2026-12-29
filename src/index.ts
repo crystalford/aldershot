@@ -22,6 +22,9 @@ import { huntFor, shotLive } from "./film-hunt-run.ts";
 import { HUNT } from "./film-hunt.ts";
 import { addOwnChannel, askOriginals, channelsIn, clipsIn, dropOwnChannel, isOwn, originalsOf, originalsWaiting, ownChannels, rowFor, useOriginal } from "./film-original-store.ts";
 import { renderOriginals } from "./ui/pages/film-originals.ts";
+import { renderShorts, shortGoing } from "./ui/pages/film-shorts.ts";
+import { SHORT_KIND, saidOn, stretchAt, suggestShorts } from "./film-shorts.ts";
+import { madeShorts, SHORT_PICK_S, spanOf } from "./film-short-make.ts";
 import { aliveFor, backFor, claimFor, idsIn, ONE_VERSION, oneRuns, workFor } from "./home-one.ts";
 import { ONE_UNINSTALL_PS1, oneInstallLine, oneInstallPs1, onePs1 } from "./home-one-agent.ts";
 import { readPace } from "./home-pace.ts";
@@ -5420,6 +5423,36 @@ app.post("/p/:id/film/section", async (c) => {
   const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: render.id });
   await dispatch(c.env, c.executionCtx, { type: "film-render", jobId: job.id, userId: user.id, projectId: project.id, renderId: render.id });
   return back();
+});
+
+/** Shorts out of it (src/film-shorts.ts, decision 175): what would stand by itself, the ones made, and one asked for. */
+app.get("/p/:id/film/shorts", async (c) => {
+  readFilmAhead(c);
+  const x = await filmExport(c);
+  if (!x) return c.notFound();
+  const user = await requireUser(c), shots = x.parts.shots, words = (s: PlayShot): string => { const t = saidOn(s)?.text ?? s.sound.text ?? ""; return (t || s.title || "Nothing said").slice(0, 70); };
+  return c.html(page({ title: x.project.title, view: "room", screenLabel: "Shorts", email: user.email }, renderShorts({
+    projectId: x.project.id, picks: suggestShorts(shots), made: await madeShorts(c.env.DB, x.project.id), held: x.held, problem: c.req.query("why") ?? null, now: Date.now(),
+    shots: shots.map((s, k) => ({ at: `${s.section}:${s.shot - 1}`, n: k + 1, scene: s.sceneTitle, text: words(s) })),
+  })));
+});
+app.post("/p/:id/film/shorts", async (c) => {
+  const x = await filmExport(c);
+  if (!x) return c.notFound();
+  const user = await requireUser(c), here = `/p/${x.project.id}/film/shorts`, f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "").slice(0, 120), shots = x.parts.shots;
+  if (x.held) return c.redirect(here, 303);
+  const on = stretchAt(shots, { from: text("from"), till: text("till") });
+  if (!on) return c.redirect(`${here}?why=back`, 303);
+  const secs = shots.slice(on.a, on.b).reduce((n, s) => n + s.dur, 0);
+  if (secs > SHORT_PICK_S || secs < 5) return c.redirect(`${here}?why=${secs < 5 ? "brief" : "long"}`, 303);
+  const span = spanOf(shots, on.a, on.b), going = (await madeShorts(c.env.DB, x.project.id)).filter((m) => shortGoing(m, Date.now()));
+  if (going.some((m) => m.from === span.from && m.till === span.till)) return c.redirect(here, 303);
+  if (going.length >= 3) return c.redirect(`${here}?why=busy`, 303);
+  const render = await createRender(c.env.DB, { user_id: user.id, project_id: x.project.id, format: "mp4_1080", aspect: "9:16", kind: SHORT_KIND });
+  await c.env.DB.prepare("UPDATE renders SET span = ? WHERE id = ?").bind(JSON.stringify(span), render.id).run();
+  const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: render.id });
+  await dispatch(c.env, c.executionCtx, { type: "film-short", jobId: job.id, userId: user.id, projectId: x.project.id, renderId: render.id });
+  return c.redirect(here, 303);
 });
 
 /** A small copy of the film, to hear what is wrong with it before it is rendered (src/film-check.ts). Nobody else sees it, so a film held until its lines are read can still be checked. */
