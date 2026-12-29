@@ -6,6 +6,7 @@ import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { CLOSER_MOST, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, placeOf, type Over } from "./film-over.ts";
 import { MARK_LETTERS, markOf, MARKS_MOST } from "./film-mark.ts";
 import { holdAt } from "./face-lock.ts";
+import { COUNT_BY_MOST } from "./film-count.ts";
 import { canStutter, type PlayShot } from "./film-player.ts";
 import { clipOf, isPhoto, toldLook } from "./film-clips.ts";
 import type { FilmPlan } from "./film-plan.ts";
@@ -26,7 +27,7 @@ export function overAt(now: FilmNow, ref: Ref, problem?: string, shot?: PlayShot
   if (!b) return undefined;
   const heard = Boolean(clip && !isPhoto(clip) && clip.ownSound && b.sound.mode === "sync");
   const c = shot?.look === "clip" ? shot.clip : null, v = c?.view;
-  return { ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
+  return { ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...(now.wide.count ? { counts: { label: now.wide.count, ...(shot?.count?.length ? { n: shot.count.at(-1)!.n } : {}) } } : {}), ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
 }
 
 /** One press. Null when it was done, or which problem it had. */
@@ -62,6 +63,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
     case "stutter": case "stutter-off": { const { stutter: _s, ...rest } = had; return put(ask.does === "stutter" ? { ...rest, stutter: true } : rest); }
     case "colour": case "colour-off": { const { colour: _c, ...rest } = had; return put(ask.does === "colour" ? { ...rest, colour: true } : rest); }
     case "outline": case "lift": case "them-off": { const { them: _t, ...rest } = had; return put(ask.does === "them-off" ? rest : { ...rest, them: { as: ask.does, ...(ask.on ? { on: ask.on } : {}) } }); }
+    case "count": case "count-off": { const { count: _n, ...rest } = had; return put(ask.does === "count" ? { ...rest, count: { ...(ask.k > 1 ? { by: Math.min(COUNT_BY_MOST, ask.k) } : {}), ...(ask.on ? { on: ask.on } : {}) } } : rest); }
     case "mark-off": return put({ ...had, marks: marks.filter((_, k) => k !== ask.k) });
     case "hold": case "hold-off": await setClipMark(db, project.id, plan, ref, "linger", ask.does === "hold"); return null;
     case "back": case "cold": {

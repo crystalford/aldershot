@@ -63,6 +63,7 @@ import { isTitleCard, titleDrawing, withTitles } from "./film-title.ts";
 import { cardDrawing, lineDrawing, type Drawing, type Shown } from "./sketch.ts";
 import { findDrawing } from "./find-card.ts";
 import { withJoins } from "./film-joins.ts";
+import { withCount, type CountOn } from "./film-count.ts";
 import { withNamesOut, type KeptOut, type NameHit } from "./film-names.ts";
 import { datedClip, videoKey, whoseClip, type Abouts } from "./video-about.ts";
 import { withScenes, type FilmScene, type Stage } from "./film-staged.ts";
@@ -197,6 +198,8 @@ export interface PlayShot {
   speaker?: { name: string; sub: string; /** Raised, clear of the section's chapter mark (src/house.ts), which is up as this shot starts. */ up?: true };
   /** Who the shot is credited to, wherever the credit is shown: on the picture, or in the roll at the end. */
   by: string | null;
+  /** The running count on it (src/film-count.ts), and, until it has been added up, how far it goes up here and when. */
+  count?: CountOn[]; up?: { by: number; at: number };
   /** The spoken words are burned into the picture as they're said. */
   captions: boolean;
   /** Told with words that move: the line, big, a sentence at a time, over the picture (the canvas's "kinetic"). */
@@ -658,6 +661,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         const notes = onScreen(over, whole, when, shot.captions || (wide.house && b.startS < s.startS + CHAPTER_S));
         if (notes.length) shot.notes = notes;
         if (wantsCutout(over)) cutting.push({ shot, colour: Boolean(over.colour), up: Boolean(shot.captions), ...(over.them && when(over.them.on) !== null ? { them: { as: over.them.as, at: Math.round(Math.max(0, Math.min(when(over.them.on)!, whole - 0.5)) * 100) / 100 } } : {}) });
+        if (over.count) shot.up = { by: over.count.by ?? 1, at: Math.round((when(over.count.on) ?? 0) * 100) / 100 };
         if (over.sweep) shot.sweep = true;
         if (over.stutter && canStutter(shot)) shot.stutter = true;
         if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = m.on ? when(m.on) : m.after ?? 0; return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
@@ -762,7 +766,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  */
 export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] } }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return withNamesOut(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.names);
+  return withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

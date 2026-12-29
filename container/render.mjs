@@ -1598,7 +1598,7 @@ function render(plan, res) {
          * the finished part from its moment to the next one's, drawn by the
          * Worker as the player draws it. Its own pass; the sound is copied.
          */
-        const notes = (Array.isArray(cut.notes) ? cut.notes : []).filter((x) => x && typeof x.svg === "string" && x.svg.startsWith("<svg") && Number(x.at) >= 0 && Number(x.till) > Number(x.at)).slice(0, 6);
+        const notes = (Array.isArray(cut.notes) ? cut.notes : []).filter((x) => x && typeof x.svg === "string" && x.svg.startsWith("<svg") && Number(x.at) >= 0 && Number(x.till) > Number(x.at)).slice(0, 9);
         if (notes.length) {
           const pngs = [];
           for (let k = 0; k < notes.length; k++) pngs.push(await rasterise(notes[k].svg, 30000 + i * 10 + k));

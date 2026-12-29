@@ -109,7 +109,7 @@ import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from ".
 import { fitting, meet, usable, usePiece } from "./material-use.ts";
 import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
-import { getWide, setRoom, setWide, isWideRule } from "./film-wide.ts";
+import { getWide, setCount, setRoom, setWide, isWideRule } from "./film-wide.ts";
 import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
 /** The way of telling a form or the box asked for, or the first choice when it asked for none. */
 const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
@@ -3157,6 +3157,16 @@ app.post("/p/:id/film/look-rule", async (c) => {
   const f = await c.req.parseBody();
   if (isLook(f.look)) await setLook(c.env.DB, project.id, f.look);
   return c.redirect(`/p/${project.id}/film?lens=rules#look-rule`, 303);
+});
+
+/** What the running count counts, or none (src/film-count.ts, decision 171). */
+app.post("/p/:id/film/count", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), clear = f.do === "clear";
+  if (clear || (typeof f.count === "string" && f.count.trim())) await setCount(c.env.DB, project.id, clear ? "" : String(f.count));
+  return c.redirect(`/p/${project.id}/film?lens=rules#count`, 303);
 });
 
 /** Which finish is over the film (src/film-finish.ts, decision 126). */

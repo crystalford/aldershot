@@ -48,6 +48,7 @@ import { NAMES_TO } from "./film-names.ts";
 import { renderWatch, watchParts } from "./film-watch.ts";
 import type { WatchFilm } from "../../film-watch.ts";
 import { ROOMS, type Room } from "../../film-pace.ts";
+import { COUNT_LETTERS } from "../../film-count.ts";
 import { FINISH, FINISH_DEFAULT, FINISHES, finishStill, type FinishName } from "../../film-finish.ts";
 import type { Arriving, OnItsWay } from "../../home-arriving.ts";
 import { arrivingStrip, wayCount } from "./film-arriving.ts";
@@ -462,6 +463,18 @@ function roomRow(projectId: string, on: Room | null): string {
     <a href="/p/${esc(projectId)}/film/names" style="display:block;margin-top:10px;padding:13px 14px;border-radius:10px;background:#141418;font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${NAMES_TO}</a>`;
 }
 
+/** What the running count counts, and the way to take it off (src/film-count.ts, decision 171). */
+export const COUNT_HEAD = "A running count", COUNT_LINE = "A number in the corner through the whole film. It starts at 0 and goes up on the shots you choose, on each shot’s own page under Over the picture.",
+  COUNT_BOX = "Times his story changes", COUNT_SAVE = "Show it", COUNT_CHANGE = "Change it", COUNT_CLEAR = "Take it off";
+function countRow(projectId: string, label: string): string {
+  return `<div id="count" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${COUNT_HEAD}</div><div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${COUNT_LINE}</div>
+    <form method="post" action="/p/${esc(projectId)}/film/count" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">
+      <input data-content name="count" maxlength="${COUNT_LETTERS}" autocomplete="off" aria-label="What it counts" placeholder="${COUNT_BOX}" value="${esc(label)}" style="flex:1 1 220px;min-width:0;box-sizing:border-box;font-family:inherit;font-size:16px;padding:8px 11px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">
+      <button type="submit" style="flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer;background:${C.ink};color:${C.canvas}">${label ? COUNT_CHANGE : COUNT_SAVE}</button>
+      ${label ? `<button type="submit" name="do" value="clear" style="flex:none;font-family:inherit;font-size:12.5px;font-weight:600;padding:9px 6px;border:none;cursor:pointer;background:transparent;color:${C.ink45}">${COUNT_CLEAR}</button>` : ""}
+    </form></div>`;
+}
+
 /** The six finishes, each a small picture of what it does to one frame, under the house look they are of. */
 function finishRow(projectId: string, on: FinishName): string {
   return `<div id="finish" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${FINISH_HEAD}</div><div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${FINISH_LINE}</div>
@@ -499,7 +512,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
         <input type="hidden" name="on" value="${on ? "0" : "1"}">
         <button type="submit" role="switch" aria-checked="${on}" aria-label="${WIDE_TEXT[id].name}" title="${on ? "On — switch off" : "Off — switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span></button>
       </form>
-    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : ""}`;
+    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : id === "captions" ? countRow(projectId, wide.count ?? "") : ""}`;
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>

@@ -33,6 +33,7 @@
  * PURE. src/film-store.ts keeps the plan it makes.
  */
 
+import { countSaid } from "./film-count.ts";
 import { againSecs } from "./film-again.ts";
 import { filmAsks } from "./film-finish.ts";
 import { withColdOpen } from "./film-cold-open.ts";
@@ -283,6 +284,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       for (const w of over.marks ?? []) { const b = at(w.on); if (b) by.set(b, { ...by.get(b), marks: [...(by.get(b)?.marks ?? []), w] }); else problems.push(`“${w.on}” isn’t in the words above ${markSaid(w)}.`); }
       if (over.them) { const w = over.them, b = at(w.on); if (b) by.set(b, { ...by.get(b), them: w }); else problems.push(`“${w.on}” isn’t in the words above [${w.as}: them].`); }
       if (over.note && first) by.set(first, { ...by.get(first), note: over.note });
+      if (over.count) { const w = over.count, b = at(w.on); if (b) by.set(b, { ...by.get(b), count: w }); else problems.push(`“${w.on}” isn’t in the words above ${countSaid(w)}.`); }
       if (over.sweep && first) by.set(first, { ...by.get(first), sweep: true });
       if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }
       if (over.colour && first) by.set(first, { ...by.get(first), colour: true });

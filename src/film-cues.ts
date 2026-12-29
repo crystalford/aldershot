@@ -21,6 +21,7 @@
  * model's of this app's (invariant 2). Nothing is fetched here: a link is a
  * link (invariant 9).
  */
+import { countIn } from "./film-count.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { postAt } from "./film-post-at.ts";
 import { isToldCue, toldIn, toldSaid, type Told } from "./film-told.ts";
@@ -57,7 +58,7 @@ export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "ou
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|words that move|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up"]);
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
@@ -283,6 +284,15 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
     }
     /* Words of the narrator's own on the screen, and where the picture jumps in: on whatever is above them. */
     const over = m[1].toLowerCase().replace(/\s+/g, " ");
+    if (over === "count up") {
+      const words = paragraph.slice(at, m.index).trim(), up = countIn(m[2], bareWords);
+      if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      if (typeof up === "string") problems.push(`${m[0]} ${up}`);
+      else if (open.over?.count) problems.push("One shot has more than one [count up]. Say how many it goes up by, like [count up: 2].");
+      else (open.over ??= {}).count = up;
+      continue;
+    }
     if (m[2] !== undefined && (OVER_CUES as readonly string[]).includes(over)) {
       const words = paragraph.slice(at, m.index).trim(), short = m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0];
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
@@ -479,6 +489,7 @@ Rules:
 - To say who or what something is, write [label: the face | "Her neighbour / said she saw nothing" | on "neighbour"] under the clip. A dot goes on them with a thin line out to the name, and it all goes where they go. What comes after the slash is smaller. A place in the picture works in the same way as for a ring.
 - To pick somebody out of a clip, write [outline: them] under it for a line drawn round them that moves as they do, or [lift: them] to have them come forward while everything behind goes dark and soft. Add | on "never" for either to happen on a word. One clip on the line, filling the screen, with one or two people in it. Once or twice in a film.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
+- To keep a count on the screen through the whole film, write [running count: Times his story changes] once, on a line of its own: what it counts, in a few words. It starts at 0 and goes up where you write [count up] under a line; [count up: on "never"] on a word, [count up: 2] by more than one. Aldershot adds it up. It is for something the film shows happening again and again, and each one has to be on the screen when it goes up.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
 - To make a clip catch as it starts, its first quarter second three times and then on, write [stutter] under it. For a quiet clip only, on one hard moment, once or twice in a film.
 - To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a film. The picture under a paragraph of mine can stay on after I finish too: hold 2 in its cue, for two seconds.
