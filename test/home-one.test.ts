@@ -149,6 +149,7 @@ test("the program has both sites, the same numbers as the pages, and no address,
   /* Its page is opened in one place. Everything else is had from what that wrote down, and never opens it again. */
   assert.equal(t.split("'--', $url)").length, 2);
   assert.ok(t.includes("$load = @('--load-info-json', $info, '--ignore-errors'"));
+  assert.doesNotMatch(t.replace(/^\s*#.*$/gm, ""), /Expand-Archive/);
 });
 
 test("the line to paste has no key in it unless a new one was made, and nothing else can be put in it", () => {

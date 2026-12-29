@@ -253,6 +253,12 @@ function Get-Whole([string]$url, [string]$to) {
   Invoke-WebRequest -UseBasicParsing $url -OutFile $part -TimeoutSec 900
   Move-Item -Force $part $to
 }
+# Not Expand-Archive: started from a newer PowerShell, this one finds the newer one's, which it can't run.
+function Unzip([string]$zip, [string]$to) {
+  Clear-Files $to
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [IO.Compression.ZipFile]::ExtractToDirectory($zip, $to)
+}
 function Ensure-Tools {
   # The older programs have them already: copied, not fetched again.
   foreach ($f in 'deno.exe', 'yt-dlp.exe', 'ffmpeg.exe', 'ffprobe.exe') {
@@ -265,8 +271,11 @@ function Ensure-Tools {
     Log 'Fetching deno'
     $dz = Join-Path $Tmp 'deno.zip'
     Get-Whole 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip' $dz
-    Expand-Archive -Path $dz -DestinationPath $Bin -Force
-    Remove-Item -Force $dz
+    $out = Join-Path $Tmp 'deno'
+    Unzip $dz $out
+    Get-ChildItem -Path $out -Recurse -Filter 'deno.exe' | Select-Object -First 1 | Copy-Item -Destination (Join-Path $Bin 'deno.exe')
+    Clear-Files $out
+    Clear-Files $dz
   }
   $yt = Join-Path $Bin 'yt-dlp.exe'
   if (-not (Test-Path $yt)) {
@@ -279,7 +288,7 @@ function Ensure-Tools {
     $zip = Join-Path $Tmp 'ffmpeg.zip'
     $out = Join-Path $Tmp 'ff'
     Get-Whole 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' $zip
-    Expand-Archive -Path $zip -DestinationPath $out -Force
+    Unzip $zip $out
     Get-ChildItem -Path $out -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1 | Copy-Item -Destination $ff
     Get-ChildItem -Path $out -Recurse -Filter 'ffprobe.exe' | Select-Object -First 1 | Copy-Item -Destination (Join-Path $Bin 'ffprobe.exe')
     Clear-Files $out
