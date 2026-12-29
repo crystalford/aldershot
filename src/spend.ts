@@ -164,8 +164,11 @@ export async function spentThisMonth(db: D1Database, userId: string, now = Date.
 /**
  * What every free account's work has cost us since the start of this month.
  * Who is free is isFree's answer, asked in SQL: not the owner, and not on a
- * plan somebody pays for. A row whose account is gone still counts, or
- * closing an account and opening another would hand the money back.
+ * plan somebody pays for.
+ *
+ * A model call with nobody's name on it is the platform's own (the hourly
+ * canary) and is not Free's: counted here, our own checking would have used
+ * the five dollars up before anybody came.
  */
 export async function freeTogether(db: D1Database, now = Date.now()): Promise<number> {
   const paying: string[] = [...PAID, "pro"], marks = paying.map(() => "?").join(",");
@@ -174,7 +177,7 @@ export async function freeTogether(db: D1Database, now = Date.now()): Promise<nu
     .bind(monthStart(now), ...paying);
   const [jobs, calls] = await Promise.all([
     of("usage_events", "created_at").first<{ spent: number | null }>(),
-    of("model_calls", "at", " AND e.paid_by = 'us'").first<{ spent: number | null }>(),
+    of("model_calls", "at", " AND e.paid_by = 'us' AND e.user_id IS NOT NULL").first<{ spent: number | null }>(),
   ]);
   return (jobs?.spent ?? 0) + (calls?.spent ?? 0);
 }

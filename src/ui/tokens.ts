@@ -50,6 +50,26 @@ export const ACCENT = {
 export type AccentName = keyof typeof ACCENT;
 
 /**
+ * THE NEW COLOURS, ONE JOB EACH (decision 177). They come in a page at a
+ * time; ACCENT above is what a page not yet moved still wears.
+ *
+ * Red, green, blue and yellow were the owner's. Their lightness is stepped on
+ * purpose, so two of them side by side differ in more than hue: ACCENT's
+ * blue, cyan and violet were a third as far apart. A colour says what a thing
+ * IS. Whether it is done, chosen or next is said in words, white and grey.
+ */
+export const HUE = {
+  /** What the person says. */
+  voice: "#4F99F9",
+  /** Any other sound: a clip's own, somebody's recording. */
+  sound: "#3CDE93",
+  /** Recording, or something wrong. */
+  red: "#F54651",
+  /** Words on the screen. A lemon, a long way from amber. */
+  words: "#F1E84B",
+} as const;
+
+/**
  * What a surface becomes under the cursor.
  *
  * The prototype specifies 161 hover and focus states; the build had 14,
@@ -93,25 +113,14 @@ export function accentBg(hex: string): string {
  * `essay` share gold.
  */
 /**
- * THE WORDMARK'S THREE BARS, which cycle rather than mean a surface.
- *
- * They used to be a lookup from the view — gold on Home, green on a cut,
- * cyan on the archive — because the RETIRED design was several surfaces and
- * the mark said which one you were on. One Take is one room, so there is no
- * surface for it to name, and the prototype does something else entirely:
- *
- *   const PAL = ["#5EB8C9", "#5EC98F", "#E06A6A", "#8FB4FF"];
- *
- * one colour per visit, stored in localStorage and stepped on hover. The
- * mark is the product's one piece of play, not a status light. These are
- * the same four values in the same order.
- *
- * The owner spotted the difference from a screenshot: the build read gold
- * where the prototype read teal, because gold is what `home` mapped to and
- * teal is where that visit's cycle happened to be.
+ * THE WORDMARK'S THREE BARS: one colour at a time, fading from the first bar
+ * to the last, a different one each visit and stepped on hover. It is the
+ * product's one piece of play, not a status light, and it is never more than
+ * three bars or more than one colour (the owner, 29 Dec: "the aldershot logo
+ * should only be 3 … sometimes it would be greyscale, sometimes red,
+ * sometimes blue etc (and they faded)").
  */
-/* The prototype's four without its gold: the owner won't have amber (22 Dec). */
-export const MARK_PALETTE = [ACCENT.cyan, ACCENT.green, ACCENT.red] as const;
+export const MARK_PALETTE = [C.ink, HUE.red, HUE.voice, HUE.sound, HUE.words] as const;
 
 /** What the server paints before the client knows where the cycle is. */
 export const MARK_LEAD_DEFAULT = MARK_PALETTE[0];
