@@ -141,6 +141,7 @@ test("the player and the encoder carry it the same way: from the clip's own file
   const a = enc.indexOf('job.stage = "carrying the sound across the cuts"');
   assert.ok(a > 0 && a < enc.indexOf("const outPath = `${dir}/out.mp4`;"), "before the captions, the clean-up and the loudness pass");
   assert.match(enc, /afade=t=\$\{x\.fade\}:st=0:d=\$\{x\.dur\.toFixed\(3\)\}\$\{x\.gain < 1 \? `,volume=\$\{x\.gain\.toFixed\(3\)\}` : ""\},adelay=\$\{ms\}\|\$\{ms\}\[c\$\{k\}\]/);
-  assert.match(enc, /carries\.forEach\(\(x\) => args\.push\("-ss", x\.from\.toFixed\(3\), "-t", x\.dur\.toFixed\(3\), "-i", at\(cuts\[x\.cut\]\.url\)\)\);/);
+  assert.match(enc, /carries\.forEach\(\(x\) => args\.push\("-ss", x\.from\.toFixed\(3\), "-t", x\.dur\.toFixed\(3\), "-i", x\.url\)\);/);
+  assert.match(enc, /url: at\(\(cuts\[x\.cut\] && cuts\[x\.cut\]\.url\) \|\| plan\.carries\[k\]\.url\)/);
   assert.match(enc, /writeFileSync\(listPath, `file '\$\{joined/);
 });

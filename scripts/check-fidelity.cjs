@@ -2296,6 +2296,10 @@ const SIGNED_OFF = new Map([
   ["The film until", "Every version of a film, and a copy of one (src/film-versions.ts, decision 151), from the list the owner brought on 28 Dec 2026. Not in the prototype."],
   ["‹ Back to the script", "Every version of a film, and a copy of one (src/film-versions.ts, decision 151), from the list the owner brought on 28 Dec 2026. Not in the prototype."],
   ["The words to hear again haven't been found in the clip's sound yet, so it plays about where they should be, with a little either side.", "Every version of a film, and a copy of one (src/film-versions.ts, decision 151), from the list the owner brought on 28 Dec 2026. Not in the prototype."],
+  ["One section at a time", "One section exported or checked by itself (src/ui/pages/film-export.ts, decision 163): the owner, 29 Dec 2026, \"Let me export or check a single section too.\" Not in the prototype."],
+  ["Export or check one section by itself. In a film over ten minutes, a section made here is used again when you export the whole film, so it isn't made twice.", "The same."],
+  ["Export this section", "The same."],
+  ["Check this section", "The same."],
   ["Make it catch as it starts", "A stutter on a shot's page (src/film-stutter.ts, decision 139)."],
   ["Take the catch off", "And taking it off."],
   ["Its first quarter second plays three times, then it goes on. For one hard moment.", "What it does, said before it is pressed."],
@@ -3847,7 +3851,7 @@ const SIGNED_OFF = new Map([
     "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
   ],
   [
-    "It renders on our machines, in pieces. This page shows the film when it's ready.",
+    "It renders on our machines. This page shows the film when it's ready, and you can close it until then.",
     "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
   ],
   [

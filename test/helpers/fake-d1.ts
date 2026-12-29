@@ -195,13 +195,13 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE renders (id TEXT PRIMARY KEY, project_id TEXT, user_id TEXT, kind TEXT,
       format TEXT, aspect TEXT, caption_style TEXT, clip_id TEXT, r2_key TEXT,
       stream_uid TEXT, duration_s INTEGER, promised_s INTEGER, bytes INTEGER, state TEXT, error TEXT,
-      enhance INTEGER, lufs REAL, true_peak REAL, made INTEGER, shots INTEGER, recorded INTEGER, lines INTEGER, created_at INTEGER, tz TEXT, reframe TEXT);
+      enhance INTEGER, lufs REAL, true_peak REAL, made INTEGER, shots INTEGER, recorded INTEGER, lines INTEGER, created_at INTEGER, tz TEXT, reframe TEXT, section TEXT);
     CREATE TABLE passes (id TEXT PRIMARY KEY, project_id TEXT, source_id TEXT, n INTEGER,
       instruction TEXT, result TEXT, undo TEXT, undone_at INTEGER, first_change TEXT,
       model TEXT, tokens_in INTEGER, tokens_out INTEGER, created_at INTEGER);
     CREATE TABLE jobs (id TEXT PRIMARY KEY, user_id TEXT, type TEXT, ref_id TEXT,
       state TEXT, pct INTEGER, stage_label TEXT, queued_overnight INTEGER,
-      error TEXT, started_at INTEGER, finished_at INTEGER, created_at INTEGER);
+      error TEXT, started_at INTEGER, finished_at INTEGER, created_at INTEGER, beat_at INTEGER);
     CREATE TABLE usage_events (id TEXT PRIMARY KEY, user_id TEXT, job_id TEXT,
       job_type TEXT, source_minutes REAL, cpu_ms INTEGER, gpu_ms INTEGER,
       tokens_in INTEGER, tokens_out INTEGER, bytes_stored INTEGER, bytes_delivered INTEGER,

@@ -304,7 +304,8 @@ test("the page and the encoder do the same with it", () => {
   assert.ok(js.includes("startAir(key); }") && js.includes("letGo(a);"), "a section's music is made near it and let go behind it");
   assert.ok(enc.includes("`afade=t=in:st=${Math.max(0, num(hd.from, 0)).toFixed(3)}:d=${come.toFixed(3)},`") && enc.includes("`afade=t=out:st=${Math.max(0, num(hd.to, holdS)).toFixed(3)}:d=${go.toFixed(3)},`"));
   assert.ok(enc.includes("fade=t=out:st=0:d=${ms}:alpha=1") && enc.includes("c.mix && c.mix.url, ...montageUrls(c)"));
-  assert.ok(enc.includes('"-ar", String(f.hz)') && enc.includes('"aresample=48000,"'));
+  const mix = readFileSync(new URL("../container/mix.mjs", import.meta.url).pathname, "utf8");
+  assert.ok(mix.includes('"-ar", String(f.hz)') && mix.includes('"aresample=48000,"'));
   const page = quietScript("p", [{ id: "k", key: "u/u1/a.mp4" } as never]);
   assert.ok(page.includes(quietIn.toString()) && page.includes('data-project="p"') && page.includes("/quiet"));
   assert.equal(quietScript("p", []), "");

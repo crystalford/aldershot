@@ -153,19 +153,17 @@ test("the routes: whose film, what kind of file and how big before the body is r
   const off = src.slice(src.indexOf('app.post("/p/:id/film/music/off"'));
   assert.match(off.slice(0, 600), /if \(!project\) return c\.notFound\(\);\s+await dropFilmMusic\(c\.env\.DB, project\.id\);/);
   const job = readFileSync("src/film-render.ts", "utf8");
-  assert.match(job, /const track = await filmMusic\(env\.DB, projectId\);[\s\S]+?const musicUrl = track \? await sign\(track\.key\) : null;\s+if \(track && !musicUrl\) return \{ problem: "Couldn't give the encoder a way to read the film's music\." \};/);
-  assert.match(job, /\.\.\.\(musicUrl \? \{ music: \{ url: musicUrl, spans: musicSpans\(shots\), ramp: MUSIC_RAMP_S, end: built\.durationS, out: MUSIC_OUT_S \} \} : \{\}\),/);
+  assert.match(job, /const track = await filmMusic\(env\.DB, projectId\);[\s\S]+?const musicUrl = built\.music\?\.key \? await sign\(built\.music\.key\) : null;\s+if \(built\.music\?\.key && !musicUrl\) return \{ problem: "Couldn't give the encoder a way to read the film's music\." \};/);
+  assert.match(job, /\.\.\.\(track \? \{ music: \{ key: track\.key, spans: musicSpans\(shots\), ramp: MUSIC_RAMP_S, end: built\.durationS, out: MUSIC_OUT_S \} \} : \{\}\)/);
   /* The encoder: a curve from the spans, the track looped, ending with the film, the picture untouched, before loudness is measured. */
-  const enc = readFileSync("container/render.mjs", "utf8");
-  const mix = enc.slice(enc.indexOf("THE FILM'S MUSIC, laid under"), enc.indexOf("The source copies and the parts are dead weight"));
-  assert.ok(mix.length > 500);
-  assert.match(mix, /curve = `if\(lt\(t,\$\{spans\[i\]\.end\.toFixed\(3\)\}\),\$\{here\},\$\{curve\}\)`;/);
-  assert.match(mix, /"-stream_loop", "-1", "-i", plan\.music\.url,/);
-  assert.match(mix, /volume='\$\{curve\}':eval=frame\[m\];/);
-  assert.match(mix, /amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=/);
-  assert.match(mix, /"-map", "0:v", "-map", "\[a\]",\s+"-c:v", "copy",/);
+  const enc = readFileSync("container/render.mjs", "utf8"), mix = readFileSync("container/mix.mjs", "utf8");
+  /* What the curve says is checked by working it out (test/film-long.parts.test.ts). */
+  assert.match(mix, /\["-stream_loop", "-1", "-i", plan\.music\.url\]/);
+  assert.match(mix, /volume='\$\{musicCurve\(plan\.music\)\}':eval=frame\[m\];/);
+  assert.match(mix, /\[film\]\[m\]amix=inputs=2:\$\{UNDER\}/);
+  assert.match(mix, /\["-map", "0:v", "-map", "\[a\]", "-c:v", "copy", "-c:a", "aac"/);
   /* The finished file's measurement is the last loudnorm report in the encoder; the per-part one for matching levels (container/levels.mjs) comes before the join. */
-  assert.ok(enc.indexOf("THE FILM'S MUSIC, laid under") < enc.lastIndexOf("loudnorm=print_format=json"), "the music is mixed after the loudness is measured");
+  assert.ok(enc.indexOf("await laySounds({") > 0 && enc.indexOf("await laySounds({") < enc.indexOf("await closeOut({ id, job, outPath, said, ends, t0"), "the music is mixed after the loudness is measured");
   /* The client: a backtick would end the template it lives in. */
   const client = readFileSync("src/ui/client.ts", "utf8");
   const h = client.slice(client.indexOf('document.querySelectorAll(".music-file")'), client.indexOf('document.querySelectorAll(".clip-file")'));
@@ -183,7 +181,7 @@ test("the music fades out over the film's last two seconds, and the package's ma
   assert.equal(musicOut(61, 60), 0);
   /* A film shorter than the fade starts part-way down, and never above full. */
   assert.equal(musicOut(0, 1), 0.5);
-  const enc = readFileSync("container/render.mjs", "utf8");
+  const enc = readFileSync("container/mix.mjs", "utf8");
   assert.match(enc, /if \(Number\.isFinite\(endS\) && Number\.isFinite\(outS\) && outS > 0 && endS > 0\) curve = `\(\$\{curve\}\)\*min\(1,max\(0,\(\$\{endS\.toFixed\(3\)\}-t\)\/\$\{outS\.toFixed\(3\)\}\)\)`;/);
   /* The manifest. */
   const w = await open();

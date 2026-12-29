@@ -169,8 +169,9 @@ import { cameBack, unheardLinks } from "./scout-unheard.ts";
 import { standing } from "./film-standing.ts";
 import { joinSays } from "./film-joins.ts";
 import { keepError, pageReport, recentErrors, routeOf } from "./site-errors.ts";
-import { askCheck, checkSeen, filmIs, latestCheck } from "./film-check.ts";
-import { latestFilmRender, filmRenders, filmStands } from "./film-render.ts";
+import { askCheck, checkSeen, filmIs, latestCheck, sectionChecks } from "./film-check.ts";
+import { latestFilmRender, filmRenders, filmStands, SECTION_KIND, sectionRenders } from "./film-render.ts";
+import { letGoParts } from "./film-long.ts";
 import type { Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
@@ -2616,7 +2617,8 @@ app.get("/p/:id/film", async (c) => {
  */
 async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<{ stamp: string; waiting: boolean }> {
   const [talk, directions, render, check] = await Promise.all([filmTalk(db, projectId), filmDirections(db, projectId), latestFilmRender(db, projectId), latestCheck(db, projectId)]);
-  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render, check, said: saidOf(now.film) };
+  const apart = [...(await sectionRenders(db, projectId)), ...(await sectionChecks(db, projectId)).map((x) => ({ id: x.id, state: x.state === "making" ? "running" : x.state, pct: x.pct, createdAt: x.at }))];
+  const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render, check, apart, said: saidOf(now.film) };
   const atWork = await filmAtWork(db, projectId);
   return { stamp: `${filmStamp(parts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running || atWork.length > 0 };
 }
@@ -5119,14 +5121,20 @@ app.get("/p/:id/film/export", async (c) => {
   /* The film rendered (src/film-render.ts): the newest, followed live while it runs. */
   const render = await latestFilmRender(c.env.DB, x.project.id);
   /* The small copy, and what was heard in it (src/film-check.ts): of the film as it is, or from before its last change. */
-  const copy = await latestCheck(c.env.DB, x.project.id), check = copy ? { ...copy, same: copy.of === (await filmIs(c.env.DB, x.project.id, x.now)), wrong: copy.state === "ready" ? checkSeen(x.now, copy, 1).heard : null } : null;
+  const is = await filmIs(c.env.DB, x.project.id, x.now), copySeen = <T extends NonNullable<Awaited<ReturnType<typeof latestCheck>>>>(copy: T) => ({ ...copy, same: copy.of === is, wrong: copy.state === "ready" ? checkSeen(x.now, copy, 1).heard : null });
+  const copy = await latestCheck(c.env.DB, x.project.id), check = copy ? copySeen(copy) : null;
+  /* And one section by itself: each there is, and what was last made of it. */
+  const made = await sectionRenders(c.env.DB, x.project.id), checked = await sectionChecks(c.env.DB, x.project.id), pieces = x.now.film.sections.filter((s) => x.parts.shots.some((p) => p.section === s.id)).map((s) => {
+    const own = checked.find((k) => k.section === s.id), render = made.find((k) => k.section === s.id);
+    return { id: s.id, title: s.title, length: fmtSecs(Math.floor(x.parts.shots.filter((p) => p.section === s.id).reduce((n, p) => n + p.dur, 0))), ...(render ? { render } : {}), ...(own ? { check: copySeen(own) } : {}) };
+  });
   return c.html(
     page(
       { title: x.project.title, view: "room", screenLabel: "Export", email: user.email },
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, render, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, render, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );
@@ -5148,11 +5156,33 @@ app.post("/p/:id/film/render", async (c) => {
   /* Held by "read every line that names someone": no render is made, and the page it goes back to says why. */
   if (await heldBy(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan))) return back;
   const last = await latestFilmRender(c.env.DB, project.id);
-  if (last && (last.state === "queued" || last.state === "running") && Date.now() - last.createdAt < RENDER_WAIT_MS) return back;
+  if (last && (last.state === "queued" || last.state === "running") && Date.now() - (last.aliveAt ?? last.createdAt) < RENDER_WAIT_MS) return back;
   const render = await createRender(c.env.DB, { user_id: user.id, project_id: project.id, format: "mp4_1080", aspect: "16:9", kind: "film" });
   const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: render.id });
   await dispatch(c.env, c.executionCtx, { type: "film-render", jobId: job.id, userId: user.id, projectId: project.id, renderId: render.id });
   return back;
+});
+
+/** One section of it by itself: exported, or a small copy of it checked. A long film's section is made once and used again when the whole of it is (src/film-long.ts). */
+app.post("/p/:id/film/section", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const plan = await getFilmPlan(c.env.DB, project.id);
+  if (!plan) return c.redirect(`/p/${project.id}`, 303);
+  const body = await c.req.parseBody(), now = await filmNow(c.env.DB, project.id, plan), section = now.film.sections.find((s) => s.id === String(body.section ?? ""))?.id;
+  if (!section) return c.redirect(`/p/${project.id}/film/export#sections`, 303);
+  const back = (many = false) => c.redirect(`/p/${project.id}/film/export?section=${encodeURIComponent(section)}${many ? "&check=many" : ""}#sections`, 303);
+  if (body.do === "check") return back((await askCheck(c.env.DB, user.id, project.id, now, (m) => dispatch(c.env, c.executionCtx, m), Date.now(), section)) === "many");
+  if (await heldBy(c.env.DB, project.id, now)) return back();
+  const last = (await sectionRenders(c.env.DB, project.id)).find((r) => r.section === section);
+  if (last && (last.state === "queued" || last.state === "running") && Date.now() - (last.aliveAt ?? last.createdAt) < RENDER_WAIT_MS) return back();
+  const render = await createRender(c.env.DB, { user_id: user.id, project_id: project.id, format: "mp4_1080", aspect: "16:9", kind: SECTION_KIND });
+  await c.env.DB.prepare("UPDATE renders SET section = ? WHERE id = ?").bind(section, render.id).run();
+  const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: render.id });
+  await dispatch(c.env, c.executionCtx, { type: "film-render", jobId: job.id, userId: user.id, projectId: project.id, renderId: render.id });
+  return back();
 });
 
 /** A small copy of the film, to hear what is wrong with it before it is rendered (src/film-check.ts). Nobody else sees it, so a film held until its lines are read can still be checked. */
@@ -12148,6 +12178,13 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     }
   } catch (err) {
     console.log(`[sweep] weekly copies: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* Parts of long films nobody has used for three weeks (src/film-long.ts). */
+  try {
+    await letGoParts(env);
+  } catch (err) {
+    console.log(`[sweep] parts: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   /* The small pictures of videos somebody looked at over a week ago (src/see-video.ts). */

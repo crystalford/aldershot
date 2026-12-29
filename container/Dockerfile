@@ -158,6 +158,8 @@ COPY levels.mjs .
 COPY heard.mjs .
 COPY follow.mjs .
 COPY hold.mjs .
+COPY mix.mjs .
+COPY parts.mjs .
 COPY facemap.py .
 COPY pointmap.py .
 COPY cutout.py .

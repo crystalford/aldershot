@@ -125,8 +125,8 @@ test("the plan: every shot in order at its length, the take under its own line a
   const mjs = readFileSync("container/render.mjs", "utf8"), page = readFileSync("src/ui/pages/film-player.ts", "utf8");
   assert.match(mjs, /film && c\.up \? Math\.round\(h \* 0\.26\) : 0/);
   assert.match(page, /"26%" : "9%"/);
-  /* And what a finished film may weigh: both places that write one hold it. */
-  assert.equal(mjs.match(/"-crf", "20", \.\.\.held\(w, h\),/g)?.length, 2);
+  /* And what a finished film may weigh: every place that writes one holds it. */
+  assert.equal(mjs.match(/"-crf", "20", \.\.\.held\(w, h\),/g)?.length, 3);
   const spans = on.filter((s) => s.captions && s.sound.text.trim()).map((s) => [s.startS * 1000, (s.startS + s.dur) * 1000]);
   for (const c of withCaps.captions!) assert.ok(spans.some(([a, b]) => c.start_ms >= a - 1 && c.end_ms <= b + 1), `${c.text} sits inside a captioned shot`);
   const k = at(on, "s3", 2);

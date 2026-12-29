@@ -44,6 +44,8 @@ import { levelGains, partLufs } from "./levels.mjs";
 import { endIn, HEARD_HZ, heardIn } from "./heard.mjs";
 import { cropX, pan, track } from "./follow.mjs";
 import { holdFilter } from "./hold.mjs";
+import { houseSound, laySounds } from "./mix.mjs";
+import { joinParts, pictures } from "./parts.mjs";
 
 /**
  * The most a finished film may take a second, at its size. Moving grain is the
@@ -180,13 +182,19 @@ const RNNOISE_MODEL = "/app/std.rnnn";
 const HAS_RNNOISE = existsSync(RNNOISE_MODEL);
 if (!HAS_RNNOISE) console.log("enhance: no " + RNNOISE_MODEL + " — denoise is off, the rest of the chain still runs");
 
-const ENHANCE_FILTERS = [
+/** What cleans a sound up a moment at a time, knowing nothing of the rest of it: the slow half, and what a section of a long film has done to it by itself. */
+const CLEAN_FILTERS = [
   "highpass=f=80",
   "adeclick",
   "adeclip",
   HAS_RNNOISE ? "arnndn=m=" + RNNOISE_MODEL + ":mix=0.8" : "",
   "equalizer=f=3000:t=q:w=1:g=2",
   "acompressor=threshold=-18dB:ratio=3:attack=5:release=50",
+]
+  .filter((f) => f)
+  .join(",");
+/** And what brings all of it to one level. */
+const LEVEL_FILTERS = [
   /*
    * -14 LUFS, which is what doc 09 asks for. It said -16 with no comment
    * saying why — two LU quieter than the handoff, and quiet enough that
@@ -202,8 +210,8 @@ const ENHANCE_FILTERS = [
   "loudnorm=I=-14:TP=-1.5:LRA=11",
   "alimiter=limit=-1.5dB",
 ]
-  .filter((f) => f)
   .join(",");
+const ENHANCE_FILTERS = `${CLEAN_FILTERS},${LEVEL_FILTERS}`;
 
 const RENDERS = new Map();
 
@@ -415,7 +423,9 @@ function render(plan, res) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const dir = `/tmp/render-${id}`;
   const cuts = Array.isArray(plan?.cuts) ? plan.cuts : [];
-  if (!cuts.length) return jsonError(res, 400, { error: "nothing to render" });
+  /* A long film from its sections, which are finished files already (parts.mjs). */
+  const joining = Boolean(plan?.join && Array.isArray(plan.join.parts) && plan.join.parts.length);
+  if (!cuts.length && !joining) return jsonError(res, 400, { error: "nothing to render" });
 
   /*
    * Size and shape are independent, and were not.
@@ -491,6 +501,10 @@ function render(plan, res) {
   (async () => {
     const t0 = Date.now();
     try {
+      if (joining) {
+        const { outPath, said, voice, secs, loudness } = await joinParts({ plan, job, dir, run: runFfmpeg, threads: String(FF_THREADS * LANES), level: enhanceArgs(LEVEL_FILTERS, plan.steady, true), heardIn, encode: ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...held(w, h), "-pix_fmt", "yuv420p"] });
+        return await closeOut({ id, job, outPath, said, ends: [], t0, what: `${plan.join.parts.length} sections`, voice, secs, measured: { loudness } });
+      }
       /*
        * ONE download per distinct source, before any cutting.
        *
@@ -1683,7 +1697,9 @@ function render(plan, res) {
        */
       const carries = (Array.isArray(plan.carries) ? plan.carries : [])
         .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in", gain: Number(x && x.gain) > 0 && Number(x.gain) < 1 ? Number(x.gain) : 1 }))
-        .filter((x) => Number.isInteger(x.cut) && cuts[x.cut] && cuts[x.cut].url && x.from >= 0 && x.at >= 0 && x.dur > 0 && x.dur <= 5)
+        /* The clip it is the sound of is on a shot of this film, or, in one section of a long one, on a shot the other side of its edge. */
+        .map((x, k) => ({ ...x, url: at((cuts[x.cut] && cuts[x.cut].url) || plan.carries[k].url) }))
+        .filter((x) => x.url && x.from >= 0 && x.at >= 0 && x.dur > 0 && x.dur <= 5)
         .slice(0, 200);
       /* Every part of a film is a held length, and its sound is joined apart from its pictures (filmSound). */
       const film = cuts.length > 0 && parts.length === cuts.length && cuts.every((c) => c && c.svg);
@@ -1691,7 +1707,7 @@ function render(plan, res) {
         job.stage = "carrying the sound across the cuts";
         const sound = film ? await filmSound(parts, cuts, dir, runFfmpeg) : null;
         const args = ["-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES), ...(sound && sound.first ? ["-itsoffset", (-sound.first).toFixed(6)] : []), "-f", "concat", "-safe", "0", "-i", listPath];
-        carries.forEach((x) => args.push("-ss", x.from.toFixed(3), "-t", x.dur.toFixed(3), "-i", at(cuts[x.cut].url)));
+        carries.forEach((x) => args.push("-ss", x.from.toFixed(3), "-t", x.dur.toFixed(3), "-i", x.url));
         const g = carries.map((x, k) => {
           const ms = Math.round(x.at * 1000);
           return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)}${x.gain < 1 ? `,volume=${x.gain.toFixed(3)}` : ""},adelay=${ms}|${ms}[c${k}]`;
@@ -1701,7 +1717,7 @@ function render(plan, res) {
         if (!carries.length) g.push(`${main}anull[a]`);
         else g.push(main + "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[main];[main]" + carries.map((_, k) => `[c${k}]`).join("") + `amix=inputs=${carries.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`);
         /* Left as plain samples for the clean-up to read: an AAC file starts with a frame of its own, and read again it put the picture that much behind the sound. */
-        const plain = Boolean(sound && plan.enhance);
+        const plain = Boolean(sound && (plan.enhance || plan.part));
         const joined = `${dir}/joined.${plain ? "mov" : "mp4"}`;
         await runFfmpeg([
           ...args,
@@ -1711,13 +1727,20 @@ function render(plan, res) {
           "-movflags", "+faststart", "-y", joined,
         ]);
         writeFileSync(listPath, `file '${joined.replace(/'/g, "'\\''")}'`);
+        /* A section of a long film: its sound goes by itself, whole, to be done with the rest of the film's (parts.mjs). */
+        if (plan.part) {
+          job.soundPath = `${dir}/sound.flac`;
+          await runFfmpeg(["-hide_banner", "-loglevel", "error", "-i", joined, "-filter_complex", `[0:a]asplit=2[a][b];[b]${CLEAN_FILTERS},aresample=48000,aformat=channel_layouts=stereo,apad[c];[a]aformat=channel_layouts=stereo[w];[w][c]amerge=inputs=2[o]`, "-map", "[o]", "-c:a", "flac", "-sample_fmt", "s16", "-y", job.soundPath]);
+        }
       }
 
       const outPath = `${dir}/out.mp4`;
       const cues = Array.isArray(plan.captions) ? plan.captions : [];
       const wantCaptions = cues.length > 0 && plan.captionStyle && plan.captionStyle !== "None";
 
-      if (wantCaptions) {
+      /* In a section of a long film they go on with the look, in the one pass: there is no sound to be cleaned up in this one, and a pass is a good part of what a section takes. */
+      const burned = wantCaptions && plan.part && plan.house && typeof plan.house.finish === "string" && plan.house.finish.startsWith("<svg") ? `subtitles=${writeAssFile(dir, cues, plan.captionStyle, Number(w), Number(h)).replace(/'/g, "")}` : "";
+      if (wantCaptions && !burned) {
         // Burning captions means re-encoding video, so the copy shortcut is
         // not available here — the pixels themselves change.
         job.stage = "burning captions";
@@ -1737,7 +1760,7 @@ function render(plan, res) {
           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
           ...(plan.enhance
             ? [...enhanceArgs(ENHANCE_FILTERS, plan.steady), "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-shortest"]
-            : ["-c:a", "copy"]),
+            : plan.part ? ["-an"] : ["-c:a", "copy"]),
           "-movflags", "+faststart", "-y", outPath,
         ]);
       } else if (plan.enhance) {
@@ -1769,135 +1792,21 @@ function render(plan, res) {
           "-f", "concat", "-safe", "0", "-i", listPath,
           // Every part was encoded identically above, so a stream copy here is
           // exact and costs nothing.
-          "-c", "copy", "-movflags", "+faststart", "-y", outPath,
+          "-c", "copy", ...(plan.part ? ["-an"] : []), "-movflags", "+faststart", "-y", outPath,
         ]);
       }
 
       /* How loud the words are, before anything is laid under them, for a copy made to be checked (src/film-check.ts). One that can't be measured is said as not measured. */
-      const said = plan.hear ? await heardIn(outPath).catch(() => null) : null, ends = [];
-      if (said) for (let k = 0; k < cuts.length; k += 4) await Promise.all(cuts.slice(k, k + 4).map(async (c, j) => {
+      const said = plan.hear && !plan.part ? await heardIn(outPath).catch(() => null) : null, ends = [];
+      if (plan.hear) for (let k = 0; k < cuts.length; k += 4) await Promise.all(cuts.slice(k, k + 4).map(async (c, j) => {
         if (!c.clip || !c.clip.sound || !c.url) return;
         const from = Math.max(0, Number(c.clip.from) || 0), stops = Math.max(0.1, c.end_s - c.start_s), to = c.clip.heard && Number(c.clip.heard.to) > 0 ? Math.min(stops, Number(c.clip.heard.to)) : stops;
         const e = await endIn(at(c.url), from, Math.min(from + to, Number(c.clip.till) > from ? Number(c.clip.till) : Infinity)).catch(() => null);
         if (e) ends.push({ cut: k + j, ...e });
       }));
 
-      /*
-       * THE FILM'S MUSIC, laid under the finished timeline (src/film-music.ts).
-       *
-       * The Worker says how loud it is over each run of the film: full where
-       * a shot has no words, low under a line, nothing where the plan says
-       * silence. Here that becomes one volume curve, moving between levels
-       * over `ramp` seconds and never in a step. The track comes round again
-       * if the film outlasts it, and ends with the film. The picture is a
-       * stream copy; a limiter keeps the sum under the peak the sound was
-       * brought to. Done before the loudness below is measured, so the
-       * number the export page shows is the file's, music included.
-       */
-      if (plan.music && plan.music.url && Array.isArray(plan.music.spans) && plan.music.spans.length) {
-        job.stage = "laying the music under it";
-        const ramp = Math.max(0.05, Number(plan.music.ramp) || 0.5);
-        const spans = plan.music.spans
-          .map((x) => ({ start: Number(x.start), end: Number(x.end), level: Math.max(0, Math.min(1, Number(x.level))), over: x.dead ? 0.02 : ramp }))
-          .filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end) && Number.isFinite(x.level) && x.end > x.start);
-        let curve = "0";
-        for (let i = spans.length - 1; i >= 0; i--) {
-          const from = i ? spans[i - 1].level : 0;
-          const to = spans[i].level;
-          const here = from === to ? to.toFixed(3) : `${from.toFixed(3)}+(${(to - from).toFixed(3)})*min(1,max(0,(t-${spans[i].start.toFixed(3)})/${spans[i].over.toFixed(3)}))`;
-          curve = `if(lt(t,${spans[i].end.toFixed(3)}),${here},${curve})`;
-        }
-        /* And out at the film's end: over its last `out` seconds the level falls to nothing, so the film ends and the track isn't cut off. */
-        const endS = Number(plan.music.end), outS = Number(plan.music.out);
-        if (Number.isFinite(endS) && Number.isFinite(outS) && outS > 0 && endS > 0) curve = `(${curve})*min(1,max(0,(${endS.toFixed(3)}-t)/${outS.toFixed(3)}))`;
-        const mixed = `${dir}/out-music.mp4`;
-        await runFfmpeg([
-          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
-          "-i", outPath,
-          "-stream_loop", "-1", "-i", plan.music.url,
-          "-filter_complex",
-          `[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume='${curve}':eval=frame[m];` +
-            (await wholeSound(outPath)) + "[film][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]",
-          "-map", "0:v", "-map", "[a]",
-          "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
-          "-movflags", "+faststart", "-y", mixed,
-        ]);
-        await unlink(outPath).catch(() => {});
-        await rename(mixed, outPath);
-      }
-
-      /*
-       * THE SCENES' OWN MUSIC (src/scene-score.ts), laid under the finished
-       * timeline as a track would be. The Worker sends what sounds and when,
-       * and the instrument's source; the samples are made here, by the same
-       * code the page plays. How far it drops under a voice is already in
-       * them. A plan carries this or a track, never both.
-       */
-      const scores = Array.isArray(plan.scores) && typeof plan.scoreEngine === "string" ? plan.scores.slice(0, 40) : [];
-      if (scores.length) {
-        job.stage = "making the music";
-        const instrument = new Function("__name", "return (" + plan.scoreEngine + ")()")((f) => f);
-        const files = [];
-        for (const [k, s] of scores.entries()) {
-          const at = Number(s && s.at);
-          if (!Number.isFinite(at) || at < 0 || !(Number(s.score && s.score.dur) > 0) || s.score.dur > 900) throw new Error("a scene's music has no place in the film");
-          const hz = [16000, 24000, 32000].includes(Number(s.score.rate)) ? Number(s.score.rate) : 48000;
-          const [l, r] = instrument.make(s.score, hz);
-          const raw = new Float32Array(l.length * 2);
-          for (let i = 0; i < l.length; i++) { raw[i * 2] = l[i]; raw[i * 2 + 1] = r[i]; }
-          const path = `${dir}/score-${k}.f32`;
-          writeFileSync(path, Buffer.from(raw.buffer));
-          files.push({ path, hz, ms: Math.round(at * 1000) });
-        }
-        const scored = `${dir}/out-score.mp4`;
-        await runFfmpeg([
-          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
-          "-i", outPath,
-          ...files.flatMap((f) => ["-f", "f32le", "-ar", String(f.hz), "-ac", "2", "-i", f.path]),
-          "-filter_complex",
-          files.map((f, k) => `[${k + 1}:a]${f.hz === 48000 ? "" : "aresample=48000,"}adelay=${f.ms}|${f.ms}[s${k}];`).join("") +
-            (await wholeSound(outPath)) + `[film]${files.map((_, k) => `[s${k}]`).join("")}amix=inputs=${files.length + 1}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`,
-          "-map", "0:v", "-map", "[a]",
-          "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-          "-movflags", "+faststart", "-y", scored,
-        ]);
-        for (const f of files) await unlink(f.path).catch(() => {});
-        await unlink(outPath).catch(() => {});
-        await rename(scored, outPath);
-      }
-
-      /*
-       * THE TELEMETRY BEEPS of a montage that asks for them (src/film-montage.ts):
-       * a short tone at each time the Worker sends, its volume rising and
-       * falling over its length as half a sine so it starts and stops without
-       * a click. Laid over everything else, music included, and under the
-       * same limiter. The picture is a stream copy.
-       */
-      const beeps = plan.beeps && Array.isArray(plan.beeps.times)
-        ? plan.beeps.times.map(Number).filter((t) => Number.isFinite(t) && t >= 0).slice(0, 400)
-        : [];
-      if (beeps.length) {
-        job.stage = "adding the beeps";
-        const hz = Math.max(100, Math.min(4000, Number(plan.beeps.hz) || 1000));
-        const len = Math.max(0.02, Math.min(0.5, Number(plan.beeps.len) || 0.09));
-        const level = Math.max(0, Math.min(1, Number(plan.beeps.level) || 0.22));
-        const end = Math.max(0.1, Number(plan.beeps.end) || beeps[beeps.length - 1] + 1);
-        const env = beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`).join("+");
-        const beeped = `${dir}/out-beeps.mp4`;
-        await runFfmpeg([
-          "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
-          "-i", outPath,
-          "-f", "lavfi", "-i", `aevalsrc=exprs='${level.toFixed(3)}*sin(2*PI*${hz}*t)*(${env})':s=48000:d=${end.toFixed(3)}`,
-          "-filter_complex",
-          "[1:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[b];" +
-            (await wholeSound(outPath)) + "[film][b]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]",
-          "-map", "0:v", "-map", "[a]",
-          "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
-          "-movflags", "+faststart", "-y", beeped,
-        ]);
-        await unlink(outPath).catch(() => {});
-        await rename(beeped, outPath);
-      }
+      /* The film's music, the scenes' own, and a montage's beeps, one after another under the finished timeline (mix.mjs). */
+      await laySounds({ plan, dir, file: outPath, run: runFfmpeg, threads: String(FF_THREADS * LANES), whole: wholeSound, say: (t) => { job.stage = t; }, picture: true });
 
       /*
        * THE HOUSE LOOK (src/house.ts), over the finished film: the finish
@@ -1921,29 +1830,16 @@ function render(plan, res) {
         for (let k = 0; k < chapters.length; k++) chapterPngs.push(await rasterise(chapters[k].svg, 9001 + k));
         const chS = clamp(house.chapterS, 1, 8, 3.2);
         const fade = clamp(house.fadeS, 0.1, chS / 2, 0.45);
-        const whS = clamp(house.whooshS, 0.2, 2, 0.7);
-        const whooshes = (Array.isArray(house.whooshes) ? house.whooshes : []).map(Number).filter((t) => Number.isFinite(t) && t >= 0).slice(0, 200);
-        const bed = house.bed && Number(house.bed.end) > 0 ? { level: clamp(house.bed.level, 0, 0.2, 0.05), end: Number(house.bed.end) } : null;
-        /* Where the bed stops: the shots planned as silence, as the music stops for them. */
-        const hush = (house.bed && Array.isArray(house.bed.silent) ? house.bed.silent : [])
-          .map((r) => [Number(r && r[0]), Number(r && r[1])])
-          .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
-          .slice(0, 300);
         /* The grade is the Worker's filter list: letters, numbers and the few marks a filter is written with, nothing else. */
         const grade = typeof house.grade === "string" && /^[a-z0-9=:.,_ /-]+$/i.test(house.grade) ? house.grade : "null";
 
-        const args = ["-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES), "-i", outPath, "-loop", "1", "-i", finishPng];
+        const args = ["-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES), "-i", outPath, "-i", finishPng];
         for (const png of chapterPngs) args.push("-loop", "1", "-t", chS.toFixed(3), "-i", png);
-        let n = 2 + chapterPngs.length;
-        const wIn = whooshes.length ? n++ : -1;
-        if (wIn >= 0) args.push("-f", "lavfi", "-i", `anoisesrc=d=${whS.toFixed(3)}:c=pink:a=0.6:r=48000`);
-        const bIn = bed ? n++ : -1;
-        if (bed) {
-          const L = bed.level.toFixed(4);
-          args.push("-f", "lavfi", "-i", `aevalsrc=exprs='${L}*(0.5*sin(2*PI*55*t)+0.35*sin(2*PI*82.41*t)+0.25*sin(2*PI*110*t)+0.12*sin(2*PI*164.81*t))*(0.75+0.25*sin(2*PI*0.07*t))':s=48000:d=${bed.end.toFixed(3)}`);
-        }
+        const under = plan.part ? null : houseSound(house, 2 + chapterPngs.length);
+        if (under) args.push(...under.inputs);
 
-        const g = ["[0:v][1:v]overlay=shortest=1:format=auto[f0]"];
+        /* Read once and laid over every frame: read again for each, it was a third of the time this took (measured 29 Dec 2026). */
+        const g = [`${burned ? `[0:v]${burned}[s0];[s0]` : "[0:v]"}[1:v]overlay=eof_action=repeat:format=auto[f0]`];
         let last = "f0";
         chapters.forEach((c, k) => {
           const at = Number(c.start).toFixed(3);
@@ -1989,45 +1885,15 @@ function render(plan, res) {
           g.push(`[${last}]${graded}${grainS ? `,noise=c0s=${grainS}:c0f=t+u` : ""},format=yuv420p[v]`);
         }
 
-        const mixes = ["[main]"];
-        g.push("[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit=2[main][sc]");
-        if (bed) {
-          const mute = hush.length ? `,volume=0:enable='${hush.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join("+")}'` : "";
-          g.push(`[${bIn}:a]lowpass=f=700,afade=t=in:d=3,afade=t=out:st=${Math.max(0, bed.end - 3).toFixed(3)}:d=3${mute},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bedraw]`);
-          g.push("[bedraw][sc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=500[bed]");
-          mixes.push("[bed]");
-        } else {
-          g.push("[sc]anullsink");
-        }
-        if (wIn >= 0) {
-          g.push(
-            `[${wIn}:a]highpass=f=300,lowpass=f=5200,afade=t=in:d=${(whS * 0.6).toFixed(3)},afade=t=out:st=${(whS * 0.6).toFixed(3)}:d=${(whS * 0.4).toFixed(3)},volume=0.8,` +
-              `aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit=${whooshes.length}` + whooshes.map((_, k) => `[w${k}]`).join(""),
-          );
-          whooshes.forEach((t, k) => {
-            const ms = Math.round(t * 1000);
-            g.push(`[w${k}]adelay=${ms}|${ms}[wd${k}]`);
-          });
-          if (whooshes.length > 1) {
-            g.push(whooshes.map((_, k) => `[wd${k}]`).join("") + `amix=inputs=${whooshes.length}:duration=longest:dropout_transition=0:normalize=0[wh]`);
-          } else {
-            g.push("[wd0]anull[wh]");
-          }
-          mixes.push("[wh]");
-        }
-        g.push(
-          mixes.length > 1
-            ? mixes.join("") + `amix=inputs=${mixes.length}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]`
-            : "[main]anull[a]",
-        );
+        if (under) g.push(...under.graph);
 
         const finished = `${dir}/out-house.mp4`;
         await runFfmpeg([
           ...args,
           "-filter_complex", g.join(";"),
-          "-map", "[v]", "-map", "[a]",
+          "-map", "[v]", ...(under ? ["-map", "[a]"] : ["-an"]),
           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...held(w, h), "-pix_fmt", "yuv420p",
-          "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+          ...(under ? ["-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"] : []),
           "-movflags", "+faststart", "-y", finished,
         ]);
         await unlink(outPath).catch(() => {});
@@ -2078,96 +1944,22 @@ function render(plan, res) {
         await rename(looped, outPath);
       }
 
-      /* And how loud all of it is together. */
-      if (said) job.heard = await heardIn(outPath).then((all) => ({ hz: HEARD_HZ, said, all, ends })).catch(() => null);
-      /* And when the picture changes all at once, the film's own cuts among them: the ones that aren't are inside a clip that somebody had edited already. */
-      if (job.heard) {
-        const meter = shotMeter();
-        const went = await new Promise((resolve) => {
-          const ff = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-threads", String(FF_THREADS), "-i", outPath, "-map", "0:v:0", "-vf", `fps=${SHOT_FPS},scale=${SHOT_W}:${SHOT_H}:flags=area,format=gray`, "-f", "rawvideo", "pipe:1"], { stdio: ["ignore", "pipe", "ignore"] });
-          ff.stdout.on("data", (d) => meter.push(d)); ff.on("error", () => resolve(false)); ff.on("close", (code) => resolve(code === 0));
-        });
-        if (went) job.heard.cuts = meter.done().shots.filter((s, k) => k && s.how === "cut").map((s) => s.from);
-      }
-
       /* The source copies and the parts are dead weight now, and the disk is
          shared with whatever else this instance is asked to do. */
       await Promise.all(
         [...local.values(), ...parts].map((p) => unlink(p).catch(() => {})),
       );
-
-      const st = await stat(outPath);
-
-      /*
-       * How long the file ACTUALLY is, measured from the file.
-       *
-       * The Worker was recording the EDL's intended duration, which is what
-       * the cut adds up to — not what came out. They differ whenever a source
-       * is shorter than its transcript claims (a truncated upload, a file that
-       * failed to finish copying), and the row would then advertise a runtime
-       * the video does not have. ffprobe already knows; nobody was asking it.
-       */
-      const measured = await new Promise((resolve) => {
-        const pr = spawn("ffprobe", [
-          "-v", "error", "-show_entries", "format=duration",
-          "-of", "default=noprint_wrappers=1:nokey=1", outPath,
-        ]);
-        let out = "";
-        pr.stdout.on("data", (d) => { out += d; });
-        pr.on("close", () => resolve(Number(out.trim()) || 0));
-        pr.on("error", () => resolve(0));
-      });
-
-      /*
-       * HOW LOUD IT CAME OUT, measured on every export.
-       *
-       * Doc 09's Sound and captions row is "checked on every export, not
-       * offered as a fix" — so this runs whether or not the export asked to
-       * be cleaned up. An export that was not enhanced is not normalised and
-       * will usually be off target; the point is that it SAYS so rather than
-       * the product being silent about the one thing every platform will
-       * change on upload.
-       *
-       * On the finished mp4, after the encode, because true peak moves there.
-       * A measurement that fails leaves nulls and the Worker reports "not
-       * measured", which is not the same as "fine" — see loudnessVerdict.
-       */
-      const loudness = await new Promise((resolve) => {
-        const ff = spawn("ffmpeg", [
-          "-hide_banner", "-nostdin", "-i", outPath,
-          "-af", "loudnorm=print_format=json", "-f", "null", "-",
-        ]);
-        let err = "";
-        /* The JSON goes to stderr, with everything else ffmpeg says. */
-        ff.stderr.on("data", (d) => { err += d; });
-        ff.on("close", () => {
-          /*
-           * FOUND AND FORWARDED, NOT PARSED.
-           *
-           * The Worker reads this with parseLoudnorm in src/loudness.ts,
-           * which has tests. Nothing in this file does, because nothing in
-           * this file can be run without a docker daemon — so the less of
-           * the thinking that happens here the better. All this does is
-           * locate ffmpeg's block and flatten it onto one line, because a
-           * header cannot contain a newline.
-           */
-          const block = err.match(/\{[^{}]*"input_i"[\s\S]*?\}/);
-          resolve(block ? block[0].replace(/\s+/g, " ") : null);
-        });
-        ff.on("error", () => resolve(null));
-      });
-
-      console.log(
-        `render ${id}: ${cuts.length} cuts, ${st.size} bytes, ${measured}s, ` +
-          `${loudness ?? "loudness not measured"}, ${Date.now() - t0}ms`,
-      );
-      job.outPath = outPath;
-      job.bytes = st.size;
-      job.durationS = measured;
-      job.loudness = loudness;
-      job.stage = "ready";
-      job.pct = 100;
-      job.at = Date.now();
+      /* A section has its sound beside it: there is nothing in the file to measure. */
+      if (plan.part) {
+        job.heard = plan.hear ? { ends, cuts: await changesIn(outPath, job) } : null;
+        job.pictures = await pictures(outPath);
+        job.bytes = (await stat(outPath)).size;
+        job.durationS = await probeDuration(outPath);
+        console.log(`render ${id}: a section of ${cuts.length} cuts, ${job.bytes} bytes, ${job.durationS}s, ${Date.now() - t0}ms`);
+        job.outPath = outPath; job.stage = "ready"; job.pct = 100; job.at = Date.now();
+        return;
+      }
+      await closeOut({ id, job, outPath, said, ends, t0, what: `${cuts.length} cuts` });
     } catch (e) {
       console.error("render failed:", e);
       job.error = String(e?.message || e) || "the encoder failed without saying why";
@@ -2179,6 +1971,120 @@ function render(plan, res) {
 
   res.writeHead(202, { "content-type": "application/json" });
   res.end(JSON.stringify({ id }));
+}
+
+/** When a file's picture changes all at once, in seconds into it. Nothing where it couldn't be read. */
+async function changesIn(file, job) {
+  const meter = shotMeter();
+  const went = await new Promise((resolve) => {
+    const ff = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-threads", String(FF_THREADS), "-i", file, "-map", "0:v:0", "-vf", `fps=${SHOT_FPS},scale=${SHOT_W}:${SHOT_H}:flags=area,format=gray`, "-f", "rawvideo", "pipe:1"], { stdio: ["ignore", "pipe", "ignore"] });
+    job.running.add(ff);
+    ff.stdout.on("data", (d) => meter.push(d)); ff.on("error", () => resolve(false)); ff.on("close", (code) => { job.running.delete(ff); resolve(code === 0); });
+  });
+  return went ? meter.done().shots.filter((s, k) => k && s.how === "cut").map((s) => s.from) : undefined;
+}
+
+/** The last of a render: how loud the file is, how long, and that it is ready. For one made in one go, and for one joined from its sections. */
+async function closeOut({ id, job, outPath, said, ends, t0, what, /** For one joined from its sections, which goes a slice at a time: its sound, which is what is measured, and how long it is. */ voice, secs, /** And how loud, where that is known already. */ measured: known }) {
+  /* And how loud all of it is together. */
+  if (said) job.heard = await heardIn(voice || outPath).then((all) => ({ hz: HEARD_HZ, said, all, ends })).catch(() => null);
+  /* And when the picture changes all at once, the film's own cuts among them: the ones that aren't are inside a clip that somebody had edited already. */
+  if (job.heard && !voice) job.heard.cuts = await changesIn(outPath, job);
+
+  const st = voice ? { size: job.bytes } : await stat(outPath);
+
+  /*
+   * How long the file ACTUALLY is, measured from the file.
+   *
+   * The Worker was recording the EDL's intended duration, which is what
+   * the cut adds up to — not what came out. They differ whenever a source
+   * is shorter than its transcript claims (a truncated upload, a file that
+   * failed to finish copying), and the row would then advertise a runtime
+   * the video does not have. ffprobe already knows; nobody was asking it.
+   */
+  const measured = secs || await new Promise((resolve) => {
+    const pr = spawn("ffprobe", [
+      "-v", "error", "-show_entries", "format=duration",
+      "-of", "default=noprint_wrappers=1:nokey=1", outPath,
+    ]);
+    let out = "";
+    pr.stdout.on("data", (d) => { out += d; });
+    pr.on("close", () => resolve(Number(out.trim()) || 0));
+    pr.on("error", () => resolve(0));
+  });
+
+  /*
+   * HOW LOUD IT CAME OUT, measured on every export.
+   *
+   * Doc 09's Sound and captions row is "checked on every export, not
+   * offered as a fix" — so this runs whether or not the export asked to
+   * be cleaned up. An export that was not enhanced is not normalised and
+   * will usually be off target; the point is that it SAYS so rather than
+   * the product being silent about the one thing every platform will
+   * change on upload.
+   *
+   * On the finished mp4, after the encode, because true peak moves there.
+   * A measurement that fails leaves nulls and the Worker reports "not
+   * measured", which is not the same as "fine" — see loudnessVerdict.
+   */
+  const loudness = known ? known.loudness : await new Promise((resolve) => {
+    const ff = spawn("ffmpeg", [
+      "-hide_banner", "-nostdin", "-i", voice || outPath,
+      "-af", "loudnorm=print_format=json", "-f", "null", "-",
+    ]);
+    let err = "";
+    /* The JSON goes to stderr, with everything else ffmpeg says. */
+    ff.stderr.on("data", (d) => { err += d; });
+    ff.on("close", () => {
+      /*
+       * FOUND AND FORWARDED, NOT PARSED.
+       *
+       * The Worker reads this with parseLoudnorm in src/loudness.ts,
+       * which has tests. Nothing in this file does, because nothing in
+       * this file can be run without a docker daemon — so the less of
+       * the thinking that happens here the better. All this does is
+       * locate ffmpeg's block and flatten it onto one line, because a
+       * header cannot contain a newline.
+       */
+      const block = err.match(/\{[^{}]*"input_i"[\s\S]*?\}/);
+      resolve(block ? block[0].replace(/\s+/g, " ") : null);
+    });
+    ff.on("error", () => resolve(null));
+  });
+
+  console.log(
+    `render ${id}: ${what}, ${st.size} bytes, ${measured}s, ` +
+      `${loudness ?? "loudness not measured"}, ${Date.now() - t0}ms`,
+  );
+  job.outPath = outPath;
+  job.bytes = st.size;
+  job.durationS = measured;
+  job.loudness = loudness;
+  job.stage = "ready";
+  job.pct = 100;
+  job.at = Date.now();
+}
+
+/**
+ * One slice of a film being joined from its sections (parts.mjs), or word that
+ * it is in storage. It is let go only on that word: a line that dropped partway
+ * is asked for again. The render itself is let go when the Worker says it has
+ * all of it and knows it (`done`), and not when the last slice is taken: that
+ * can be before anybody has been told how many there were.
+ */
+function renderSlice(id, res, n, took, done) {
+  const job = RENDERS.get(id);
+  if (!job || !job.slices) return jsonError(res, 404, { error: "no such render" });
+  if (took) {
+    job.slices.took(n);
+    if (done) { RENDERS.delete(id); rm(job.dir, { recursive: true, force: true }).catch(() => {}); }
+    res.writeHead(200, { "content-type": "application/json" });
+    return void res.end("{}");
+  }
+  const at = job.slices.at(n);
+  if (!at) return jsonError(res, 409, { error: "that slice isn't there to be taken" });
+  res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(at.size) });
+  createReadStream(`${job.dir}/out.mp4`, { start: at.from, end: at.from + at.size - 1 }).pipe(res);
 }
 
 /** Where a render has got to. The percentage is parts finished, not a timer. */
@@ -2194,6 +2100,9 @@ function renderStatus(id, res) {
     error: job.error,
     ready: Boolean(job.outPath),
     ...(job.outPath && job.heard ? { heard: job.heard } : {}),
+    /* Joined from its sections: the slices of it there are to take, how many there will be once it is all written, and what is known of the whole of it when it is done. */
+    ...(job.slices ? { slices: job.slices.ready(), ...(job.outPath ? { of: job.slices.whole(), secs: job.durationS, bytes: job.bytes, loudness: job.loudness } : {}) } : {}),
+    ...(job.outPath && job.soundPath ? { part: { pictures: job.pictures, secs: job.durationS } } : {}),
   }));
 }
 
@@ -2229,11 +2138,17 @@ function renderStop(id, res) {
 }
 
 /** Hands the finished file over, then forgets it. */
-function renderResult(id, res) {
+function renderResult(id, res, which = "") {
   const job = RENDERS.get(id);
   if (!job) return jsonError(res, 404, { error: "no such render" });
   if (job.error) return jsonError(res, 500, { error: job.error });
   if (!job.outPath) return jsonError(res, 409, { error: "not finished" });
+  /* A section's sound, which is asked for first: the pictures are what lets the machine forget it. */
+  if (which === "sound") {
+    if (!job.soundPath) return jsonError(res, 404, { error: "it has no sound beside it" });
+    res.writeHead(200, { "content-type": "audio/flac", "content-length": String(statSync(job.soundPath).size) });
+    return void createReadStream(job.soundPath).pipe(res);
+  }
 
   res.writeHead(200, {
     "content-type": "video/mp4",
@@ -2891,7 +2806,8 @@ createServer(async (req, res) => {
   if (req.method === "GET") {
     const id = url.searchParams.get("id") || "";
     if (path === "/render/status") return renderStatus(id, res);
-    if (path === "/render/result") return renderResult(id, res);
+    if (path === "/render/slice") return renderSlice(id, res, Number(url.searchParams.get("n")), url.searchParams.get("took") === "1", url.searchParams.get("done") === "1");
+    if (path === "/render/result") return renderResult(id, res, url.searchParams.get("which") || "");
     /*
      * The poster the proxy pass just made, collected on the same instance.
      *

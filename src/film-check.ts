@@ -26,12 +26,14 @@ import { Cancelled, encode, EncodeError, encoderFor, StillEncoding } from "./enc
 import type { Env } from "./env.ts";
 import { filmMusic } from "./film-music.ts";
 import { shotsNow, type PlayShot } from "./film-player.ts";
-import { fileS, FILM_RENDER_DEADLINE_MS, filmForEncoder, HAND_OFF_MS } from "./film-render.ts";
+import { isLong, lookIn, madeIt, type LongAsk, type MakingWho, type PartAsk } from "./film-long.ts";
+import { playTotal } from "./film-player.ts";
+import { fileS, FILM_RENDER_DEADLINE_MS, filmForEncoder, HAND_OFF_MS, sectionShots, startLong } from "./film-render.ts";
 import { numbered, TILES_MOST, type Tile } from "./film-see.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { montageCuts } from "./film-montage.ts";
 import { ulid } from "./id.ts";
-import { advance, createJob, failJob, finishJob, startJob } from "./jobs.ts";
+import { beatJob, advance, createJob, failJob, finishJob, startJob } from "./jobs.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import { putFromResponse } from "./r2stream.ts";
 import { fmt } from "./rules.ts";
@@ -131,7 +133,7 @@ export function seenAt(s: PlayShot, chapter = false): number {
 
 // ── the copy ────────────────────────────────────────────────────────────
 
-export interface FilmCheck { id: string; of: string; state: "making" | "ready" | "failed"; key: string | null; pct: number; stage: string | null; heard: Heard | null; error: string | null; at: number }
+export interface FilmCheck { /** The one section it is of, where it isn't all of the film. */ section?: string; id: string; of: string; state: "making" | "ready" | "failed"; key: string | null; pct: number; stage: string | null; heard: Heard | null; error: string | null; at: number }
 /** Longer than a copy can take, so whatever was making it is gone. */
 const LOST_MS = FILM_RENDER_DEADLINE_MS + 10 * 60 * 1000;
 /** How many copies one person can have made in a day: each is a few minutes of a machine. */
@@ -145,41 +147,64 @@ export async function filmIs(db_: D1Database, projectId: string, now: FilmNow): 
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(said)))].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-export async function latestCheck(d: D1Database, projectId: string, now = Date.now()): Promise<FilmCheck | null> {
-  const r = await d.prepare("SELECT c.id, c.of_film, c.state, c.r2_key, c.heard, c.error, c.created_at, j.state AS job, j.pct, j.stage_label AS stage, j.error AS why FROM film_checks c LEFT JOIN jobs j ON j.ref_id = c.id AND j.type = 'film-check' WHERE c.project_id = ? ORDER BY c.created_at DESC, c.id DESC LIMIT 1").bind(projectId).first<{ id: string; of_film: string; state: FilmCheck["state"]; r2_key: string | null; heard: string | null; error: string | null; created_at: number; job: string | null; pct: number | null; stage: string | null; why: string | null }>();
+export async function latestCheck(d: D1Database, projectId: string, now = Date.now(), section: string | null = null): Promise<FilmCheck | null> {
+  const r = await d.prepare("SELECT c.id, c.of_film, c.state, c.r2_key, c.heard, c.error, c.created_at, c.section, j.state AS job, j.beat_at, j.pct, j.stage_label AS stage, j.error AS why FROM film_checks c LEFT JOIN jobs j ON j.ref_id = c.id AND j.type = 'film-check' WHERE c.project_id = ? AND c.section IS ? ORDER BY c.created_at DESC, c.id DESC LIMIT 1").bind(projectId, section).first<{ id: string; of_film: string; state: FilmCheck["state"]; r2_key: string | null; heard: string | null; error: string | null; created_at: number; section: string | null; beat_at: number | null; job: string | null; pct: number | null; stage: string | null; why: string | null }>();
   if (!r) return null;
   /* A job that was refused or given up on says why, and the copy it was for won't come. */
-  const lost = r.state === "making" && (r.job === "failed" || now - r.created_at > LOST_MS);
+  const lost = r.state === "making" && (r.job === "failed" || now - Math.max(r.created_at, r.beat_at ?? 0) > LOST_MS);
   let heard: Heard | null = null;
   try { heard = heardOf(JSON.parse(r.heard ?? "null")); } catch { heard = null; }
-  return { id: r.id, of: r.of_film, state: lost ? "failed" : r.state, key: r.r2_key, pct: r.pct ?? 0, stage: r.stage, heard, error: lost ? r.why ?? "It stopped before it finished." : r.error, at: r.created_at };
+  return { ...(r.section ? { section: r.section } : {}), id: r.id, of: r.of_film, state: lost ? "failed" : r.state, key: r.r2_key, pct: r.pct ?? 0, stage: r.stage, heard, error: lost ? r.why ?? "It stopped before it finished." : r.error, at: r.created_at };
 }
 
-export interface CheckAsk { type: "film-check"; jobId: string; checkId: string; userId: string; projectId: string; encodeId?: string; since?: number }
+/** The newest copy of each section that was checked by itself. */
+export async function sectionChecks(d: D1Database, projectId: string, now = Date.now()): Promise<FilmCheck[]> {
+  const { results } = await d.prepare("SELECT DISTINCT section FROM film_checks WHERE project_id = ? AND section IS NOT NULL").bind(projectId).all<{ section: string }>();
+  return (await Promise.all((results ?? []).map((r) => latestCheck(d, projectId, now, r.section)))).filter((c): c is FilmCheck => c !== null);
+}
+
+export interface CheckAsk { type: "film-check"; jobId: string; checkId: string; userId: string; projectId: string; encodeId?: string; since?: number; /** Being made in parts: where that has got to (src/film-long.ts). */ look?: LongAsk }
 /** A copy of the film as it is now: the one there is, the one being made, or a new one asked for. "many" where they have had as many as a day has. */
-export async function askCheck(d: D1Database, userId: string, projectId: string, film: FilmNow, send: (m: CheckAsk) => Promise<void>, now = Date.now()): Promise<{ check: FilmCheck; is: string; /** Why the last one didn't come, where this is another go at it. */ missed?: string } | "many"> {
-  const is = await filmIs(d, projectId, film), had = await latestCheck(d, projectId, now);
+export async function askCheck(d: D1Database, userId: string, projectId: string, film: FilmNow, send: (m: CheckAsk) => Promise<void>, now = Date.now(), section: string | null = null): Promise<{ check: FilmCheck; is: string; /** Why the last one didn't come, where this is another go at it. */ missed?: string } | "many"> {
+  const is = await filmIs(d, projectId, film), had = await latestCheck(d, projectId, now, section);
   if (had && ((had.of === is && had.state !== "failed") || had.state === "making")) return { check: had, is };
   const today = await d.prepare("SELECT COUNT(*) AS n FROM film_checks WHERE user_id = ? AND created_at > ?").bind(userId, now - 86_400_000).first<{ n: number }>();
   if (Number(today?.n ?? 0) >= CHECKS_A_DAY) return "many";
   const id = ulid(now);
-  await d.prepare("INSERT INTO film_checks (id, project_id, user_id, of_film, state, created_at) VALUES (?, ?, ?, ?, 'making', ?)").bind(id, projectId, userId, is, now).run();
+  await d.prepare("INSERT INTO film_checks (id, project_id, user_id, of_film, state, created_at, section) VALUES (?, ?, ?, ?, 'making', ?, ?)").bind(id, projectId, userId, is, now, section).run();
   const job = await createJob(d, { user_id: userId, type: "film-check", ref_id: id });
   await send({ type: "film-check", jobId: job.id, checkId: id, userId, projectId });
-  return { check: { id, of: is, state: "making", key: null, pct: 0, stage: null, heard: null, error: null, at: now }, is, ...(had?.state === "failed" && had.of === is && had.error ? { missed: had.error } : {}) };
+  return { check: { ...(section ? { section } : {}), id, of: is, state: "making", key: null, pct: 0, stage: null, heard: null, error: null, at: now }, is, ...(had?.state === "failed" && had.of === is && had.error ? { missed: had.error } : {}) };
 }
 
 /** The job: a small copy of the film as it stands, made the way an export is. Still going after as long as one job may wait, it says so, to be taken on (src/encode.ts, StillEncoding). */
-export async function runFilmCheck(env: Env, m: CheckAsk): Promise<{ encodeId: string; since: number } | void> {
+export async function runFilmCheck(env: Env, m: CheckAsk, send: (p: PartAsk) => Promise<unknown> = async () => undefined): Promise<{ encodeId: string; since: number } | { look: LongAsk; since: number } | void> {
   const since = m.since ?? Date.now(), t0 = Date.now(), set = (sql: string, ...v: unknown[]) => env.DB.prepare(`UPDATE film_checks SET ${sql} WHERE id = ?`).bind(...v, m.checkId).run();
   const fail = async (why: string): Promise<void> => {
     await set("state = 'failed', error = ?", why);
     await failJob(env.DB, m.jobId, why);
     await meter(env.DB, { user_id: m.userId, job_id: m.jobId, job_type: "film-check", cpu_ms: Date.now() - t0, outcome: "failed" }).catch(() => undefined);
   };
+  const key = `u/${m.userId}/films/${m.projectId}/checks/${m.checkId}.mp4`, who: MakingWho = { userId: m.userId, projectId: m.projectId, id: m.checkId, jobId: m.jobId, to: key };
+  const kept = async (size: number, secs: number, heard: Heard | null, section: string | null): Promise<void> => {
+    await set("state = 'ready', r2_key = ?, duration_s = ?, heard = ?, error = NULL", key, secs, heard ? JSON.stringify(heard) : null);
+    await meter(env.DB, { user_id: m.userId, job_id: m.jobId, job_type: "film-check", cpu_ms: Date.now() - since, bytes_stored: size, outcome: "found" }).catch(() => undefined);
+    await finishJob(env.DB, m.jobId);
+    await onlyThis(env, m.projectId, m.checkId, section);
+  };
   try {
-    const row = await env.DB.prepare("SELECT state FROM film_checks WHERE id = ? AND user_id = ? AND project_id = ?").bind(m.checkId, m.userId, m.projectId).first<{ state: string }>();
+    const row = await env.DB.prepare("SELECT state, section FROM film_checks WHERE id = ? AND user_id = ? AND project_id = ?").bind(m.checkId, m.userId, m.projectId).first<{ state: string; section: string | null }>();
     if (row?.state !== "making") return;
+    const gone = async (): Promise<boolean> => (await env.DB.prepare("SELECT state FROM film_checks WHERE id = ?").bind(m.checkId).first<{ state: string }>())?.state !== "making";
+    /* One look at a copy of a film too long to be made in one go. */
+    const look = async (ask: LongAsk): Promise<{ look: LongAsk; since: number } | void> => {
+      const got = await lookIn(env, who, ask, send, gone);
+      if (got.state === "going") return { look: got.ask, since };
+      if (got.state === "failed") return void (await fail(got.why));
+      await kept(got.size, got.secs, heardOf(got.heard), row.section);
+      await madeIt(env, who);
+    };
+    if (m.look) return await look(m.look);
     const encoder = encoderFor(env, `check-${m.checkId}`);
     if (!encoder) return void (await fail("The machine that makes it isn't running."));
     await startJob(env.DB, m.jobId, "drawing the shots");
@@ -187,21 +212,20 @@ export async function runFilmCheck(env: Env, m: CheckAsk): Promise<{ encodeId: s
     if (!m.encodeId) {
       const stored = await getFilmPlan(env.DB, m.projectId), now = stored ? await filmNow(env.DB, m.projectId, stored) : null, shots = now ? shotsNow(now) : [];
       if (!now || !shots.length) return void (await fail("There's nothing in the film to look at yet."));
-      const made = await filmForEncoder(env, m.projectId, now, shots);
-      if ("problem" in made) return void (await fail(made.problem));
       /* What it turned out to be a copy of, since the film may have moved on while this waited its turn. */
       await set("of_film = ?", await filmIs(env.DB, m.projectId, now));
+      if (row.section !== null || isLong(playTotal(shots))) {
+        const making = await startLong(env, who, now, shots, row.section, { format: "mp4_360", hear: true });
+        return "problem" in making ? void (await fail(making.problem)) : await look({});
+      }
+      const made = await filmForEncoder(env, m.projectId, now, shots);
+      if ("problem" in made) return void (await fail(made.problem));
       plan = { ...made.plan, format: "mp4_360", hear: true };
       promised = fileS(made.built);
     }
     let heard: Heard | null = null;
-    const gone = async (): Promise<boolean> => (await env.DB.prepare("SELECT state FROM film_checks WHERE id = ?").bind(m.checkId).first<{ state: string }>())?.state !== "making";
-    const res = await encode(encoder, plan, { deadlineMs: FILM_RENDER_DEADLINE_MS, since, handOffMs: HAND_OFF_MS, cancelled: gone, ...(m.encodeId ? { resume: m.encodeId } : {}), onProgress: (st) => advance(env.DB, m.jobId, 5 + st.pct * 0.9, st.stage), onReady: (st) => { heard = heardOf(st.heard); } });
-    const key = `u/${m.userId}/films/${m.projectId}/checks/${m.checkId}.mp4`, size = await putFromResponse(env.MEDIA, key, res, { contentType: "video/mp4" });
-    await set("state = 'ready', r2_key = ?, duration_s = ?, heard = ?, error = NULL", key, Number(res.headers.get("x-duration-s")) || promised, heard ? JSON.stringify(heard) : null);
-    await meter(env.DB, { user_id: m.userId, job_id: m.jobId, job_type: "film-check", cpu_ms: Date.now() - since, bytes_stored: size, outcome: "found" }).catch(() => undefined);
-    await finishJob(env.DB, m.jobId);
-    await onlyThis(env, m.projectId, m.checkId);
+    const res = await encode(encoder, plan, { deadlineMs: FILM_RENDER_DEADLINE_MS, since, handOffMs: HAND_OFF_MS, cancelled: async () => { await beatJob(env.DB, m.jobId); return await gone(); }, ...(m.encodeId ? { resume: m.encodeId } : {}), onProgress: (st) => advance(env.DB, m.jobId, 5 + st.pct * 0.9, st.stage), onReady: (st) => { heard = heardOf(st.heard); } });
+    await kept(await putFromResponse(env.MEDIA, key, res, { contentType: "video/mp4" }), Number(res.headers.get("x-duration-s")) || promised, heard, null);
   } catch (e) {
     if (e instanceof StillEncoding) return { encodeId: e.id, since };
     if (e instanceof Cancelled) return;
@@ -210,11 +234,11 @@ export async function runFilmCheck(env: Env, m: CheckAsk): Promise<{ encodeId: s
 }
 
 /** The copies before this one, let go with their files: a copy is of the film as it was, and it can be made again. The rows stay a day, to be counted. */
-async function onlyThis(env: Pick<Env, "DB" | "MEDIA">, projectId: string, id: string): Promise<void> {
-  const { results } = await env.DB.prepare("SELECT id, r2_key FROM film_checks WHERE project_id = ? AND id <> ? AND r2_key IS NOT NULL").bind(projectId, id).all<{ id: string; r2_key: string }>();
+async function onlyThis(env: Pick<Env, "DB" | "MEDIA">, projectId: string, id: string, section: string | null): Promise<void> {
+  const { results } = await env.DB.prepare("SELECT id, r2_key FROM film_checks WHERE project_id = ? AND id <> ? AND section IS ? AND r2_key IS NOT NULL").bind(projectId, id, section).all<{ id: string; r2_key: string }>();
   for (const r of results ?? []) await env.MEDIA.delete(r.r2_key).catch(() => undefined);
-  await env.DB.prepare("UPDATE film_checks SET r2_key = NULL, heard = NULL WHERE project_id = ? AND id <> ? AND r2_key IS NOT NULL").bind(projectId, id).run();
-  await env.DB.prepare("DELETE FROM film_checks WHERE project_id = ? AND id <> ? AND created_at < ?").bind(projectId, id, Date.now() - 86_400_000).run();
+  await env.DB.prepare("UPDATE film_checks SET r2_key = NULL, heard = NULL WHERE project_id = ? AND id <> ? AND section IS ? AND r2_key IS NOT NULL").bind(projectId, id, section).run();
+  await env.DB.prepare("DELETE FROM film_checks WHERE project_id = ? AND id <> ? AND section IS ? AND created_at < ?").bind(projectId, id, section, Date.now() - 86_400_000).run();
 }
 
 /** The shots whose clip stops on the last word that was found in it. */
@@ -222,8 +246,8 @@ export const placedIn = (now: FilmNow): Set<string> => new Set(now.clips.filter(
 
 /** A dozen frames of the copy from this shot on, and everything that is wrong with how all of it sounds. */
 export function checkSeen(now: FilmNow, c: FilmCheck, from: number): { tiles: Tile[]; first: number; last: number; of: number; heard: Array<HeardFinding & { n: number }> | null } {
-  const all = numbered(now), first = Math.max(1, Math.min(all.length, Math.round(from) || 1)), some = all.slice(first - 1, first - 1 + TILES_MOST), n = new Map(all.map((x) => [`${x.section}:${x.i}`, x.n]));
-  const plays = shotsNow(now), lines = new Map(now.film.sections.flatMap((s) => s.blocks.map((b, i): [string, string] => [`${s.id}:${i}`, b.sound.under ?? b.sound.text ?? ""])));
+  const all = numbered(now).filter((x) => !c.section || x.section === c.section), first = Math.max(1, Math.min(all.length, Math.round(from) || 1)), some = all.slice(first - 1, first - 1 + TILES_MOST), n = new Map(all.map((x) => [`${x.section}:${x.i}`, x.n]));
+  const plays = c.section ? sectionShots(shotsNow(now), c.section) : shotsNow(now), lines = new Map(now.film.sections.flatMap((s) => s.blocks.map((b, i): [string, string] => [`${s.id}:${i}`, b.sound.under ?? b.sound.text ?? ""])));
   return {
     tiles: some.map((x) => { const at = x.play ? x.play.startS + seenAt(x.play, now.wide.house && x.i === 0) : 0; return { key: x.play ? c.key : null, at, label: `Shot ${x.n}, ${fmt(at)}` }; }),
     first, last: some.at(-1)?.n ?? first, of: all.length,

@@ -98,3 +98,29 @@ export async function putFromResponse(
   const stored = await bucket.put(key, buf, { httpMetadata: { contentType: opts.contentType } });
   return stored?.size ?? buf.byteLength;
 }
+
+/**
+ * One part of an upload that is put together from several, from a container's
+ * answer: known-length for the same reason, and let go of the same way when
+ * storage refuses it.
+ */
+export async function partFromResponse(upload: R2MultipartUpload, n: number, res: Response): Promise<R2UploadedPart> {
+  const size = Number(res.headers.get("content-length") || 0);
+  if (!res.body || !(size > 0)) throw new Error("the encoder returned no body");
+  const fixed = new FixedLengthStream(size), reader = res.body.getReader(), writer = fixed.writable.getWriter();
+  const pump = (async () => {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return void (await writer.close());
+      await writer.write(value);
+    }
+  })().catch(() => { /* The upload below is what reports it. */ });
+  try {
+    const part = await upload.uploadPart(n, fixed.readable);
+    await pump;
+    return part;
+  } catch (err) {
+    await reader.cancel().catch(() => {});
+    throw err;
+  }
+}
