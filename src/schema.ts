@@ -416,6 +416,14 @@ const STATEMENTS: string[] = [
      at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_name_looks_by_project ON film_name_looks(project_id)`,
+  /* Whose a video is and when it was put up, as the person's own computer read it on its page (src/video-about.ts). */
+  `CREATE TABLE IF NOT EXISTS video_about (
+     user_id TEXT NOT NULL REFERENCES v2_users(id),
+     video TEXT NOT NULL,
+     title TEXT, channel TEXT, page TEXT, up TEXT, secs INTEGER,
+     at INTEGER NOT NULL,
+     PRIMARY KEY (user_id, video)
+   )`,
 
   /* A small copy of a film, made to be looked at and listened to before it is exported (src/film-check.ts): what the film was, where the copy is, and how loud it is. */
   `CREATE TABLE IF NOT EXISTS film_checks (

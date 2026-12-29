@@ -324,6 +324,14 @@ CREATE TABLE IF NOT EXISTS film_name_looks (
 
 CREATE INDEX IF NOT EXISTS film_name_looks_by_project ON film_name_looks(project_id);
 
+CREATE TABLE IF NOT EXISTS video_about (
+    user_id TEXT NOT NULL REFERENCES v2_users(id),
+    video TEXT NOT NULL,
+    title TEXT, channel TEXT, page TEXT, up TEXT, secs INTEGER,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, video)
+  );
+
 CREATE TABLE IF NOT EXISTS film_checks (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),

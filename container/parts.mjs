@@ -28,8 +28,9 @@ import { houseSound, laySounds } from "./mix.mjs";
 const RATE = 48000, BYTES = 8;
 
 const quote = (f) => `'${String(f).replace(/'/g, "'\\''")}'`;
-/** How ffmpeg reads a file from storage when the line drops: it goes on from where it was. */
-const AGAIN = ["reconnect 1", "reconnect_streamed 1", "reconnect_on_network_error 1", "reconnect_delay_max 30"];
+/** How ffmpeg reads a file from storage when the line drops, or goes quiet for this long without dropping, which it would otherwise wait on for ever: it goes on from where it was. */
+export const QUIET_S = 30;
+export const AGAIN = ["reconnect 1", "reconnect_streamed 1", "reconnect_on_network_error 1", "reconnect_delay_max 30", `rw_timeout ${QUIET_S * 1_000_000}`];
 
 const ask = (args) => new Promise((resolve) => {
   const p = spawn("ffprobe", ["-v", "error", ...args]);

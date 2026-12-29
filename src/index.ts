@@ -118,7 +118,8 @@ import { askSaid, saidSearch, tidy as tidySaid, SAID_MAX, SAID_PROBLEMS, WHO_MAX
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
-import { AGENT_VERSION, fetchable, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, stillThere, queueRead, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
+import { keepAbout, readAbout } from "./video-about.ts";
+import { AGENT_VERSION, urlOfJob, fetchable, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, stillThere, queueRead, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { askReel, filmReel, filmReels, judgeShots, OldMachine, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
 import { renderReel } from "./ui/pages/film-reel.ts";
@@ -4177,6 +4178,15 @@ app.put("/fetcher/look/:id/sheet/:n{[0-9]{1,4}}", async (c) => {
   const body = await c.req.arrayBuffer();
   if (!body.byteLength || body.byteLength > SHEET_MOST_BYTES) return c.json({ ok: false }, 413);
   await c.env.MEDIA.put(sheetKey(user.id, id, n), body, { httpMetadata: { contentType: "image/jpeg" } });
+  return c.json({ ok: true });
+});
+/** Whose the video is and when it was put up, as its page said when a clip of it was fetched (src/video-about.ts). */
+app.post("/fetcher/:id/about", async (c) => {
+  const user = await fetcherFor(c, c.req.header("authorization"));
+  if (!user) return c.json({ error: "Not this key." }, 401);
+  const id = c.req.param("id"), url = JOB_ID.test(id) ? await urlOfJob(c.env.DB, user.id, id) : null, about = readAbout(await c.req.json().catch(() => null));
+  if (!url || !about) return c.json({ ok: false }, url ? 400 : 404);
+  await keepAbout(c.env.DB, user.id, url, about);
   return c.json({ ok: true });
 });
 app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
