@@ -67,8 +67,9 @@ export function crossAt(as: CrossKind, leaving: boolean, u: number, eye: readonl
 /** Every frame of a shot it changes, by number, for the encoder. */
 export function crossFrames(dur: number, leave: Leaving | undefined, enter: Entering | undefined): Array<CrossFrame & { n: number }> {
   const all = Math.max(1, Math.round(dur * 30)), out: Array<CrossFrame & { n: number }> = [];
-  for (let n = 0; n < all; n++) {
-    const s = n / 30;
+  /* A part can come out a frame or two longer than its shot, and one that went back to standing still for a thirtieth of a second would be seen: the last of the way out is held over them. */
+  for (let n = 0; n < all + (leave ? 3 : 0); n++) {
+    const s = Math.min(dur, n / 30);
     if (enter && enter.s > 0 && s < enter.s) out.push({ n, ...crossAt(enter.as, false, s / enter.s, null) });
     else if (leave && s > dur - leave.s) out.push({ n, ...crossAt(leave.as, true, (s - (dur - leave.s)) / leave.s, leave.eye ?? null) });
   }

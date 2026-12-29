@@ -423,7 +423,7 @@ async function pool(items, lanes, work, onDone) {
 function render(plan, res) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const dir = `/tmp/render-${id}`;
-  const cuts = Array.isArray(plan?.cuts) ? plan.cuts : [];
+  const cuts = Array.isArray(plan?.cuts) ? [...plan.cuts] : [];
   /* A long film from its sections, which are finished files already (parts.mjs). */
   const joining = Boolean(plan?.join && Array.isArray(plan.join.parts) && plan.join.parts.length);
   if (!cuts.length && !joining) return jsonError(res, 400, { error: "nothing to render" });
@@ -1652,6 +1652,8 @@ function render(plan, res) {
         });
         for (const [i, out] of made) await rename(out, parts[i]);
       }
+      /* The start of the shot after this part of the film, sent to be seen inside an eye: it isn't in the part. */
+      if (cuts.length && cuts[cuts.length - 1].peek) { cuts.pop(); parts.pop(); }
 
       /*
        * LEVELS MATCHED ACROSS SOURCES (levels.mjs). A cut from two or more
@@ -2621,7 +2623,7 @@ async function depthOf(body, res) {
 /** Where the face is in each of some stretches of a clip (facemap.py), for Face Lock; or, with `points`, where a thing somebody pointed at is (pointmap.py), for a ring, an arrow or a bar to stay on. The machine reads the clip from storage; nothing is written here. */
 async function facesOf(body, res, points = false) {
   const all = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite), script = process.env.FACES_SCRIPT || "/app/facemap.py";
-  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(all(s.use, 2) ? { use: s.use } : {}), ...(s.best === true && !points ? { best: true } : {}), ...(points && all(s.at, 4) && all(s.box, 4) && Number(s.frame) > 0 ? { at: s.at, box: s.box, frame: Number(s.frame) } : {}) })).filter((s) => !points || s.at);
+  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(all(s.use, 2) ? { use: s.use } : {}), ...(s.best === true && !points ? { best: true } : {}), ...(s.eye === true && !points ? { eye: true } : {}), ...(points && all(s.at, 4) && all(s.box, 4) && Number(s.frame) > 0 ? { at: s.at, box: s.box, frame: Number(s.frame) } : {}) })).filter((s) => !points || s.at);
   if (!/^https?:\/\//.test(url) || !spans.length || spans.length !== body.spans.length || spans.length > 20) return jsonError(res, 400, { error: "no clip to find a face in" });
   const said = await new Promise((resolve) => {
     const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [points ? script.replace(/[^/]+$/, "pointmap.py") : script, JSON.stringify({ url, spans })], { stdio: ["ignore", "pipe", "pipe"] });

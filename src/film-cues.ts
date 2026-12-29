@@ -58,7 +58,7 @@ export const KINDS: Record<string, Cue["kind"]> = {
 };
 export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
-const CUE = /\[\s*(side by side|run it back|words that move|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
+const CUE = /\[\s*(side by side|run it back|words that move|through the eye|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
 export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up"]);
 /** What the music does (decision 109), as a script says it. */

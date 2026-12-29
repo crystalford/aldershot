@@ -325,6 +325,8 @@ export interface FilmCut {
   rewind?: { at: number; from: number; to: number };
   /** The frames of it that go across a cut, each moved as the page moves it (src/film-cross.ts, container/crosses.py); and whether the start of the next part is behind them. */
   cross?: { frames: Array<CrossFrame & { n: number }>; next?: true };
+  /** Not in what is made: the start of the shot after the last one, which is seen inside its eye (src/film-parts.ts, planOf). */
+  peek?: true;
   /** Its first frames play over before it goes on (src/film-stutter.ts): how many, and how many times. */
   stutter?: { frames: number; plays: number };
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
