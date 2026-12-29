@@ -52,7 +52,7 @@ param(
   # In seconds: nothing new written for this long is stuck; the most a stretch, a whole video and a look may take; how often it says it is there.
   [int]$StuckSecs = 300, [int]$MostSecs = 900, [int]$WholeSecs = 4800, [int]$LookSecs = 180, [int]$BeatSecs = 30,
   # Asleep: a second's wait that took this long. The waits between asking, and after a clip.
-  [int]$SleptSecs = 90, [int]$IdleSecs = 60, [int]$RestSecs = 5
+  [int]$SleptSecs = 90, [int]$IdleSecs = 60, [int]$RestSecs = 10, [int]$RestMost = 20
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -367,6 +367,9 @@ function Get-Newer([string]$version) {
   Move-Item -Force $new $to
 }
 
+# A breath between one thing asked of YouTube and the next, look-ups included: a computer that asks back to back is asked to stop. How many an hour is the site's to say (HOUR_MOST).
+function Rest { Start-Sleep -Seconds (Get-Random -Minimum $RestSecs -Maximum ([Math]::Max($RestSecs, $RestMost) + 1)) }
+
 Log ("Started, version {0}" -f $Version)
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $Tmp '*')
 # After a look, Scout has the next question within seconds: ask again sooner for a while.
@@ -400,14 +403,14 @@ while ($true) {
         try { Post ("/fetcher/look/{0}/fail" -f $next.look) @{ error = $why } | Out-Null } catch {}
       }
       $soon = 12
+      Rest
     } elseif ($next.id) {
       try { Awake { Run-Job $next } } catch {
         $why = $_.Exception.Message
         Log ("Job {0} failed: {1}" -f $next.id, $why)
         try { Post ("/fetcher/{0}/fail" -f $next.id) @{ error = $why } | Out-Null } catch {}
       }
-      # A breath between one video and the next: YouTube asks a computer that takes them back to back to stop.
-      Start-Sleep -Seconds $RestSecs
+      Rest
     } elseif ($soon -gt 0) { $soon--; Start-Sleep -Seconds 5 } else { Start-Sleep -Seconds $IdleSecs }
   } catch {
     Log ("Error: {0}" -f $_.Exception.Message)

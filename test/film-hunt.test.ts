@@ -160,9 +160,9 @@ test("a look is handed out once, put back when the computer went quiet, tried th
   assert.equal((await claimLook(db, "u1", T0 + LOOK_CLAIM_MS + 1))!.id, a.id);
   assert.equal(await failLook(db, "u2", a.id, "x", T0), null, "nobody else's to answer");
   assert.equal(await failLook(db, "u1", a.id, "HTTP Error 429: Too Many Requests", T0), "h1");
-  assert.deepEqual([row().status, row().tries, row().not_before], ["queued", 2, T0 + 15 * 60_000]);
+  assert.deepEqual([row().status, row().tries, row().not_before], ["queued", 2, T0 + 60 * 60_000]);
   assert.equal(await claimLook(db, "u1", T0 + 60_000), null);
-  await claimLook(db, "u1", T0 + 16 * 60_000);
+  await claimLook(db, "u1", T0 + 61 * 60_000);
   await failLook(db, "u1", a.id, "", T0);
   assert.deepEqual([row().status, row().tries, row().error], ["failed", LOOK_TRIES, "It said nothing"]);
   /* YouTube wanting proof of a person is about the computer: nothing at all is looked up until the wait is over, and then it is. */
@@ -170,8 +170,8 @@ test("a look is handed out once, put back when the computer went quiet, tried th
   await askLook(db, "u5", "h5", "words", VID, T0);
   await askLook(db, "u5", "h6", "search", "a b", T0 + 1);
   await failLook(db, "u5", (await claimLook(db, "u5", T0))!.id, "ERROR: [youtube] x: Sign in to confirm you’re not a bot.", T0);
-  assert.equal(await claimLook(db, "u5", T0 + 14 * 60_000), null, "the search waits too");
-  assert.ok(await claimLook(db, "u5", T0 + 15 * 60_000));
+  assert.equal(await claimLook(db, "u5", T0 + 59 * 60_000), null, "the search waits too");
+  assert.ok(await claimLook(db, "u5", T0 + 60 * 60_000));
   /* No captions. */
   await askLook(db, "u1", "h3", "words", OTHER, T0);
   assert.equal(await looksDone(db, "h3"), false);
@@ -198,7 +198,7 @@ test("what a video says, read this week, isn't asked of the computer again for a
 });
 
 test("the program looks things up before it downloads, sends back words and nothing else, and an old one is told to update", async () => {
-  assert.equal(AGENT_VERSION, "4");
+  assert.equal(AGENT_VERSION, "5");
   const ps = agentPs1("https://aldershot.example");
   for (const s of ["function Run-Look($look)", "'--flat-playlist', '-J', '--no-warnings', '--', $look.ask", "'--skip-download'", "'--write-auto-subs'", "'json3'", "'--', $look.ask", "/fetcher/look/{0}/fail", "'NO WORDS'", "-InFile $file"]) assert.ok(ps.includes(s), s);
   assert.ok(ps.indexOf("if ($next.look)") < ps.indexOf("elseif ($next.id)") && ps.indexOf("$next.agent -ne $Version") < ps.indexOf("if ($next.look)"));

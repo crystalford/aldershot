@@ -51,8 +51,8 @@ test("YouTube asking for a pause stops every video's captions until it is over, 
   await failLook(db, "u1", (await claimLook(db, "u1", at + 2))!.id, "HTTP Error 429: Too Many Requests", at + 2);
   assert.equal(await claimLook(db, "u1", at + 60_000), null, "the other two aren't asked for, to be refused as well");
   const got = await ask(at + 60_000);
-  assert.equal(got.until, at + 2 + 15 * 60_000);
-  assert.match(waitSays(got.until, at + 60_000), /slow down.*in about 14 minutes/);
-  assert.ok(await claimLook(db, "u1", at + 16 * 60_000), "and it goes on by itself");
-  assert.equal((await ask(at + 16 * 60_000)).until, undefined);
+  assert.equal(got.until, at + 2 + 60 * 60_000);
+  assert.match(waitSays(got.until, at + 60_000), /slow down.*in about 59 minutes/);
+  assert.ok(await claimLook(db, "u1", at + 61 * 60_000), "and it goes on by itself");
+  assert.equal((await ask(at + 61 * 60_000)).until, undefined);
 });

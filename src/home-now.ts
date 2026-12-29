@@ -14,7 +14,7 @@
  * Whatever project each is for, since the computer takes them in turn.
  */
 import { aboutSays, paceOf, placeSays, tillIn, WORKING_MS } from "./home-arriving.ts";
-import { agoWords, online, restSays, waitingSays, whyOf } from "./home-fetch.ts";
+import { agoWords, online, restSays, restShown, waitingSays, whyOf } from "./home-fetch.ts";
 
 export interface OneFetch {
   what: string;
@@ -48,7 +48,7 @@ const one = (r: Row, says: string): OneFetch => ({ what: whatOf(r), of: r.of, hr
 
 /** Null for a person who hasn't got it. Reads, and writes nothing. */
 export async function computerNow(db: D1Database, userId: string, now = Date.now()): Promise<ComputerNow | null> {
-  const f = await db.prepare("SELECT seen_at, pause_until FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ seen_at: number | null; pause_until: number | null }>();
+  const f = await db.prepare("SELECT seen_at, pause_until, asked FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ seen_at: number | null; pause_until: number | null; asked: string | null }>();
   if (!f) return null;
   const from = "FROM home_fetch_jobs j LEFT JOIN v2_projects p ON p.id = j.project_id WHERE j.user_id = ?";
   const cols = "j.project_id, j.section, j.title, j.channel, j.url, j.status, j.error, j.claimed_at, j.done_at, j.upload_id, j.beat_at, p.title AS of, p.kind AS kind";
@@ -63,7 +63,7 @@ export async function computerNow(db: D1Database, userId: string, now = Date.now
   ]);
   const g = going[0], since = g ? g.claimed_at ?? now : null, waiting = Number(count?.n ?? 0), left = waiting + (g ? 1 : 0);
   /* An older program says nothing while it is fetching, so a clip begun a little while ago is as good a sign of it as a question. */
-  const on = online(f.seen_at, now) || (since !== null && !g!.beat_at && now - since < WORKING_MS), rest = !g && waiting && f.pause_until && f.pause_until > now ? f.pause_until : null, state = !on ? "off" : rest ? "resting" : left ? "working" : "ready", partway = !on && Boolean(g);
+  const on = online(f.seen_at, now) || (since !== null && !g!.beat_at && now - since < WORKING_MS), rest = !g && waiting ? restShown(f, now) : null, state = !on ? "off" : rest ? "resting" : left ? "working" : "ready", partway = !on && Boolean(g);
   const clips = (n: number) => `${n} clip${n === 1 ? "" : "s"}`, till = each && left ? aboutSays(tillIn(each, since, waiting - 1, now)) : null;
   return {
     state,
@@ -73,7 +73,7 @@ export async function computerNow(db: D1Database, userId: string, now = Date.now
       : rest ? `${restSays(rest, now)} ${clips(left)} to go.`
       : state === "ready" ? `Your computer is on, with nothing to download. It checked in ${agoWords(f.seen_at, now)}.` : `Your computer is downloading. ${clips(left)} to go${till ? `, ${till}` : ""}.`,
     now: g && on ? { ...one(g, g.upload_id ? "Downloaded, coming in now" : each ? `${aboutSays(tillIn(each, since, -1, now))} left` : "Downloading now"), since: since!, each: g.upload_id ? null : each } : null,
-    next: queued.map((r, k) => one(r, `${placeSays(k)}${on && each ? `, ${aboutSays(tillIn(each, since, k, now))}` : ""}`)),
+    next: queued.map((r, k) => one(r, `${placeSays(k)}${on && !rest && each ? `, ${aboutSays(tillIn(each, since, k, now))}` : ""}`)),
     more: Math.max(0, waiting - queued.length),
     came: came.map((r) => one(r, `Came in ${agoWords(r.done_at, now)}`)),
     failed: failed.map((r) => one(r, `${sentence(whyOf(r.error))}.`)),
