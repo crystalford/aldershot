@@ -22,6 +22,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { page } from "../src/ui/shell.ts";
+import { MARK_PALETTE } from "../src/ui/tokens.ts";
 
 const render = (email: string | null) =>
   page({ title: "t", view: "cut", screenLabel: "Cutting room", email }, "<p>body</p>");
@@ -121,11 +122,13 @@ test("the mark's bars start on the palette's first colour, not on a surface's", 
   const html = render("chris@example.com");
   const bars = html.match(/class="mark-bar"[^>]*/g) ?? [];
   assert.equal(bars.length, 3, "three bars");
-  for (const b of bars) assert.match(b, /background:#5EB8C9/, "the palette's first colour");
+  for (const b of bars) assert.ok(b.includes(`background:${MARK_PALETTE[0]};`), "all three in the one colour");
+  assert.deepEqual(bars.map((b) => b.match(/opacity:([\d.]+)/)?.[1]), [undefined, ".5", ".22"], "fading from the first to the last");
 
   const client = readFileSync(join(import.meta.dirname, "..", "src", "ui", "client.ts"), "utf8");
   assert.match(client, /localStorage\.getItem\("aldershot\.mark"\)/, "the prototype's own key");
   assert.match(client, /addEventListener\("mouseenter"/, "and it steps on hover");
+  assert.ok(client.includes(`const MARK_PALETTE = ${JSON.stringify(MARK_PALETTE).replace(/,/g, ", ")};`), "the browser steps through the same colours the server names");
   const tokens = readFileSync(join(import.meta.dirname, "..", "src", "ui", "tokens.ts"), "utf8");
   assert.ok(!/MARK_LEAD:/.test(tokens), "the per-surface lookup must not come back");
 });
