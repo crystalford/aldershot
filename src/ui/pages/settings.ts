@@ -29,7 +29,7 @@ import { scoutRow } from "./room.ts";
 import type { KeptError } from "../../site-errors.ts";
 
 /** A free account's use of our machines, on the plan's card (src/spend.ts, FREE_CAP_USD; decision 57). */
-export const FREE_METER = { label: "Our machines", note: "What your work has cost to run this month: reading footage, exporting, shorts and sound. Free stops at a dollar and starts again on the 1st." } as const;
+export const FREE_METER = { label: "Our machines", note: "What your work has cost to run this month: reading footage, exporting, shorts and sound. Free stops at a dollar, or when everybody on Free has used what they share, and starts again on the 1st." } as const;
 
 export interface Meter {
   label: string;
