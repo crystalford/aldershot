@@ -65,6 +65,7 @@ import { NAMES_MOST, namesWritten } from "./film-names.ts";
 import { addName, askNames, nameRows, namesOut, namesToLook, type NamesAsk } from "./film-names-store.ts";
 import { inOrder, plainSubject, searchSaid } from "./said-by-year.ts";
 import { aboutsFor, dayOf } from "./video-about.ts";
+import { youtubeWords } from "./film-youtube.ts";
 import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
 
@@ -96,6 +97,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("look_at_video", "Look at a video before using it", "Up to twenty-four frames of any YouTube video, spread across it or across a part of it, each with its time; and its name, channel, date, length and captions for that part. Nothing has to be in a film. Look at the whole of it first, then at the part that looks right, before putting a clip in a script. The person's own computer fetches YouTube's small preview pictures, so the first call asks and the next, a minute later, has them.", { url: str("The video's link."), from: str("Where to start looking, like 2:14. Optional."), to: str("Where to stop, like 3:00. Optional."), film_id: str("The film or collection it might be for. Optional.") }, ["url"], false),
   def("find_words", "Find every time words are said", "Every time a word or a phrase is said in the videos a film links to, with its time and the words round it: for a supercut, or for finding a quote. Their own computer reads the videos' captions, so the first time takes a few minutes; call it again for the rest. Works for a film or a collection.", { film_id: str("The project's id, from list_films."), words: str("The word or the phrase, as it is said."), videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the film links to." } }, ["film_id", "words"], false),
   def("what_they_said", "What was said about a subject, by date", "Every part of the videos a project links to where a subject comes up, oldest first, with the day each video went up, its time and the words themselves: for how somebody's story changed over the years. Think of the ways it gets said out loud, not only its name, and give them all in words: for driving, also car, licence, behind the wheel. Read what comes back before saying two parts disagree, and give both with their dates and links. Their own computer reads the videos' captions, so the first time takes a while; call it again for the rest.", { film_id: str("The project's id, from list_films."), subject: str("What it is about, in a word or a few."), words: { type: "array", maxItems: 40, items: { type: "string" }, description: "Other words and short phrases people use when they talk about it." }, videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the project links to." } }, ["film_id", "subject"], false),
+  def("youtube_description", "Write what goes under it on YouTube", "The chapter list and every source in the order it appears, for the film as it is now, ready for YouTube's description box. What the film is about is for the person to say, above it: offer to help with that. YouTube's times and links in it are worked out from the film: never change them.", { film_id: FILM_ID }, ["film_id"], false),
   def("find_line", "Find a line from a film or a show", "Where a line can be found on YouTube, and when it is said in it: for a cut-in, where somebody else's line answers what was just said. Their own computer does the searching and the reading, so the first call starts it; call again in a minute or two for the answer. Never guess a link or a time instead.", { film_id: str("The project's id, from list_films."), line: str("The line, word for word."), from: str("What it is from, and who says it, like: Community, Chang.") }, ["film_id", "line"], false),
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
   def("keep_on_shelf", "Keep a shot for other films", "Puts what is on a shot (its clips and what is done with them: a cut-in, a run of matched faces, a crop) on the person's shelf under a name, to use in any film. Its words stay with the film.", { film_id: FILM_ID, shot: SHOT, name: str("What to call it. Short, and what somebody would ask for it by.") }, ["film_id", "shot", "name"], true),
@@ -316,6 +318,12 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
         got.found.length > rows.length ? `\nAnd ${got.found.length - rows.length} more. Ask about something narrower, or in fewer videos.` : "",
         rows.length ? "\nThese are captions: they don't say who is talking, and they get words wrong. Listen to a part before it is used." : "",
       ].filter(Boolean).join("\n"));
+    },
+    async youtube_description(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      const now = await filmNow(db, f.project.id, f.plan), y = youtubeWords(shotsNow(now), now.finds, now.clips, now.abouts ?? new Map());
+      return say([y.text || "It has no sections to make chapters of, and nothing in it has a link.", y.text && y.noChapters ? `\n(${y.noChapters})` : "", y.left ? `\n(YouTube takes 5,000 characters, so the last ${y.left} of ${y.sources.length} sources are left out.)` : ""].filter(Boolean).join("\n"));
     },
     async find_line(a) {
       const p = await getProject(db, given(a, "film_id", 64), userId), line = given(a, "line", 140).trim(), from = given(a, "from", 80).trim();

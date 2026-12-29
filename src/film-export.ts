@@ -88,6 +88,8 @@ export interface ExportParts {
   sound?: { lufs: number | null; truePeak: number | null } | null;
   /** The film's music, when it has one (src/film-music.ts): what the file was called and how long it is. */
   music?: { name: string; durMs: number | null } | null;
+  /** What goes under it on YouTube (src/film-youtube.ts), where that has been worked out. */
+  youtube?: string;
   /** With "read every line that names someone" on: how many such lines are still to read (src/film-review.ts). */
   unread?: number;
   /** Where it keeps a name out (src/film-names.ts): places nobody has said yes or no to, clips not gone through yet, and ones that couldn't be. */
@@ -262,6 +264,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
       data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.montage ? cutsCredit(s.montage.cuts) : s.stock ? `  \n  ${s.stock.url}  \n  ${s.stock.licence}` : s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : voices.length ? "" : "Nothing in this film is someone else’s."}${voices.map((s) => `\n- ${fmt(Math.floor(s.startS))} — ${s.voice!.credit.replace(/^Credit: /, "")}  \n  ${s.voice!.url}  \n  ${s.voice!.licence}`).join("")}\n`,
     },
   ];
+  if (p.youtube) files.push({ name: "youtube.txt", what: "For the description on YouTube: the chapters, and every source in the order it appears.", data: `${p.youtube}\n` });
   files.push({
     name: "cue-sheet.csv",
     what: gen.length ? `${gen.length} generated ${gen.length === 1 ? "picture" : "pictures"}: what, how and when.` : "Generated pictures — none in this film.",

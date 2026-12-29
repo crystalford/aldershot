@@ -122,6 +122,7 @@ import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
 import { aboutsFor, keepAbout, readAbout } from "./video-about.ts";
+import { youtubeWords } from "./film-youtube.ts";
 import { AGENT_VERSION, urlOfJob, fetchable, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, online, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, stillThere, queueRead, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { askReel, filmReel, filmReels, judgeShots, OldMachine, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
@@ -5227,7 +5228,9 @@ async function filmExport(c: Context<{ Bindings: Env }>) {
     sound: await latestFilmRender(c.env.DB, project.id, { ready: true }).then((r) => (r ? { lufs: r.lufs, truePeak: r.truePeak } : null)),
     music: await filmMusic(c.env.DB, project.id).then((m) => (m ? { name: m.name, durMs: m.durMs } : null)),
   };
-  return { project, film: now.film, now, parts, held: unread ? heldSays(unread) : null, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
+  const youtube = youtubeWords(parts.shots, now.finds, now.clips, now.abouts ?? new Map());
+  Object.assign(parts, { youtube: youtube.text });
+  return { project, youtube, film: now.film, now, parts, held: unread ? heldSays(unread) : null, files: filmPackage(project.title, plan.claim, now.film, parts, new Date()) };
 }
 
 /**
@@ -5263,7 +5266,7 @@ app.get("/p/:id/film/export", async (c) => {
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, render, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, youtube: x.youtube, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, render, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );
