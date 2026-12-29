@@ -164,6 +164,8 @@ export type JobType =
   | "score"
   | "pass"
   | "render"
+  /* A small copy of a film, to check before it is exported (src/film-check.ts). */
+  | "film-check"
   | "shorts"
   | "proxy"
   | "tts"

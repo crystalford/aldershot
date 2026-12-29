@@ -30,6 +30,7 @@
  */
 import { OVER_SAYS } from "./film-over.ts";
 import { toldSays } from "./film-told.ts";
+import { askCheck, checkSeen, type CheckAsk } from "./film-check.ts";
 import { askX, postsToRead, readPosts, type AskPost } from "./film-posts.ts";
 import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
@@ -69,7 +70,7 @@ export const INSTRUCTIONS = [
   "Only use links and times the person gave you or that you found and can point to. Never make one up: Aldershot shows every link as the person's own and unchecked.",
   "find_words finds every time something is said in the videos a film links to. Use it for exact quotes and their times instead of guessing.",
   "manual says everything Aldershot can do and what to write for each: editing moves like freezing somebody or matching faces across cuts, sound, music, rules. Read it when somebody asks what is possible, and before suggesting how a film could be cut better.",
-  "You can see a film: look_at_film shows twelve shots at a time by number, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
+  "You can see a film: look_at_film shows twelve shots at a time by number, check_film shows the same shots as they will come out and what is wrong with the sound, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
   "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
   "These tools can't delete, export, record, or run anything that costs money. For those, give the person the film's link.",
@@ -85,6 +86,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("list_films", "List films", "The person's films, newest first: each one's id, name, link, length and where it stands.", {}, [], false),
   def("get_film", "Read a film", "One film: where it stands, what to do next, whether its clips are in yet, and its whole script as it is now, with what is seen on each line.", { film_id: FILM_ID }, ["film_id"], false),
   def("look_at_film", "Look at a film", "A picture of twelve shots of a film as they are on screen, each with its number, and what is said and seen on each. Use the numbers with look_at_shot and change_shot. Look before changing what is seen, and again after.", { film_id: FILM_ID, from_shot: { type: "integer", minimum: 1, description: "The number of the first shot to show. 1 when it is left out." } }, ["film_id"], false),
+  def("check_film", "Check how a film came out", "The film as it will come out: a frame of twelve shots from a small copy of it, with their titles, words, rings and finish on them, and what is wrong with the sound of all of it: where nothing can be heard, where somebody is cut off, and where music covers a voice. The first call after a change starts the copy, which takes a few minutes; call it again for the answer. Do it once a round of changes is done, not after each one.", { film_id: FILM_ID, from_shot: { type: "integer", minimum: 1, description: "The number of the first shot to show. 1 when it is left out." } }, ["film_id"], false),
   def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one. Under a line with several clips, a few frames of each.", { film_id: FILM_ID, shot: SHOT, clip: { type: "integer", minimum: 1, description: "Under a line with several clips, which one to look at closer: 1 for the first. Optional." } }, ["film_id", "shot"], false),
   def("look_at_video", "Look at a video before using it", "Up to twenty-four frames of any YouTube video, spread across it or across a part of it, each with its time; and its name, channel, date, length and captions for that part. Nothing has to be in a film. Look at the whole of it first, then at the part that looks right, before putting a clip in a script. The person's own computer fetches YouTube's small preview pictures, so the first call asks and the next, a minute later, has them.", { url: str("The video's link."), from: str("Where to start looking, like 2:14. Optional."), to: str("Where to stop, like 3:00. Optional."), film_id: str("The film or collection it might be for. Optional.") }, ["url"], false),
   def("find_words", "Find every time words are said", "Every time a word or a phrase is said in the videos a film links to, with its time and the words round it: for a supercut, or for finding a quote. Their own computer reads the videos' captions, so the first time takes a few minutes; call it again for the rest. Works for a film or a collection.", { film_id: str("The project's id, from list_films."), words: str("The word or the phrase, as it is said."), videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the film links to." } }, ["film_id", "words"], false),
@@ -158,7 +160,7 @@ export function swapSays(s: SwapSeen): string {
 
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX()): McpServer {
+export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: CheckAsk) => Promise<void>) | null = null): McpServer {
   const link = (id: string) => `${origin}/p/${id}/film`;
   const film = async (a: Record<string, unknown>) => {
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
@@ -231,6 +233,19 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!f) return no(NO_FILM);
       const seen = seeFilm(await filmNow(db, f.project.id, f.plan), Number(a.from_shot) || 1), text = `Shots ${seen.first} to ${seen.last} of ${seen.of} in “${f.project.title || "Untitled"}”.${seen.last < seen.of ? ` For the next ones, from_shot ${seen.last + 1}.` : ""}\n${seen.lines.join("\n")}`;
       return shown(text, seen.tiles, f.project.id);
+    },
+    async check_film(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      if (!make) return no("A copy of the film can't be made just now. The film's own page plays it.");
+      const now = await filmNow(db, f.project.id, f.plan);
+      if (!shotsNow(now).length) return no("There is nothing in that film to look at yet.");
+      const got = await askCheck(db, userId, f.project.id, now, make);
+      if (got === "many") return no("That is as many copies as can be made in a day. look_at_film still shows what each shot has on it, and the film's own page plays it.");
+      const { check: c, is } = got;
+      if (c.state === "making") return say(`${got.missed ? `The last copy didn't finish: ${got.missed} Another is being tried; if it stops too, tell them that and leave it. ` : ""}A small copy of the film is being made${c.pct ? `, ${c.pct}% done` : ""}${c.of !== is && c.pct ? ". It is of the film before the last change; the next one will have it" : ""}. It takes about ${count(Math.max(1, Math.round(now.film.totalS / 150)), "minute")}. Call this again then.`);
+      const s = checkSeen(now, c, Number(a.from_shot) || 1), wrong = s.heard;
+      return shown([`Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, wrong === null ? "How it sounds couldn't be measured this time." : wrong.length ? `How it sounds, all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "How it sounds, all of it: nobody is cut off, nothing covers a voice, and there is no stretch with nothing to hear.", "This is measured from how loud it is. Whether the words are the right ones is in find_words and the script."].join("\n"), s.tiles, f.project.id);
     },
     async look_at_shot(a) {
       const f = await film(a);

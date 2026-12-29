@@ -56,7 +56,7 @@ import { tableEngine } from "./photo-table.ts";
 import { sceneEngine, type TimedScene } from "./scene.ts";
 import { filmScores, scoreEngine, type Score } from "./scene-score.ts";
 import { SCENE_FACES } from "./film-staged.ts";
-import { filmNow, getFilmPlan } from "./film-store.ts";
+import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
 import { advance, failJob, finishJob, startJob } from "./jobs.ts";
 import { Cancelled, encode, EncodeError, encoderFor, StillEncoding, type EncodeStatus } from "./encode.ts";
@@ -345,7 +345,10 @@ export interface FilmCut {
 
 export interface FilmRenderPlan {
   cuts: FilmCut[];
-  format: "mp4_1080";
+  /** A small copy, to check, is a third of the size (src/film-check.ts). */
+  format: "mp4_1080" | "mp4_360";
+  /** Asked for how loud it is, moment by moment, with its words alone and with everything (container/heard.mjs). */
+  hear?: true;
   aspect: "16:9";
   durationS: number;
   /** Your lines, in film time, on the shots the captions rule puts them on. */
@@ -630,6 +633,67 @@ export async function latestFilmRender(db: D1Database, projectId: string, opts: 
 }
 
 /**
+ * The film as the encoder is sent it: every picture read and set into its
+ * frames, and every file signed so it can read it. A picture or a file that
+ * can't be had is said, and nothing goes out without it. For a render, and
+ * for a small copy to check (src/film-check.ts), so the two are one film.
+ */
+export async function filmForEncoder(env: Env, projectId: string, now: FilmNow, shots: PlayShot[]): Promise<{ problem: string } | { built: FilmRenderPlan; plan: FilmRenderPlan }> {
+  /* Every generated picture in the film, read once and set into its frames. One that can't be read stops the render: a film that plays a picture mustn't go out without it. */
+  const pictures: Record<string, string> = {};
+  /* A montage's video cuts aren't pictures to read: their files are signed below, as a clip's is. */
+  for (const path of new Set(shots.flatMap((s) => s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {
+    const uri = await pictureUri(env, path);
+    if (!uri) return { problem: "Couldn't read one of the film's pictures." };
+    pictures[path] = uri;
+  }
+  /* And the depth of every still whose camera needs it, the same way and as loudly: a shot that plays with parallax mustn't go out pushed in because a file went missing. */
+  for (const path of new Set(shots.map((s) => (s.scene ? null : s.depth)).filter((p): p is string => Boolean(p)))) {
+    const uri = await pictureUri(env, path);
+    if (!uri) return { problem: "Couldn't read the depth of one of the film's generated pictures." };
+    pictures[path] = uri;
+  }
+  /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
+  const track = await filmMusic(env.DB, projectId);
+  const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
+
+  const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
+  const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
+  if (built.cuts.some((c, i) => c.voiceKey && !voiceUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
+  const clipUrls = await Promise.all(built.cuts.map((c) => (c.clipKey ? sign(c.clipKey) : null)));
+  if (built.cuts.some((c, i) => c.clipKey && !clipUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
+  /* A montage's videos, each signed as a clip is. */
+  const montageUrls = await Promise.all(built.cuts.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));
+  if (built.cuts.some((c, i) => c.montageClips?.pieces.some((p, k) => p && !montageUrls[i]?.[k]))) return { problem: "Couldn't give the encoder a way to read one of the montage's videos." };
+  /* A take over its shot's picture, signed as a clip is. */
+  const insetUrls = await Promise.all(built.cuts.map((c) => (c.inset ? sign(c.inset.key) : null)));
+  if (built.cuts.some((c, i) => c.inset && !insetUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
+  /* The clip a title dissolves out of. */
+  const mixUrls = await Promise.all(built.cuts.map((c) => (c.mix ? sign(c.mix.key) : null)));
+  if (built.cuts.some((c, i) => c.mix && !mixUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
+  /* Whoever is cut out of a clip. */
+  const cutUrls = await Promise.all(built.cuts.map((c) => (c.cutout ? sign(c.cutout.key) : null)));
+  if (built.cuts.some((c, i) => c.cutout && !cutUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
+  /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
+  const musicUrl = track ? await sign(track.key) : null;
+  if (track && !musicUrl) return { problem: "Couldn't give the encoder a way to read the film's music." };
+  const plan = {
+    ...built,
+    cuts: built.cuts.map((c, i) => ({
+      ...c,
+      ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
+      ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}),
+      ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
+      ...(c.inset ? { inset: { ...c.inset, url: insetUrls[i] as string } } : {}),
+      ...(c.mix ? { mix: { ...c.mix, url: mixUrls[i] as string } } : {}),
+      ...(c.cutout ? { cutout: { ...c.cutout, url: cutUrls[i] as string } } : {}),
+    })),
+    ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}),
+  };
+  return { built, plan };
+}
+
+/**
  * The job: the film as it stands when the job runs, drawn and sent to the
  * encoder, the file kept in storage beside the cut's renders. Every failure
  * says what failed and is metered, as a cut's render is.
@@ -676,57 +740,9 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     /* What the film is at this moment, kept on the render: the film moves on, and the list of renders says what each one was (filmRenders). */
     const stood = filmStands(now.film);
     await env.DB.prepare(`UPDATE renders SET made=?, shots=?, recorded=?, lines=? WHERE id=?`).bind(stood.made, stood.shots, stood.recorded, stood.lines, renderId).run();
-    /* Every generated picture in the film, read once and set into its frames. One that can't be read stops the render: a film that plays a picture mustn't go out without it. */
-    const pictures: Record<string, string> = {};
-    /* A montage's video cuts aren't pictures to read: their files are signed below, as a clip's is. */
-    for (const path of new Set(shots.flatMap((s) => s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {
-      const uri = await pictureUri(env, path);
-      if (!uri) return void (await fail("Couldn't read one of the film's pictures."));
-      pictures[path] = uri;
-    }
-    /* And the depth of every still whose camera needs it, the same way and as loudly: a shot that plays with parallax mustn't go out pushed in because a file went missing. */
-    for (const path of new Set(shots.map((s) => (s.scene ? null : s.depth)).filter((p): p is string => Boolean(p)))) {
-      const uri = await pictureUri(env, path);
-      if (!uri) return void (await fail("Couldn't read the depth of one of the film's generated pictures."));
-      pictures[path] = uri;
-    }
-    /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
-    const track = await filmMusic(env.DB, opts.projectId);
-    const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
-
-    const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
-    const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
-    if (built.cuts.some((c, i) => c.voiceKey && !voiceUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
-    const clipUrls = await Promise.all(built.cuts.map((c) => (c.clipKey ? sign(c.clipKey) : null)));
-    if (built.cuts.some((c, i) => c.clipKey && !clipUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
-    /* A montage's videos, each signed as a clip is. */
-    const montageUrls = await Promise.all(built.cuts.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));
-    if (built.cuts.some((c, i) => c.montageClips?.pieces.some((p, k) => p && !montageUrls[i]?.[k]))) return void (await fail("Couldn't give the encoder a way to read one of the montage's videos."));
-    /* A take over its shot's picture, signed as a clip is. */
-    const insetUrls = await Promise.all(built.cuts.map((c) => (c.inset ? sign(c.inset.key) : null)));
-    if (built.cuts.some((c, i) => c.inset && !insetUrls[i])) return void (await fail("Couldn't give the encoder a way to read your recording."));
-    /* The clip a title dissolves out of. */
-    const mixUrls = await Promise.all(built.cuts.map((c) => (c.mix ? sign(c.mix.key) : null)));
-    if (built.cuts.some((c, i) => c.mix && !mixUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
-    /* Whoever is cut out of a clip. */
-    const cutUrls = await Promise.all(built.cuts.map((c) => (c.cutout ? sign(c.cutout.key) : null)));
-    if (built.cuts.some((c, i) => c.cutout && !cutUrls[i])) return void (await fail("Couldn't give the encoder a way to read one of your clips."));
-    /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
-    const musicUrl = track ? await sign(track.key) : null;
-    if (track && !musicUrl) return void (await fail("Couldn't give the encoder a way to read the film's music."));
-    const withUrls = {
-      ...built,
-      cuts: built.cuts.map((c, i) => ({
-        ...c,
-        ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
-        ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}),
-        ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
-        ...(c.inset ? { inset: { ...c.inset, url: insetUrls[i] as string } } : {}),
-        ...(c.mix ? { mix: { ...c.mix, url: mixUrls[i] as string } } : {}),
-        ...(c.cutout ? { cutout: { ...c.cutout, url: cutUrls[i] as string } } : {}),
-      })),
-      ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}),
-    };
+    const made = await filmForEncoder(env, opts.projectId, now, shots);
+    if ("problem" in made) return void (await fail(made.problem));
+    const { built, plan: withUrls } = made;
 
     await env.DB.prepare(`UPDATE renders SET duration_s=? WHERE id=?`).bind(Math.max(1, Math.round(fileS(built))), renderId).run();
     const encoder = encoderFor(env, `render-${renderId}`);

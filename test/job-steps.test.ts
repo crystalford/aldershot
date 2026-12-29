@@ -200,6 +200,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   scene: { in: "src/scene-write.ts" },
   "film-draw": { in: "src/film-drawings.ts" },
   "film-render": { in: "src/film-render.ts" },
+  "film-check": { in: "src/film-check.ts" },
   sound: { in: "src/moment-sound.ts" },
   take: { quick: "one recorded line, checked against its words: seconds" },
   "film-take": { quick: "one recorded line, checked against its words: seconds" },

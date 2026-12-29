@@ -41,6 +41,7 @@ import { shotMeter, FPS as SHOT_FPS, W as SHOT_W, H as SHOT_H } from "./shots.mj
 import { enhanceArgs, gainFor, loudnessIn, VOICE_CLEAN, VOICE_PLAIN, voiceAsk, voiceFilter, voiceMeasure, whyFailed } from "./voice.mjs";
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
+import { endIn, HEARD_HZ, heardIn } from "./heard.mjs";
 import { cropX, pan, track } from "./follow.mjs";
 import { holdFilter } from "./hold.mjs";
 
@@ -427,7 +428,7 @@ function render(plan, res) {
    * The long edge comes from the format; the short edge from the aspect. Both
    * are forced even, because h264 will not encode an odd dimension.
    */
-  const LONG = { mp4_720: 1280, mp4_1080: 1920, mp4_4k: 3840 };
+  const LONG = { mp4_360: 640, mp4_720: 1280, mp4_1080: 1920, mp4_4k: 3840 };
   const RATIO = { "9:16": 9 / 16, "1:1": 1, "4:5": 4 / 5, "16:9": 16 / 9 };
   const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 
@@ -1746,6 +1747,15 @@ function render(plan, res) {
         ]);
       }
 
+      /* How loud the words are, before anything is laid under them, for a copy made to be checked (src/film-check.ts). One that can't be measured is said as not measured. */
+      const said = plan.hear ? await heardIn(outPath).catch(() => null) : null, ends = [];
+      if (said) for (let k = 0; k < cuts.length; k += 4) await Promise.all(cuts.slice(k, k + 4).map(async (c, j) => {
+        if (!c.clip || !c.clip.sound || !c.url) return;
+        const from = Math.max(0, Number(c.clip.from) || 0), stops = Math.max(0.1, c.end_s - c.start_s), to = c.clip.heard && Number(c.clip.heard.to) > 0 ? Math.min(stops, Number(c.clip.heard.to)) : stops;
+        const e = await endIn(at(c.url), from, Math.min(from + to, Number(c.clip.till) > from ? Number(c.clip.till) : Infinity)).catch(() => null);
+        if (e) ends.push({ cut: k + j, ...e });
+      }));
+
       /*
        * THE FILM'S MUSIC, laid under the finished timeline (src/film-music.ts).
        *
@@ -2042,6 +2052,9 @@ function render(plan, res) {
         await rename(looped, outPath);
       }
 
+      /* And how loud all of it is together. */
+      if (said) job.heard = await heardIn(outPath).then((all) => ({ hz: HEARD_HZ, said, all, ends })).catch(() => null);
+
       /* The source copies and the parts are dead weight now, and the disk is
          shared with whatever else this instance is asked to do. */
       await Promise.all(
@@ -2145,6 +2158,7 @@ function renderStatus(id, res) {
     total: job.total,
     error: job.error,
     ready: Boolean(job.outPath),
+    ...(job.outPath && job.heard ? { heard: job.heard } : {}),
   }));
 }
 

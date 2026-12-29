@@ -1605,12 +1605,9 @@ Left, seen and not changed:
 ## From the chat that cuts the owner's films (28 Dec 2026)
 
 A list it wrote after using the connector on two long films. What was wrong or
-missing and small is decision 150, seeing a video first is 152, and every move
-from the script is 153. The rest, in the order to build it:
+missing and small is decision 150, seeing a video first is 152, every move
+from the script is 153, and a copy to check is 154. The rest, in the order to build it:
 
-- **A preview it can check.** Finished frames, with title cards, posts, the
-  finish and the moves on them, and a plain reading of the sound: where it is
-  silent, where somebody is cut off, where music covers a voice.
 - **A time-lapse maker.** A channel and "one a month": a clear, straight face
   from each, the eyes matched, and a grid to swap a bad one.
 - **Footage somebody else edited.** Sudden changes of picture, added words and

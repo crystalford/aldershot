@@ -146,7 +146,7 @@ test("the render: the clip's file for the encoder to play, what sits on top of i
   /* The file is signed into the cut's url, and a clip that can't be signed stops the render with a sentence. */
   const job = readFileSync("src/film-render.ts", "utf8");
   assert.match(job, /const clipUrls = await Promise\.all\(built\.cuts\.map\(\(c\) => \(c\.clipKey \? sign\(c\.clipKey\) : null\)\)\);/);
-  assert.match(job, /if \(built\.cuts\.some\(\(c, i\) => c\.clipKey && !clipUrls\[i\]\)\) return void \(await fail\("Couldn't give the encoder a way to read one of your clips\."\)\);/);
+  assert.match(job, /if \(built\.cuts\.some\(\(c, i\) => c\.clipKey && !clipUrls\[i\]\)\) return \{ problem: "Couldn't give the encoder a way to read one of your clips\." \};/);
   assert.match(job, /\.\.\.\(clipUrls\[i\] \? \{ url: clipUrls\[i\] as string \} : \{\}\)/);
 });
 

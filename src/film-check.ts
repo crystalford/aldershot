@@ -1,0 +1,205 @@
+/**
+ * THE FILM AS IT WILL COME OUT, SEEN AND HEARD BEFORE IT IS MADE (decision
+ * 154; third on the list from the session that cuts the owner's films).
+ *
+ * A chat could see the clips a film is made of, and never the film: a title
+ * nobody could read, a ring in the wrong place or a quote cut off in the
+ * middle of a word was found by the person, after an export. This makes a
+ * small copy of the whole film, the way an export makes the real one, so the
+ * two can't differ, and says what is in it.
+ *
+ * WHAT IS SEEN is a frame of each shot from that copy, at the moment most of
+ * what is on it is on: titles, words, rings, the finish.
+ *
+ * WHAT IS HEARD is measured and never guessed. The encoder says how loud the
+ * file is twenty times a second, with only its words in it and finished
+ * (container/heard.mjs), and three things are read from the two: where there
+ * is next to nothing to hear and nobody asked for quiet; where somebody in a
+ * clip is still talking when it stops; and where what is under a voice is
+ * nearly as loud as it is. Nothing here has listened to the words, and it
+ * says so.
+ *
+ * ONE COPY FOR ONE FILM. It is kept by what the film was, so asking again
+ * costs nothing until something changes, and the one before is let go.
+ */
+import { Cancelled, encode, EncodeError, encoderFor, StillEncoding } from "./encode.ts";
+import type { Env } from "./env.ts";
+import { filmMusic } from "./film-music.ts";
+import { shotsNow, type PlayShot } from "./film-player.ts";
+import { fileS, FILM_RENDER_DEADLINE_MS, filmForEncoder, HAND_OFF_MS } from "./film-render.ts";
+import { numbered, TILES_MOST, type Tile } from "./film-see.ts";
+import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
+import { ulid } from "./id.ts";
+import { advance, createJob, failJob, finishJob, startJob } from "./jobs.ts";
+import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
+import { putFromResponse } from "./r2stream.ts";
+import { fmt } from "./rules.ts";
+import { meter } from "./usage.ts";
+
+// ── what is heard ───────────────────────────────────────────────────────
+
+/** How loud the file is, `hz` times a second, in decibels under full: its words alone, and all of it. */
+export interface Heard { hz: number; said: number[]; all: number[]; /** For each shot somebody in a clip is heard on, by its place in the film: how loud they are, just before it stops, and in the fifth of a second their recording goes on after it. */ ends: Array<{ cut: number; loud: number; before: number; after: number }> }
+export function heardOf(v: unknown): Heard | null {
+  const o = v as Heard | null, list = (x: unknown): boolean => Array.isArray(x) && x.length > 0 && x.length <= 400_000 && x.every((n) => typeof n === "number" && Number.isFinite(n) && n <= 6 && n >= -120);
+  return o && typeof o === "object" && Number.isInteger(o.hz) && o.hz >= 5 && o.hz <= 100 && list(o.said) && list(o.all) ? { hz: o.hz, said: o.said, all: o.all, ends: (Array.isArray(o.ends) ? o.ends : []).filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))) } : null;
+}
+
+/** Under this there is next to nothing to hear: the hum the house look puts under a film is quieter. */
+export const QUIET_DB = -38;
+/** For this long, before it is said. */
+export const QUIET_S = 2;
+/** Somebody still talking: this near to how loud they have been, both just before their clip stops and in their recording just after (container/heard.mjs has what this was tried on). */
+export const STILL_DB = 7;
+/** How much louder the film is than its words alone while somebody talks, before what is under them is said to cover them: at a decibel it is six under them, where it is worked at to be followed. */
+export const COVER_DB = 1;
+
+export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "covered"; text: string }
+const db = (l: number[]): number => (l.length ? 10 * Math.log10(l.reduce((k, x) => k + 10 ** (x / 10), 0) / l.length) : -Infinity);
+const loud = (l: number[]): number => [...l].sort((a, b) => b - a)[Math.floor(l.length * 0.3)] ?? -Infinity;
+/** Whoever is heard on it: somebody in its clip, or the person's own recording. */
+const talks = (s: PlayShot): boolean => Boolean(s.clip?.sound || s.sound.take);
+/** Quiet because it was asked for, or because its line isn't recorded yet, which the film says already. */
+const meant = (s: PlayShot): boolean => s.sound.mode === "silence" || s.look === "credits" || Boolean(s.clip?.linger) || (s.sound.mode === "vo" && !s.sound.take);
+
+/** What is wrong with the sound of a film, by what was measured of it. `placed` is the shots whose clip stops on a word that was found, which don't stop in the middle of one; `words` what is said on each. */
+export function heardFindings(shots: ReadonlyArray<PlayShot>, h: Heard, placed: ReadonlySet<string> = new Set(), lines: ReadonlyMap<string, string> = new Map()): HeardFinding[] {
+  const out: HeardFinding[] = [], at = (t: number): number => Math.max(0, Math.round(t * h.hz)), ref = (s: PlayShot): string => `${s.section}:${s.shot - 1}`;
+  const whose = (s: PlayShot): string => { const t = (lines.get(ref(s)) || s.sound.text || s.what || "").replace(/\s+/g, " ").replace(/^["“\s]+|["”\s]+$/g, ""); return `“${t.length > 60 ? `${t.slice(0, 59).trimEnd()}…` : t}”`; };
+  /* Next to nothing to hear: a run of it, from the shot it starts in, where nobody asked for one. */
+  const all = h.all.map((x, k) => { const t = k / h.hz, s = shots.find((y) => t >= y.startS && t < y.startS + y.dur); return x < QUIET_DB && s && !meant(s) ? s : null; });
+  for (let k = 0; k < all.length; k++) {
+    if (!all[k]) continue;
+    let e = k;
+    while (e < all.length && all[e]) e++;
+    if ((e - k) / h.hz >= QUIET_S) out.push({ ref: ref(/* The shot most of it is in. */ all[Math.floor((k + e) / 2)]!), startS: k / h.hz, kind: "quiet", text: `Nothing can be heard for ${Math.round(((e - k) / h.hz) * 10) / 10} seconds from ${fmt(k / h.hz)}.` });
+    k = e;
+  }
+  /* The recording goes on talking past where the clip stops, and nobody asked for it to stop there on a word. */
+  for (const e of h.ends) {
+    const s = shots[e.cut], next = shots[e.cut + 1];
+    if (!s?.clip?.sound || placed.has(ref(s)) || e.loud < QUIET_DB - 10) continue;
+    /* The next shot is the same clip going on. */
+    if (next?.clip?.sound && next.clip.src === s.clip.src && Math.abs(next.clip.fromS - (s.clip.fromS + s.dur)) < 0.15) continue;
+    if (Math.min(e.before, e.after) > e.loud - STILL_DB) out.push({ ref: ref(s), startS: s.startS, kind: "cut-off", text: `${whose(s)} stops at ${fmt(s.startS + s.dur)} while they are still talking. It may be in the middle of a word.` });
+  }
+  shots.forEach((s) => {
+    if (!talks(s)) return;
+    const a = at(s.startS), b = at(s.startS + s.dur), said = h.said.slice(a, b), both = h.all.slice(a, b);
+    if (said.length < h.hz / 2 || both.length !== said.length) return;
+    const top = loud(said);
+    /* Too quiet to be anybody. */
+    if (top < QUIET_DB) return;
+    const words = said.map((x, i) => i).filter((i) => said[i] > top - 6), more = db(words.map((i) => both[i])) - db(words.map((i) => said[i]));
+    if (more > COVER_DB) out.push({ ref: ref(s), startS: s.startS, kind: "covered", text: `What is under ${whose(s)} at ${fmt(s.startS)} is nearly as loud as the voice.` });
+  });
+  return out.sort((x, y) => x.startS - y.startS);
+}
+
+// ── what is seen ────────────────────────────────────────────────────────
+
+/** When in a shot the most of what is on it is on: after the last of its words or rings comes up, while they all are. Otherwise the middle, or where a section's name is up on its first shot. */
+export function seenAt(s: PlayShot, chapter = false): number {
+  const on = [...(s.notes ?? []), ...(s.marks ?? []).filter((m) => m.shape !== "sweep")].map((x) => ({ at: x.at, till: x.till })), last = Math.max(0, s.dur - 0.1);
+  if (on.length) { const up = Math.max(...on.map((x) => x.at)), off = Math.min(...on.filter((x) => x.till > up).map((x) => x.till), s.dur); return Math.max(0, Math.min(last, up + Math.min(0.9, (off - up) / 2))); }
+  return chapter && s.dur > 1.6 ? Math.min(last, 1.4) : Math.min(last, s.dur * 0.6);
+}
+
+// ── the copy ────────────────────────────────────────────────────────────
+
+export interface FilmCheck { id: string; of: string; state: "making" | "ready" | "failed"; key: string | null; pct: number; stage: string | null; heard: Heard | null; error: string | null; at: number }
+/** Longer than a copy can take, so whatever was making it is gone. */
+const LOST_MS = FILM_RENDER_DEADLINE_MS + 10 * 60 * 1000;
+/** How many copies one person can have made in a day: each is a few minutes of a machine. */
+export const CHECKS_A_DAY = 30;
+
+/** What the film is, as far as the copy goes: everything it is made from. */
+export async function filmIs(db_: D1Database, projectId: string, now: FilmNow): Promise<string> {
+  const track = await filmMusic(db_, projectId), said = JSON.stringify([shotsNow(now), now.wide, track?.key ?? null]);
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(said)))].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+export async function latestCheck(d: D1Database, projectId: string, now = Date.now()): Promise<FilmCheck | null> {
+  const r = await d.prepare("SELECT c.id, c.of_film, c.state, c.r2_key, c.heard, c.error, c.created_at, j.state AS job, j.pct, j.stage_label AS stage, j.error AS why FROM film_checks c LEFT JOIN jobs j ON j.ref_id = c.id AND j.type = 'film-check' WHERE c.project_id = ? ORDER BY c.created_at DESC, c.id DESC LIMIT 1").bind(projectId).first<{ id: string; of_film: string; state: FilmCheck["state"]; r2_key: string | null; heard: string | null; error: string | null; created_at: number; job: string | null; pct: number | null; stage: string | null; why: string | null }>();
+  if (!r) return null;
+  /* A job that was refused or given up on says why, and the copy it was for won't come. */
+  const lost = r.state === "making" && (r.job === "failed" || now - r.created_at > LOST_MS);
+  let heard: Heard | null = null;
+  try { heard = heardOf(JSON.parse(r.heard ?? "null")); } catch { heard = null; }
+  return { id: r.id, of: r.of_film, state: lost ? "failed" : r.state, key: r.r2_key, pct: r.pct ?? 0, stage: r.stage, heard, error: lost ? r.why ?? "It stopped before it finished." : r.error, at: r.created_at };
+}
+
+export interface CheckAsk { type: "film-check"; jobId: string; checkId: string; userId: string; projectId: string; encodeId?: string; since?: number }
+/** A copy of the film as it is now: the one there is, the one being made, or a new one asked for. "many" where they have had as many as a day has. */
+export async function askCheck(d: D1Database, userId: string, projectId: string, film: FilmNow, send: (m: CheckAsk) => Promise<void>, now = Date.now()): Promise<{ check: FilmCheck; is: string; /** Why the last one didn't come, where this is another go at it. */ missed?: string } | "many"> {
+  const is = await filmIs(d, projectId, film), had = await latestCheck(d, projectId, now);
+  if (had && ((had.of === is && had.state !== "failed") || had.state === "making")) return { check: had, is };
+  const today = await d.prepare("SELECT COUNT(*) AS n FROM film_checks WHERE user_id = ? AND created_at > ?").bind(userId, now - 86_400_000).first<{ n: number }>();
+  if (Number(today?.n ?? 0) >= CHECKS_A_DAY) return "many";
+  const id = ulid(now);
+  await d.prepare("INSERT INTO film_checks (id, project_id, user_id, of_film, state, created_at) VALUES (?, ?, ?, ?, 'making', ?)").bind(id, projectId, userId, is, now).run();
+  const job = await createJob(d, { user_id: userId, type: "film-check", ref_id: id });
+  await send({ type: "film-check", jobId: job.id, checkId: id, userId, projectId });
+  return { check: { id, of: is, state: "making", key: null, pct: 0, stage: null, heard: null, error: null, at: now }, is, ...(had?.state === "failed" && had.of === is && had.error ? { missed: had.error } : {}) };
+}
+
+/** The job: a small copy of the film as it stands, made the way an export is. Still going after as long as one job may wait, it says so, to be taken on (src/encode.ts, StillEncoding). */
+export async function runFilmCheck(env: Env, m: CheckAsk): Promise<{ encodeId: string; since: number } | void> {
+  const since = m.since ?? Date.now(), t0 = Date.now(), set = (sql: string, ...v: unknown[]) => env.DB.prepare(`UPDATE film_checks SET ${sql} WHERE id = ?`).bind(...v, m.checkId).run();
+  const fail = async (why: string): Promise<void> => {
+    await set("state = 'failed', error = ?", why);
+    await failJob(env.DB, m.jobId, why);
+    await meter(env.DB, { user_id: m.userId, job_id: m.jobId, job_type: "film-check", cpu_ms: Date.now() - t0, outcome: "failed" }).catch(() => undefined);
+  };
+  try {
+    const row = await env.DB.prepare("SELECT state FROM film_checks WHERE id = ? AND user_id = ? AND project_id = ?").bind(m.checkId, m.userId, m.projectId).first<{ state: string }>();
+    if (row?.state !== "making") return;
+    const encoder = encoderFor(env, `check-${m.checkId}`);
+    if (!encoder) return void (await fail("The machine that makes it isn't running."));
+    await startJob(env.DB, m.jobId, "drawing the shots");
+    let plan: unknown = null, promised = 0;
+    if (!m.encodeId) {
+      const stored = await getFilmPlan(env.DB, m.projectId), now = stored ? await filmNow(env.DB, m.projectId, stored) : null, shots = now ? shotsNow(now) : [];
+      if (!now || !shots.length) return void (await fail("There's nothing in the film to look at yet."));
+      const made = await filmForEncoder(env, m.projectId, now, shots);
+      if ("problem" in made) return void (await fail(made.problem));
+      /* What it turned out to be a copy of, since the film may have moved on while this waited its turn. */
+      await set("of_film = ?", await filmIs(env.DB, m.projectId, now));
+      plan = { ...made.plan, format: "mp4_360", hear: true };
+      promised = fileS(made.built);
+    }
+    let heard: Heard | null = null;
+    const gone = async (): Promise<boolean> => (await env.DB.prepare("SELECT state FROM film_checks WHERE id = ?").bind(m.checkId).first<{ state: string }>())?.state !== "making";
+    const res = await encode(encoder, plan, { deadlineMs: FILM_RENDER_DEADLINE_MS, since, handOffMs: HAND_OFF_MS, cancelled: gone, ...(m.encodeId ? { resume: m.encodeId } : {}), onProgress: (st) => advance(env.DB, m.jobId, 5 + st.pct * 0.9, st.stage), onReady: (st) => { heard = heardOf(st.heard); } });
+    const key = `u/${m.userId}/films/${m.projectId}/checks/${m.checkId}.mp4`, size = await putFromResponse(env.MEDIA, key, res, { contentType: "video/mp4" });
+    await set("state = 'ready', r2_key = ?, duration_s = ?, heard = ?, error = NULL", key, Number(res.headers.get("x-duration-s")) || promised, heard ? JSON.stringify(heard) : null);
+    await meter(env.DB, { user_id: m.userId, job_id: m.jobId, job_type: "film-check", cpu_ms: Date.now() - since, bytes_stored: size, outcome: "found" }).catch(() => undefined);
+    await finishJob(env.DB, m.jobId);
+    await onlyThis(env, m.projectId, m.checkId);
+  } catch (e) {
+    if (e instanceof StillEncoding) return { encodeId: e.id, since };
+    if (e instanceof Cancelled) return;
+    await fail(e instanceof EncodeError ? plainWhy(e, RENDER_FAILED, `film check ${m.checkId}`) : plainWhy(e, "It stopped before it finished.", `film check ${m.checkId}`));
+  }
+}
+
+/** The copies before this one, let go with their files: a copy is of the film as it was, and it can be made again. The rows stay a day, to be counted. */
+async function onlyThis(env: Pick<Env, "DB" | "MEDIA">, projectId: string, id: string): Promise<void> {
+  const { results } = await env.DB.prepare("SELECT id, r2_key FROM film_checks WHERE project_id = ? AND id <> ? AND r2_key IS NOT NULL").bind(projectId, id).all<{ id: string; r2_key: string }>();
+  for (const r of results ?? []) await env.MEDIA.delete(r.r2_key).catch(() => undefined);
+  await env.DB.prepare("UPDATE film_checks SET r2_key = NULL, heard = NULL WHERE project_id = ? AND id <> ? AND r2_key IS NOT NULL").bind(projectId, id).run();
+  await env.DB.prepare("DELETE FROM film_checks WHERE project_id = ? AND id <> ? AND created_at < ?").bind(projectId, id, Date.now() - 86_400_000).run();
+}
+
+/** The shots whose clip stops on the last word that was found in it. */
+export const placedIn = (now: FilmNow): Set<string> => new Set(now.clips.filter((c) => c.words && !c.unheard).map((c) => `${c.ref.section}:${c.ref.i}`));
+
+/** A dozen frames of the copy from this shot on, and everything that is wrong with how all of it sounds. */
+export function checkSeen(now: FilmNow, c: FilmCheck, from: number): { tiles: Tile[]; first: number; last: number; of: number; heard: Array<HeardFinding & { n: number }> | null } {
+  const all = numbered(now), first = Math.max(1, Math.min(all.length, Math.round(from) || 1)), some = all.slice(first - 1, first - 1 + TILES_MOST), n = new Map(all.map((x) => [`${x.section}:${x.i}`, x.n]));
+  return {
+    tiles: some.map((x) => { const at = x.play ? x.play.startS + seenAt(x.play, now.wide.house && x.i === 0) : 0; return { key: x.play ? c.key : null, at, label: `Shot ${x.n}, ${fmt(at)}` }; }),
+    first, last: some.at(-1)?.n ?? first, of: all.length,
+    heard: c.heard ? heardFindings(shotsNow(now), c.heard, placedIn(now), new Map(now.film.sections.flatMap((s) => s.blocks.map((b, i): [string, string] => [`${s.id}:${i}`, b.sound.under ?? b.sound.text ?? ""])))).map((f) => ({ ...f, n: n.get(f.ref) ?? 0 })) : null,
+  };
+}

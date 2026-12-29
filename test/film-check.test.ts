@@ -1,0 +1,207 @@
+/**
+ * THE FILM AS IT WILL COME OUT (decision 154).
+ *
+ * Acceptance in the person's terms: before I export, I'm told where nothing
+ * can be heard, where somebody is cut off and where music covers a voice, by
+ * the shot it is in; I'm not told of a quiet I asked for; and a chat sees
+ * each shot as it will come out, with its words on it.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { connectServer } from "../src/connect-tools.ts";
+import { askCheck, CHECKS_A_DAY, checkSeen, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
+import { filmStamp, filmWaiting } from "../src/film-live.ts";
+import type { PlayShot } from "../src/film-player.ts";
+import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
+import { failJob } from "../src/jobs.ts";
+import { CHECK_GOOD, CHECK_OLD, renderFilmExport, type CheckSeen } from "../src/ui/pages/film-export.ts";
+import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
+
+const HZ = 20, V = "https://www.youtube.com/watch?v=vote0000000";
+/** A shot of five seconds, the k-th of a film of them. */
+const shot = (k: number, o: Record<string, unknown> = {}): PlayShot => ({ section: "s1", shot: k + 1, startS: k * 5, dur: 5, look: "clip", what: "A street", sound: { mode: "breathe", text: "" }, ...o }) as unknown as PlayShot;
+const him = (o: Record<string, unknown> = {}): Record<string, unknown> => ({ clip: { src: "/media/him.mp4", fromS: 10, sound: true, ...o }, sound: { mode: "sync", text: "I never said that." } });
+const film = (said: number[], all: number[], ends: Heard["ends"] = []): Heard => ({ hz: HZ, said: said.flatMap((x) => Array(5 * HZ).fill(x)), all: all.flatMap((x) => Array(5 * HZ).fill(x)), ends });
+const kinds = (shots: PlayShot[], h: Heard, placed?: Set<string>): string[] => heardFindings(shots, h, placed).map((f) => `${f.ref} ${f.kind}`);
+
+test("ACCEPTANCE: a stretch with nothing to hear is said, and one that was asked for isn't", () => {
+  assert.deepEqual(kinds([shot(0), shot(1), shot(2)], film([-90, -90, -90], [-20, -80, -20])), ["s1:1 quiet"]);
+  assert.match(heardFindings([shot(0), shot(1)], film([-90, -90], [-20, -80]))[0].text, /^Nothing can be heard for 5 seconds from 0:05\.$/);
+  /* The hum the house look puts under a film is not something to hear. */
+  assert.deepEqual(kinds([shot(0)], film([-90], [-42])), ["s1:0 quiet"]);
+  const quiet = [shot(0, { sound: { mode: "silence", text: "" } }), shot(1, { sound: { mode: "vo", text: "Not recorded yet." } }), shot(2, { look: "credits" }), shot(3, him({ linger: true }))];
+  assert.deepEqual(kinds(quiet, film([-90, -90, -90, -90], [-90, -90, -90, -90])), []);
+  /* And a breath between two people is not one. */
+  const h = film([-90, -90], [-20, -20]);
+  h.all.fill(-80, 95, 95 + 1.5 * HZ);
+  assert.deepEqual(kinds([shot(0), shot(1)], h), []);
+  h.all.fill(-80, 70, 70 + 2.5 * HZ);
+  assert.deepEqual(kinds([shot(0), shot(1)], h), ["s1:0 quiet"], "from where it starts to where it ends, once");
+});
+
+test("ACCEPTANCE: somebody still talking when their clip stops is said, by what they were saying", () => {
+  const on = [{ cut: 0, loud: -20, before: -22, after: -24 }], shots = [shot(0, him()), shot(1)], h = film([-20, -90], [-20, -25], on);
+  assert.deepEqual(kinds(shots, h), ["s1:0 cut-off"]);
+  assert.match(heardFindings(shots, h)[0].text, /^“I never said that\.” stops at 0:05 while they are still talking\./);
+  assert.match(heardFindings(shots, h, new Set(), new Map([["s1:0", "The whole of it."]]))[0].text, /^“The whole of it\.”/);
+  for (const e of [{ before: -40, after: -22 }, { before: -22, after: -40 }]) assert.deepEqual(kinds(shots, film([-20, -90], [-20, -25], [{ cut: 0, loud: -20, ...e }])), [], "a pause either side of where it stops");
+  assert.deepEqual(kinds(shots, h, new Set(["s1:0"])), [], "it stops on a word that was found");
+  const goes = [shot(0, him()), shot(1, him({ fromS: 15 }))];
+  assert.deepEqual(kinds(goes, film([-20, -20], [-20, -20], on)), [], "the next shot is the same clip going on");
+  assert.deepEqual(kinds([shot(0, him()), shot(1, him({ fromS: 40 }))], film([-20, -20], [-20, -20], on)), ["s1:0 cut-off"], "another part of it isn't");
+});
+
+test("ACCEPTANCE: what is under a voice is said where it is nearly as loud, and not where it is under it", () => {
+  const take = shot(0, { sound: { mode: "vo", text: "And then he left.", take: "/media/t.webm" } });
+  /* Two as loud as each other are three louder together. */
+  assert.deepEqual(kinds([take], film([-20], [-17])), ["s1:0 covered"]);
+  assert.deepEqual(kinds([take], film([-20], [-19.8])), []);
+  assert.deepEqual(kinds([shot(0, him())], film([-20], [-17])), ["s1:0 covered"]);
+  assert.deepEqual(kinds([shot(0)], film([-90], [-10])), [], "music with nobody talking");
+  /* Judged where they talk, and not in the pauses, where the music comes up to be heard. */
+  const h = film([-20], [-19.8]);
+  for (let i = 0; i < 40; i++) { h.said[i] = -60; h.all[i] = -22; }
+  assert.deepEqual(kinds([take], h), []);
+});
+
+test("what a machine says is read by its shape, and anything else is not measured", () => {
+  const good = film([-20], [-20], [{ cut: 0, loud: -20, before: -20, after: -20 }]);
+  assert.deepEqual(heardOf(JSON.parse(JSON.stringify(good))), good);
+  for (const v of [null, {}, { ...good, hz: 0 }, { ...good, said: [] }, { ...good, all: ["loud"] }, { ...good, said: [Infinity] }]) assert.equal(heardOf(v), null);
+  assert.deepEqual(heardOf({ ...good, ends: [{ cut: "x" }, null] })!.ends, []);
+});
+
+test("a shot is seen when its words are on, and a section's first with its name up", () => {
+  assert.equal(seenAt(shot(0)), 3);
+  assert.equal(seenAt(shot(0), true), 1.4);
+  assert.equal(seenAt(shot(0, { dur: 1 }), true), 0.6);
+  const words = seenAt(shot(0, { notes: [{ at: 1, till: 5 }, { at: 4, till: 5 }] }));
+  assert.ok(words > 4 && words < 5, "after the last of them comes up");
+  const short = seenAt(shot(0, { notes: [{ at: 4.8, till: 5 }] }));
+  assert.ok(short > 4.8 && short < 5, String(short));
+  assert.ok(seenAt(shot(0, { marks: [{ at: 1, till: 2, shape: "circle" }] })) < 2, "before a ring goes");
+});
+
+async function world(script = `# One\n\n"I never said that."\n[clip: Him | ${V} | 0:10-0:14 | A | free | own sound]\n\nHe did, twice.`) {
+  const raw = new DatabaseSync(":memory:");
+  realSchema(raw);
+  raw.exec("PRAGMA foreign_keys = OFF");
+  const db = fakeD1(raw) as unknown as D1Database, id = await createFilmFromScript(db, "u1", { title: "T", script }), sent: CheckAsk[] = [], files = new Map<string, unknown>();
+  const now = async () => filmNow(db, id, (await getFilmPlan(db, id))!), send = async (m: CheckAsk) => { sent.push(m); }, ask = async (at = Date.now()) => askCheck(db, "u1", id, await now(), send, at);
+  /** The machine, standing in: what it is sent, and what it says it heard. */
+  let plan: { format?: string; hear?: boolean; cuts?: unknown[] } | null = null;
+  const machine = (heard: unknown = null, broken = false) => async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const u = String(url);
+    if (u.endsWith("/render")) { plan = JSON.parse(String(init!.body)); return Response.json({ id: "r1" }); }
+    if (u.includes("/status")) return Response.json({ stage: "cutting", pct: 100, done: 1, total: 1, error: broken ? "it fell over" : null, ready: !broken, heard });
+    return new Response(new Uint8Array([1, 2, 3]), { headers: { "x-duration-s": "9.5" } });
+  };
+  const run = async (m: CheckAsk, heard: unknown = null, broken = false) => {
+    const was = globalThis.fetch;
+    globalThis.fetch = machine(heard, broken) as typeof fetch;
+    try { return await runFilmCheck({ DB: db, RENDER_URL: "http://machine", MEDIA_PUBLIC_BASE: "http://media", MEDIA: { put: async (k: string, v: unknown) => { files.set(k, v); return { size: 3 }; }, delete: async (k: string) => { files.delete(k); }, createMultipartUpload: undefined } } as never, m); } finally { globalThis.fetch = was; }
+  };
+  return { raw, db, id, now, ask, sent, run, files, send, plan: () => plan };
+}
+
+test("one copy for one film: asked for again it is the one there is, and a change makes another and lets it go", async () => {
+  const w = await world(), a = await w.ask();
+  assert.ok(a !== "many" && a.check.state === "making");
+  await w.ask();
+  assert.equal(w.sent.length, 1, "it is being made already");
+  await w.run(w.sent[0]);
+  const made = (await latestCheck(w.db, w.id))!;
+  assert.equal(made.state, "ready", made.error ?? "");
+  assert.deepEqual([w.plan()!.format, w.plan()!.hear, w.plan()!.cuts!.length > 1], ["mp4_360", true, true]);
+  assert.equal(w.files.size, 1);
+  await w.ask();
+  assert.equal(w.sent.length, 1, "nothing changed");
+  await addFilmRule(w.db, w.id, { kind: "shot", section: "s1", block: 1, secs: 9, text: "x" }, 1);
+  const b = await w.ask();
+  if (b === "many") return assert.fail("too many");
+  assert.ok(b.check.state === "making" && b.is !== made.of);
+  await addFilmRule(w.db, w.id, { kind: "shot", section: "s1", block: 1, secs: 8, text: "x" }, 1);
+  const c = await w.ask();
+  assert.deepEqual([c !== "many" && c.check.id, w.sent.length], [b.check.id, 2], "one at a time, whatever has changed since");
+  await w.run(w.sent[1]);
+  assert.equal(w.files.size, 1);
+  assert.ok(![...w.files.keys()][0].includes(made.id));
+  assert.match([...w.files.keys()][0], new RegExp(`^u/u1/films/${w.id}/checks/`), "with the film's own files, which go when it does");
+});
+
+test("one that fails says why, a refused one too, and either can be asked for again", async () => {
+  const w = await world();
+  await w.ask();
+  await w.run(w.sent[0], null, true);
+  let c = (await latestCheck(w.db, w.id))!;
+  assert.equal(c.state, "failed");
+  assert.ok(c.error);
+  assert.equal(w.raw.prepare("SELECT state FROM jobs").get()!.state, "failed", "and its job with it");
+  const again = await w.ask();
+  assert.equal(again !== "many" && again.missed, c.error, "said to whoever asks again");
+  assert.equal(w.sent.length, 2);
+  await failJob(w.db, w.sent[1].jobId, "You are at this month's limit.");
+  c = (await latestCheck(w.db, w.id))!;
+  assert.deepEqual([c.state, c.error], ["failed", "You are at this month's limit."]);
+});
+
+test("a day has only so many", async () => {
+  const w = await world();
+  for (let i = 0; i < CHECKS_A_DAY; i++) w.raw.prepare("INSERT INTO film_checks (id, project_id, user_id, of_film, state, created_at) VALUES (?, 'other', 'u1', 'x', 'ready', ?)").run(`c${i}`, Date.now());
+  assert.equal(await w.ask(), "many");
+  assert.equal(w.sent.length, 0);
+  assert.notEqual(await w.ask(Date.now() + 90_000_000), "many");
+});
+
+test("the page follows it while it is made", async () => {
+  const w = await world(), parts = { now: await w.now(), talk: [], directions: [] } as unknown as Parameters<typeof filmStamp>[0], at = (pct: number, state = "making") => ({ ...parts, check: { id: "c", state, pct } });
+  assert.notEqual(filmStamp(at(10)), filmStamp(at(20)));
+  assert.deepEqual([filmWaiting(at(10)), filmWaiting(at(100, "ready")), filmWaiting(parts)], [true, false, false]);
+});
+
+test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot from the copy and what is wrong with the sound", async () => {
+  const w = await world(), looked: Array<{ key: string | null; at: number }> = [], s = connectServer(w.db, "u1", "g1", "https://x.test", async (_id, tiles) => { looked.push(...tiles); return new Uint8Array([255, 216]); }, null, undefined, w.send);
+  const say = async () => { const r = await s.call("check_film", { film_id: w.id }); return r.content.map((c) => ("text" in c ? c.text : `[${c.type}]`)).join("\n"); };
+  assert.match(await say(), /^A small copy of the film is being made\. It takes about 1 minute/);
+  w.raw.prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, look, quiet) VALUES ('c1', ?, 's1', 0, 'u/u1/him.mp4', 'video/mp4', 60000, 0, ?, 10000, 1, 'A', ?, 'free', '{\"stop\":14}', '[]')").run(w.id, Date.now(), V);
+  const n = await w.now(), total = Math.round(n.film.totalS * HZ);
+  await w.run(w.sent[0], { hz: HZ, said: Array(total).fill(-20), all: Array(total).fill(-20), ends: [{ cut: 0, loud: -20, before: -20, after: -20 }] });
+  const got = await say();
+  assert.match(got, /Shot 1: “I never said that\.” stops at/);
+  assert.match(got, /\[image\]$/);
+  assert.equal(looked.length, 2);
+  assert.ok(looked.every((t) => t.key?.includes("/checks/")), "from the copy, and not from the clips");
+  assert.ok(looked[1].at > looked[0].at);
+  assert.equal((await connectServer(w.db, "u2", "g2", "https://x.test", null, null, undefined, w.send).call("check_film", { film_id: w.id })).isError, true, "nobody else's film");
+});
+
+test("the export page: a button, how far it has got, what is wrong by its shot, and that the film has changed since", async () => {
+  const page = (check: Partial<CheckSeen> | null, checkMany = false): string => renderFilmExport({ projectId: "p1", title: "T", length: "1:00", checks: [], files: [], zipName: "t.zip", check: check as CheckSeen | null, checkMany });
+  assert.match(page(null), /action="\/p\/p1\/film\/check"[\s\S]*Check the sound/);
+  assert.match(page({ state: "making", pct: 41.6, same: true, wrong: null }), /Making the small copy, 42%/);
+  const wrong = [{ ref: "s1:0", startS: 0, kind: "quiet" as const, text: "Nothing <b>", n: 3 }], one = page({ state: "ready", same: true, wrong });
+  assert.match(one, /href="\/p\/p1\/film\/shot\?at=s1%3A0"[\s\S]*Shot 3[\s\S]*Nothing &lt;b&gt;/);
+  assert.ok(!one.includes("Check it again"), "it is of the film as it is");
+  assert.ok(page({ state: "ready", same: true, wrong: [] }).includes(CHECK_GOOD));
+  const old = page({ state: "ready", same: false, wrong });
+  assert.ok(old.includes(CHECK_OLD) && old.includes("Check it again"));
+  assert.match(page({ state: "failed", same: true, error: "It <fell>", wrong: null }), /It didn’t finish: It &lt;fell&gt;[\s\S]*Check it again/);
+  assert.match(page(null, true), /as many as can be made in a day/);
+  const w = await world();
+  assert.equal(checkSeen(await w.now(), { heard: null, key: "k" } as Parameters<typeof checkSeen>[1], 1).heard, null, "not measured is not the same as nothing wrong");
+});
+
+test("the machine's ear: a tone is as loud as it is, silence is nothing, and a clip is heard past where it stops", { skip: spawnSync("ffmpeg", ["-version"]).status !== 0 }, async () => {
+  const { endIn, heardIn, NOTHING_DB } = await import("../container/heard.mjs" as string) as { endIn: (f: string, a: number, b: number) => Promise<Heard["ends"][number]>; heardIn: (f: string) => Promise<number[]>; NOTHING_DB: number };
+  const file = `/tmp/heard-${process.pid}.wav`;
+  /* Two seconds of a tone, one of nothing. */
+  assert.equal(spawnSync("ffmpeg", ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "aevalsrc='0.1*sin(2*PI*440*t)*lt(t,2)':s=48000:d=3", file]).status, 0);
+  const all = await heardIn(file);
+  assert.equal(all.length, 60);
+  assert.deepEqual([all[10], all[50]], [-23, NOTHING_DB]);
+  assert.deepEqual(await endIn(file, 0.5, 1.5), { loud: -23, before: -23, after: -23 });
+  assert.equal((await endIn(file, 0.5, 2)).after, NOTHING_DB);
+  await assert.rejects(heardIn("/tmp/nothing-here.wav"));
+});

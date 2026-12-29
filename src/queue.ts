@@ -52,6 +52,7 @@ import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
 import { runFilmRender } from "./film-render.ts";
+import { runFilmCheck, type CheckAsk } from "./film-check.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
 import { meter } from "./usage.ts";
@@ -209,6 +210,8 @@ export type JobMessage =
   | { type: "film-reel-see"; jobId: string; userId: string; projectId: string; id: string }
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
+  /* A small copy of the film, to look at and listen to (src/film-check.ts): a row of its own, made before this is sent. */
+  | CheckAsk
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
   | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string; /** Taken on from an earlier job (src/encode.ts, StillEncoding): the encoder's id for the render, and when it began. */ encodeId?: string; since?: number }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
@@ -453,6 +456,11 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
          job whose result is that it doesn't, never a failed one. */
       await finishJob(env.DB, msg.jobId);
       if (take.verdict !== "matches") console.log(`[film-take] ${msg.takeId}: ${take.verdict} — ${take.reason}`);
+      return;
+    }
+    case "film-check": {
+      const on = await runFilmCheck(env, msg);
+      if (on) await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since });
       return;
     }
     case "film-render": {

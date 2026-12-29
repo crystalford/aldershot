@@ -42,6 +42,8 @@ export interface LiveParts {
   said?: string;
   /** The film's newest render (src/film-render.ts): where it is up to, so the export page follows it. */
   render?: { id: string; state: string; pct: number; createdAt: number } | null;
+  /** And its small copy being made to be checked (src/film-check.ts). */
+  check?: { id: string; state: string; pct: number } | null;
 }
 
 /** A render that hasn't finished in this long isn't going to; it stops counting as under way. */
@@ -78,6 +80,7 @@ export function filmStamp(p: LiveParts): string {
       p.directions.map((d) => [d.id, d.done, d.cleared, d.progress.done, d.progress.steps.map((s) => s.finished)]),
       p.render ? [p.render.id, p.render.state, p.render.pct] : null,
       p.said ?? null,
+      p.check ? [p.check.id, p.check.state, p.check.pct] : null,
     ]),
   );
 }
@@ -88,5 +91,6 @@ export function filmWaiting(p: LiveParts, at = Date.now()): boolean {
   /* A direction whose steps have all finished and that hasn't been said done yet changes the page on its next load. */
   if (p.directions.some((d) => !d.done)) return true;
   if (p.render && (p.render.state === "queued" || p.render.state === "running") && at - p.render.createdAt < RENDER_WAIT_MS) return true;
+  if (p.check?.state === "making") return true;
   return p.now.takes.some((t) => t.verdict === null && at - t.at < TAKE_WAIT_MS);
 }
