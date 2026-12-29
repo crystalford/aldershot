@@ -40,6 +40,7 @@ licences has not been checked here; check it before building on it.
 | Several clips under one line, cut on its phrases | `[then: …]` |
 | Pictures cut on the bars of the music | a montage on the shot's page |
 | Every time a word is said | `find_words`, 113 |
+| What they said about a subject, by year | `what_they_said`, 169 |
 | The music up, down or out under a line | 109 |
 | Slow push in; depth and focus on a still | by itself; a still's camera |
 | Slowed, in one part of a black screen, words in the corner | on the clip, 101 |

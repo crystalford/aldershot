@@ -52,6 +52,7 @@ public static class Fake {
       }
       return 1;
     }
+    if (ask.Contains("captions")) { File.WriteAllText(to.Replace("%(ext)s", "en.json3"), "{\\"events\\":[]}"); return 0; }
     if (to != null) to = to.Replace("%(section_start)s", "1");
     if (ask.Contains("good")) { Say(e, "WARNING: noise"); File.WriteAllText(to, "abc"); return 0; }
     if (ask.Contains("stuck")) {
@@ -149,13 +150,14 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
     await one("a file with nothing in it is sent as a clip", "if ($seconds -le 0) { $missing += $id; continue }", "", MANY(), (r) => to(r.saw, `/fetcher/${J(3)}/finish`).length > 0);
     await one("one bad stretch takes the others with it", "$missing += $id; continue }\n    # Its length", "throw 'lost' }\n    # Its length", MANY(), (r) => !to(r.saw, `/fetcher/${J(4)}/finish`).length);
     await one("whose a video is never arrives", "  Send-About $job.id $about\n", "", [job(1, "good")], (r) => to(r.saw, `/fetcher/${J(1)}/finish`).length > 0 && !to(r.saw, `/fetcher/${J(1)}/about`).length);
+    await one("the day a video whose words are read went up never arrives", "    Send-About (\"look/{0}\" -f $look.look) $about\n", "", [{ look: J(1), kind: "words", ask: "https://x.example/captions" }], (r) => to(r.saw, `/fetcher/look/${J(1)}`).length > 0 && !to(r.saw, `/fetcher/look/${J(1)}/about`).length);
     await one("a name with an accent is read wrong", "ReadAllLines($file, [Text.Encoding]::UTF8)", "ReadAllLines($file, [Text.Encoding]::Default)", [job(1, "good")], (r) => to(r.saw, `/fetcher/${J(1)}/about`)[0]?.json?.channel !== "Caf\u00e9 2");
     await one("a log it can't write ends it", "Move-Item -Force $Log \"$Log.old\" }\n  } catch {}", "Move-Item -Force $Log \"$Log.old\" }\n  } catch { throw }", [job(1, "good")], (r) => !to(r.saw, `/fetcher/${J(1)}/finish`).length, { logBlocked: true });
   } else {
     let slept = false, site = "";
     const r = await run("whole", exe, (s) => agentPs1((site = s)), [
       job(1, "good?a=1&b=2"), job(2, "stuck"), job(3, "slow", false), job(4, "refused"),
-      { look: J(5), kind: "search", ask: ODD }, { look: J(6), kind: "frames", ask: "https://x.example/stuck", frames: 24 }, { look: J(7), kind: "frames", ask: "https://x.example/v", frames: 24 },
+      { look: J(5), kind: "search", ask: ODD }, { look: J(6), kind: "frames", ask: "https://x.example/stuck", frames: 24 }, { look: J(7), kind: "frames", ask: "https://x.example/v", frames: 24 }, { look: J(9), kind: "words", ask: "https://x.example/captions" },
       job(8, "slow-asleep"), { agent: "next" }, { agent: "next" }, { agent: "next" },
     ], {
       secs: 240,
@@ -180,8 +182,10 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
     ok("odd words to search for arrive as they were", r.asked.some((a) => a.at(-1) === ODD) && to(r.saw, `/fetcher/look/${J(5)}`).length === 1, JSON.stringify(r.asked.filter((a) => a.at(-1).startsWith("ytsearch"))));
     ok("a frozen look is stopped too", /taking too long/.test(to(r.saw, `/fetcher/look/${J(6)}/fail`)[0]?.json.error ?? ""), say());
     ok("a video's own pictures are brought", to(r.saw, `/fetcher/look/${J(7)}/sheet/0`).length === 1 && to(r.saw, `/fetcher/look/${J(7)}`)[0]?.json.title === "T’s", say());
+    const words = r.saw.filter((e) => e.p.startsWith(`/fetcher/look/${J(9)}`));
+    ok("a video's words come with whose it is and its day, which arrive first", words.map((e) => e.p.split("/").at(-1)).join() === `about,${J(9)}` && words[0].json?.upload_date === "20190314" && Array.isArray(words[1].json?.events), JSON.stringify(words.map((e) => [e.p, e.json])));
     ok("asleep halfway, it begins that one again and it isn't a failure", slept && r.asked.filter((a) => a.at(-1).includes("slow-asleep")).length === 2 && finished(8).length === 1 && failed(8).length === 0, say());
-    ok("half a new version, or a page saying sorry, never replaces it", to(r.saw, "/fetcher/agent.ps1").length === 3 && n.filter((e) => e.v === AGENT_VERSION).length === 11);
+    ok("half a new version, or a page saying sorry, never replaces it", to(r.saw, "/fetcher/agent.ps1").length === 3 && n.filter((e) => e.v === AGENT_VERSION).length === 12);
     ok("a whole one does, and is running", r.done && r.file.includes("$Version = 'next'") && n.at(-1).fresh === "1", say());
     ok("nothing it started is left running", r.stillGoing === 0, String(r.stillGoing));
     if (fails.length) console.log(`\n${r.log}\n${r.said}`);

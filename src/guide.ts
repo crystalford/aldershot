@@ -115,6 +115,7 @@ const MOVES: AbilityGroup = {
     { id: "words", name: "Words that move", what: "The line you're saying, large over the picture, each word lighting up as it is said.", when: "For the one line a viewer should leave with. It reads with the sound off.", write: "Nobody had checked.\n[words that move]", press: "The shot's page, under how it's told: Words that move.", covers: ["device:kinetic", "bare:words that move"] },
     { id: "plain", name: "Plain", what: "The picture plays and you talk over it.", when: "Most shots.", covers: ["device:held"] },
     { id: "supercut", name: "Every time they said it", what: "Finds every time a word or a phrase is said in a set of videos, with the time of each, to cut them together.", press: "Ask a connected chat: it uses find_words.", covers: [] },
+    { id: "by-year", name: "What they said, by year", what: "Give a subject, and everything said about it in the videos you’ve collected is laid out by the day each video went up, with the clip. It can look by meaning as well, on your own Claude key, and mark the parts that don’t seem to agree.", when: "A film about somebody whose story changes.", press: "Material, then What they said about something. Or ask a connected chat: it uses what_they_said.", covers: [] },
   ],
 };
 

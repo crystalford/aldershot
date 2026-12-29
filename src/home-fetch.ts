@@ -50,7 +50,7 @@ import { clipsOfFind, type Find } from "./film-crew.ts";
 import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
 
 /** The program's version: one that asks with an older one is sent the new one. */
-export const AGENT_VERSION = "7";
+export const AGENT_VERSION = "8";
 /** Bytes in each uploaded part but the last: R2 wants equal parts of at least 5 MB. */
 export const PART_BYTES = 20 * 1024 * 1024;
 /** A claimed job not finished in this long goes back on the list. */

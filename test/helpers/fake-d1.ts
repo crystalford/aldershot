@@ -232,6 +232,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_names (project_id TEXT NOT NULL, name TEXT NOT NULL, ways TEXT NOT NULL, created_at INTEGER NOT NULL, off_at INTEGER, PRIMARY KEY (project_id, name));
     CREATE TABLE film_name_hits (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, name TEXT NOT NULL, r2_key TEXT NOT NULL, kind TEXT NOT NULL, from_s REAL NOT NULL, till_s REAL NOT NULL, unsure INTEGER NOT NULL DEFAULT 0, places TEXT, tall REAL, text TEXT, answer TEXT, created_at INTEGER NOT NULL);
     CREATE TABLE film_name_looks (project_id TEXT NOT NULL, name TEXT NOT NULL, r2_key TEXT NOT NULL, from_s REAL NOT NULL, till_s REAL NOT NULL, heard INTEGER NOT NULL, error TEXT, at INTEGER NOT NULL);
+    CREATE TABLE said_subjects (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, subject TEXT NOT NULL, ways TEXT, rows TEXT, pairs TEXT, videos INTEGER NOT NULL DEFAULT 0, why TEXT, usd REAL, asked_at INTEGER NOT NULL, done_at INTEGER);
     CREATE TABLE video_about (user_id TEXT NOT NULL, video TEXT NOT NULL, title TEXT, channel TEXT, page TEXT, up TEXT, secs INTEGER, at INTEGER NOT NULL, PRIMARY KEY (user_id, video));
     CREATE TABLE film_scenes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, scene TEXT NOT NULL, pictures TEXT NOT NULL, about TEXT, made_by TEXT, off_at INTEGER, created_at INTEGER NOT NULL);
     CREATE TABLE film_fit_no (project_id TEXT NOT NULL, shot TEXT NOT NULL, clip_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (project_id, shot, clip_id));

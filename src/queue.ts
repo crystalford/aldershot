@@ -28,6 +28,7 @@ import { fillOnceDirected } from "./film-crew-send.ts";
 import { tellRenderFinished } from "./webhook.ts";
 import { accountEnv } from "./own-key.ts";
 import { runSaid } from "./said-find.ts";
+import { runSubject } from "./said-by-year.ts";
 import { advanceHunt } from "./film-hunt-run.ts";
 import { runPile, type PileWork } from "./pile-store.ts";
 import type { Env } from "./env.ts";
@@ -211,6 +212,8 @@ export type JobMessage =
   /* One shot looked for with the person's own computer (src/film-hunt-run.ts): its first step, or the next now the computer has answered. */
   | { type: "film-hunt"; jobId: string; userId: string; projectId: string; id: string; starting: boolean }
   | { type: "film-said"; jobId: string; userId: string; projectId: string; id: string }
+  /* What somebody said about a subject, read by meaning (src/said-by-year.ts). The videos are the ones the page had when it was pressed. */
+  | { type: "said-subject"; jobId: string; userId: string; projectId: string; id: string; videos: string[] }
   | { type: "film-reel-see"; jobId: string; userId: string; projectId: string; id: string }
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
@@ -628,6 +631,12 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
     case "film-said": {
       await startJob(env.DB, msg.jobId, "Claude is searching the web");
       await runSaid(env, msg);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "said-subject": {
+      await startJob(env.DB, msg.jobId, "Claude is thinking of how it gets said");
+      await runSubject(env, msg, msg.videos, stepper(env.DB, msg.jobId, 5, 95));
       await finishJob(env.DB, msg.jobId);
       return;
     }

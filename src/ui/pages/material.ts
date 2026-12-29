@@ -15,6 +15,7 @@ import { fmt } from "../../rules.ts";
 import { MAX_TRIES, online, waitingSays, whyOf, type FetchJob } from "../../home-fetch.ts";
 import { clipBar } from "./film-shot.ts";
 import { PHOTO_EDGE, PHOTO_MAX_BYTES } from "../../film-clips.ts";
+import { SAID_TO } from "./said-by-year.ts";
 import { face, headOf, KIND_SAYS, offerRow } from "./material-piece.ts";
 import { already } from "../../material.ts";
 import { keptPiece, type QuestionSearch } from "../../material-scout.ts";
@@ -213,7 +214,7 @@ export function renderMaterial(d: MaterialPageData): string {
   const names = groups.flatMap((g) => (g.name ? [g.name] : []));
   const waiting = here.some((p) => p.kind === "clip" && ["queued", "claimed"].includes(d.jobs.get(p.id)?.status ?? "")) || [...(d.asked?.values() ?? [])].some((s) => s.state === "looking");
   return `<div id="material" data-project="${esc(d.projectId)}"${waiting ? " data-waiting" : ""}>
-    <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><h1 data-content style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</h1><span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">${here.length ? `${here.length} ${here.length === 1 ? "piece" : "pieces"} of material` : "Material"}</span></div>
+    <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><h1 data-content style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</h1><span data-content style="font-size:${SIZE.secondary};color:${C.ink45}">${here.length ? `${here.length} ${here.length === 1 ? "piece" : "pieces"} of material` : "Material"}</span>${d.fetcher.may ? `<a href="/p/${esc(d.projectId)}/said" style="margin-left:auto;font-size:${SIZE.secondary};color:${C.ink70}">${SAID_TO}</a>` : ""}</div>
     <div class="mat-cols">
       <div class="mat-main">
         <form method="post" action="${base}" data-swap class="mat-box" style="margin:0">${hidden("do", "add")}
