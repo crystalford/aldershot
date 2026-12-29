@@ -37,7 +37,7 @@ import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
 import { meet } from "./material-use.ts";
 import { CAPTIONS_MOST, framesOf, seeVideo } from "./see-video.ts";
-import { awaySays, fetchable, fetcherStatus, mayFetch, online } from "./home-fetch.ts";
+import { awayOr, fetchable, fetcherStatus, mayFetch, whyOf } from "./home-fetch.ts";
 import { filmScript, withPart } from "./film-write.ts";
 import { youtubeId } from "./find-embed.ts";
 import { HITS_MOST, saidWhere, videosOf, VIDEOS_MOST, waitSays } from "./film-said-where.ts";
@@ -260,8 +260,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const user = await getUserById(db, userId), st = await fetcherStatus(db, userId);
       if (!user || !mayFetch(user) || !st.on) return no("This looks with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const got = await seeVideo(db, userId, given(a, "film_id", 64) || "none", id, from, to);
-      if (got.state === "failed") return no(`It couldn't be looked at: ${got.why}.`);
-      if (got.state === "asked") return say(online(st.seenAt) ? "Their computer is getting its pictures now. Call this again in a minute, with the same link and times." : `Nobody has looked at it yet. ${awaySays(st.seenAt)}`);
+      if (got.state === "failed") return no(`It couldn't be looked at: ${whyOf(got.why)}.`);
+      if (got.state === "asked") { const away = awayOr(st); return say(away ? `Nobody has looked at it yet. ${away}` : "Their computer is getting its pictures now. Call this again in a minute, with the same link and times."); }
       const s = got.seen, tiles = framesOf(userId, got.look, s, from, to), words = got.words === "waiting" ? "Its captions are still being read: call this again for them." : got.words === "none" ? "It has no captions for this part." : `What is said:\n${got.words.join("\n").slice(0, CAPTIONS_MOST)}${got.words.join("\n").length > CAPTIONS_MOST ? "\n… and more. Give a shorter part to read the rest." : ""}`;
       return shown(`“${s.title}”${s.channel ? `, ${s.channel}` : ""}${s.date ? `, put up ${s.date}` : ""}, ${clock(s.secs)} long. ${watchUrl(id)}\nIts frames are ${s.every < 1 ? "less than a second" : `about ${Math.round(s.every)} second${Math.round(s.every) === 1 ? "" : "s"}`} apart and small: enough to see what is there, and a clip in a film can be seen properly with look_at_shot.\n${words}`, tiles, `video-${id}`);
     },
@@ -270,7 +270,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!p) return no(NO_FILM);
       if (!/[\p{L}\p{N}]/u.test(words)) return no("It needs the words to look for.");
       const user = await getUserById(db, userId);
-      const st = await fetcherStatus(db, userId), away = online(st.seenAt) ? "" : awaySays(st.seenAt);
+      const st = await fetcherStatus(db, userId), away = awayOr(st);
       if (!user || !mayFetch(user) || !st.on) return no("This reads captions with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const plan = await getFilmPlan(db, p.id), now = plan ? await filmNow(db, p.id, plan) : null, given_ = Array.isArray(a.videos) ? a.videos.flatMap((v) => (typeof v === "string" ? [youtubeId(v)] : [])).filter((v): v is string => Boolean(v)) : [];
       const known = videosOf(now, (await materialOf(db, p.id)).filter((x) => !x.off_at)), names = new Map(known.map((v) => [v.id, v.name])), look = given_.length ? [...new Set(given_)] : known.map((v) => v.id);
@@ -293,7 +293,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!p) return no(NO_FILM);
       if (!/[\p{L}\p{N}]/u.test(line)) return no("It needs the line to look for.");
       const user = await getUserById(db, userId);
-      const st = await fetcherStatus(db, userId), away = online(st.seenAt) ? "" : awaySays(st.seenAt);
+      const st = await fetcherStatus(db, userId), away = awayOr(st);
       if (!user || !mayFetch(user) || !st.on) return no("This searches with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const got = await findLine(db, userId, p.id, line, from), long = (s: number | null) => (s === null ? "" : `, ${clock(s)} long`), about = (v: Result) => `${v.title}${v.channel ? `, ${v.channel}` : ""}${long(v.secs)}\n  ${watchUrl(v.id)}`;
       if (got.state === "searching" && away) return say(`Nobody has looked for “${line}” yet. ${away}`);

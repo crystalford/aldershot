@@ -16,6 +16,7 @@
     "check:film-feel": "node scripts/check-film-feel.cjs",
     "check:film-faces": "node scripts/check-film-faces.cjs",
     "check:faces": "node scripts/check-faces.cjs",
+    "check:downloader": "node --experimental-strip-types scripts/check-downloader.cjs",
     "check:record": "node scripts/check-record.cjs",
     "check:editor": "node scripts/check-editor.cjs",
     "check:links": "node scripts/check-links.cjs",

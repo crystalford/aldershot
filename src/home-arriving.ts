@@ -21,7 +21,7 @@
 import { saysWhereItEnds, type Find } from "./film-crew.ts";
 import type { FilmClip } from "./film-clips.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
-import { askLonger, attachFetched, FETCHED_TERMS, mayFetch, online, queueWanted, waitingSays, wantedOf, type FetchJob, type Wanted } from "./home-fetch.ts";
+import { askLonger, attachFetched, FETCHED_TERMS, mayFetch, online, queueWanted, restSays, waitingSays, wantedOf, whyOf, type FetchJob, type Wanted } from "./home-fetch.ts";
 import { isMaterialJob } from "./material.ts";
 import { isRhythmJob } from "./film-rhythm-job.ts";
 import { fromShelf } from "./shelf.ts";
@@ -112,7 +112,7 @@ export interface Arriving {
 }
 
 /** From one clip to the next: the program asks again as soon as one is sent. */
-const TURN_S = 3;
+const TURN_S = 8;
 /** With nothing being fetched, it asks once a minute: half of that, on average, before it starts. */
 const START_S = 30;
 /** How long a clip has to have been going before a silent computer is taken to have gone: it doesn't ask for work while it is working. */
@@ -142,10 +142,10 @@ const PLACES = ["Next", "2nd", "3rd"];
 export const placeSays = (ahead: number): string => `${PLACES[ahead] ?? `${ahead + 1}${/(^|[^1])[123]$/.test(String(ahead + 1)) ? ["st", "nd", "rd"][Number(String(ahead + 1).slice(-1)) - 1] : "th"}`} in line`;
 
 /** What it is on, whichever film that is for. */
-const goingOf = (db: D1Database, userId: string): Promise<{ project_id: string; claimed_at: number | null } | null> =>
-  db.prepare("SELECT project_id, claimed_at FROM home_fetch_jobs WHERE user_id = ? AND status = 'claimed' ORDER BY claimed_at DESC LIMIT 1").bind(userId).first();
+const goingOf = (db: D1Database, userId: string): Promise<{ project_id: string; claimed_at: number | null; beat_at: number | null } | null> =>
+  db.prepare("SELECT project_id, claimed_at, beat_at FROM home_fetch_jobs WHERE user_id = ? AND status = 'claimed' ORDER BY claimed_at DESC LIMIT 1").bind(userId).first();
 /** When their computer last asked for work; no row is no program. */
-const fetcherSeen = (db: D1Database, userId: string): Promise<{ seen_at: number | null } | null> => db.prepare("SELECT seen_at FROM home_fetchers WHERE user_id = ?").bind(userId).first();
+const fetcherSeen = (db: D1Database, userId: string): Promise<{ seen_at: number | null; pause_until: number | null } | null> => db.prepare("SELECT seen_at, pause_until FROM home_fetchers WHERE user_id = ?").bind(userId).first();
 const takenOff = async (db: D1Database, projectId: string): Promise<Set<string>> =>
   new Set(((await db.prepare("SELECT section, block, from_url FROM film_clips WHERE project_id = ? AND off = 1 AND from_url IS NOT NULL").bind(projectId).all<{ section: string; block: number; from_url: string }>()).results ?? []).map((r) => `${r.section}:${r.block} ${r.from_url}`));
 
@@ -154,19 +154,19 @@ export const arrivingReads = (db: D1Database, user: { id: string; is_owner?: num
   mayFetch(user) ? [() => fetcherSeen(db, user.id), () => filmJobs(db, projectId), () => takenOff(db, projectId), () => goingOf(db, user.id), () => paceOf(db, user.id)] : [];
 
 /** Where every clip that isn't in yet is, or null when none is on its way. */
-export async function arriving(db: D1Database, userId: string, projectId: string, wanted: Wanted[], clips: FilmClip[], seenAt: number | null, what: (w: Wanted) => string, now = Date.now()): Promise<Arriving | null> {
+export async function arriving(db: D1Database, userId: string, projectId: string, wanted: Wanted[], clips: FilmClip[], seenAt: number | null, what: (w: Wanted) => string, now = Date.now(), /** YouTube is being left alone until then. */ restUntil: number | null = null): Promise<Arriving | null> {
   if (!wanted.length) return null;
   const jobs = (await filmJobs(db, projectId)).filter((j) => wanted.some((w) => fits(j, w)));
   if (!jobs.length) return null;
   /* The computer takes them in the order they were asked for, whichever film they are for. */
   const [queued, going, each] = await Promise.all([
-    db.prepare("SELECT id FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY created_at, rowid").bind(userId, now).all<{ id: string }>(),
+    db.prepare("SELECT id FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY tries, created_at, rowid").bind(userId, now).all<{ id: string }>(),
     goingOf(db, userId),
     paceOf(db, userId),
   ]);
   const line = (queued.results ?? []).map((r) => r.id);
   const other = going && going.project_id !== projectId ? 1 : 0, since = going ? going.claimed_at ?? now : null;
-  const on = online(seenAt, now) || (since !== null && now - since < WORKING_MS), shots = new Map<string, OnItsWay>();
+  const on = online(seenAt, now) || (since !== null && !going!.beat_at && now - since < WORKING_MS), rest = on && !going && restUntil && restUntil > now ? restUntil : null, shots = new Map<string, OnItsWay>();
   let doing: Arriving["now"] = null, waiting = 0, failed = 0, firstFailed: string | null = null, last = -1, next = -1;
   for (const w of wanted) {
     const j = jobs.filter((x) => fits(x, w)).at(-1), key = at(w.ref), had = shots.get(key);
@@ -183,7 +183,7 @@ export async function arriving(db: D1Database, userId: string, projectId: string
     } else if (j.status === "failed") {
       failed++;
       firstFailed ??= key;
-      const why = (j.error || "it gave no reason").replace(/[.\s]+$/, "");
+      const why = whyOf(j.error);
       shots.set(key, { state: "failed", ahead: 0, says: `Your computer couldn’t get this one: ${why}.`, clip: { head: "This clip didn’t come", under: `${why}.` } });
     } else if (j.status === "queued") {
       waiting++;
@@ -192,7 +192,7 @@ export async function arriving(db: D1Database, userId: string, projectId: string
       last = Math.max(last, k);
       next = next < 0 ? k : Math.min(next, k);
       const till = each ? aboutSays(tillIn(each, since, Math.max(0, k), now)) : "";
-      shots.set(key, on
+      shots.set(key, rest ? { state: "next", ahead: Math.max(0, k), says: "Waiting because YouTube asked your computer to slow down", clip: { head: placeSays(Math.max(0, k)), under: "YouTube asked it to slow down" } } : on
         ? { state: "next", ahead: Math.max(0, k), says: `${placeSays(Math.max(0, k))} to download${till ? `, ${till}` : ""}`, clip: { head: placeSays(Math.max(0, k)), under: till || "Waiting to download" } }
         : { state: "next", ahead: Math.max(0, k), says: "Waiting for your computer", clip: { head: "Waiting for your computer", under: "It downloads when it’s on" } });
     }
@@ -207,8 +207,8 @@ export async function arriving(db: D1Database, userId: string, projectId: string
     failed,
     now: doing,
     first: doing || next < 0 ? 0 : next + other,
-    left: on && till ? leftSays(till) : null,
-    stalled: waiting && !on ? waitingSays(seenAt, now) : null,
+    left: on && !rest && till ? leftSays(till) : null,
+    stalled: !waiting ? null : !on ? waitingSays(seenAt, now, Boolean(going)) : rest ? restSays(rest, now) : null,
     firstFailed,
     shots,
   };
@@ -220,7 +220,7 @@ export const arrivingStamp = (a: Arriving | null): string => (a ? [a.in, a.waiti
 /** Every one of the film's that didn't come, asked for again. */
 export async function againAll(db: D1Database, userId: string, projectId: string): Promise<number> {
   const r = await db
-    .prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, not_before = NULL, claimed_at = NULL WHERE user_id = ? AND project_id = ? AND status = 'failed' AND mission_id IS NULL AND ledger_id IS NULL AND section NOT LIKE 'material-%'")
+    .prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, again_at = NULL, not_before = NULL, claimed_at = NULL WHERE user_id = ? AND project_id = ? AND status = 'failed' AND mission_id IS NULL AND ledger_id IS NULL AND section NOT LIKE 'material-%'")
     .bind(userId, projectId)
     .run();
   return r.meta?.changes ?? 0;
@@ -255,7 +255,7 @@ export async function clipsArriving(db: D1Database, user: { id: string; is_owner
   const f = await fetcherSeen(db, user.id);
   if (!f) return null;
   const words = (w: { ref: { section: string; i: number }; find: { title?: string | null } }) => now.film.sections.find((s) => s.id === w.ref.section)?.blocks[w.ref.i]?.picture.what.trim() || w.find.title || "a clip";
-  return arriving(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips), now.clips, f.seen_at, words);
+  return arriving(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips), now.clips, f.seen_at, words, Date.now(), f.pause_until);
 }
 
 /** The film changed somewhere other than its page: its clips are asked for now, and where they are is said in a line. "" for a person without the downloader, or a film with nothing to fetch. */

@@ -49,11 +49,22 @@ import { clipsOfFind, type Find } from "./film-crew.ts";
 import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
 
 /** The program's version: one that asks with an older one is sent the new one. */
-export const AGENT_VERSION = "3";
+export const AGENT_VERSION = "4";
 /** Bytes in each uploaded part but the last: R2 wants equal parts of at least 5 MB. */
 export const PART_BYTES = 20 * 1024 * 1024;
 /** A claimed job not finished in this long goes back on the list. */
 export const CLAIM_TIMEOUT_MIN = 90;
+/**
+ * The program says it is still at a clip every half minute while it is
+ * (version 4). One it hasn't been heard about for this long goes back sooner.
+ */
+export const QUIET_MIN = 10;
+/** After a clip fails, how long before it is asked for again: once, then twice. Others go first meanwhile. */
+export const AGAIN_MS = [60_000, 10 * 60_000];
+/** YouTube asking the computer to slow down, or to prove a person is there. It is about the computer and not about the clip. */
+export const NOT_A_BOT = /not a (?:ro)?bot\b|rate-limited by youtube/i, ASKED_TO_STOP = /\b429\b|too many requests|not a (?:ro)?bot\b|rate-limited by youtube/i;
+/** How long it is left alone then: longer each time in a row it asks. */
+export const PAUSE_MS = [15, 30, 60, 120].map((m) => m * 60_000);
 /** A job failing this many times is given up, with the last reason. */
 export const MAX_TRIES = 3;
 /** The program is online when it asked for work this recently. */
@@ -107,6 +118,9 @@ export interface FetchJob {
   error: string | null;
   tries: number;
   not_before: number | null;
+  /** When the program last said it was at it, and when one that failed may be tried again. */
+  beat_at?: number | null;
+  again_at?: number | null;
   created_at: number;
   claimed_at: number | null;
   done_at: number | null;
@@ -125,7 +139,7 @@ export async function newFetcherKey(db: D1Database, userId: string, now = Date.n
   await db
     .prepare(
       `INSERT INTO home_fetchers (user_id, token_hash, tail, made_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, tail = excluded.tail, made_at = excluded.made_at, seen_at = NULL, version = NULL`,
+       ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, tail = excluded.tail, made_at = excluded.made_at, seen_at = NULL, version = NULL, pause_until = NULL, pauses = 0`,
     )
     .bind(userId, await sha256(key), key.slice(-4), now)
     .run();
@@ -330,7 +344,7 @@ export async function askLonger(db: D1Database, userId: string, projectId: strin
       const win = windowOf(j.at_s, b.dur, true);
       if (endedEarly(j) || win.to <= j.to_s) continue;
       const r = await db
-        .prepare("UPDATE home_fetch_jobs SET status = 'queued', to_s = ?, tries = 0, error = NULL, not_before = NULL, claimed_at = NULL, upload_id = NULL, parts = NULL WHERE id = ? AND status = 'done'")
+        .prepare("UPDATE home_fetch_jobs SET status = 'queued', to_s = ?, tries = 0, error = NULL, again_at = NULL, not_before = NULL, claimed_at = NULL, upload_id = NULL, parts = NULL WHERE id = ? AND status = 'done'")
         .bind(win.to, j.id)
         .run();
       n += r.meta?.changes ?? 0;
@@ -379,7 +393,7 @@ export async function queueRead(
   if ((res.meta?.changes ?? 0) > 0) return true;
   /* Asked again after it failed: the same job goes back on the list with its tries cleared, as a shot's Try again does. */
   const again = await db
-    .prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, not_before = NULL, claimed_at = NULL WHERE user_id = ? AND project_id = ? AND ledger_id = ? AND status = 'failed'")
+    .prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, again_at = NULL, not_before = NULL, claimed_at = NULL WHERE user_id = ? AND project_id = ? AND ledger_id = ? AND status = 'failed'")
     .bind(userId, projectId, r.ledgerId)
     .run();
   return (again.meta?.changes ?? 0) > 0;
@@ -452,7 +466,7 @@ export async function jobsForMissions(db: D1Database, projectId: string): Promis
 export async function retryMission(db: D1Database, userId: string, projectId: string, ledgerId: string): Promise<boolean> {
   const r = await db
     .prepare(
-      `UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, not_before = NULL, claimed_at = NULL
+      `UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, again_at = NULL, not_before = NULL, claimed_at = NULL
         WHERE user_id = ? AND project_id = ? AND status = 'failed'
           AND mission_id IN (SELECT id FROM scout_missions WHERE project_id = ? AND ledger_id = ?)`,
     )
@@ -501,7 +515,7 @@ export async function fetchedSource(db: D1Database, job: FetchJob, now = Date.no
 /** Ask again for a shot whose fetch failed: its failed job goes back on the list with its tries cleared. */
 export async function retryShot(db: D1Database, userId: string, projectId: string, ref: { section: string; i: number }): Promise<boolean> {
   const r = await db
-    .prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, not_before = NULL, claimed_at = NULL WHERE user_id = ? AND project_id = ? AND section = ? AND block = ? AND status = 'failed'")
+    .prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL, again_at = NULL, not_before = NULL, claimed_at = NULL WHERE user_id = ? AND project_id = ? AND section = ? AND block = ? AND status = 'failed'")
     .bind(userId, projectId, ref.section, ref.i)
     .run();
   return (r.meta?.changes ?? 0) > 0;
@@ -522,33 +536,64 @@ export const jobForAgent = (j: FetchJob) => ({ id: j.id, url: j.url, from: j.fro
 
 /**
  * The next job for this person's computer, claimed, or null. Notes that it
- * asked (and with which version), and first puts back any claim older than
- * CLAIM_TIMEOUT_MIN, counting it as a try: a computer that went to sleep
- * mid-download is a failed try, not a lost job.
+ * asked (and with which version), and first puts back what nobody is at any
+ * more: a program that has just started has nothing in hand (`fresh`), so
+ * whatever was is free again and isn't held against the clip; one not heard
+ * about for QUIET_MIN, or from an older program for CLAIM_TIMEOUT_MIN, is a
+ * failed try. A clip that failed goes behind the ones that haven't, so one
+ * bad video never holds up the rest.
  */
-export async function claimNext(db: D1Database, userId: string, version: string, now = Date.now(), busy = false): Promise<FetchJob | null> {
+export async function claimNext(db: D1Database, userId: string, version: string, now = Date.now(), busy = false, fresh = false): Promise<FetchJob | null> {
   await db.batch([
     db.prepare("UPDATE home_fetchers SET seen_at = ?, version = ? WHERE user_id = ?").bind(now, version.slice(0, 20), userId),
+    ...(fresh ? [db.prepare("UPDATE home_fetch_jobs SET status = 'queued', claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL WHERE user_id = ? AND status = 'claimed' AND COALESCE(beat_at, claimed_at) < ?").bind(userId, now - 60_000)] : []),
     db
       .prepare(
         `UPDATE home_fetch_jobs SET status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END,
-           tries = tries + 1, error = 'The download stopped partway', claimed_at = NULL, upload_id = NULL, parts = NULL
-         WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?`,
+           tries = tries + 1, error = 'The download stopped partway', claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL
+         WHERE user_id = ? AND status = 'claimed' AND ((beat_at IS NULL AND claimed_at < ?) OR beat_at < ?)`,
       )
-      .bind(MAX_TRIES, userId, now - CLAIM_TIMEOUT_MIN * 60_000),
+      .bind(MAX_TRIES, userId, now - CLAIM_TIMEOUT_MIN * 60_000, now - QUIET_MIN * 60_000),
   ]);
   /* It has something to look up first: noted that it asked, and given no download. */
   if (busy) return null;
+  const rest = (await restingUntil(db, userId, now)) !== null;
   const next = await db
-    .prepare("SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY section LIKE 'rhythm-%' DESC, created_at LIMIT 1")
-    .bind(userId, now)
+    .prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) AND (again_at IS NULL OR again_at <= ?)${rest ? ` AND NOT ${ON_YOUTUBE}` : ""} ORDER BY section LIKE 'rhythm-%' DESC, tries, created_at LIMIT 1`)
+    .bind(userId, now, now)
     .first<FetchJob>();
   if (!next) return null;
   const took = await db
-    .prepare("UPDATE home_fetch_jobs SET status = 'claimed', claimed_at = ?, upload_id = NULL, parts = NULL WHERE id = ? AND status = 'queued'")
+    .prepare("UPDATE home_fetch_jobs SET status = 'claimed', claimed_at = ?, beat_at = NULL, upload_id = NULL, parts = NULL WHERE id = ? AND status = 'queued'")
     .bind(now, next.id)
     .run();
   return (took.meta?.changes ?? 0) > 0 ? { ...next, status: "claimed", claimed_at: now } : null;
+}
+
+const ON_YOUTUBE = "(url LIKE '%youtube.com/%' OR url LIKE '%youtu.be/%')";
+
+/** Until when YouTube is being left alone on this person's computer, or null. */
+export async function restingUntil(db: D1Database, userId: string, now = Date.now()): Promise<number | null> {
+  const r = await db.prepare("SELECT pause_until FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ pause_until: number | null }>();
+  return r?.pause_until && r.pause_until > now ? r.pause_until : null;
+}
+
+/** YouTube asked it to stop: nothing more is asked of YouTube until this is up. Asked again straight after, longer. */
+export async function restFromYouTube(db: D1Database, userId: string, now = Date.now()): Promise<number> {
+  const had = await restingUntil(db, userId, now);
+  if (had !== null) return had;
+  const r = await db.prepare("SELECT pauses FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ pauses: number | null }>();
+  const until = now + PAUSE_MS[Math.min(PAUSE_MS.length - 1, Number(r?.pauses ?? 0))];
+  await db.prepare("UPDATE home_fetchers SET pause_until = ?, pauses = COALESCE(pauses, 0) + 1 WHERE user_id = ?").bind(until, userId).run();
+  return until;
+}
+
+/** The program saying it is still there, and still at the clip it names. */
+export async function stillThere(db: D1Database, userId: string, id: string | null, now = Date.now()): Promise<boolean> {
+  const steps = [db.prepare("UPDATE home_fetchers SET seen_at = ? WHERE user_id = ?").bind(now, userId)];
+  if (id) steps.push(db.prepare("UPDATE home_fetch_jobs SET beat_at = ? WHERE id = ? AND user_id = ? AND status = 'claimed'").bind(now, id, userId));
+  const done = await db.batch(steps);
+  return !id || (done[1]?.meta?.changes ?? 0) > 0;
 }
 
 const mine = (db: D1Database, userId: string, id: string) =>
@@ -583,6 +628,7 @@ export async function putPart(db: D1Database, bucket: Bucket, userId: string, id
   const parts = (JSON.parse(now?.parts || "[]") as Part[]).filter((p) => p.partNumber !== n);
   parts.push({ partNumber: part.partNumber, etag: part.etag });
   await db.prepare("UPDATE home_fetch_jobs SET parts = ? WHERE id = ?").bind(JSON.stringify(parts), id).run();
+  await stillThere(db, userId, id);
   return { ok: true, line: `Part ${n} kept.` };
 }
 
@@ -605,6 +651,8 @@ export async function finishUpload(db: D1Database, bucket: Bucket, userId: strin
     .prepare("UPDATE home_fetch_jobs SET status = 'done', bytes = ?, seconds = ?, done_at = ?, error = NULL WHERE id = ?")
     .bind(obj.size, Number.isFinite(secs) && secs > 0 ? secs : null, now, id)
     .run();
+  /* YouTube let one through: the next time it asks for a rest is the first again. */
+  await db.prepare("UPDATE home_fetchers SET pauses = 0, pause_until = NULL WHERE user_id = ?").bind(userId).run();
   return { ok: true, line: `Kept ${(obj.size / 1048576).toFixed(1)} MB.`, onShot: false, job: { ...j, status: "done", seconds: Number.isFinite(secs) && secs > 0 ? secs : null, bytes: obj.size }, size: obj.size };
 }
 
@@ -666,24 +714,43 @@ export function upcomingWait(error: string): number | null {
   return until + 90 * 60;
 }
 
-/** The program couldn't fetch it: try again later, wait for a premiere, or give up with its reason. */
+/**
+ * The program couldn't fetch it: wait for a premiere, leave YouTube alone for
+ * a while when it asked for that (the clip loses no try: it wasn't about the
+ * clip), try again in a bit, or give up with its reason.
+ */
 export async function failFetch(db: D1Database, userId: string, id: string, error: string, now = Date.now()): Promise<boolean> {
   const why = (error || "The download failed and said nothing").replace(/\s+/g, " ").trim().slice(0, 400);
-  const wait = upcomingWait(why);
-  const r =
-    wait !== null
-      ? await db
-          .prepare("UPDATE home_fetch_jobs SET status = 'queued', claimed_at = NULL, upload_id = NULL, parts = NULL, error = ?, not_before = ? WHERE id = ? AND user_id = ? AND status = 'claimed'")
-          .bind(`Waiting: ${why}`, now + wait * 1000, id, userId)
-          .run()
+  const wait = upcomingWait(why), free = "claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL";
+  const j = await mine(db, userId, id);
+  if (!j || j.status !== "claimed") return false;
+  const r = wait !== null
+    ? await db.prepare(`UPDATE home_fetch_jobs SET status = 'queued', ${free}, error = ?, not_before = ? WHERE id = ? AND user_id = ? AND status = 'claimed'`).bind(`Waiting: ${why}`, now + wait * 1000, id, userId).run()
+    : ASKED_TO_STOP.test(why)
+      ? await db.prepare(`UPDATE home_fetch_jobs SET status = 'queued', ${free}, error = ?, again_at = ? WHERE id = ? AND user_id = ? AND status = 'claimed'`).bind(why, await restFromYouTube(db, userId, now), id, userId).run()
       : await db
-          .prepare(
-            `UPDATE home_fetch_jobs SET tries = tries + 1, error = ?, claimed_at = NULL, upload_id = NULL, parts = NULL,
-               status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END WHERE id = ? AND user_id = ? AND status = 'claimed'`,
-          )
-          .bind(why, MAX_TRIES, id, userId)
+          .prepare(`UPDATE home_fetch_jobs SET tries = tries + 1, error = ?, ${free}, again_at = ?, status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END WHERE id = ? AND user_id = ? AND status = 'claimed'`)
+          .bind(why, now + AGAIN_MS[Math.min(AGAIN_MS.length - 1, j.tries)], MAX_TRIES, id, userId)
           .run();
   return (r.meta?.changes ?? 0) > 0;
+}
+
+/** Why one didn't come, as a person would say it. What the program sent back is written for programmers, with links to its manual. */
+const PLAIN: ReadonlyArray<readonly [RegExp, string]> = [
+  [ASKED_TO_STOP, "YouTube asked your computer to slow down"],
+  [/confirm your age|age.restricted|inappropriate for some users/i, "YouTube shows this video only to people signed in who are old enough"],
+  [/private video|video is private/i, "The video is private"],
+  [/members.only|join this channel|available to this channel's members/i, "The video is for the channel’s paying members"],
+  [/in your country|geo.?restrict|not available from your location/i, "The video can’t be watched from your country"],
+  [/video unavailable|has been removed|been terminated|no longer available|does not exist/i, "The video isn’t there any more"],
+  [/ffmpeg exited|timed out|connection|getaddrinfo|failed to resolve|remote end closed|10054|incompleteread|unable to connect/i, "The connection dropped while it was downloading"],
+  [/requested format is not available|no video formats/i, "YouTube offered no video it could download"],
+];
+export function whyOf(error: string | null | undefined): string {
+  const e = (error ?? "").replace(/^Waiting: /, "").trim();
+  if (!e) return "it gave no reason";
+  const plain = PLAIN.find(([re]) => re.test(e));
+  return plain ? plain[1] : e.replace(/^ERROR:\s*/i, "").replace(/^\[[\w:+-]+\]\s*(?:[\w-]+:\s*)?/, "").replace(/\s*(?:Also see|See|Use --|Confirm you are on)\s.*$/, "").replace(/\s*https?:\/\/\S+/g, "").replace(/[.\s]+$/, "") || "it gave no reason";
 }
 
 // ── what the pages say ──────────────────────────────────────────────────
@@ -694,6 +761,10 @@ export interface FetcherStatus {
   tail: string | null;
   seenAt: number | null;
   version: string | null;
+  /** YouTube is being left alone until then. */
+  restUntil?: number | null;
+  /** It went quiet with a clip in hand. */
+  partway?: boolean;
   waiting: number;
   done: number;
   failed: number;
@@ -701,7 +772,7 @@ export interface FetcherStatus {
 }
 
 export async function fetcherStatus(db: D1Database, userId: string, now = Date.now()): Promise<FetcherStatus> {
-  const a = await db.prepare("SELECT tail, seen_at, version FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null }>();
+  const a = await db.prepare("SELECT tail, seen_at, version, pause_until FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null; pause_until: number | null }>();
   const { results: counts } = await db
     .prepare("SELECT status, COUNT(*) AS n FROM home_fetch_jobs WHERE user_id = ? AND created_at >= ? GROUP BY status")
     .bind(userId, now - 7 * 86_400_000)
@@ -711,7 +782,7 @@ export async function fetcherStatus(db: D1Database, userId: string, now = Date.n
     .prepare("SELECT project_id, section, block, url, status, error, created_at, title, channel FROM home_fetch_jobs WHERE user_id = ? AND status != 'dropped' ORDER BY created_at DESC LIMIT 8")
     .bind(userId)
     .all<FetcherStatus["recent"][number]>();
-  return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };
+  return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, restUntil: a?.pause_until && a.pause_until > now ? a.pause_until : null, partway: n("claimed") > 0 && !online(a?.seen_at ?? null, now), waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };
 }
 
 export const online = (seenAt: number | null, now = Date.now()): boolean => seenAt !== null && now - seenAt < ONLINE_MS;
@@ -729,21 +800,39 @@ export function agoWords(at: number | null, now = Date.now()): string {
 
 /** Quiet for this long, the program has most likely stopped, whatever the computer is doing. */
 export const STOPPED_MS = 2 * 3_600_000;
-/** Who is being waited for, and what starts it again when it has been quiet too long. It starts with Windows (src/home-fetch-agent.ts), so signing in again is what starts it. */
-export const waitingSays = (seenAt: number | null, now = Date.now()): string =>
-  seenAt === null ? "Waiting for your computer, which hasn’t checked in yet." : `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.${now - seenAt > STOPPED_MS ? " If it’s on, the downloader on it has stopped: sign out of Windows and back in to start it." : ""}`;
+/**
+ * Who is being waited for, and what starts it again when it has been quiet too
+ * long. It starts with Windows (src/home-fetch-agent.ts), so signing in again
+ * is what starts it. Gone quiet with a clip in hand (`partway`) is a program
+ * that was stopped, or a computer that went to sleep: said straight away.
+ */
+export const waitingSays = (seenAt: number | null, now = Date.now(), partway = false): string =>
+  seenAt === null
+    ? "Waiting for your computer, which hasn’t checked in yet."
+    : partway
+      ? `The downloader stopped partway through a clip, and was last heard from ${agoWords(seenAt, now)}. If your computer is asleep, it carries on when it wakes. If it’s on, sign out of Windows and back in to start it.`
+      : `Waiting for your computer, which last checked in ${agoWords(seenAt, now)}.${now - seenAt > STOPPED_MS ? " If it’s on, the downloader on it has stopped: sign out of Windows and back in to start it." : ""}`;
+
+/** "about 12 minutes", till YouTube is asked again. */
+export const restSays = (until: number, now = Date.now()): string => {
+  const m = Math.max(1, Math.round((until - now) / 60_000));
+  return `YouTube asked your computer to slow down, so it’s waiting. It carries on by itself in about ${m === 1 ? "a minute" : m > 90 ? `${Math.round(m / 60)} hours` : `${m} minutes`}.`;
+};
 
 /** The same for a connected chat, which has to tell the person and can carry on without it. */
-export const awaySays = (seenAt: number | null, now = Date.now()): string =>
-  `${seenAt === null ? "Their computer has never checked in" : `Their computer last checked in ${agoWords(seenAt, now)}`}, so it is off, asleep or offline. This waits for it and carries on by itself when it is back. Tell the person now, and go on with what doesn't need it: the script, the drawings, and the clips that are here already.`;
+export const awaySays = (seenAt: number | null, now = Date.now(), partway = false): string =>
+  `${seenAt === null ? "Their computer has never checked in" : partway ? `Their downloader stopped partway through a clip and was last heard from ${agoWords(seenAt, now)}` : `Their computer last checked in ${agoWords(seenAt, now)}`}, so ${partway ? "the computer is asleep, or the program on it has stopped: if it is on, signing out of Windows and back in starts it" : "it is off, asleep or offline"}. This waits for it and carries on by itself when it is back. Tell the person now, and go on with what doesn't need it: the script, the drawings, and the clips that are here already.`;
+/** The computer is on and YouTube has asked it to wait, for a connected chat. */
+export const awayOr = (st: Pick<FetcherStatus, "seenAt" | "restUntil" | "partway">, now = Date.now()): string =>
+  !online(st.seenAt, now) ? awaySays(st.seenAt, now, st.partway) : st.restUntil ? `${restSays(st.restUntil, now).replace("your computer", "their computer")} Tell the person, and go on with what doesn't need it.` : "";
 
 /** What a shot's page says of its fetch, in a sentence, or null when there is none. */
 export function shotSays(j: FetchJob | null, seenAt: number | null, now = Date.now()): { line: string; failed: boolean } | null {
   if (!j) return null;
   if (j.status === "done" || j.status === "dropped") return null;
-  if (j.status === "failed") return { line: `Your computer couldn't get this: ${j.error || "it gave no reason"}`, failed: true };
+  if (j.status === "failed") return { line: `Your computer couldn't get this: ${whyOf(j.error)}`, failed: true };
   if (j.status === "claimed") return { line: "Your computer is getting this now.", failed: false };
   if (j.not_before && j.not_before > now) return { line: `Waiting until it's out: ${(j.error || "").replace(/^Waiting: /, "")}`, failed: false };
   if (!online(seenAt, now)) return { line: waitingSays(seenAt, now), failed: false };
-  return { line: j.tries ? `Your computer will try again (${j.tries} of ${MAX_TRIES} tries so far): ${j.error ?? ""}` : "Your computer will get this in the next minute.", failed: false };
+  return { line: j.tries ? `Your computer will try again (${j.tries} of ${MAX_TRIES} tries so far): ${whyOf(j.error)}` : "Your computer will get this in the next minute.", failed: false };
 }

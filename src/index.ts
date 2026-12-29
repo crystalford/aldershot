@@ -118,7 +118,7 @@ import { askSaid, saidSearch, tidy as tidySaid, SAID_MAX, SAID_PROBLEMS, WHO_MAX
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
-import { AGENT_VERSION, fetchable, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, queueRead, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
+import { AGENT_VERSION, fetchable, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, stillThere, queueRead, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { askReel, filmReel, filmReels, judgeShots, OldMachine, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
 import { renderReel } from "./ui/pages/film-reel.ts";
@@ -4095,9 +4095,18 @@ app.get("/fetcher/next", async (c) => {
     return c.json({ agent: AGENT_VERSION });
   }
   /* Something to look up comes before a download: it takes seconds, and Scout is waiting on it (src/home-look.ts). */
-  const look = await claimLook(c.env.DB, user.id);
-  const job = await claimNext(c.env.DB, user.id, v, Date.now(), Boolean(look));
+  /* Just started: whatever the one before it had in hand is nobody's now. */
+  const fresh = c.req.query("new") === "1", look = await claimLook(c.env.DB, user.id, Date.now(), fresh);
+  const job = await claimNext(c.env.DB, user.id, v, Date.now(), Boolean(look), fresh);
   return c.json({ agent: AGENT_VERSION, ...(look ? lookForAgent(look, HUNT.results) : job ? jobForAgent(job) : {}) });
+});
+/** It is still there, and still at the clip it names: said every half minute while it downloads, when it asks for nothing (decision 158). */
+app.post("/fetcher/alive", async (c) => {
+  const user = await fetcherFor(c, c.req.header("authorization"));
+  if (!user) return c.json({ error: "Not this key." }, 401);
+  const { id } = (await c.req.json().catch(() => ({}))) as { id?: unknown };
+  if (id !== undefined && (typeof id !== "string" || !JOB_ID.test(id))) return c.json({ ok: false }, 404);
+  return c.json({ ok: await stillThere(c.env.DB, user.id, id ?? null) });
 });
 /** What the computer found out for Scout, or that it couldn't: read, kept, and his next step started (src/film-hunt-run.ts). */
 app.post("/fetcher/look/:id/:fail{fail}?", async (c) => {

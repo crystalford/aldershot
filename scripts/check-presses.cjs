@@ -1970,7 +1970,7 @@ async function main() {
       inDb((d) => d.prepare("UPDATE home_fetch_jobs SET status = 'failed', error = 'Video unavailable' WHERE project_id = ? AND url LIKE '%presses0001'").run(id));
       await go(BASE + "/p/" + id + "/film");
       const card = page.locator(".sb-card").first();
-      if (!/didn’t come[\s\S]*Video unavailable/.test(await card.innerText())) return "the shot doesn't say its clip didn't come";
+      if (!/didn’t come[\s\S]*The video isn’t there any more/.test(await card.innerText())) return "the shot doesn't say its clip didn't come";
       const bar = await until(async () => /^Downloading \d+ clip/.test(await page.locator("#bar-computer-says").innerText().catch(() => "")) || "the bar doesn't say the computer is downloading", 8000);
       if (bar !== true) return bar;
       await page.evaluate(() => { window.__same = true; });

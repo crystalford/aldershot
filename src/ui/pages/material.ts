@@ -12,7 +12,7 @@
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
-import { MAX_TRIES, online, waitingSays, type FetchJob } from "../../home-fetch.ts";
+import { MAX_TRIES, online, waitingSays, whyOf, type FetchJob } from "../../home-fetch.ts";
 import { clipBar } from "./film-shot.ts";
 import { PHOTO_EDGE, PHOTO_MAX_BYTES } from "../../film-clips.ts";
 import { face, headOf, KIND_SAYS, offerRow } from "./material-piece.ts";
@@ -69,11 +69,11 @@ export function clipStands(p: Piece, j: FetchJob | undefined, f: MaterialPageDat
     const to = (j.from_s ?? 0) + (j.seconds ?? 0), all = (j.from_s ?? 0) === 0 && j.seconds !== null && j.to_s !== null && j.seconds < j.to_s - 1;
     return { tag: part ? `Fetched, ${part}` : "Fetched", tone: "green", line: all ? "The whole video is here." : j.seconds !== null ? `Here from ${clockSays(j.from_s ?? 0)} to ${clockSays(to)}. Say a part outside that and your computer fetches it.` : "It’s here." };
   }
-  if (j.status === "failed") return { tag: "Couldn’t fetch it", tone: "quiet", line: `Your computer couldn’t get this: ${j.error || "it gave no reason"}`, again: true };
+  if (j.status === "failed") return { tag: "Couldn’t fetch it", tone: "quiet", line: `Your computer couldn’t get this: ${whyOf(j.error)}`, again: true };
   if (j.status === "claimed") return { tag: "Your computer is fetching it", tone: "cyan", line: "Your computer is fetching this now." };
   if (j.not_before && j.not_before > now) return { tag: "Not out yet", tone: "cyan", line: (j.error || "").replace(/^Waiting: /, "") || "It isn’t out yet. Your computer will ask again." };
   if (!online(f.seenAt, now)) return { tag: "Waiting for your computer", tone: "cyan", line: waitingSays(f.seenAt, now) };
-  return { tag: "Next to fetch", tone: "cyan", line: j.tries ? `It didn’t work, and your computer will try again (${j.tries} of ${MAX_TRIES}): ${j.error ?? ""}` : p.from_s === null ? `Your computer will fetch it in the next minute or so: all of it, up to ${WHOLE_S / 60} minutes.` : "Your computer will fetch it in the next minute or so." };
+  return { tag: "Next to fetch", tone: "cyan", line: j.tries ? `It didn’t work, and your computer will try again (${j.tries} of ${MAX_TRIES}): ${whyOf(j.error)}` : p.from_s === null ? `Your computer will fetch it in the next minute or so: all of it, up to ${WHOLE_S / 60} minutes.` : "Your computer will fetch it in the next minute or so." };
 }
 
 /** Scout on a question, in a few words for its card. */

@@ -1056,6 +1056,7 @@ img{opacity:1;animation:imgIn .22s ease}
 /* THE HOME DOWNLOADER in the bar (src/home-now.ts): blue and moving while it works, green when it is ready, an empty ring when it is off. */
 .pc-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#5EC98F}
 #bar-computer[data-state=working] .pc-dot{background:#6F8CFF;animation:blip 1.4s ease-in-out infinite}
+#bar-computer[data-state=resting] .pc-dot{background:#6F8CFF}
 #bar-computer[data-state=off] .pc-dot{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.45)}
 .pc-menu{position:absolute;right:0;top:34px;z-index:20;width:340px;max-width:calc(100vw - 32px);max-height:min(560px,calc(100vh - 80px));overflow:auto;padding:14px;border-radius:14px;background:#17171B;box-shadow:0 12px 32px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.08);font-size:13px;line-height:1.45}
 @media (max-width:700px){.pc-menu{position:fixed;left:16px;right:16px;top:52px;width:auto;max-width:none}}

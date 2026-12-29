@@ -271,7 +271,7 @@ export async function queueClips(db: D1Database, userId: string, pieces: Piece[]
       return db
         .prepare(
           `INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, channel, title, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(project_id, section, block, url, at_s) DO UPDATE SET status = 'queued', from_s = excluded.from_s, to_s = excluded.to_s, tries = 0, error = NULL, not_before = NULL, upload_id = NULL, parts = NULL, created_at = excluded.created_at
+           ON CONFLICT(project_id, section, block, url, at_s) DO UPDATE SET status = 'queued', from_s = excluded.from_s, to_s = excluded.to_s, tries = 0, error = NULL, again_at = NULL, not_before = NULL, upload_id = NULL, parts = NULL, created_at = excluded.created_at
              WHERE status <> 'claimed'`,
         )
         .bind(id(), userId, p.project_id, jobSection(p.id), p.url, s.from, s.to, s.at, p.who, p.title, now);
