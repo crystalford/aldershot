@@ -11,8 +11,10 @@
  * IT SHOWS THE THING WORKING, IN CARDS. What can be asked for first, then how a
  * film gets made, then what comes out. Everything else it does is the manual's
  * to say, by one link. How it checks itself is the app's business and isn't
- * sold here. Each card has a colour of its own, in what it shows and never as a
- * block of it, and they are the app's own (src/ui/tokens.ts): the owner asked
+ * sold here. The cards are grey, as the footage is: "the color
+ * blocks actually doesnt make much sense … more just colour accents places
+ * rather than the cards themselves". Colour is on the part of a card that is
+ * doing something, and they are the app's own (src/ui/tokens.ts): the owner asked
  * whether they were, 29 Dec 2026, and they weren't yet.
  *
  * `/` is this page when nobody is signed in and Home when they are
@@ -477,7 +479,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .said button{position:relative;flex:1;min-height:50px;padding:9px 16px 9px 37px;border-radius:12px;overflow:hidden;background:#17171B;color:rgba(236,236,241,0.72);font-size:16px;line-height:1.3;text-align:left;transition:background .2s,color .2s}
 .said button:hover{color:#ECECF1;background:#1C1C21}
 .said button::before{content:"";position:absolute;left:16px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:var(--h)}
-.said button[aria-pressed="true"]{background:color-mix(in srgb,var(--h) 20%,#17171B);color:#FFFFFF}
+.said button[aria-pressed="true"]{background:#2A2A31;color:#FFFFFF}
 .said button::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--h);transform:scaleX(var(--p,0));transform-origin:0 0}
 .said button:not([aria-pressed="true"])::after{display:none}
 .from-says{margin-top:30px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)}
@@ -497,7 +499,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .ch{display:flex;gap:16px;align-items:center;min-height:52px;padding:8px 0;font-size:17px;line-height:1.4;opacity:.22;transition:opacity .35s}
 .ch.on{opacity:1}
 .ch span{flex:1}
-.ch b{flex:none;padding:7px 13px;border-radius:8px;background:color-mix(in srgb,var(--h) 22%,#17171B);font-size:14px;font-weight:600}
+.ch b{flex:none;padding:7px 13px;border-radius:8px;background:#2E2E36;font-size:14px;font-weight:600}
 #strip{position:relative;height:70px;margin-bottom:14px}
 #strip i{position:absolute;top:0;height:100%;border-radius:8px;overflow:hidden;background:#000;transition:left .7s cubic-bezier(.3,.9,.25,1),opacity .4s}
 #strip i::before{content:"";position:absolute;inset:0;background:var(--pic) center/cover;transform-origin:22% 38%;transition:transform .5s cubic-bezier(.3,.9,.25,1)}
@@ -509,16 +511,16 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c7{grid-column:span 7}.c12{grid-column:span 12}
 .card>.tx{padding:22px 24px 26px}
 .card h3{font-size:21px;margin-bottom:6px;text-wrap:balance}
-.show{position:relative;flex:1;min-height:216px;margin:8px 8px 0;border-radius:14px;overflow:hidden;background:radial-gradient(110% 120% at 50% 0%,color-mix(in srgb,var(--h) 34%,#121217) 0%,color-mix(in srgb,var(--h) 9%,#111116) 78%)}
+.show{position:relative;flex:1;min-height:216px;margin:8px 8px 0;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#212126 0%,#1B1B20 100%)}
 .way{padding:18px;font-size:15px;line-height:1.45}
 .way em{display:block;margin:2px 0 13px;font-style:normal;font-size:14px;color:var(--h)}
 .dot{display:inline-flex;align-items:center;gap:7px;font-size:14px;line-height:1.4;color:rgba(236,236,241,0.66)}
 .dot::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--h)}
 .way .typed{padding:12px 14px;border-radius:10px;background:rgba(255,255,255,0.09)}
 .way .typed::after{content:"";display:inline-block;width:2px;height:16px;margin-left:3px;vertical-align:-3px;background:var(--h)}
-.way.pile div{position:absolute;max-width:80%;padding:9px 12px;border-radius:9px;background:#26262D;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--h) 35%,transparent);font-size:14px;box-shadow:0 8px 22px rgba(0,0,0,0.45)}
+.way.pile div{position:absolute;max-width:80%;padding:9px 12px;border-radius:9px;background:#2E2E36;font-size:14px;box-shadow:0 8px 22px rgba(0,0,0,0.45)}
 .way.long{display:flex;align-items:center;gap:2px}
-.way.long i{flex:1;border-radius:2px;background:#3A3A45}
+.way.long i{flex:1;border-radius:2px;background:#44444E}
 .way.long i.k{background:var(--h)}
 .cap{margin-top:12px;font-size:15px;line-height:1.5;color:rgba(236,236,241,0.6)}
 .c3>.tx{min-height:158px}.c5>.tx,.c7>.tx{min-height:134px}
@@ -528,13 +530,13 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .ups video{flex:1;min-width:0;width:0;aspect-ratio:9/16;border-radius:12px;background:#000;object-fit:cover}
 .tl{position:absolute;inset:0;display:grid;align-content:center;gap:7px;padding:18px}
 .tl div{display:flex;gap:4px;height:26px}
-.tl i{border-radius:5px;background:color-mix(in srgb,var(--h) 62%,#101014)}
+.tl i{border-radius:5px;background:var(--h)}
 .tl .b i{--h:${ACCENT.gold}}.tl .c i{--h:${ACCENT.cyan}}
 .yt{font-size:14.5px;line-height:1.7;color:rgba(236,236,241,0.78);font-variant-numeric:tabular-nums}
 .yt b{display:inline-block;width:44px;font-weight:600;color:var(--h)}
 .chat{display:flex;flex-direction:column;gap:9px;justify-content:center}
-.chat p{max-width:86%;padding:10px 13px;border-radius:13px;background:#26262D;font-size:14.5px;line-height:1.4}
-.chat p:nth-child(odd){align-self:flex-end;background:color-mix(in srgb,var(--h) 30%,#15151A)}
+.chat p{max-width:86%;padding:10px 13px;border-radius:13px;background:#2E2E36;font-size:14.5px;line-height:1.4}
+.chat p:nth-child(odd){align-self:flex-end;background:#ECECF1;color:#101013}
 .caps{display:grid;place-content:center;text-align:center;font-size:19px;line-height:1.35;font-weight:600}
 .caps mark{background:none;color:var(--h)}
 .price{padding:28px 28px 30px;gap:0}
@@ -543,7 +545,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .price li{display:flex;gap:11px}
 .price li::before{content:"";flex:none;width:8px;height:8px;margin-top:8px;border-radius:50%;background:var(--h)}
 .price .go{align-self:flex-start;margin-top:auto}
-.soon{align-self:flex-start;margin-top:auto;padding:12px 16px;border-radius:10px;background:color-mix(in srgb,var(--h) 26%,#17171B);font-size:15px;font-weight:600}
+.soon{align-self:flex-start;margin-top:auto;padding:12px 16px;border-radius:10px;background:#2A2A31;font-size:15px;font-weight:600}
 .qs{padding:8px 24px;border-radius:20px;background:#17171B}
 .qs details+details{border-top:1px solid rgba(255,255,255,0.08)}
 .qs summary{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:18px 0;font-size:18px;font-weight:600;letter-spacing:-0.01em;list-style:none;cursor:pointer}
