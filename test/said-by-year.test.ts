@@ -76,7 +76,7 @@ async function world() {
   const db = fakeD1(raw) as unknown as D1Database, id = await createFilmFromScript(db, "u1", { title: "One", script: `# One\n\nA line.\n${["a", "b", "c"].map((v, i) => `[${i ? "then" : "clip"}: Him | ${url(v)} | 0:01-0:04 | A channel]`).join("\n")}` });
   raw.prepare("INSERT INTO v2_users (id, email, created_at, is_owner) VALUES ('u1', 'a@example.com', 1, 1)").run();
   raw.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, made_at, seen_at) VALUES ('u1', 'h', 't', 1, ?)").run(Date.now());
-  const read = async (v: string, body: string | null) => { await askLook(db, "u1", "x", "words", vid(v)); const l = (await claimLook(db, "u1"))!; assert.equal(l.ask, vid(v)); if (body) await answerLook(db, "u1", l.id, body); else await failLook(db, "u1", l.id, "NO WORDS"); };
+  const read = async (v: string, body: string | null) => { await askLook(db, "u1", "x", "words", vid(v)); raw.exec("UPDATE home_fetchers SET asked = NULL"); const l = (await claimLook(db, "u1"))!; assert.equal(l.ask, vid(v)); if (body) await answerLook(db, "u1", l.id, body); else await failLook(db, "u1", l.id, "NO WORDS"); };
   return { raw, db, id, read };
 }
 const A = caps([5, "i have never driven a car in my life"], [30, "we had soup"]), B = caps([61, "so i got behind the wheel that night"], [90, "and i was driving for an hour"]);
@@ -120,6 +120,7 @@ test("reading a whole collection waits for the clips a film is waiting for, and 
   await askLook(w.db, "u1", `${WHOLE_PILE}${w.id}`, "words", vid("a"));
   await askLook(w.db, "u1", "words:x", "words", vid("b"));
   assert.equal((await claimLook(w.db, "u1"))!.ask, vid("b"), "one somebody asked for goes first");
+  w.raw.exec("UPDATE home_fetchers SET asked = NULL");
   const cols = (w.raw.prepare("PRAGMA table_info(home_fetch_jobs)").all() as Array<{ name: string; notnull: number; dflt_value: unknown; type: string }>).filter((c) => c.notnull && c.dflt_value === null || ["status", "user_id", "id"].includes(c.name)), val = (c: { name: string; type: string }) => (c.name === "status" ? "queued" : c.name === "user_id" ? "u1" : c.name === "url" ? url("z") : c.type === "INTEGER" ? 1 : "x");
   w.raw.prepare(`INSERT INTO home_fetch_jobs (${cols.map((c) => c.name).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...cols.map(val));
   assert.equal(await claimLook(w.db, "u1"), null);

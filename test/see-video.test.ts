@@ -33,7 +33,8 @@ function world() {
   /* The computer: does whatever is waiting for it. */
   const works = async (s = SAID, captions = caps([10, "good morning"], [1300, "he said nothing"], [1302, "at all"], [7000, "good night"])) => {
     const did: string[] = [];
-    for (let l = await claimLook(db, "u1"); l; l = await claimLook(db, "u1")) {
+    const turn = () => { raw.exec("UPDATE home_fetchers SET asked = NULL"); return claimLook(db, "u1"); };
+    for (let l = await turn(); l; l = await turn()) {
       const j = lookForAgent(l, 5) as { kind: string; ask: string; from?: number; to?: number; frames?: number };
       did.push(`${j.kind} ${j.ask}`);
       await answerLook(db, "u1", l.id, j.kind === "frames" ? JSON.stringify({ ...s, sheets: sheetsFor(j, s) }) : captions);
@@ -74,7 +75,8 @@ test("with the computer off it says so at once; a video that can't be looked at 
   const w = world();
   w.raw.exec(`UPDATE home_fetchers SET seen_at = ${Date.now() - 86_400_000}`);
   assert.match(text(await w.see()), /^Nobody has looked at it yet\. Their computer last checked in[\s\S]*Tell the person now/);
-  for (let k = 0; k < 3; k++) for (let l = await claimLook(w.db, "u1", Date.now() + k * 120_000); l; l = await claimLook(w.db, "u1", Date.now() + k * 120_000)) await failLook(w.db, "u1", l.id, l.kind === "words" ? "NO WORDS" : "ERROR: This video is private", Date.now() + k * 120_000);
+  const turn = (k: number) => { w.raw.exec("UPDATE home_fetchers SET asked = NULL"); return claimLook(w.db, "u1", Date.now() + k * 120_000); };
+  for (let k = 0; k < 3; k++) for (let l = await turn(k); l; l = await turn(k)) await failLook(w.db, "u1", l.id, l.kind === "words" ? "NO WORDS" : "ERROR: This video is private", Date.now() + k * 120_000);
   assert.match(text(await w.see()), /couldn't be looked at: The video is private/);
   w.raw.exec("UPDATE v2_users SET is_owner = 0");
   assert.match(text(await w.see()), /none is connected/);
@@ -88,7 +90,9 @@ test("what comes back is read whole or not at all; frames on a sheet that didn't
   for (const bad of [{ title: "" }, { secs: 0 }, { sheets: [] }, { sheets: [1.5] }, { sheets: ["../x"] }, { rows: 0 }, { every: 0 }, { w: 9999 }]) assert.equal(readSeen(JSON.stringify({ ...good, ...bad })), null, JSON.stringify(bad));
   const w = world();
   await w.see();
-  const l = (await claimLook(w.db, "u1"))!, f = l.kind === "frames" ? l : (await claimLook(w.db, "u1"))!;
+  const l = (await claimLook(w.db, "u1"))!;
+  w.raw.exec("UPDATE home_fetchers SET asked = NULL");
+  const f = l.kind === "frames" ? l : (await claimLook(w.db, "u1"))!;
   await answerLook(w.db, "u1", f.id, "{}");
   assert.equal((w.raw.prepare("SELECT status FROM home_looks WHERE id = ?").get(f.id) as { status: string }).status, "queued", "tried again");
   const s = { ...readSeen(JSON.stringify(good))!, secs: 60 }, t = framesOf("u1", "l", { ...s, sheets: [0] }, null, null);

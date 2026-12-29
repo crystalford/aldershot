@@ -59,6 +59,7 @@ test("ACCEPTANCE: the person's computer reads what hasn't been read, once, and e
   t = text(await w.find({ words: "idiot" }));
   assert.match(t, /is said 2 times in 1 video read so far\. 1 more is being read/);
   assert.match(t, new RegExp(`Channel A, https://www\\.youtube\\.com/watch\\?v=${vid("a")}\\n- 0:06\\.5 to 0:07: …you are an \\[idiot\\] what idiots they are…\\n- 1:01:01\\.5 to 1:01:02: `));
+  w.raw.exec("UPDATE home_fetchers SET asked = NULL");
   const two = (await claimLook(w.db, "u1"))!;
   await failLook(w.db, "u1", two.id, "NO WORDS");
   assert.match(text(await w.find({ words: "idiot" })), /No captions to read: Channel B\.[\s\S]*good to a second or two/);

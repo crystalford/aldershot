@@ -1,0 +1,32 @@
+name: The one home downloader
+
+# The program that fetches for Aldershot and Canopticon (src/home-one-agent.ts),
+# run for real by Windows PowerShell against stand-ins for both sites and for
+# yt-dlp (scripts/check-one.cjs). Nothing is downloaded from anywhere, and no
+# secret is here to be read.
+
+on:
+  pull_request:
+    paths: ["src/home-one*.ts", "src/home-pace.ts", "scripts/check-one.cjs", ".github/workflows/downloader-one.yml"]
+  push:
+    branches: ["feat/one-downloader"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  one:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --experimental-strip-types scripts/check-one.cjs --strict
+      - name: Each guarantee, taken out, is missed
+        if: ${{ !cancelled() }}
+        run: node --experimental-strip-types scripts/check-one.cjs --broken --strict
