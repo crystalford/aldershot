@@ -62,8 +62,8 @@ const head = (line: string): string => /^\[\s*([a-z ]+?)\s*[:\]]/i.exec(line)?.[
 const TIME = /^(\d{1,3}(?::\d{1,2}){1,2}(?:\.\d{1,2})?)(?:-(\d{1,3}(?::\d{1,2}){1,2}(?:\.\d{1,2})?))?$/, SECS = /^(\d{1,3}) seconds?$/, HOLD = /^hold(?: [\d.]+)?$/i, ON = /^on "[^"]*"$/i;
 const clock = (t: string): number => t.split(":").reduce((n, p) => n * 60 + Number(p), 0);
 /** A cue's pieces, between its bars. */
-const pieces = (line: string): string[] => line.replace(/^\[[^:]*:\s*/, "").replace(/\s*\]$/, "").split(/\s*\|\s*/);
-const cue = (line: string, of: string[]): string => `${/^\[[^:]*:/.exec(line)![0]} ${of.join(" | ")}]`;
+export const pieces = (line: string): string[] => line.replace(/^\[[^:]*:\s*/, "").replace(/\s*\]$/, "").split(/\s*\|\s*/);
+export const cue = (line: string, of: string[]): string => `${/^\[[^:]*:/.exec(line)![0]} ${of.join(" | ")}]`;
 /** The lines of a shot's part that are its clips, in the order they play. */
 const clipsIn = (L: string[]): number[] => L.flatMap((l, i) => (/^(?:clip|quiet|photo|video|then)$/.test(head(l)) && /\bhttps?:\/\//.test(l) ? [i] : []));
 export const partOf = (line: string): { from: number; till: number | null } | null => { const t = pieces(line).map((p) => TIME.exec(p)).find(Boolean); return t ? { from: clock(t[1]), till: t[2] ? clock(t[2]) : null } : null; };

@@ -46,6 +46,9 @@ export async function askLook(db: D1Database, userId: string, huntId: string, ki
 export const lookForAgent = (l: Pick<Look, "id" | "kind" | "ask">, results: number) => {
   /* A video's own small pictures (src/see-video.ts): the video, the part of it, and how many. */
   if (l.kind === "frames") { const p = partOf(l.ask); return { look: l.id, kind: l.kind, ask: watchUrl(p.video), ...(p.from === null ? {} : { from: p.from }), ...(p.to === null ? {} : { to: p.to }), frames: FRAMES }; }
+  /* One channel's own videos (src/film-original.ts): its address, and the words after it. A search of all of YouTube never starts like one: searchWords leaves no @ or / in it. */
+  const on = l.kind === "search" ? /^(channel\/UC[\w-]{22}|@[\w.·-]{3,30}) (.+)$/.exec(l.ask) : null;
+  if (on) return { look: l.id, kind: l.kind, ask: `https://www.youtube.com/${on[1].split("/").map(encodeURIComponent).join("/").replace(/%40/g, "@")}/search?query=${encodeURIComponent(searchWords(on[2]))}` };
   return { look: l.id, kind: l.kind, ask: l.kind === "search" ? `ytsearch${results}:${l.ask}` : watchUrl(l.ask) };
 };
 
@@ -111,8 +114,6 @@ export async function failLook(db: D1Database, userId: string, id: string, error
   }
   const slow = ASKED_TO_STOP.test(error), wait = slow ? (await restFromYouTube(db, userId, now)) - now : 60_000, out = l.tries + 1 >= LOOK_TRIES;
   await db.prepare("UPDATE home_looks SET status = ?, tries = tries + 1, error = ?, claimed_at = NULL, not_before = ?, done_at = ? WHERE id = ?").bind(out ? "failed" : "queued", (error.trim() || "It said nothing").slice(0, 300), out ? null : now + wait, out ? now : null, id).run();
-  /* YouTube says it to the computer and not about one video: the other captions wait as long, rather than each being refused in turn. */
-  if (slow && l.kind === "words") await db.prepare("UPDATE home_looks SET not_before = ? WHERE user_id = ? AND kind = 'words' AND status = 'queued' AND (not_before IS NULL OR not_before < ?)").bind(now + wait, userId, now + wait).run();
   /* YouTube says it to the computer and not about one video: the other captions wait as long, rather than each being refused in turn. */
   if (slow && l.kind === "words") await db.prepare("UPDATE home_looks SET not_before = ? WHERE user_id = ? AND kind = 'words' AND status = 'queued' AND (not_before IS NULL OR not_before < ?)").bind(now + wait, userId, now + wait).run();
   return l.hunt_id;
