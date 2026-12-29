@@ -6,6 +6,7 @@ import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 import { createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
 import { addOwnChannel, advanceOriginals, askOriginals, channelsIn, clipsIn, dropOwnChannel, huntOf, isOwn, ORIGINAL_WHY, originalsOf, originalsWaiting, ownChannels, READS, rowFor, useOriginal } from "../src/film-original-store.ts";
 import { filmScript } from "../src/film-write.ts";
+import { connectServer } from "../src/connect-tools.ts";
 import { answerLook, askLook, CHANNEL_MOST, claimLook, failLook, lookForAgent, type Look } from "../src/home-look.ts";
 import { claimFor } from "../src/home-one.ts";
 import { aboutsFor, keepAbout } from "../src/video-about.ts";
@@ -168,6 +169,20 @@ test("a channel is added once, four at most, and only one that is one", async ()
   assert.deepEqual(await add("@five"), { problem: "many" });
   await dropOwnChannel(w.db, w.id, "@one");
   assert.deepEqual((await ownChannels(w.db, w.id)).map((o) => o.page), ["@two", "@three", "@four"]);
+});
+
+test("a connected chat asks whose, starts it, and is told what was found, what was left out, and what couldn't be", async () => {
+  const w = await world(), tool = async (a: Record<string, unknown> = {}) => (await connectServer(w.db, "u1", "g", "https://x.test", null).call("find_originals", { film_id: w.id, ...a })).content.map((c) => (c.type === "text" ? c.text : "")).join("");
+  w.raw.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, made_at, seen_at) VALUES ('u1', 'h', 't', 1, ?)").run(T0);
+  assert.match(await tool(), /Whose own channel[\s\S]*A Critic \(https:\/\/www\.youtube\.com\/channel\/UCb+, 2\), Him/);
+  assert.match(await tool({ channel: "nope" }), /isn't a YouTube channel/);
+  assert.match(await tool({ channel: `https://www.youtube.com/channel/${THEIRS}` }), /^2 of 3 clips aren't from Him\. 0 found, 2 being looked for\./);
+  await w.computer([ORIG], 12);
+  const t = await tool();
+  assert.match(t, /1 found, 0 being looked for, 1 not found/);
+  assert.match(t, new RegExp(`Shot 1, 2: now ${yt(COPY).replace("?", "\\?")} \\| 1:00-1:09\n  Original: ${yt(ORIG).replace("?", "\\?")} \\| 5:0`));
+  assert.match(t, /Shot 3: This video has no captions/);
+  assert.equal(await tool(), t, "and what couldn't be found isn't started again every time it is asked");
 });
 
 test("the page: both beside each other, what was left out, and nothing anybody typed is markup", async () => {
