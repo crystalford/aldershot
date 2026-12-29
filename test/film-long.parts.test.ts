@@ -13,7 +13,7 @@ import test from "node:test";
 // @ts-expect-error The encoder's own file, plain JavaScript.
 import { musicCurve } from "../container/mix.mjs";
 // @ts-expect-error The same.
-import { SLICE, slices } from "../container/parts.mjs";
+import { AGAIN, QUIET_S, SLICE, slices } from "../container/parts.mjs";
 import { askCheck, latestCheck, runFilmCheck, sectionChecks, type CheckAsk } from "../src/film-check.ts";
 import { isLong, letGoParts, LOOK_EVERY_S, PART_KEPT_MS, PART_TRIES, PARTS_AT_ONCE, QUIET_MS, runFilmPart, TURN_MS, type LongAsk, type PartAsk } from "../src/film-long.ts";
 import { filmParts, joinPlan, LONG_S, partName, partPlan, PART_MOST_S, pictureAt, picturesIn, planOf, withPictures } from "../src/film-parts.ts";
@@ -361,4 +361,10 @@ test("ACCEPTANCE: everything the check found in a long film is on the page: what
   assert.match(h, new RegExp(`>${250 - CHECK_SHOWN} more</summary>`));
   assert.ok(at(4) < fold && at(0) > fold && at(249) < at(0), "the sound before the clips that were edited already");
   assert.ok(!page(found.slice(0, CHECK_SHOWN + 2)).includes("<details><summary"), "two more than a dozen aren't worth a press");
+});
+
+test("a section that goes quiet halfway through being joined is asked for again from there, and not waited on for ever", () => {
+  /* Seen for real on the two-hour film of 29 Dec 2026: the joining sat for five minutes on a line that was open and said nothing. */
+  assert.ok(AGAIN.includes(`rw_timeout ${QUIET_S * 1_000_000}`) && AGAIN.includes("reconnect 1") && AGAIN.includes("reconnect_on_network_error 1"));
+  assert.ok(QUIET_S >= 10 && QUIET_S <= 60);
 });
