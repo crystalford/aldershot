@@ -17,7 +17,7 @@ import { noteAsked, restFromYouTube, resting } from "./home-pace.ts";
 import { FRAMES, partOf, readSeen } from "./see-video.ts";
 
 export type LookKind = "search" | "words" | "frames";
-export interface Look { id: string; user_id: string; hunt_id: string; kind: LookKind; ask: string; status: "queued" | "claimed" | "done" | "failed"; answer: string | null; error: string | null; tries: number }
+export interface Look { id: string; user_id: string; hunt_id: string; kind: LookKind; ask: string; status: "queued" | "claimed" | "done" | "failed"; answer: string | null; error: string | null; tries: number; /** "one" while the one program for both sites has it (src/home-one.ts). */ taken_by?: string | null }
 export interface Result { id: string; title: string; channel: string | null; secs: number | null; views: number | null }
 
 /** Tries before one is given up, how long a claimed one is waited for, and how long words are kept. */
@@ -32,6 +32,8 @@ const KEEP_CHARS = 1_800_000;
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 export const watchUrl = (id: string): string => `https://www.youtube.com/watch?v=${id}`;
 const VIDEO = /^[\w-]{11}$/;
+/** The most results of one channel's own search: it goes on for as long as it is let. Only the one program for both sites knows to stop (src/home-one-agent.ts), so the older one isn't given these. */
+export const CHANNEL_MOST = 12;
 /** A search as the program may be handed it: words only, so nothing in it can be read as an option or end a quote. */
 export const searchWords = (q: string): string => q.normalize("NFKC").replace(/[^\p{L}\p{N}\s'&.,-]+/gu, " ").replace(/\s+/g, " ").trim().replace(/^[-.,&']+/, "").slice(0, 100).trim();
 
@@ -48,7 +50,7 @@ export const lookForAgent = (l: Pick<Look, "id" | "kind" | "ask">, results: numb
   if (l.kind === "frames") { const p = partOf(l.ask); return { look: l.id, kind: l.kind, ask: watchUrl(p.video), ...(p.from === null ? {} : { from: p.from }), ...(p.to === null ? {} : { to: p.to }), frames: FRAMES }; }
   /* One channel's own videos (src/film-original.ts): its address, and the words after it. A search of all of YouTube never starts like one: searchWords leaves no @ or / in it. */
   const on = l.kind === "search" ? /^(channel\/UC[\w-]{22}|@[\w.·-]{3,30}) (.+)$/.exec(l.ask) : null;
-  if (on) return { look: l.id, kind: l.kind, ask: `https://www.youtube.com/${on[1].split("/").map(encodeURIComponent).join("/").replace(/%40/g, "@")}/search?query=${encodeURIComponent(searchWords(on[2]))}` };
+  if (on) return { look: l.id, kind: l.kind, ask: `https://www.youtube.com/${on[1].split("/").map(encodeURIComponent).join("/").replace(/%40/g, "@")}/search?query=${encodeURIComponent(searchWords(on[2]))}`, most: CHANNEL_MOST };
   return { look: l.id, kind: l.kind, ask: l.kind === "search" ? `ytsearch${results}:${l.ask}` : watchUrl(l.ask) };
 };
 
@@ -59,7 +61,7 @@ export async function claimLook(db: D1Database, userId: string, now = Date.now()
   if (fresh) await db.prepare("UPDATE home_looks SET status = 'queued', claimed_at = NULL WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?").bind(userId, now - 60_000).run();
   await db.prepare("UPDATE home_looks SET status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END, tries = tries + 1, error = 'Your computer stopped partway', done_at = CASE WHEN tries + 1 >= ? THEN ? END WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?").bind(LOOK_TRIES, LOOK_TRIES, now, userId, now - LOOK_CLAIM_MS).run();
   if ((await resting(db, userId, now)) !== null) return null;
-  const next = await db.prepare("SELECT * FROM home_looks WHERE user_id = ?2 AND status = 'queued' AND (not_before IS NULL OR not_before <= ?1) AND (hunt_id NOT LIKE 'said:%' OR NOT EXISTS (SELECT 1 FROM home_fetch_jobs j WHERE j.user_id = ?2 AND j.status = 'queued' AND (j.not_before IS NULL OR j.not_before <= ?1) AND (j.again_at IS NULL OR j.again_at <= ?1))) ORDER BY hunt_id LIKE 'said:%', created_at, rowid LIMIT 1").bind(now, userId).first<Look>();
+  const next = await db.prepare("SELECT * FROM home_looks WHERE user_id = ?2 AND status = 'queued' AND (not_before IS NULL OR not_before <= ?1) AND NOT (kind = 'search' AND (ask GLOB '@*' OR ask GLOB 'channel/*')) AND (hunt_id NOT LIKE 'said:%' OR NOT EXISTS (SELECT 1 FROM home_fetch_jobs j WHERE j.user_id = ?2 AND j.status = 'queued' AND (j.not_before IS NULL OR j.not_before <= ?1) AND (j.again_at IS NULL OR j.again_at <= ?1))) ORDER BY hunt_id LIKE 'said:%', created_at, rowid LIMIT 1").bind(now, userId).first<Look>();
   if (!next) return null;
   const took = await db.prepare("UPDATE home_looks SET status = 'claimed', claimed_at = ? WHERE id = ? AND status = 'queued'").bind(now, next.id).run();
   if (!(took.meta?.changes ?? 0)) return null;
@@ -112,8 +114,10 @@ export async function failLook(db: D1Database, userId: string, id: string, error
     await db.prepare("UPDATE home_looks SET status = 'done', answer = '[]', error = NULL, done_at = ? WHERE id = ?").bind(now, id).run();
     return l.hunt_id;
   }
-  const slow = ASKED_TO_STOP.test(error), wait = slow ? (await restFromYouTube(db, userId, now)) - now : 60_000, out = l.tries + 1 >= LOOK_TRIES;
-  await db.prepare("UPDATE home_looks SET status = ?, tries = tries + 1, error = ?, claimed_at = NULL, not_before = ?, done_at = ? WHERE id = ?").bind(out ? "failed" : "queued", (error.trim() || "It said nothing").slice(0, 300), out ? null : now + wait, out ? now : null, id).run();
+  /* Said to the one program, which keeps the pace for both sites: it waits its turn again, and uses no try. */
+  if (l.taken_by === "one" && ASKED_TO_STOP.test(error)) { await db.prepare("UPDATE home_looks SET status = 'queued', error = ?, claimed_at = NULL, taken_by = NULL WHERE id = ?").bind(error.trim().slice(0, 300), id).run(); return l.hunt_id; }
+  const slow = ASKED_TO_STOP.test(error), wait = slow ? (await restFromYouTube(db, userId, now)) - now : 60_000, out = !slow && l.tries + 1 >= LOOK_TRIES;
+  await db.prepare("UPDATE home_looks SET status = ?, tries = tries + ?, error = ?, claimed_at = NULL, taken_by = NULL, not_before = ?, done_at = ? WHERE id = ?").bind(out ? "failed" : "queued", slow ? 0 : 1, (error.trim() || "It said nothing").slice(0, 300), out ? null : now + wait, out ? now : null, id).run();
   /* YouTube says it to the computer and not about one video: the other captions wait as long, rather than each being refused in turn. */
   if (slow && l.kind === "words") await db.prepare("UPDATE home_looks SET not_before = ? WHERE user_id = ? AND kind = 'words' AND status = 'queued' AND (not_before IS NULL OR not_before < ?)").bind(now + wait, userId, now + wait).run();
   return l.hunt_id;

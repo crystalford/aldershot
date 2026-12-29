@@ -19,6 +19,7 @@ import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { agoWords, MAX_TRIES, online, type FetcherStatus, waitingSays, whyOf } from "../../home-fetch.ts";
 import { paceSays, restSays } from "../../home-pace.ts";
+import { oneInstallLine } from "../../home-one-agent.ts";
 import type { TrashRow } from "../../library-ops.ts";
 import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
 import { ASK_MODES, MODE_DOES, type AskMode } from "../../decide.ts";
@@ -904,6 +905,20 @@ export const FETCHER_MAKE = "Make a key and the line to install it";
 export const FETCHER_NEW = "Make a new key";
 export const FETCHER_REMOVE = "Turn it off";
 
+/* The one program for this site and Canopticon (src/home-one-agent.ts, decision 174). */
+export const ONE_NAME = "One downloader for Aldershot and Canopticon",
+  ONE_SAYS = "One program that asks both sites for work, at one pace, instead of two that don’t know about each other. It uses the keys already on your computer.",
+  ONE_STEPS = ["On your Windows computer, open the Start menu, type PowerShell, and open Windows PowerShell. You don’t need to run it as administrator.", "Copy the line below, paste it in (right-click pastes in PowerShell) and press Enter.", "It says when it’s installed, and which keys it found. You can close the window."],
+  ONE_BESIDE = "Both older downloaders are still on your computer and are given nothing while this one runs. They are turned off once it has sent a file to each site.",
+  ONE_ALONE = "It has sent files to both sites, and the two older downloaders are turned off.",
+  ONE_KEY_SAYS = "It fetches for Canopticon too, with that site’s own key.";
+function oneBlock(st: FetcherStatus, site: string): string {
+  const box = `margin-top:16px;padding:14px 16px;border-radius:${RADIUS.button};background:${C.canvas}`, line = `font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}`;
+  if (st.one) return `<div id="one" style="${box}"><div style="font-size:${SIZE.body};font-weight:600">${ONE_NAME}</div><div style="margin-top:4px;${line}">${st.one.alone ? ONE_ALONE : ONE_BESIDE}</div></div>`;
+  return `<details id="one" style="${box}"><summary style="cursor:pointer;font-size:${SIZE.body};font-weight:600">${ONE_NAME}</summary><div style="margin-top:6px;${line}">${ONE_SAYS}</div><ol style="margin:10px 0 0;padding-left:20px;${line}">${ONE_STEPS.map((s) => `<li style="margin:0 0 6px">${s}</li>`).join("")}</ol>
+      <code data-content style="display:block;margin-top:8px;padding:12px 14px;border-radius:${RADIUS.button};background:${C.surface};font-family:${FONT.mono};font-size:${SIZE.secondary};user-select:all;overflow-wrap:anywhere">${esc(oneInstallLine(site))}</code></details>`;
+}
+
 const STATE_SAYS: Record<string, string> = { queued: "Waiting", claimed: "Getting it now", done: "On its shot", failed: "Couldn't get it" };
 
 /** "Your computer": whether the program is there and asking, what it did this week, and the last few it was asked for. */
@@ -916,7 +931,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
     : `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:${up ? ACCENT.green : st.seenAt ? ACCENT.red : "rgba(236,236,241,0.3)"}"></span>
         <span data-content class="fetcher-seen" style="flex:0 1 auto;max-width:calc(100% - 18px);font-size:${SIZE.body};font-weight:600;line-height:1.45">${st.seenAt === null ? "Your computer hasn't asked for work yet." : up ? (st.rest ? restSays(st.rest, now) : "Your computer is on and asking for work.") : st.partway ? waitingSays(st.seenAt, now, true) : `Your computer last asked for work ${agoWords(st.seenAt, now)}.`}</span>
-        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(st.tail ?? "")}${st.version ? ` · program version ${esc(st.version)}` : ""}</span>
+        <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(st.tail ?? "")}${st.version ? ` · ${st.one ? "one downloader, version" : "program version"} ${esc(st.version.replace(/^one-/, ""))}` : ""}</span>
       </div>
       <div data-content class="fetcher-week" style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">This week: ${st.done} fetched, ${st.waiting} waiting, ${st.failed} couldn't be fetched (each is tried ${MAX_TRIES} times).</div>
       <div data-content class="fetcher-pace" style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};max-width:620px">${paceSays(st.pace, (at) => agoWords(at, now), now)}</div>
@@ -943,6 +958,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
       <form method="post" action="/settings/fetcher" style="margin:0"><button type="submit" style="${quiet}">${st.on ? FETCHER_NEW : FETCHER_MAKE}</button></form>
       ${st.on ? `<form method="post" action="/settings/fetcher" style="margin:0"><input type="hidden" name="do" value="remove"><button type="submit" style="font-size:${SIZE.secondary};color:${C.ink45};background:none;border:none;padding:0;cursor:pointer;font-family:${FONT.ui}">${FETCHER_REMOVE}</button></form>` : ""}
     </div>
+    ${st.on ? oneBlock(st, f.site) : ""}
     ${st.on ? `<div style="margin-top:8px;font-size:${SIZE.meta};color:${C.ink45}">A new key turns the old one off. Paste its line again and the program carries on with the new one.</div>` : ""}
   </div>`;
 }
@@ -951,7 +967,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
  * The page a new key is shown on, once: the line, and every step to use it.
  * The key isn't kept, so a reload of this page doesn't have it.
  */
-export function fetcherKeyPage(line: string): string {
+export function fetcherKeyPage(line: string, one = false): string {
   const step = `margin:0 0 10px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}`;
   return `<div style="max-width:720px">
   <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Install it on your computer</div>
@@ -961,7 +977,7 @@ export function fetcherKeyPage(line: string): string {
     <li style="${step}">Select the whole line above and copy it. One click on it selects it all.</li>
     <li style="${step}">On your Windows computer, open the Start menu, type <b>PowerShell</b>, and open <b>Windows PowerShell</b>. You don't need to run it as administrator.</li>
     <li style="${step}">Paste the line (right-click pastes in PowerShell) and press Enter. It says when it's installed. The first run downloads yt-dlp, ffmpeg and Deno into its own folder, about 200 MB, so the first clip takes a few minutes.</li>
-    <li style="${step}">That's all. It starts by itself whenever you sign in to Windows, runs hidden, and asks for work once a minute. It runs beside Canopticon's downloader without either getting in the other's way.</li>
+    <li style="${step}">That's all. It starts by itself whenever you sign in to Windows, runs hidden, and asks for work once a minute. ${one ? ONE_KEY_SAYS : "It runs beside Canopticon's downloader without either getting in the other's way."}</li>
   </ol>
   <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">If Windows asks whether to allow PowerShell through the firewall or SmartScreen warns about the download, allow it: the program only talks to this site and to GitHub, where its tools come from.</div>
   <a href="/settings#computer" style="display:inline-block;margin-top:20px;font-size:${SIZE.secondary};color:${C.ink}">Back to Settings</a>

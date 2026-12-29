@@ -1009,7 +1009,9 @@ const STATEMENTS: string[] = [
      version TEXT,
      pause_until INTEGER,
      asked TEXT,
-     told TEXT
+     told TEXT,
+     one_seen_at INTEGER,
+     one_alone INTEGER NOT NULL DEFAULT 0
    )`,
   `CREATE TABLE IF NOT EXISTS home_fetch_jobs (
      id TEXT PRIMARY KEY,
@@ -1037,6 +1039,7 @@ const STATEMENTS: string[] = [
      done_at INTEGER,
      beat_at INTEGER,
      again_at INTEGER,
+     taken_by TEXT,
      UNIQUE (project_id, section, block, url, at_s)
    )`,
   `CREATE INDEX IF NOT EXISTS home_fetch_jobs_by_user ON home_fetch_jobs(user_id, status, created_at)`,
@@ -1066,7 +1069,8 @@ const STATEMENTS: string[] = [
      not_before INTEGER,
      created_at INTEGER NOT NULL,
      claimed_at INTEGER,
-     done_at INTEGER
+     done_at INTEGER,
+     taken_by TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS home_looks_by_user ON home_looks(user_id, status, created_at)`,
   `CREATE INDEX IF NOT EXISTS home_looks_by_hunt ON home_looks(hunt_id, kind)`,
@@ -2491,6 +2495,11 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "home_fetchers", column: "pause_until", ddl: "ALTER TABLE home_fetchers ADD COLUMN pause_until INTEGER" },
   { table: "home_fetchers", column: "asked", ddl: "ALTER TABLE home_fetchers ADD COLUMN asked TEXT" },
   { table: "home_fetchers", column: "told", ddl: "ALTER TABLE home_fetchers ADD COLUMN told TEXT" },
+  /* The one program for both sites (src/home-one.ts): when it last asked, whether it is the only one left on the computer, and what it has in hand. */
+  { table: "home_fetchers", column: "one_seen_at", ddl: "ALTER TABLE home_fetchers ADD COLUMN one_seen_at INTEGER" },
+  { table: "home_fetchers", column: "one_alone", ddl: "ALTER TABLE home_fetchers ADD COLUMN one_alone INTEGER NOT NULL DEFAULT 0" },
+  { table: "home_fetch_jobs", column: "taken_by", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT" },
+  { table: "home_looks", column: "taken_by", ddl: "ALTER TABLE home_looks ADD COLUMN taken_by TEXT" },
   /* What a question to the film was answered with (src/film-ask.ts): the
      lines, each with its receipt, as JSON on the reply that leads them.
      film_talk shipped before questions were answered, so it arrives here. */
