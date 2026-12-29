@@ -201,11 +201,16 @@ export function addToPlan(plan: FilmPlan, script: string, /** A number no sectio
   const stand = "\u0000", { plan: more, links, music, over, told } = scriptToFilm({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
   const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
   let n = Math.max(past, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
-  /* A part arrives and leaves: a moment before anything is said and one after, for the picture to come up in and go. */
+  /*
+   * A part arrives and leaves: a moment before anything is said and one after, for the picture to come up in and go. That is for plain writing, which
+   * says nothing of what is seen. One that names its clips, its titles or its quiet is laid out as it says and has nothing put in it: in a film of clips
+   * it was four seconds of nothing at the start of every section and five at the end (the owner, 29 Dec 2026).
+   */
+  const says = script.split(/\n/).some((l) => /^\s*\[(?!check:)/i.test(l)), first = says ? 0 : 1;
   const room = (dur: number, what: string): PlanBlock => ({ dur, picture: { kind: "sketch", what, status: "have" }, sound: { mode: "breathe", text: what, status: "" } });
-  const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act, blocks: [room(ROOM_IN_S, "The picture comes up"), ...s.blocks, room(ROOM_OUT_S, "It holds, and goes")] }));
+  const sections = more.sections.map((s) => ({ ...s, id: `s${++n}`, act: from + s.act, blocks: says ? s.blocks : [room(ROOM_IN_S, "The picture comes up"), ...s.blocks, room(ROOM_OUT_S, "It holds, and goes")] }));
   const all = [...plan.sections, ...sections], total = all.reduce((k, s) => k + s.blocks.reduce((m, b) => m + b.dur, 0), 0);
-  const moved = <T extends { section: string; i: number }>(l: T): T => ({ ...l, section: sections[more.sections.findIndex((s) => s.id === l.section)].id, i: l.i + 1 });
+  const moved = <T extends { section: string; i: number }>(l: T): T => ({ ...l, section: sections[more.sections.findIndex((s) => s.id === l.section)].id, i: l.i + first });
   return { plan: parseFilmPlan({ ...plan, acts, sections: all, targetS: Math.max(plan.targetS, Math.ceil(total / 60) * 60) }), added: sections.map((s) => s.id), /* Past the moment the part comes up in. */ links: links.map(moved), music: music.map(moved), over: over.map(moved), told: told.map(moved) };
 }
 
