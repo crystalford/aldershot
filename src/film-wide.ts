@@ -41,12 +41,12 @@ import { FINISH_DEFAULT, isFinish, setFinish, type FilmAsks, type FinishName } f
 import { isRoom, type Room } from "./film-pace.ts";
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "photos", "facts", "credits", "dissolve", "captions", "loop", "strict", "read"] as const;
+export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "photos", "facts", "credits", "dates", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName; /** How much room it leaves after what is said (src/film-pace.ts). Absent is the usual. */ room?: Room };
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dissolve: true, captions: false, strict: false, read: false, loop: false };
+export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dates: false, dissolve: true, captions: false, strict: false, read: false, loop: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -105,6 +105,11 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
   credits: {
     name: "Credit every found shot on screen",
     line: "A small credit line, bottom right, for anything Scout found. Switch it off and the credits roll at the end instead.",
+  },
+  dates: {
+    /* Not the canvas's: the owner's ask of 29 Dec (decision 167; src/video-about.ts). */
+    name: "Say the channel and the day each clip was put up",
+    line: "The credit on each clip gives the channel it is from and the date it was uploaded, as the video’s own page has them. They are filled in as clips are fetched by your computer. Off by default.",
   },
   dissolve: {
     name: "Dissolve into each new section; cut within it",
@@ -232,6 +237,8 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   if (/\b(photos?|pictures?|stills)\b.{0,30}\b(on (a|the) table|like a documentary|documentary)\b/.test(t)) return { rule: "photos", on: !OFF.test(t) };
   /* "Turn the score off", "no soundtrack" — and "put the soundtrack back". */
   if (/\b(score|soundtrack)\b/.test(t) || /\b(no music|without music|(turn|switch|take|drop|lose|remove)\b.{0,16}\bmusic|music (off|back on|made for))\b/.test(t) || /\bmusic\b.{0,12}\bfrom the picture\b/.test(t)) return { rule: "score", on: !OFF.test(t) };
+  /* "Show the upload dates", "put the channel and date on each clip", "hide the dates". */
+  if (/\b(upload(?:ed)?|clips?|videos?|channels?)\b.{0,30}\bdates?\b|\bdates?\b.{0,30}\b(clips?|videos?|channels?|uploaded|put up)\b|\bwhen (?:each|every|the) (?:clips?|videos?) (?:was|were) (?:uploaded|put up|posted)\b/.test(t) && /\b(show|put|say|add|give|hide|turn|switch|take|drop|lose|remove|no|with|without|stop)\b/.test(t)) return { rule: "dates", on: !OFF.test(t) && !/\b(hide|without)\b/.test(t) };
   /* "Match the clips", "make the colours match". */
   if (/\bmatch(ing|ed)?\b.{0,24}\b(clips?|colou?rs?|light|footage|shots)\b/.test(t) || /\b(clips?|colou?rs?|footage|shots)\b.{0,24}\bmatch(ing|ed)?\b/.test(t)) return { rule: "match", on: !OFF.test(t) };
   /* "Drop the house look", "no grain", "take the chapter titles off" — and "put the house look back". */
@@ -252,6 +259,7 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   facts: ["The film checks its facts: every claim is traced to a source.", "The film doesn’t ask about sources."],
   captions: ["Captions are on for every spoken line.", "Captions are off."],
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
+  dates: ["Each clip’s credit has its channel and the day it was put up.", "Each clip is credited the way the script says it."],
   dissolve: ["The film dissolves into each new section and cuts within it.", "The film cuts everywhere, with no dissolves."],
   strict: ["The film is Strict: nothing generated goes over a claim.", "A generated picture can sit over a claim, labelled “Depiction”, and the claim keeps its receipt."],
   loop: ["The film ends by running back into its start: the last picture holds, then turns into the first frame.", "The film ends on its last shot."],
@@ -284,6 +292,8 @@ export async function setWide(db: D1Database, projectId: string, rule: WideRule,
   if (!isWideRule(rule)) return false;
   const stands = await getWide(db, projectId);
   if (stands[rule] === on) return false;
+  /* They are on the credits, so asking for them asks for those. */
+  if (rule === "dates" && on && !stands.credits) await setWide(db, projectId, "credits", true, now);
   await db
     .prepare("INSERT INTO film_wide_rules (id, project_id, rule, on_, created_at) VALUES (?, ?, ?, ?, ?)")
     .bind(ulid(now), projectId, rule, on ? 1 : 0, now)
@@ -303,6 +313,7 @@ export async function setRoom(db: D1Database, projectId: string, to: Room, now =
 export async function keepAsks(db: D1Database, projectId: string, a: FilmAsks, now = Date.now()): Promise<void> {
   if (a.room) await setRoom(db, projectId, a.room, now);
   if (a.loop) await setWide(db, projectId, "loop", true, now);
+  if (a.dates) await setWide(db, projectId, "dates", true, now);
   if (!a.finish && !a.match) return;
   const w = await getWide(db, projectId);
   if (a.finish) await setFinish(db, projectId, a.finish, w.finish ?? FINISH_DEFAULT, now);

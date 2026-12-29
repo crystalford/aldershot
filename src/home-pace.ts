@@ -40,10 +40,12 @@ const list = <T>(s: string | null | undefined): T[] => { try { const v = JSON.pa
 const askedLately = (row: PaceRow | null | undefined, now: number): number[] => list<number>(row?.asked).filter((t) => typeof t === "number" && t > now - HOUR && t <= now);
 export const toldOf = (row: PaceRow | null | undefined, now = Date.now()): Told[] => list<Told>(row?.told).filter((t) => typeof t?.at === "number" && t.at <= now).sort((a, b) => a.at - b.at);
 
+/** Fewer than this in the hour before, not long after a rest, and it wasn't the pace that was minded: the rest before it was too short, and the next one is longer (`PAUSE_MS`). */
+export const PACE_FROM = 3;
 /** How many steps slower than it starts, from the times it was asked. */
 export function stepOf(told: readonly Told[], now: number): number {
   let step = 0, last = 0;
-  for (const t of told) { step = Math.min(PACES.length - 1, Math.max(0, step - Math.floor((t.at - last) / QUIET_MS)) + 1); last = t.at; }
+  for (const t of told) { step = Math.min(PACES.length - 1, Math.max(0, step - Math.floor((t.at - last) / QUIET_MS)) + (t.hour < PACE_FROM && last && t.at - last < 6 * HOUR ? 0 : 1)); last = t.at; }
   return Math.max(0, step - Math.floor((now - last) / QUIET_MS));
 }
 /** The most it takes in an hour now, and how many it has. */

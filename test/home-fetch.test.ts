@@ -441,7 +441,8 @@ test("ACCEPTANCE: YouTube asking for a rest costs no clip a try; YouTube is left
   await failFetch(db, "u1", raw.prepare("SELECT id FROM home_fetch_jobs WHERE status = 'claimed'").get()!.id as string, "HTTP Error 429: Too Many Requests", at);
   assert.equal((await resting(db, "u1", at))!.until - at, PAUSE_MS[0]);
   const st = await fetcherStatus(db, "u1", at);
-  assert.match(awayOr(st, at), /^YouTube asked their computer to slow down, so it’s waiting\. It carries on by itself in about 60 minutes, at up to 6 videos an hour\. Tell the person/);
+  /* Four in a row and one a day on, and all of it is two steps: refused on the first one after a rest says the rest was short, not that the pace was fast. */
+  assert.match(awayOr(st, at), /^YouTube asked their computer to slow down, so it’s waiting\. It carries on by itself in about 60 minutes, at up to 12 videos an hour\. Tell the person/);
 });
 
 test("ACCEPTANCE: YouTube is asked for the first few at once, the rest spread over the hour, and so many in one and no more, look-ups counted; what isn't on YouTube goes on", async () => {
@@ -527,6 +528,12 @@ test("ACCEPTANCE: each time YouTube asks for a rest it goes a step slower and st
   assert.equal(paceSays(null, ago, now), "It asks YouTube for up to 30 videos an hour. YouTube hasn’t asked it to slow down this week.");
   assert.equal(paceSays(row, ago, T0 + 8 * day), "It asks YouTube for up to 30 videos an hour. YouTube hasn’t asked it to slow down this week.");
   for (const bad of ["nope", "{}", "[1,null,\"x\"]"]) assert.equal(restOf({ told: bad, asked: bad }, T0)?.why ?? null, null, "a row it can't read holds nothing up");
+  /* Refused on the first one after a rest: the rest was too short, and nothing was learnt about the pace. */
+  assert.equal(stepOf([{ at: 1, hour: 24 }, { at: 7_200_000, hour: 1 }, { at: 21_600_000, hour: 2 }], 21_600_001), 1);
+  assert.equal(stepOf([{ at: 1, hour: 24 }, { at: 7_200_000, hour: 3 }], 7_200_001), 2);
+  /* And it is trouble all the same: three quiet days are counted from it. */
+  assert.equal(stepOf([{ at: 1, hour: 24 }, { at: 18_000_000, hour: 1 }], QUIET_MS + 9_000_000), 1);
+  assert.equal(stepOf([{ at: T0, hour: 1 }], T0 + 1), 1, "with no rest before it, it is the pace, however few");
 });
 
 test("what YouTube objected to is written down once each time: when, and how many it had been asked for", async () => {
@@ -623,12 +630,12 @@ test("the routes: outside the login and open only to a key whose person still ha
   /* An older program is told there is a newer one, and handed nothing to sit on while it replaces itself. */
   const nextDoor = doors.slice(doors.indexOf('app.get("/fetcher/next"'));
   assert.ok(nextDoor.indexOf("if (v !== AGENT_VERSION)") > 0 && nextDoor.indexOf("return c.json({ agent: AGENT_VERSION });") < nextDoor.indexOf("claimLook("));
-  for (const route of ['app.get("/fetcher/next"', 'app.post("/fetcher/look/:id/:fail{fail}?"', 'app.put("/fetcher/look/:id/sheet/:n{[0-9]{1,4}}"', 'app.post("/fetcher/:id/:step{begin|finish|fail}"', 'app.put("/fetcher/:id/part/:n{[0-9]{1,5}}"']) {
+  for (const route of ['app.get("/fetcher/next"', 'app.post("/fetcher/look/:id/:fail{fail}?"', 'app.put("/fetcher/look/:id/sheet/:n{[0-9]{1,4}}"', 'app.post("/fetcher/:id/about"', 'app.post("/fetcher/:id/:step{begin|finish|fail}"', 'app.put("/fetcher/:id/part/:n{[0-9]{1,5}}"']) {
     const body = doors.slice(doors.indexOf(route), doors.indexOf("\n});", doors.indexOf(route)));
     assert.ok(body.includes('const user = await fetcherFor(c, c.req.header("authorization"));\n  if (!user) return c.json({ error: "Not this key." }, 401);'), route);
   }
   assert.ok(doors.includes('if (!(await fetcherFor(c, key))) return c.text("That key isn\'t one. Make a new one in Settings.", 403);'));
-  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 5);
+  assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 6);
   assert.ok(doors.includes("WHERE id = ? AND user_id = ? AND kind = 'frames' AND status = 'claimed'"), "a picture is taken only for a look this computer has in hand");
   assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === \"sync\" })"));
   /* A longer stretch takes the place of the shorter one of the same video, and of nothing else; the shot takes the clip's length unless one was set. */

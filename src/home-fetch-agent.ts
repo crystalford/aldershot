@@ -256,6 +256,14 @@ function Send-File([string]$id, [string]$file, [double]$seconds) {
 
 # Everything wanted of one video, in one run: the video is asked about once, however many stretches of it there are.
 # Each stretch is a job of its own. One that fails is said to have failed, and the others are kept.
+function Send-About([string]$id, [string]$file) {
+  try {
+    if (-not (Test-Path $file)) { return }
+    $line = [IO.File]::ReadAllLines($file, [Text.Encoding]::UTF8) | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1
+    if ($line) { Invoke-RestMethod -Method Post -Uri ("{0}/fetcher/{1}/about" -f $Site, $id) -Headers $Headers -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($line)) | Out-Null }
+  } catch { Log ("About {0}: {1}" -f $id, $_.Exception.Message) }
+}
+
 function Run-Job($job) {
   $all = Join-Path $Tmp ("{0}*" -f $job.id)
   Remove-Item -Force -ErrorAction SilentlyContinue $all
@@ -276,11 +284,15 @@ function Run-Job($job) {
     $ytArgs += @('--force-keyframes-at-cuts', '--ignore-errors', '-o', (Join-Path $Tmp ("{0}.%(section_start)s.mp4" -f $job.id)))
     $most = [Math]::Min($WholeSecs, $MostSecs + ($todo.Count - 1) * [Math]::Ceiling($MostSecs / 3))
   } else { $ytArgs += @('-o', (Join-Path $Tmp ("{0}.all.mp4" -f $job.id))) }
+  # Whose it is and when it was put up, which the page it reads says already: kept beside the clips, and never a reason for one not to come (src/video-about.ts).
+  $about = Join-Path $Tmp ("{0}.about.txt" -f $job.id)
+  $ytArgs += @('--print-to-file', 'video:%(.{title,channel,uploader,channel_url,upload_date,duration})j', $about)
   Log ("Fetching {0} {1}" -f $job.url, ($ranges -join ' '))
   $why = $null
   $said = @{ out = @(); err = @() }
   try { $said = Run-Yt ($ytArgs + @('--', $job.url)) $most $all $job.id } catch { $why = $_.Exception.Message }
   foreach ($l in @($said.out) + @($said.err)) { Log $l }
+  Send-About $job.id $about
   $missing = @()
   foreach ($s in $todo) {
     $id = [string]$s.id
