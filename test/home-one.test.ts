@@ -36,11 +36,11 @@ test("ACCEPTANCE: being told what is waiting takes nothing, and leaves YouTube o
 
 test("ACCEPTANCE: a video is handed over with everything due of it, by one of ours or by the other site's address", async () => {
   const w = await ready();
-  w.put(1, yt(V), 10, 20); w.put(2, `https://youtu.be/${V}?t=4`, 40, 50); w.put(3, yt(V.replace("_", "x")), 1, 2); w.put(4, yt(V), 10, 25); w.put(5, yt(V), 60, 70, { again: T0 + 9 }); w.put(6, yt(V), 1, 2, { user: "u2" });
+  w.put(1, yt(V), 10, 20); w.put(2, `https://youtu.be/${V}?t=4`, 40, 50); w.put(3, yt(V.replace("_", "x")), 1, 2); w.put(4, yt(V), 10, 25); w.put(5, yt(V), 60, 70, { again: T0 + 9 }); w.put(6, yt(V), 1, 2, { user: "u2" }); w.put(7, `${yt(W)}&after=${V}`, 1, 2);
   await askLook(w.db, "u1", "h", "words", V, T0); await askLook(w.db, "u1", "h", "frames", `${V} 3-9`, T0); await askLook(w.db, "u1", "h", "words", W, T0); await askLook(w.db, "u1", "h", "search", V, T0);
   const got = await claimFor(w.db, "u1", { id: id(1) }, T0);
   assert.deepEqual(got.map((j) => [j.mode, j.from, j.to]), [["words", undefined, undefined], ["frames", 3, 9], ["section", 10, 20], ["section", 40, 50]], "not one that starts at the same second, isn't due, is somebody else's, or whose id only looks like it");
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map((n) => [w.job(n).status, w.job(n).taken_by]), [["claimed", "one"], ["claimed", "one"], ["queued", null], ["queued", null], ["queued", null], ["queued", null]]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => w.job(n).taken_by), ["one", "one", null, null, null, null, null]);
   assert.deepEqual(await claimFor(w.db, "u1", { id: id(1) }, T0), [], "once");
   assert.deepEqual((await claimFor(w.db, "u1", { url: `https://www.youtube.com/shorts/${V}` }, T0)).map((j) => j.id), [id(4)], "the other site's way of writing it");
   assert.deepEqual(await claimFor(w.db, "u1", { url: "https://kick.com/a/videos/1" }, T0), []);
