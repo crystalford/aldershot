@@ -227,6 +227,11 @@ test("the page: a row for each place with a yes and a no, the less likely folded
   assert.match(h, /data-src="\/media\/him\.mp4" data-from="7" data-till="7\.5"/);
 });
 
+test("the film's own page plays what every other page and the export do", () => {
+  assert.match(readFileSync("src/index.ts", "utf8"), /renderFilm\(\{ rev: filmRev\(now\), playing: shotsNow\(now\),/);
+  assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /const playing = d\.playing \?\? shotsNow\(/);
+});
+
 test("the bar on the page is the bar in the film", () => {
   const bar = markSvg([{ shape: "cover", at: 0, till: 2, fps: 1, path: [100, 100, 1, 100, 100, 1], rx: 20, ry: 10, lines: [], side: [1, 1] } as never], 1, "x");
   assert.ok(bar.includes(`fill="${COVER_GREY}"`), bar);

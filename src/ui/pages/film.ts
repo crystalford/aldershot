@@ -210,6 +210,8 @@ export interface FilmPageData {
   youtube?: boolean;
   /** The sections told as one scene (src/film-staged.ts). */
   scenes?: FilmScene[];
+  /** The shots as every other page and the export have them: with the names kept out, the clip dates, and whatever is next. Worked out here only for a page that is given a film and nothing else. */
+  playing?: PlayShot[];
   /** The time the page is drawn at, for a test that needs a listening to have gone stale. */
   now?: number;
   fits?: ReadonlyMap<string, ClipMoment & { more?: number }>;
@@ -611,7 +613,7 @@ export function renderFilm(d: FilmPageData): string {
   const firstOpen = scope ?? film.sections.find((s) => sectionNeed(s, busy, open).kind !== "done")?.id;
   const notesOf = (id: string | null) => (d.notes ?? []).filter((n) => n.scene === id);
 
-  const playing = shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null), scenes: d.scenes });
+  const playing = d.playing ?? shotsNow({ film, rules: d.rules, drawings: d.drawings, finds: d.finds, takes: d.takes, clips: d.clips, wide, beat: beatOf(d.music ?? null), scenes: d.scenes });
   /* Each shot as the film plays it, by where it is: its row in the list shows its frame. */
   const shotAt = new Map(playing.filter((x) => x.look !== "credits").map((x) => [`${x.section}:${x.shot - 1}`, x]));
   const acts = film.acts

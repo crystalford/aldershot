@@ -21,6 +21,7 @@ import type { FilmClip } from "./film-clips.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
 import { onScreenS } from "./film-pace.ts";
 import type { ComputedFilm } from "./film-plan.ts";
+import { isTitleCard } from "./film-title.ts";
 import { videoKey } from "./video-about.ts";
 
 export const CARRY = /^(?:it )?(?:carr(?:y|ies) on|continues?|picks? up where it (?:last )?(?:stopped|left off))$/i;
@@ -56,8 +57,10 @@ export function carried(film: ComputedFilm, finds: readonly Find[], clips: reado
     const find = finds.filter((f) => f.ref.section === s.id && f.ref.i === i).reduce<Find | undefined>((a, f) => (!a || f.at >= a.at ? f : a), undefined);
     if (!find) return;
     const all = clipsOfFind(find), on = onScreenS(b) / all.length;
+    /* A title just before it is set over the clip's own seconds (src/film-title.ts, shareWith), so those are the next of the video and the shot goes on from them. */
+    const before = s.blocks[i - 1], under = before && isTitleCard(before) && !b.own?.over && !find.look?.place && !find.look?.rate ? onScreenS(before) : 0;
     for (const f of all) {
-      const k = videoKey(f.url), at = f.look?.carry ? left.get(k) ?? f.startS : f.startS, secs = (f.look?.stop ?? on) * (f.look?.rate ?? 1);
+      const k = videoKey(f.url), at = f.look?.carry ? (left.has(k) ? left.get(k)! + under : f.startS) : f.startS, secs = (f.look?.stop ?? on) * (f.look?.rate ?? 1);
       if (f.look?.carry) { from.set(find, r3(at)); long.set(find, secs); }
       /* One that is stopped is a frame of it, and the video hasn't gone on. */
       if (!f.look?.freeze) left.set(k, at + secs);

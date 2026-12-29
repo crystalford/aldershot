@@ -99,6 +99,13 @@ test("what can't carry on is said, in the words of what to write instead", async
   assert.ok(!CARRY.test("Carry On Films"));
 });
 
+test("a title just before it is over the video going on, and the shot goes on from there", async () => {
+  const f = await film(SCRIPT.replace("[quiet: Still driving", "[title: Later | 3 seconds]\n\n[quiet: Still driving")), n = await f.now(), all = starts(n);
+  near(all[4].at, 120 + all[0].on + all[2].on + all[3].on);
+  const over = starts(await (await film(SCRIPT.replace("[quiet: Still driving", "[title: Later | 3 seconds]\n\n[quiet: Still driving").replace("6 seconds]", "6 seconds]\n[on screen: Still going]"))).now());
+  near(over[4].at, 120 + over[0].on + over[2].on, "one with words on it isn't under a title");
+});
+
 test("a part put on the end of a film goes on from what is in it already", async () => {
   const f = await film(), was = starts(await f.now()).at(-1)!;
   await addToFilm(f.db, f.id, `# Three\n\nHe was nearly there.\n[clip: The drive | ${V} | carry on | A | free]`);
