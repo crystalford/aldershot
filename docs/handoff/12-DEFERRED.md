@@ -965,11 +965,13 @@ nobody can check.
   was most of the finishing time, because colorbalance goes through RGB:
   it is YUV now, the shadows' blue through a mask of how dark each pixel is
   and the grain on brightness only (src/house.ts), the same frame within
-  one level in 255, the finishing pass 40% quicker. Not built: finishing
-  each part as it is first encoded, which would take the second encode of
-  the whole film away (the rest of the finishing time); a cut's export,
+  one level in 255, the finishing pass 40% quicker. **Any length since 29
+  Dec** (decision 163): over ten minutes a film is made a section at a time,
+  several at once, each kept, and joined without encoding its picture again;
+  only what changed or failed is made again. Not built: a cut's export,
   which waits the same twenty-five minutes inside one job and is usually
-  far shorter.
+  far shorter; and a film under ten minutes is still finished in a second
+  pass over the whole of it.
 - **What went wrong: built** (21 Dec, src/site-errors.ts; the launch list's
   "add error tracking"). Every error that reaches the site's code is kept in
   `site_errors`, grouped by where it happened and its message with ids,

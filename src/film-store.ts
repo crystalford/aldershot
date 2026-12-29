@@ -8,6 +8,7 @@
  * film from this every time.
  */
 
+import { aboutsFor, type Abouts } from "./video-about.ts";
 import { OVER_SAYS } from "./film-over.ts";
 import { BEST_MOST, LINGER_S, MUSIC_HERE, type MusicHere, hasWords, type ClipLook, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
@@ -567,6 +568,8 @@ export interface FilmNow {
   /** Where the film-wide rules stand: credits, dissolves, captions. */
   wide: Wide;
   /** The scenes watched through at least once (src/film-scenes.ts, the fifth step). */
+  /** Whose the videos it is made from are, and when they were put up (src/video-about.ts). */
+  abouts?: Abouts;
   /** The beat of the film's music, once listened to and found (src/film-tempo.ts): what a montage cut to music cuts on. */
   beat: Beat | null;
   watched: Set<string>;
@@ -990,7 +993,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 /** Everything `getFilmPlan` and `filmNow` read, to be asked for at once by a page that is about to want them (src/read-ahead.ts). */
 export const filmReads = (db: D1Database, projectId: string): Array<() => Promise<unknown>> => [() => getPlannedFilm(db, projectId), () => getWide(db, projectId), () => getFilmRules(db, projectId, 1), () => crewFinds(db, projectId), () => fillRuns(db, projectId), () => huntRuns(db, projectId), () => filmTakes(db, projectId), () => filmDrawings(db, projectId), () => linkChecks(db, projectId), () => watchedScenes(db, projectId), () => filmClips(db, projectId), () => filmMusic(db, projectId), () => filmScenes(db, projectId)];
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan, /** For a version of it (src/film-versions.ts): its rules as they were, and when it stopped being the film. What came in after that was for another. */ then?: { rules: SectionRule[]; till: number }): Promise<FilmNow> {
-  const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0] = await Promise.all([
+  const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0, abouts] = await Promise.all([
     then?.rules ?? getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     /* Both ways Scout is sent, newest first: with the person's own computer (src/film-hunt-run.ts) and without. */
@@ -1003,6 +1006,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
     filmClips(db, projectId),
     filmMusic(db, projectId),
     filmScenes(db, projectId),
+    aboutsFor(db, projectId),
   ]);
   /* What is on a section this film no longer has, since its script was changed (src/film-swap-store.ts), is kept and is not in the film. */
   const live = new Set([...plan.sections.map((s) => s.id), ...rules.flatMap((r) => (r.on && r.declared ? [r.declared.id] : []))]);
@@ -1018,7 +1022,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings, clips });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
-  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes };
+  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes, abouts };
 }
 
 /**

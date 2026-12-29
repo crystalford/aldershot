@@ -2213,6 +2213,8 @@ const SIGNED_OFF = new Map([
   ["A lot going on at once", "Over a shot's picture (src/film-over.ts, decisions 120 to 124), from the research the owner brought on the night of 27 Dec 2026. Not in the prototype."],
   ["Open the film on it", "Opening the film on one of its own moments (src/film-cold-open.ts, decision 125), on the owner's list of 27 Dec 2026. Not in the prototype."],
   ["The film starts on these words of theirs, and then its title comes up. Leave the words empty to use all of it.", "Opening the film on one of its own moments (src/film-cold-open.ts, decision 125), on the owner's list of 27 Dec 2026. Not in the prototype."],
+  ["Say the channel and the day each clip was put up", "The film's rule for clip dates (src/video-about.ts, decision 167). The owner, 29 Dec 2026: \"Fill in each clip's channel and upload date, one switch to show them\"."],
+  ["The credit on each clip gives the channel it is from and the date it was uploaded, as the video's own page has them. They are filled in as clips are fetched by your computer. Off by default.", "The film's rule for clip dates (src/video-about.ts, decision 167). The owner, 29 Dec 2026: \"Fill in each clip's channel and upload date, one switch to show them\"."],
   ["Match the clips to each other", "One look over the whole film (src/film-finish.ts, src/film-light.ts, decision 126), on the owner's list of 27 Dec 2026. Not in the prototype."],
   ["Clips from different places are brought to about the same brightness, contrast and colour, so a dark one doesn't cut to a washed-out one. Each is changed as little as it takes. Off by default.", "One look over the whole film (src/film-finish.ts, src/film-light.ts, decision 126), on the owner's list of 27 Dec 2026. Not in the prototype."],
   ["The finish", "One look over the whole film (src/film-finish.ts, src/film-light.ts, decision 126), on the owner's list of 27 Dec 2026. Not in the prototype."],
@@ -2296,6 +2298,10 @@ const SIGNED_OFF = new Map([
   ["The film until", "Every version of a film, and a copy of one (src/film-versions.ts, decision 151), from the list the owner brought on 28 Dec 2026. Not in the prototype."],
   ["‹ Back to the script", "Every version of a film, and a copy of one (src/film-versions.ts, decision 151), from the list the owner brought on 28 Dec 2026. Not in the prototype."],
   ["The words to hear again haven't been found in the clip's sound yet, so it plays about where they should be, with a little either side.", "Every version of a film, and a copy of one (src/film-versions.ts, decision 151), from the list the owner brought on 28 Dec 2026. Not in the prototype."],
+  ["One section at a time", "One section exported or checked by itself (src/ui/pages/film-export.ts, decision 163): the owner, 29 Dec 2026, \"Let me export or check a single section too.\" Not in the prototype."],
+  ["Export or check one section by itself. In a film over ten minutes, a section made here is used again when you export the whole film, so it isn't made twice.", "The same."],
+  ["Export this section", "The same."],
+  ["Check this section", "The same."],
   ["Make it catch as it starts", "A stutter on a shot's page (src/film-stutter.ts, decision 139)."],
   ["Take the catch off", "And taking it off."],
   ["Its first quarter second plays three times, then it goes on. For one hard moment.", "What it does, said before it is pressed."],
@@ -3847,7 +3853,7 @@ const SIGNED_OFF = new Map([
     "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
   ],
   [
-    "It renders on our machines, in pieces. This page shows the film when it's ready.",
+    "It renders on our machines. This page shows the film when it's ready, and you can close it until then.",
     "The film's render on its export page (src/ui/pages/film-export.ts, src/film-render.ts): the canvas has the button and fakes the rest with one sentence (\"the built app renders it on its own machines, in pieces, and tells you when it's ready\"); this is that, built.",
   ],
   [

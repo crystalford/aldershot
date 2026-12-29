@@ -380,6 +380,15 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, r2_key, spot)
    )`,
 
+  /* Whose a video is and when it was put up, as the person's own computer read it on its page (src/video-about.ts). */
+  `CREATE TABLE IF NOT EXISTS video_about (
+     user_id TEXT NOT NULL REFERENCES v2_users(id),
+     video TEXT NOT NULL,
+     title TEXT, channel TEXT, page TEXT, up TEXT, secs INTEGER,
+     at INTEGER NOT NULL,
+     PRIMARY KEY (user_id, video)
+   )`,
+
   /* A small copy of a film, made to be looked at and listened to before it is exported (src/film-check.ts): what the film was, where the copy is, and how loud it is. */
   `CREATE TABLE IF NOT EXISTS film_checks (
      id TEXT PRIMARY KEY,
@@ -392,6 +401,23 @@ const STATEMENTS: string[] = [
      heard TEXT,
      error TEXT,
      created_at INTEGER NOT NULL
+   )`,
+
+  /*
+   * THE PARTS OF A LONG FILM THAT ARE MADE, or being made (src/film-long.ts):
+   * each by a sum of what it is made from, so the same part is never made twice.
+   */
+  `CREATE TABLE IF NOT EXISTS film_parts (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     user_id TEXT NOT NULL,
+     title TEXT, secs REAL,
+     state TEXT NOT NULL,
+     tries INTEGER NOT NULL DEFAULT 0, pct INTEGER NOT NULL DEFAULT 0,
+     lane INTEGER, asked_at INTEGER, beat_at INTEGER, error TEXT,
+     bytes INTEGER, pictures INTEGER, heard TEXT,
+     made_at INTEGER, used_at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, name)
    )`,
 
   /* Whoever is in a stretch of a file, cut out of it (src/film-cutout.ts): the video of it, or none where nobody was found. */
@@ -2458,6 +2484,11 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* Why an editor going over the film did each thing (src/film-edit.ts, becauseOf), by the shot it was. */
   { table: "film_scripts", column: "because", ddl: "ALTER TABLE film_scripts ADD COLUMN because TEXT" },
   { table: "film_scripts", column: "moves", ddl: "ALTER TABLE film_scripts ADD COLUMN moves TEXT" },
+  /* When somebody was last heard from on it: a long film is made over most of an hour (src/film-long.ts). */
+  { table: "jobs", column: "beat_at", ddl: "ALTER TABLE jobs ADD COLUMN beat_at INTEGER" },
+  /* The one section of the film it is, where it isn't all of it. */
+  { table: "renders", column: "section", ddl: "ALTER TABLE renders ADD COLUMN section TEXT" },
+  { table: "film_checks", column: "section", ddl: "ALTER TABLE film_checks ADD COLUMN section TEXT" },
 ];
 
 /**

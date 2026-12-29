@@ -450,10 +450,10 @@ test("the shot's page offers the box with the montage's others, and the save rou
   assert.ok(player.includes("if (playing && key !== beepWas && lt - starts[on] < 0.25) beep();"));
   assert.ok(player.includes("o.frequency.value = BEEP.hz;") && player.includes("g.gain.linearRampToValueAtTime(BEEP.level, at + BEEP.len / 2);"));
   /* The encoder: a tone at each time, faded in and out over its length, under the limiter. */
-  const enc = src("container", "render.mjs");
+  const enc = src("container", "mix.mjs");
   assert.ok(enc.includes("const env = beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`).join(\"+\");"));
   assert.ok(enc.includes("`aevalsrc=exprs='${level.toFixed(3)}*sin(2*PI*${hz}*t)*(${env})':s=48000:d=${end.toFixed(3)}`"));
-  assert.ok(enc.indexOf('job.stage = "adding the beeps";') > enc.indexOf('job.stage = "laying the music under it";'), "over the music");
+  assert.ok(enc.indexOf('say("adding the beeps");') > enc.indexOf('say("laying the music under it");'), "over the music");
 });
 
 // ── video in a montage ──────────────────────────────────────────────────
@@ -520,7 +520,7 @@ test("the file: a montage with video goes out with each video's key and where it
   assert.ok(plain.push!.prefix.includes('<rect width="960" height="540" fill="#0E0E11"/>'));
   /* The job signs each video as it signs a clip, and fails loudly when one can't be. */
   const job = src("src", "film-render.ts");
-  assert.ok(job.includes("const montageUrls = await Promise.all(built.cuts.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));"));
+  assert.ok(job.includes("const montageUrls = await Promise.all(list.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));"));
   assert.ok(job.includes('return { problem: "Couldn\'t give the encoder a way to read one of the montage\'s videos." };'));
   /* The encoder: each video from where it comes in, filling the frame and holding its last frame; black under a still; the marks over all of it. */
   const enc = src("container", "render.mjs");

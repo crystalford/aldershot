@@ -135,7 +135,7 @@
       "class_name": "RenderContainer",
       "image": "./container/Dockerfile",
       "name": "aldershot-ffmpeg",
-      "max_instances": 12,
+      "max_instances": 16,
       "instance_type": "standard-4"
     },
     /*
@@ -261,7 +261,8 @@
         "queue": "aldershot-jobs",
         "max_batch_size": 1,
         "max_retries": 3,
-        "max_concurrency": 6,
+        /* A long film is made on six machines at once (src/film-long.ts), and a job waits on each of them. */
+        "max_concurrency": 10,
         "dead_letter_queue": "aldershot-jobs-dlq"
       },
       /*

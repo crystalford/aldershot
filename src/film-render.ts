@@ -48,6 +48,8 @@ import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.t
 import type { Env } from "./env.ts";
 import { designName, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Shown } from "./sketch.ts";
 import { shotCues } from "./film-captions.ts";
+import { isLong, lookIn, madeIt, startMaking, type LongAsk, type Making, type MakingWho, type PartAsk } from "./film-long.ts";
+import { filmParts, pictureAt } from "./film-parts.ts";
 import { PICKED } from "./film-cutout.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
@@ -59,7 +61,7 @@ import { filmScores, scoreEngine, type Score } from "./scene-score.ts";
 import { SCENE_FACES } from "./film-staged.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
-import { advance, failJob, finishJob, startJob } from "./jobs.ts";
+import { advance, beatJob, failJob, finishJob, startJob } from "./jobs.ts";
 import { Cancelled, encode, EncodeError, encoderFor, StillEncoding, type EncodeStatus } from "./encode.ts";
 import { putFromResponse } from "./r2stream.ts";
 import { meter } from "./usage.ts";
@@ -367,7 +369,7 @@ export interface FilmRenderPlan {
   scores?: Array<{ at: number; score: Score }>;
   scoreEngine?: string;
   /** The film's music, when it has one (src/film-music.ts): where the encoder reads it, and how loud it is over each run of the film. */
-  music?: { url: string; spans: Array<{ start: number; end: number; level: number }>; ramp: number; /** Where the film ends, and how many seconds before that the music starts fading out. */ end: number; out: number };
+  music?: { /** Where it is in storage, signed into `url`. */ key?: string; url?: string; spans: Array<{ start: number; end: number; level: number }>; ramp: number; /** Where in the film this starts, for one section of it. */ from?: number; /** Where the film ends, and how many seconds before that the music starts fading out. */ end: number; out: number };
   /** The telemetry beeps of the montages that ask for them (src/film-montage.ts): when each is heard, in film seconds, and the tone. Absent when none does. */
   beeps?: { times: number[]; hz: number; len: number; level: number; end: number };
   /** The house look (src/house.ts): the finish and grade over the picture, the chapter marks, and the sound under it. Absent when the rule is off. */
@@ -387,7 +389,7 @@ export interface FilmRenderPlan {
    * seconds in, laid at `at` in the film for `dur`, rising in or falling
    * out. Absent when nothing crosses a cut.
    */
-  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out"; gain?: number }>;
+  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out"; gain?: number; /** The clip's own file, where the cut it is on isn't in this part of the film (src/film-parts.ts). */ key?: string; url?: string }>;
   /**
    * The drawing engine's own source, sent once, as the page is sent it
    * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
@@ -573,6 +575,10 @@ export interface FilmRender {
   bytes: number | null;
   error: string | null;
   createdAt: number;
+  /** When its job was last heard from: a long film is made over most of an hour. */
+  aliveAt?: number;
+  /** The one section of the film it is, where it isn't all of it. */
+  section?: string;
   /** While it runs: what it is doing, and how far along. */
   stage: string | null;
   pct: number;
@@ -618,19 +624,25 @@ export async function filmRenders(db: D1Database, projectId: string, limit = 60)
   }));
 }
 
+interface RenderAsked { id: string; state: FilmRender["state"]; r2_key: string | null; duration_s: number | null; bytes: number | null; error: string | null; created_at: number; lufs: number | null; true_peak: number | null; stage_label: string | null; pct: number | null; beat_at: number | null; section: string | null }
+const renderOf = (r: RenderAsked): FilmRender => ({ id: r.id, state: r.state, r2Key: r.r2_key, durationS: r.duration_s, bytes: r.bytes, error: r.error, createdAt: r.created_at, aliveAt: Math.max(r.created_at, r.beat_at ?? 0), ...(r.section ? { section: r.section } : {}), stage: r.stage_label, pct: r.pct ?? 0, lufs: r.lufs ?? null, truePeak: r.true_peak ?? null });
+const RENDER_ASKS = "SELECT r.id, r.state, r.r2_key, r.duration_s, r.bytes, r.error, r.created_at, r.lufs, r.true_peak, r.section, j.stage_label, j.pct, j.beat_at FROM renders r LEFT JOIN jobs j ON j.ref_id = r.id";
+
 /** A film's newest render — or, with `ready`, its newest finished one. */
 export async function latestFilmRender(db: D1Database, projectId: string, opts: { ready?: boolean } = {}): Promise<FilmRender | null> {
   const r = await db
-    .prepare(
-      `SELECT r.id, r.state, r.r2_key, r.duration_s, r.bytes, r.error, r.created_at, r.lufs, r.true_peak, j.stage_label, j.pct
-         FROM renders r LEFT JOIN jobs j ON j.ref_id = r.id
-        WHERE r.project_id = ? AND r.kind = 'film'${opts.ready ? " AND r.state = 'ready'" : ""}
-        ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
-    )
+    .prepare(`${RENDER_ASKS} WHERE r.project_id = ? AND r.kind = 'film'${opts.ready ? " AND r.state = 'ready'" : ""} ORDER BY r.created_at DESC, r.id DESC LIMIT 1`)
     .bind(projectId)
-    .first<{ id: string; state: FilmRender["state"]; r2_key: string | null; duration_s: number | null; bytes: number | null; error: string | null; created_at: number; lufs: number | null; true_peak: number | null; stage_label: string | null; pct: number | null }>();
-  if (!r) return null;
-  return { id: r.id, state: r.state, r2Key: r.r2_key, durationS: r.duration_s, bytes: r.bytes, error: r.error, createdAt: r.created_at, stage: r.stage_label, pct: r.pct ?? 0, lufs: r.lufs ?? null, truePeak: r.true_peak ?? null };
+    .first<RenderAsked>();
+  return r ? renderOf(r) : null;
+}
+/** What a render of one section by itself is kept as, so it is never taken for the film. */
+export const SECTION_KIND = "film-section";
+/** The newest render of each section that was made by itself, newest first. */
+export async function sectionRenders(db: D1Database, projectId: string): Promise<FilmRender[]> {
+  const { results } = await db.prepare(`${RENDER_ASKS} WHERE r.project_id = ? AND r.kind = '${SECTION_KIND}' ORDER BY r.created_at DESC, r.id DESC LIMIT 60`).bind(projectId).all<RenderAsked>();
+  const seen = new Set<string>();
+  return (results ?? []).filter((r) => r.section !== null && !seen.has(r.section) && seen.add(r.section)).map(renderOf);
 }
 
 /**
@@ -654,44 +666,77 @@ export async function filmForEncoder(env: Env, projectId: string, now: FilmNow, 
     if (!uri) return { problem: "Couldn't read the depth of one of the film's generated pictures." };
     pictures[path] = uri;
   }
+  const built = await planNow(env, projectId, now, shots, pictures), signed = await signedPlan(env, built);
+  return "problem" in signed ? signed : { built, plan: signed.plan };
+}
+
+/** The film's plan with everything in it by its place in storage: the pictures it is given, and its music laid over it. */
+export async function planNow(env: Pick<Env, "DB">, projectId: string, now: FilmNow, shots: PlayShot[], pictures: Pictures): Promise<FilmRenderPlan> {
   /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
   const track = await filmMusic(env.DB, projectId);
   const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
-
-  const sign = async (key: string) => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
-  const voiceUrls = await Promise.all(built.cuts.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
-  if (built.cuts.some((c, i) => c.voiceKey && !voiceUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
-  const clipUrls = await Promise.all(built.cuts.map((c) => (c.clipKey ? sign(c.clipKey) : null)));
-  if (built.cuts.some((c, i) => c.clipKey && !clipUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
-  /* A montage's videos, each signed as a clip is. */
-  const montageUrls = await Promise.all(built.cuts.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));
-  if (built.cuts.some((c, i) => c.montageClips?.pieces.some((p, k) => p && !montageUrls[i]?.[k]))) return { problem: "Couldn't give the encoder a way to read one of the montage's videos." };
-  /* A take over its shot's picture, signed as a clip is. */
-  const insetUrls = await Promise.all(built.cuts.map((c) => (c.inset ? sign(c.inset.key) : null)));
-  if (built.cuts.some((c, i) => c.inset && !insetUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
-  /* The clip a title dissolves out of. */
-  const mixUrls = await Promise.all(built.cuts.map((c) => (c.mix ? sign(c.mix.key) : null)));
-  if (built.cuts.some((c, i) => c.mix && !mixUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
-  /* Whoever is cut out of a clip. */
-  const cutUrls = await Promise.all(built.cuts.map((c) => (c.cutout ? sign(c.cutout.key) : null)));
-  if (built.cuts.some((c, i) => c.cutout && !cutUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
   /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
-  const musicUrl = track ? await sign(track.key) : null;
-  if (track && !musicUrl) return { problem: "Couldn't give the encoder a way to read the film's music." };
-  const plan = {
+  return { ...built, ...(track ? { music: { key: track.key, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}) };
+}
+
+/** Gives the encoder a way to read one file in storage, for two hours. */
+export const signerFor = (env: Env) => async (key: string): Promise<string | null> => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
+
+/** A plan with every file in it signed, so the encoder can read it. One that can't be is said, and nothing goes out without it. */
+export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRenderPlan["music"]; carries?: FilmRenderPlan["carries"] }>(env: Env, built: P): Promise<{ problem: string } | { plan: P }> {
+  const sign = signerFor(env), list = built.cuts ?? [];
+  const voiceUrls = await Promise.all(list.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
+  if (list.some((c, i) => c.voiceKey && !voiceUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
+  const clipUrls = await Promise.all(list.map((c) => (c.clipKey ? sign(c.clipKey) : null)));
+  if (list.some((c, i) => c.clipKey && !clipUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
+  /* A montage's videos, each signed as a clip is. */
+  const montageUrls = await Promise.all(list.map((c) => (c.montageClips ? Promise.all(c.montageClips.pieces.map((p) => (p ? sign(p.key) : null))) : null)));
+  if (list.some((c, i) => c.montageClips?.pieces.some((p, k) => p && !montageUrls[i]?.[k]))) return { problem: "Couldn't give the encoder a way to read one of the montage's videos." };
+  /* A take over its shot's picture, signed as a clip is. */
+  const insetUrls = await Promise.all(list.map((c) => (c.inset ? sign(c.inset.key) : null)));
+  if (list.some((c, i) => c.inset && !insetUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
+  /* The clip a title dissolves out of. */
+  const mixUrls = await Promise.all(list.map((c) => (c.mix ? sign(c.mix.key) : null)));
+  if (list.some((c, i) => c.mix && !mixUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
+  /* Whoever is cut out of a clip. */
+  const cutUrls = await Promise.all(list.map((c) => (c.cutout ? sign(c.cutout.key) : null)));
+  if (list.some((c, i) => c.cutout && !cutUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
+  /* A clip heard across the edge of a part, from the shot the other side of it (src/film-parts.ts). */
+  const carryUrls = await Promise.all((built.carries ?? []).map((c) => (c.key ? sign(c.key) : null)));
+  if ((built.carries ?? []).some((c, i) => c.key && !carryUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
+  const musicUrl = built.music?.key ? await sign(built.music.key) : null;
+  if (built.music?.key && !musicUrl) return { problem: "Couldn't give the encoder a way to read the film's music." };
+  const cuts = list.map((c, i) => ({
+    ...c,
+    ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
+    ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}),
+    ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
+    ...(c.inset ? { inset: { ...c.inset, url: insetUrls[i] as string } } : {}),
+    ...(c.mix ? { mix: { ...c.mix, url: mixUrls[i] as string } } : {}),
+    ...(c.cutout ? { cutout: { ...c.cutout, url: cutUrls[i] as string } } : {}),
+  }));
+  const plan: P = {
     ...built,
-    cuts: built.cuts.map((c, i) => ({
-      ...c,
-      ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
-      ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}),
-      ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
-      ...(c.inset ? { inset: { ...c.inset, url: insetUrls[i] as string } } : {}),
-      ...(c.mix ? { mix: { ...c.mix, url: mixUrls[i] as string } } : {}),
-      ...(c.cutout ? { cutout: { ...c.cutout, url: cutUrls[i] as string } } : {}),
-    })),
-    ...(musicUrl ? { music: { url: musicUrl, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}),
+    ...(built.cuts ? { cuts } : {}),
+    ...(built.carries ? { carries: built.carries.map((c, i) => (carryUrls[i] ? { ...c, url: carryUrls[i] as string } : c)) } : {}),
+    ...(built.music ? { music: { ...built.music, url: musicUrl as string } } : {}),
   };
-  return { built, plan };
+  return { plan };
+}
+
+/** One section of the film as the player plays it, counted from where it starts. */
+export function sectionShots(shots: PlayShot[], section: string): PlayShot[] {
+  const mine = shots.filter((s) => s.section === section), t = mine[0]?.startS ?? 0;
+  return mine.map((s) => ({ ...s, startS: Math.round((s.startS - t) * 1000) / 1000 }));
+}
+
+/** The film written down to be made in parts, or one section of it (src/film-long.ts). Its pictures are left by their place in storage, and put in as each part is made. */
+export async function startLong(env: Env, who: MakingWho, now: FilmNow, shots: PlayShot[], section: string | null, over: { format?: FilmRenderPlan["format"]; hear?: true } = {}): Promise<{ problem: string } | Making> {
+  const parts = filmParts(shots).filter((p) => section === null || p.section === section);
+  if (!parts.length) return { problem: "That section isn't in the film any more." };
+  const paths = new Set(shots.flatMap((s) => [s.scene ? null : s.depth, ...(s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])])]).filter((p): p is string => Boolean(p)));
+  const plan = await planNow(env, who.projectId, now, shots, Object.fromEntries([...paths].map((p) => [p, pictureAt(p)])));
+  return await startMaking(env, who, plan, parts, over);
 }
 
 /**
@@ -699,7 +744,7 @@ export async function filmForEncoder(env: Env, projectId: string, now: FilmNow, 
  * encoder, the file kept in storage beside the cut's renders. Every failure
  * says what failed and is metered, as a cut's render is.
  */
-export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string; encodeId?: string; since?: number }): Promise<{ encodeId: string; since: number } | void> {
+export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string; encodeId?: string; since?: number; /** Being made in parts: where that has got to. */ look?: LongAsk }, send: (m: PartAsk) => Promise<unknown> = async () => undefined): Promise<{ encodeId: string; since: number } | { look: LongAsk; since: number } | void> {
   const { jobId, renderId } = opts;
   const t0 = Date.now();
   /* When the render began, across every job that has waited on it. */
@@ -712,7 +757,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     deadlineMs: FILM_RENDER_DEADLINE_MS,
     since,
     handOffMs: HAND_OFF_MS,
-    cancelled,
+    cancelled: async () => { await beatJob(env.DB, jobId); return await cancelled(); },
     onProgress: (st: EncodeStatus) => advance(env.DB, jobId, 10 + Math.round((st.pct / 100) * 75), st.total > 1 && st.done > 0 ? `${st.stage} — ${st.done} of ${st.total}` : st.stage),
   };
   const fail = async (message: string) => {
@@ -720,7 +765,18 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     await env.DB.prepare(`UPDATE renders SET state='failed', error=? WHERE id=?`).bind(message, renderId).run();
     await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - t0, outcome: "failed" }).catch(() => undefined);
   };
+  const who: MakingWho = { userId: opts.userId, projectId: opts.projectId, id: renderId, jobId, to: `u/${opts.userId}/renders/${renderId}.mp4` };
+  /* One look at a film that is made in parts (src/film-long.ts), and what came of it. */
+  const look = async (ask: LongAsk): Promise<{ look: LongAsk; since: number } | void> => {
+    if (await cancelled()) return void (await madeIt(env, who));
+    const got = await lookIn(env, who, ask, send, cancelled);
+    if (got.state === "going") return { look: got.ask, since };
+    if (got.state === "failed") return void (await fail(got.why));
+    await kept(who.to, got.size, got.secs, got.secs, got.loudness);
+    await madeIt(env, who);
+  };
   try {
+    if (opts.look) return await look(opts.look);
     /* TAKEN ON FROM ANOTHER JOB (`StillEncoding`): the render is already going on its encoder; this waits on it, and collects it. */
     if (opts.encodeId) {
       const encoder = encoderFor(env, `render-${renderId}`);
@@ -741,6 +797,15 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     /* What the film is at this moment, kept on the render: the film moves on, and the list of renders says what each one was (filmRenders). */
     const stood = filmStands(now.film);
     await env.DB.prepare(`UPDATE renders SET made=?, shots=?, recorded=?, lines=? WHERE id=?`).bind(stood.made, stood.shots, stood.recorded, stood.lines, renderId).run();
+    /* Longer than one machine can make in one go, or one section by itself: in parts, each kept (src/film-long.ts). */
+    const section = (await env.DB.prepare("SELECT section FROM renders WHERE id = ?").bind(renderId).first<{ section: string | null }>())?.section ?? null;
+    if (section !== null || isLong(playTotal(shots))) {
+      const making = await startLong(env, who, now, shots, section);
+      if ("problem" in making) return void (await fail(making.problem));
+      const whole = making.secs + (making.join.loop ? making.join.loop.hold + making.join.loop.turn : 0);
+      await env.DB.prepare(`UPDATE renders SET duration_s=? WHERE id=?`).bind(Math.max(1, Math.round(whole)), renderId).run();
+      return await look({});
+    }
     const made = await filmForEncoder(env, opts.projectId, now, shots);
     if ("problem" in made) return void (await fail(made.problem));
     const { built, plan: withUrls } = made;
@@ -765,9 +830,13 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     await advance(env.DB, jobId, 88, "saving it");
     const key = `u/${opts.userId}/renders/${renderId}.mp4`;
     const size = await putFromResponse(env.MEDIA, key, res, { contentType: "video/mp4" });
-    const measuredS = Math.round(Number(res.headers.get("x-duration-s")) || 0);
+    await kept(key, size, Number(res.headers.get("x-duration-s")) || 0, promisedS, res.headers.get("x-loudness"));
+  }
+
+  async function kept(key: string, size: number, seconds: number, promisedS: number, loudness: string | null): Promise<void> {
+    const measuredS = Math.round(seconds);
     /* How loud it came out, measured on the file (src/loudness.ts): the export check's Sound line reads it. */
-    const { lufs, truePeak } = parseLoudnorm(res.headers.get("x-loudness") ?? "");
+    const { lufs, truePeak } = parseLoudnorm(loudness ?? "");
     await env.DB
       .prepare(`UPDATE renders SET state='ready', r2_key=?, bytes=?, duration_s=?, promised_s=?, lufs=?, true_peak=? WHERE id=?`)
       .bind(key, size, measuredS || Math.round(promisedS), Math.round(promisedS), lufs, truePeak, renderId)

@@ -284,6 +284,14 @@ CREATE TABLE IF NOT EXISTS film_points (
     PRIMARY KEY (project_id, r2_key, spot)
   );
 
+CREATE TABLE IF NOT EXISTS video_about (
+    user_id TEXT NOT NULL REFERENCES v2_users(id),
+    video TEXT NOT NULL,
+    title TEXT, channel TEXT, page TEXT, up TEXT, secs INTEGER,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, video)
+  );
+
 CREATE TABLE IF NOT EXISTS film_checks (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),
@@ -295,6 +303,19 @@ CREATE TABLE IF NOT EXISTS film_checks (
     heard TEXT,
     error TEXT,
     created_at INTEGER NOT NULL
+  );
+
+CREATE TABLE IF NOT EXISTS film_parts (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    name TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    title TEXT, secs REAL,
+    state TEXT NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0, pct INTEGER NOT NULL DEFAULT 0,
+    lane INTEGER, asked_at INTEGER, beat_at INTEGER, error TEXT,
+    bytes INTEGER, pictures INTEGER, heard TEXT,
+    made_at INTEGER, used_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, name)
   );
 
 CREATE TABLE IF NOT EXISTS film_cutouts (
@@ -1539,6 +1560,9 @@ ALTER TABLE film_clips ADD COLUMN face TEXT;
 ALTER TABLE film_clips ADD COLUMN light TEXT;
 ALTER TABLE film_scripts ADD COLUMN because TEXT;
 ALTER TABLE film_scripts ADD COLUMN moves TEXT;
+ALTER TABLE jobs ADD COLUMN beat_at INTEGER;
+ALTER TABLE renders ADD COLUMN section TEXT;
+ALTER TABLE film_checks ADD COLUMN section TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).
 CREATE INDEX IF NOT EXISTS scout_ledger_unverified ON scout_ledger(run_id, verified_at);
