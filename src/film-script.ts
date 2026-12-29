@@ -33,6 +33,8 @@
  * PURE. src/film-store.ts keeps the plan it makes.
  */
 
+import { countSaid } from "./film-count.ts";
+import { videoKey } from "./video-about.ts";
 import { againSecs } from "./film-again.ts";
 import { filmAsks } from "./film-finish.ts";
 import { withColdOpen } from "./film-cold-open.ts";
@@ -188,6 +190,8 @@ export interface ScriptIn {
   /** What the film argues, in a sentence. The title stands in when it isn't given. */
   claim?: string;
   script: string;
+  /** It is a part of a film there is more of. */
+  more?: true;
 }
 
 /**
@@ -198,7 +202,7 @@ export interface ScriptIn {
  * acts of its own.
  */
 export function addToPlan(plan: FilmPlan, script: string, /** A number no section has had yet, where one the film no longer shows had a higher one than any it does (src/film-swap-store.ts). */ past = 0): FilmOf & { added: string[] } {
-  const stand = "\u0000", { plan: more, links, music, over, told } = scriptToFilm({ title: stand, script }), own = more.acts[0] !== stand || more.acts.length > 1;
+  const stand = "\u0000", { plan: more, links, music, over, told } = scriptToFilm({ title: stand, script, more: true }), own = more.acts[0] !== stand || more.acts.length > 1;
   const acts = own ? [...plan.acts, ...more.acts.map((a) => (a === stand ? plan.acts.at(-1)! : a))] : plan.acts, from = own ? plan.acts.length : plan.acts.length - 1;
   let n = Math.max(past, ...plan.sections.map((s) => Number(/^s(\d+)$/.exec(s.id)?.[1] ?? 0)));
   /*
@@ -283,6 +287,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       for (const w of over.marks ?? []) { const b = at(w.on); if (b) by.set(b, { ...by.get(b), marks: [...(by.get(b)?.marks ?? []), w] }); else problems.push(`“${w.on}” isn’t in the words above ${markSaid(w)}.`); }
       if (over.them) { const w = over.them, b = at(w.on); if (b) by.set(b, { ...by.get(b), them: w }); else problems.push(`“${w.on}” isn’t in the words above [${w.as}: them].`); }
       if (over.note && first) by.set(first, { ...by.get(first), note: over.note });
+      if (over.count) { const w = over.count, b = at(w.on); if (b) by.set(b, { ...by.get(b), count: w }); else problems.push(`“${w.on}” isn’t in the words above ${countSaid(w)}.`); }
       if (over.sweep && first) by.set(first, { ...by.get(first), sweep: true });
       if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }
       if (over.colour && first) by.set(first, { ...by.get(first), colour: true });
@@ -406,6 +411,12 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   }
   nothing();
   close();
+  /* One that carries on needs the video to have been on already, in this script or, in a part put on the end of a film, in what is there (src/film-carry.ts). */
+  const been = new Set<string>();
+  for (const l of links.values()) {
+    if (l.look?.carry && !input.more && !been.has(videoKey(l.url))) problems.push(`${l.url} carries on, and nothing before it in the film uses that video. Give this one the time it starts at, like 2:14.`);
+    for (const x of [l, ...(l.then ?? [])]) been.add(videoKey(x.url));
+  }
   if (problems.length) throw new ScriptError(problems.length === 1 ? problems[0] : `${problems.length} cues can’t be read. The first: ${problems[0]}`);
   if (!sections.length) throw new ScriptError("There’s nothing to lay out yet. Paste the words you’ll say.");
 

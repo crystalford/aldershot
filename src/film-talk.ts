@@ -86,6 +86,8 @@ export interface TalkOffer {
 export type TalkGo =
   /** Another video's rhythm (src/film-rhythm.ts), with its link where one was given. */
   | { to: "rhythm"; url: string | null }
+  /** A name to be kept out of the film (src/film-names.ts), where one was said. */
+  | { to: "names"; name: string | null }
   | { to: "fill"; scene: string | null }
   | { to: "look"; scene: string | null }
   | { to: "booth"; line: string | null };
@@ -239,6 +241,9 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   /* "Cut it like this one", with a link or without: it is measured on a page of its own (src/film-rhythm.ts). */
   const like = force ? undefined : rhythmAsk(text);
   if (like !== undefined) return { ...none, about: null, says: like ? "Measure it here first. Then it says what it would change." : "Give me the video on this page, and I’ll measure how it is cut.", go: { to: "rhythm", url: like } };
+  /* A name kept out: found first, and each place it is answered for on its own page (src/film-names.ts). */
+  const who = force ? undefined : nameAsk(text);
+  if (who !== undefined) return { ...none, about: null, says: who ? `Look for “${who}” here. Nothing is bleeped or covered until you say yes to it.` : "Give me the name on this page, and I’ll find every place it is.", go: { to: "names", name: who } };
   /* How much room is left after each line (src/film-pace.ts): one choice too. */
   const to = force ? null : roomAsk(text);
   if (to) return { ...none, about: null, says: to === (wide.room ?? "usual") ? `${ROOM_SAYS[to]}: it is that way already.` : `Done. ${ROOM_SAYS[to]}, across the film. It is under Rules, where you can change it back.`, ...(to === (wide.room ?? "usual") ? {} : { room: to }) };
@@ -330,11 +335,28 @@ export function rhythmAsk(text: string): string | null | undefined {
   return url;
 }
 
+/**
+ * "Bleep Janice everywhere", "keep her name out", "take the name Janice out of the film": the name,
+ * null where none was said, undefined where it isn't that. "Bleep that" is a
+ * word on a shot and not a name, so it takes "name" or "everywhere" to be one.
+ */
+export function nameAsk(text: string): string | null | undefined {
+  const t = text.replace(/\s+/g, " ").trim().replace(/[.!]+$/, ""), who = "([\\p{L}][\\p{L}\\p{N}'’_. ,-]{1,60}?)";
+  if (t.length > 120) return undefined;
+  const all = "(?: (?:everywhere|every time|throughout|all the way through|(?:(?:in|from|out of|across) )?(?:the )?(?:whole )?(?:film|video)))", m =
+    new RegExp(`^(?:please )?(?:bleep|censor|mute|blur|cover|hide)(?: out)?(?: up)? (?:the |his |her |their )?name(?: of)? ${who}${all}*$`, "iu").exec(t)
+    ?? new RegExp(`^(?:please )?(?:keep|leave|take|get) (?:the )?name ${who} out${all}*$`, "iu").exec(t)
+    ?? new RegExp(`^(?:please )?(?:bleep|censor)(?: out)? ${who}${all}+$`, "iu").exec(t);
+  if (m) return /^(?:it|that|this|him|her|them|everything|the swearing|swearing)$/i.test(m[1]) ? undefined : m[1].replace(/[ ,]+$/, "");
+  return /^(?:please )?(?:bleep|censor|mute|blur|cover|hide|keep|leave|take)(?: out)? (?:a|the|his|her|their|someone[’']s|somebody[’']s) names?(?: out)?(?:(?: (?:everywhere|every time|throughout))|(?: (?:of|from|in|across) (?:the )?(?:whole )?(?:film|video)))*$/i.test(t) ? null : undefined;
+}
+
 /** Where an answer opens: the Fill sheet, the walk-through or the booth, for the scene it was about. */
 export function talkHref(projectId: string, go: TalkGo): string {
   const scene = (id: string | null) => (id ? `?scene=${encodeURIComponent(id)}` : "");
   if (go.to === "fill") return `/p/${projectId}/film/fill${scene(go.scene)}`;
   if (go.to === "rhythm") return `/p/${projectId}/film/rhythm${go.url ? `?url=${encodeURIComponent(go.url)}` : ""}`;
+  if (go.to === "names") return `/p/${projectId}/film/names${go.name ? `?name=${encodeURIComponent(go.name)}` : ""}`;
   if (go.to === "look") return `/p/${projectId}/film/look${scene(go.scene)}`;
   return `/p/${projectId}/film/booth${go.line ? `?line=${encodeURIComponent(go.line)}` : ""}`;
 }

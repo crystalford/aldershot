@@ -1154,6 +1154,45 @@ async function main() {
          SELECT ${q(`fixture-rhythm-${id}-${sampleId}`)}, user_id, id, ${q(name)}, ${what ? q(JSON.stringify(what)) : "NULL"}, ${why ? q(why) : "NULL"}, ${Date.now()}, ${Date.now() - ago * 1000} FROM v2_projects WHERE id = ${q(sampleId)};`,
       );
   }
+  /* A name the film keeps out (src/film-names-store.ts): every clip gone through, one place answered, one less likely, and one clip that couldn't be read. The film never says it, so nothing else about the film changes. */
+  if (sampleId) {
+    d1(`INSERT OR REPLACE INTO film_names (project_id, name, ways, created_at) VALUES (${q(sampleId)}, 'Perry', '["Perry","Mr Perry"]', ${Date.now()});`);
+    d1(`DELETE FROM film_name_looks WHERE project_id = ${q(sampleId)}; INSERT INTO film_name_looks (project_id, name, r2_key, from_s, till_s, heard, error, at) SELECT DISTINCT project_id, 'Perry', r2_key, 0, 99999, 1, NULL, ${Date.now()} FROM film_clips WHERE project_id = ${q(sampleId)}; UPDATE film_name_looks SET error = 'fixture' WHERE rowid = (SELECT max(rowid) FROM film_name_looks WHERE project_id = ${q(sampleId)});`);
+    for (const [k, kind, from, till, unsure, answer] of [["a", "seen", 0, 2.4, 0, "NULL"], ["b", "seen", 2.6, 3.4, 0, "'no'"], ["c", "seen", 0.4, 1.2, 1, "NULL"], ["d", "said", 0.5, 0.9, 0, "NULL"], ["e", "said", 1.5, 1.9, 1, "NULL"]])
+      d1(`INSERT OR REPLACE INTO film_name_hits (id, project_id, name, r2_key, kind, from_s, till_s, unsure, places, tall, text, answer, created_at) SELECT 'fixture-name-${k}-' || rowid, project_id, 'Perry', r2_key, '${kind}', ${from}, ${till}, ${unsure}, ${kind === "seen" ? `'[[${from},${till},0.2,0.2,0.4,0.26]]'` : "NULL"}, ${kind === "seen" ? "0.75" : "NULL"}, ${kind === "seen" ? "'Perry'" : "NULL"}, ${answer}, ${Date.now()} FROM film_clips WHERE project_id = ${q(sampleId)} AND mime LIKE 'video/%';`);
+  }
+  /* What somebody said about a subject (src/said-by-year.ts): two videos read, one waiting, one subject gone through by meaning and one that couldn't be. */
+  if (sampleId) {
+    const vids = [["fixturesaid", "2016-05-04", "An early interview", [[4, 9, "we never lost a boat in the harbour"], [9, 14, "not one in all my years"]]], ["fixturesay2", "2021-11-20", "A later interview", [[31, 36, "the night of the storm took two boats"], [36, 41, "out of the harbour and we never saw them again"]]], ["fixturewait", null, null, null]];
+    for (const [v, up, title, lines] of vids) {
+      d1(`INSERT OR REPLACE INTO material (id, project_id, user_id, kind, words, url, title, created_at) SELECT 'fixture-said-${v}', id, user_id, 'link', '', 'https://www.youtube.com/watch?v=${v}', ${title ? q(title) : "NULL"}, 1 FROM v2_projects WHERE id = ${q(sampleId)};`);
+      d1(`INSERT OR REPLACE INTO home_looks (id, user_id, hunt_id, kind, ask, status, answer, created_at, done_at) SELECT 'fixture${v}', user_id, 'fixture', 'words', '${v}', ${lines ? "'done'" : "'queued'"}, ${lines ? q(JSON.stringify(lines)) : "NULL"}, ${Date.now()}, ${lines ? Date.now() : "NULL"} FROM v2_projects WHERE id = ${q(sampleId)};`);
+      if (up) d1(`INSERT OR REPLACE INTO video_about (user_id, video, title, channel, up, at) SELECT user_id, '${v}', ${q(title)}, 'A harbour channel', '${up}', 1 FROM v2_projects WHERE id = ${q(sampleId)};`);
+    }
+    const row = (v, says) => { const l = vids.find((x) => x[0] === v)[3]; return { video: v, from: l[0][0], to: l[1][1], text: l.map((x) => x[2]).join(" "), exact: true, marks: [4], says }; };
+    d1(`INSERT OR REPLACE INTO said_subjects (id, user_id, project_id, subject, ways, rows, pairs, videos, usd, asked_at, done_at) SELECT 'fixture-said', user_id, id, 'the storm', '[]', ${q(JSON.stringify([row("fixturesaid", "He says they never lost a boat."), row("fixturesay2", "He says the storm took two boats.")]))}, ${q(JSON.stringify([{ a: 0, b: 1, why: "He says no boat was ever lost, and later that two were." }]))}, 2, 0.05, 2, 3 FROM v2_projects WHERE id = ${q(sampleId)};`);
+    d1(`INSERT OR REPLACE INTO said_subjects (id, user_id, project_id, subject, videos, why, asked_at, done_at) SELECT 'fixture-said-no', user_id, id, 'the boats', 2, 'Claude’s answer couldn’t be used, so nothing was kept. Try again.', 1, 2 FROM v2_projects WHERE id = ${q(sampleId)};`);
+  }
+  /* A film made from somebody else's uploads (src/film-original-store.ts): one clip whose original was found with something left out of the middle, one being looked for, one that can't be, one not looked for yet and one that is their own already. */
+  {
+    const T = "Clips from other people, a fixture", yt = (v) => `https://www.youtube.com/watch?v=${v}`, had = ((await (await fetch(BASE + "/api/films")).json().catch(() => null))?.films ?? []).find((f) => f.title === T)?.id;
+    const script = `# One\n\nHe says they never lost a boat.\n[clip: At the harbour | ${yt("fixturecop1")} | 1:00-1:09 | A reply channel | crop 0 0 70 80]\n\nThen the storm came.\n[clip: The storm | ${yt("fixturecop2")} | 0:30-0:36 | A reply channel]\n\nNobody was there to see it.\n[clip: The empty harbour | ${yt("fixturecop3")} | 0:10-0:14 | A reply channel]\n\nThey counted them the next day.\n[clip: The count | ${yt("fixturecop4")} | 0:10-0:14 | A reply channel]\n\nAnd he went home.\n[clip: The road | ${yt("fixtureown1")} | 0:10-0:14 | A harbour channel]`;
+    const id = had ?? /\/p\/([^/]+)/.exec((await fetch(BASE + "/film/new", { method: "POST", redirect: "manual", headers: { origin: BASE }, body: new URLSearchParams({ title: T, script }) })).headers.get("location") || "")?.[1];
+    if (id) {
+      const own = `UC${"h".repeat(22)}`, reply = `UC${"r".repeat(22)}`, about = (v, title, channel, uc, up) => d1(`INSERT OR REPLACE INTO video_about (user_id, video, title, channel, page, up, secs, at) SELECT user_id, '${v}', ${q(title)}, ${q(channel)}, 'https://www.youtube.com/channel/${uc}', '${up}', 900, 1 FROM v2_projects WHERE id = ${q(id)};`);
+      for (const n of [1, 2, 3, 4]) about(`fixturecop${n}`, `He said WHAT about the boats? part ${n}`, "A reply channel", reply, "2021-05-01");
+      about("fixtureown1", "The road home", "A harbour channel", own, "2020-02-01"); about("fixtureorig", "A morning on the harbour", "A harbour channel", own, "2020-06-07"); about("fixtureori2", "The harbour again", "A harbour channel", own, "2022-06-07");
+      d1(`INSERT OR REPLACE INTO film_own_channels (project_id, page, name, uc, created_at) VALUES (${q(id)}, 'channel/${own}', 'A harbour channel', 'channel/${own}', 1);`);
+      const place = (video, title, left, steady) => ({ video, title, from: 300, till: 317.5, share: 1, matched: 20, steady, left, words: "we never lost a boat in the harbour" });
+      const row = (n, from, till, state, why, places) => d1(`INSERT OR REPLACE INTO film_originals (id, user_id, project_id, video, from_s, till_s, state, why, said, places, tried, asked_at, done_at) SELECT 'fixture-orig-${n}-' || id, user_id, id, 'fixturecop${n}', ${from}, ${till}, '${state}', ${why ? q(why) : "NULL"}, '', ${q(JSON.stringify(places))}, '[]', ${Date.now()}, 1 FROM v2_projects WHERE id = ${q(id)};`);
+      row(1, 60, 69, "found", null, [place("fixtureorig", "A morning on the harbour", [{ atS: 304, secs: 8.4, words: "except for the two in the storm and I will come to those" }], true), place("fixtureori2", "The harbour again", [], false)]);
+      row(2, 30, 36, "searching", null, []);
+      row(3, 10, 14, "none", "This video has no captions, so there is nothing to find it by.", []);
+      d1(`DELETE FROM film_originals WHERE project_id = ${q(id)} AND video = 'fixturecop4';`);
+      /* The oldest there is, so nothing opens on it as the film somebody was last in. */
+      d1(`UPDATE v2_projects SET created_at = 1, updated_at = 1 WHERE id = ${q(id)};`);
+    }
+  }
   /*
    * AND A RECORDING OF SOMEBODY TALKING (src/film-voices.ts): one listened to,
    * one not back yet, and a search with one that can be used and one that

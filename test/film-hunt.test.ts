@@ -64,10 +64,11 @@ function claude(...answers: unknown[]) {
 }
 const env = (db: D1Database, key: string | undefined = "sk-his") => ({ DB: db, OWN_ANTHROPIC_KEY: key }) as Parameters<typeof advanceHunt>[0];
 const ASKS = { searches: ["rocket launch ground shook", "launch pad eyewitness"], listen_for: "the ground shook, felt it in my chest", said: true };
-/** The computer, answering everything asked of it. */
+/** The computer, answering everything asked of it, one turn after another (src/home-pace.ts is tried in its own test). */
 async function computer(db: D1Database, words: Record<string, string>, now = T0) {
   let hunt: string | null = null;
-  for (let l = await claimLook(db, "u1", now); l; l = await claimLook(db, "u1", now)) hunt = await answerLook(db, "u1", l.id, l.kind === "search" ? search(VID, OTHER) : words[l.ask], now);
+  const turn = async () => { await db.prepare("UPDATE home_fetchers SET asked = NULL WHERE user_id = 'u1'").run(); return claimLook(db, "u1", now); };
+  for (let l = await turn(); l; l = await turn()) hunt = await answerLook(db, "u1", l.id, l.kind === "search" ? search(VID, OTHER) : words[l.ask], now);
   return hunt;
 }
 
@@ -160,10 +161,9 @@ test("a look is handed out once, put back when the computer went quiet, tried th
   assert.equal((await claimLook(db, "u1", T0 + LOOK_CLAIM_MS + 1))!.id, a.id);
   assert.equal(await failLook(db, "u2", a.id, "x", T0), null, "nobody else's to answer");
   assert.equal(await failLook(db, "u1", a.id, "HTTP Error 429: Too Many Requests", T0), "h1");
-  assert.deepEqual([row().status, row().tries, row().not_before], ["queued", 2, T0 + 60 * 60_000]);
+  assert.deepEqual([row().status, row().tries, row().not_before], ["queued", 1, T0 + 60 * 60_000], "it wasn't about the video, so it costs no try");
   assert.equal(await claimLook(db, "u1", T0 + 60_000), null);
-  await claimLook(db, "u1", T0 + 61 * 60_000);
-  await failLook(db, "u1", a.id, "", T0);
+  for (const h of [61, 63]) { await claimLook(db, "u1", T0 + h * 60_000); await failLook(db, "u1", a.id, "", T0 + h * 60_000); }
   assert.deepEqual([row().status, row().tries, row().error], ["failed", LOOK_TRIES, "It said nothing"]);
   /* YouTube wanting proof of a person is about the computer: nothing at all is looked up until the wait is over, and then it is. */
   await newFetcherKey(db, "u5", T0);
@@ -184,7 +184,7 @@ test("a look is handed out once, put back when the computer went quiet, tried th
   assert.equal((await looksOf(db, "h4", "search"))[0].error, "What came back couldn’t be read");
 });
 
-test("what a video says, read this week, isn't asked of the computer again for another shot; after a week it is", async () => {
+test("what a video says, read this month, isn't asked of the computer again for another shot; after a month it is", async () => {
   const { db } = fresh();
   await askLook(db, "u1", "h1", "words", VID, T0);
   await answerLook(db, "u1", (await claimLook(db, "u1", T0))!.id, json3(TALK), T0);
@@ -193,12 +193,12 @@ test("what a video says, read this week, isn't asked of the computer again for a
   assert.equal(unpacked((await looksOf(db, "h2", "words"))[0].answer)[3].t, TALK[3]);
   await askLook(db, "u2", "h3", "words", VID, T0 + 1000);
   assert.ok(await claimLook(db, "u2", T0 + 1000), "another person's is their own");
-  await askLook(db, "u1", "h4", "words", VID, T0 + 8 * 86_400_000);
-  assert.ok(await claimLook(db, "u1", T0 + 8 * 86_400_000));
+  await askLook(db, "u1", "h4", "words", VID, T0 + 31 * 86_400_000);
+  assert.ok(await claimLook(db, "u1", T0 + 31 * 86_400_000));
 });
 
 test("the program looks things up before it downloads, sends back words and nothing else, and an old one is told to update", async () => {
-  assert.equal(AGENT_VERSION, "7");
+  assert.equal(AGENT_VERSION, "8");
   const ps = agentPs1("https://aldershot.example");
   for (const s of ["function Run-Look($look)", "'--flat-playlist', '-J', '--no-warnings', '--', $look.ask", "'--skip-download'", "'--write-auto-subs'", "'json3'", "'--', $look.ask", "/fetcher/look/{0}/fail", "'NO WORDS'", "-InFile $file"]) assert.ok(ps.includes(s), s);
   assert.ok(ps.indexOf("if ($next.look)") < ps.indexOf("elseif ($next.id)") && ps.indexOf("$next.agent -ne $Version") < ps.indexOf("if ($next.look)"));

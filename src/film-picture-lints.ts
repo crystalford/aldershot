@@ -47,6 +47,8 @@
  * PURE.
  */
 import { COLD_OPEN } from "./film-cold-open.ts";
+import { montageCuts } from "./film-montage.ts";
+import { videoKey } from "./video-about.ts";
 import { readFor } from "./film-over.ts";
 import { MAX_CPS } from "./captions.ts";
 import type { PlayShot } from "./film-player.ts";
@@ -110,6 +112,18 @@ function runs(shots: ReadonlyArray<PlayShot>, keep: (s: PlayShot) => boolean, sa
 /** The fewest times anybody is heard for the film to be one that goes back and forth; how long the narrator talks before that has stopped; how long one clip is looked at while they do; and how much of a moment has to be the same. */
 export const PACE_LEAST = 3, TALK_S = 40, UNCUT_S = 8, AGAIN_S = 1;
 
+/** A stretch of a video as a shot uses it, in the video's own seconds. */
+interface Use { s: PlayShot; video: string; from: number; to: number }
+function usesOf(s: PlayShot): Use[] {
+  if (s.sceneTitle === COLD_OPEN) return [];
+  if (s.montage) {
+    const cuts = s.montage.cuts, starts = s.montage.together ? cuts.map(() => 0) : montageCuts(s.dur, cuts.length, s.montage.edges);
+    return cuts.flatMap((c, k) => (c.told && !c.view?.drain ? [{ s, video: videoKey(c.told.url), from: c.told.atS, to: c.told.atS + (s.montage!.together ? s.dur : (starts[k + 1] ?? s.dur) - (starts[k] ?? 0)) * (c.view?.rate ?? 1) }] : []));
+  }
+  if (s.look !== "clip" || !s.find || s.clip?.view?.drain || s.clip?.again) return [];
+  return [{ s, video: videoKey(s.find.url), from: s.find.atS, to: s.find.atS + s.dur * (s.clip?.view?.rate ?? 1) }];
+}
+
 /** `cards` is the shots that are a text card, as "section:i": a card has one design and nobody can give it another, so it neither counts toward the same design again nor ends a run of it. */
 export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<string> = new Set()): PictureFinding[] {
   const out: PictureFinding[] = [];
@@ -148,15 +162,16 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
     const one = shots.filter((s) => s.look === "clip" && s.clip && !s.montage && !theirs(s) && !s.clip.view?.drain && s.sound.mode === "vo" && s.dur > UNCUT_S);
     if (one.length) add("uncut", `${n(one.length, "line has", "lines have")} one clip under ${one.length === 1 ? "it" : "them"} for more than ${UNCUT_S} seconds. Cut to another clip part of the way through.`, one.map((s) => item(s, `${Math.round(s.dur)} seconds`)));
 
-    const seen: PlayShot[] = [], twice: Array<[PlayShot, PlayShot]> = [];
-    for (const s of shots) {
-      if (s.look !== "clip" || !s.find || s.clip?.view?.drain || s.clip?.again || s.montage || s.sceneTitle === COLD_OPEN) continue;
-      const was = seen.find((x) => x.find!.url === s.find!.url && Math.min(x.find!.atS + x.dur, s.find!.atS + s.dur) - Math.max(x.find!.atS, s.find!.atS) > AGAIN_S);
-      if (was) twice.push([was, s]);
-      seen.push(s);
-    }
-    if (twice.length) add("again", `${n(twice.length, "shot uses", "shots use")} a moment of a video that is in the film already. Use another part of it.`, twice.map(([was, s]) => item(s, `the same as scene ${was.sceneN}, shot ${was.shot}`)));
   }
+
+  /* The same seconds of the same video, anywhere in the film: the one clip on a shot, or any of several under a line. A cold open is meant to come round again, and so is what is run back or held still. */
+  const seen = new Map<string, Use[]>(), twice: Array<[Use, Use]> = [];
+  for (const s of shots) for (const u of usesOf(s)) {
+    const had = seen.get(u.video) ?? [], was = had.find((x) => Math.min(x.to, u.to) - Math.max(x.from, u.from) > AGAIN_S);
+    if (was) twice.push([was, u]);
+    seen.set(u.video, [...had, u]);
+  }
+  if (twice.length) add("again", `${n(twice.length, "clip uses", "clips use")} a moment of a video that is in the film already. Use another part of it.`, twice.map(([was, u]) => item(u.s, was.s === u.s ? "the same as another clip under this line" : `the same as scene ${was.s.sceneN}, shot ${was.s.shot}`)));
 
   /*
    * TASTE (decision 124): the same move too often is what makes an edit look

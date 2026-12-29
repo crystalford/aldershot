@@ -380,6 +380,81 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, r2_key, spot)
    )`,
 
+  /* A name that is to be kept out of a film (src/film-names.ts), every time it was found in a clip, and what has been gone through for it. */
+  `CREATE TABLE IF NOT EXISTS film_names (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     ways TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     off_at INTEGER,
+     PRIMARY KEY (project_id, name)
+   )`,
+  `CREATE TABLE IF NOT EXISTS film_name_hits (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     r2_key TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     from_s REAL NOT NULL,
+     till_s REAL NOT NULL,
+     unsure INTEGER NOT NULL DEFAULT 0,
+     places TEXT,
+     tall REAL,
+     text TEXT,
+     answer TEXT,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_name_hits_by_project ON film_name_hits(project_id, r2_key)`,
+  `CREATE TABLE IF NOT EXISTS film_name_looks (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     r2_key TEXT NOT NULL,
+     from_s REAL NOT NULL,
+     till_s REAL NOT NULL,
+     heard INTEGER NOT NULL,
+     error TEXT,
+     at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_name_looks_by_project ON film_name_looks(project_id)`,
+  /* What somebody said about a subject, gone through by meaning (src/said-by-year.ts): the other ways it gets said, the passages about it with what each says, and pairs that don't seem to agree. */
+  `CREATE TABLE IF NOT EXISTS said_subjects (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     subject TEXT NOT NULL,
+     ways TEXT, rows TEXT, pairs TEXT,
+     videos INTEGER NOT NULL DEFAULT 0,
+     why TEXT,
+     usd REAL,
+     asked_at INTEGER NOT NULL,
+     done_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS said_subjects_by_project ON said_subjects(project_id, asked_at)`,
+
+  /* Whose own videos a film's clips should come from, and each clip of somebody else's looked for in them (src/film-original-store.ts). */
+  `CREATE TABLE IF NOT EXISTS film_own_channels (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     page TEXT NOT NULL,
+     name TEXT, uc TEXT,
+     created_at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, page)
+   )`,
+  `CREATE TABLE IF NOT EXISTS film_originals (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     video TEXT NOT NULL,
+     from_s REAL NOT NULL, till_s REAL NOT NULL,
+     state TEXT NOT NULL,
+     why TEXT, said TEXT, places TEXT, tried TEXT,
+     waits TEXT NOT NULL DEFAULT '[]',
+     low INTEGER NOT NULL DEFAULT 0,
+     asked_at INTEGER NOT NULL,
+     done_at INTEGER, used_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_originals_by_project ON film_originals(project_id, asked_at)`,
+  `CREATE INDEX IF NOT EXISTS film_originals_by_user ON film_originals(user_id, state)`,
+
   /* Whose a video is and when it was put up, as the person's own computer read it on its page (src/video-about.ts). */
   `CREATE TABLE IF NOT EXISTS video_about (
      user_id TEXT NOT NULL REFERENCES v2_users(id),
@@ -934,7 +1009,9 @@ const STATEMENTS: string[] = [
      version TEXT,
      pause_until INTEGER,
      asked TEXT,
-     told TEXT
+     told TEXT,
+     one_seen_at INTEGER,
+     one_alone INTEGER NOT NULL DEFAULT 0
    )`,
   `CREATE TABLE IF NOT EXISTS home_fetch_jobs (
      id TEXT PRIMARY KEY,
@@ -962,6 +1039,7 @@ const STATEMENTS: string[] = [
      done_at INTEGER,
      beat_at INTEGER,
      again_at INTEGER,
+     taken_by TEXT,
      UNIQUE (project_id, section, block, url, at_s)
    )`,
   `CREATE INDEX IF NOT EXISTS home_fetch_jobs_by_user ON home_fetch_jobs(user_id, status, created_at)`,
@@ -991,7 +1069,8 @@ const STATEMENTS: string[] = [
      not_before INTEGER,
      created_at INTEGER NOT NULL,
      claimed_at INTEGER,
-     done_at INTEGER
+     done_at INTEGER,
+     taken_by TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS home_looks_by_user ON home_looks(user_id, status, created_at)`,
   `CREATE INDEX IF NOT EXISTS home_looks_by_hunt ON home_looks(hunt_id, kind)`,
@@ -2416,6 +2495,11 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "home_fetchers", column: "pause_until", ddl: "ALTER TABLE home_fetchers ADD COLUMN pause_until INTEGER" },
   { table: "home_fetchers", column: "asked", ddl: "ALTER TABLE home_fetchers ADD COLUMN asked TEXT" },
   { table: "home_fetchers", column: "told", ddl: "ALTER TABLE home_fetchers ADD COLUMN told TEXT" },
+  /* The one program for both sites (src/home-one.ts): when it last asked, whether it is the only one left on the computer, and what it has in hand. */
+  { table: "home_fetchers", column: "one_seen_at", ddl: "ALTER TABLE home_fetchers ADD COLUMN one_seen_at INTEGER" },
+  { table: "home_fetchers", column: "one_alone", ddl: "ALTER TABLE home_fetchers ADD COLUMN one_alone INTEGER NOT NULL DEFAULT 0" },
+  { table: "home_fetch_jobs", column: "taken_by", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT" },
+  { table: "home_looks", column: "taken_by", ddl: "ALTER TABLE home_looks ADD COLUMN taken_by TEXT" },
   /* What a question to the film was answered with (src/film-ask.ts): the
      lines, each with its receipt, as JSON on the reply that leads them.
      film_talk shipped before questions were answered, so it arrives here. */

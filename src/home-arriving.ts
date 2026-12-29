@@ -132,7 +132,7 @@ export async function paceOf(db: D1Database, userId: string): Promise<number | n
 
 /** Seconds until the clip with `ahead` waiting in front of it is in. One going longer than most is given a little more, never none. How fast YouTube is asked is counted in (src/home-pace.ts). */
 export const tillIn = (each: number, since: number | null, ahead: number, now: number, at: { most: number; used: number } = { most: PACES[0], used: 0 }): number =>
-  (since === null ? START_S : Math.max(each * 0.15, each - (now - since) / 1000)) + (ahead + 1) * each + waitsS(at, ahead + 1, TURN_S);
+  (since === null ? START_S : Math.max(each * 0.15, each - (now - since) / 1000)) + (ahead + 1) * each + waitsS(at, ahead + 1, TURN_S, each);
 
 /** "about 40 seconds", "about 6 minutes". */
 export const aboutSays = (secs: number): string => (secs < 55 ? `about ${Math.max(10, Math.round(secs / 10) * 10)} seconds` : secs < 90 ? "about a minute" : secs < 90 * 60 ? `about ${Math.round(secs / 60)} minutes` : `about ${Math.round(secs / 3600)} hours`);

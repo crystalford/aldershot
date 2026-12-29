@@ -28,6 +28,8 @@ import { fillOnceDirected } from "./film-crew-send.ts";
 import { tellRenderFinished } from "./webhook.ts";
 import { accountEnv } from "./own-key.ts";
 import { runSaid } from "./said-find.ts";
+import { runSubject } from "./said-by-year.ts";
+import { advanceOriginals } from "./film-original-store.ts";
 import { advanceHunt } from "./film-hunt-run.ts";
 import { runPile, type PileWork } from "./pile-store.ts";
 import type { Env } from "./env.ts";
@@ -42,6 +44,7 @@ import { runFilmWords } from "./film-words.ts";
 import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runFilmFaces } from "./film-faces.ts";
+import { runFilmNames } from "./film-names-store.ts";
 import { runFilmDraw } from "./film-drawings.ts";
 import { loopStep } from "./loop-run.ts";
 import { runDepth } from "./film-depth.ts";
@@ -184,6 +187,8 @@ export type JobMessage =
   | { type: "film-words"; jobId: string; userId: string; projectId: string }
   /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
   | { type: "film-faces"; jobId: string; userId: string; projectId: string }
+  /* Going through a film's clips for a name that is to be kept out of it (src/film-names-store.ts). */
+  | { type: "film-names"; jobId: string; userId: string; projectId: string }
   /* Measuring the light in a film's clips, for matching them (src/film-light.ts). */
   | { type: "film-light"; jobId: string; userId: string; projectId: string }
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
@@ -207,7 +212,11 @@ export type JobMessage =
   | { type: "pile"; jobId: string; userId: string; id: string; work: PileWork }
   /* One shot looked for with the person's own computer (src/film-hunt-run.ts): its first step, or the next now the computer has answered. */
   | { type: "film-hunt"; jobId: string; userId: string; projectId: string; id: string; starting: boolean }
+  /* Clips of somebody else's looked for in the person's own videos (src/film-original-store.ts): as far as each goes with what is here. */
+  | { type: "film-original"; jobId: string; userId: string; projectId: string; ids: string[] }
   | { type: "film-said"; jobId: string; userId: string; projectId: string; id: string }
+  /* What somebody said about a subject, read by meaning (src/said-by-year.ts). The videos are the ones the page had when it was pressed. */
+  | { type: "said-subject"; jobId: string; userId: string; projectId: string; id: string; videos: string[] }
   | { type: "film-reel-see"; jobId: string; userId: string; projectId: string; id: string }
   /* Measuring the sound of videos read before sound was measured (src/moment-sound.ts), asked for by a cut told to run calmest first. */
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
@@ -559,6 +568,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       }
       return;
     }
+    case "film-names": {
+      await startJob(env.DB, msg.jobId, "listening for the names");
+      const got = await runFilmNames(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `went through ${n} of ${of} clips`));
+      await finishJob(env.DB, msg.jobId);
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "names", ref_id: msg.projectId });
+        await env.JOBS.send({ ...msg, jobId: next.id });
+      }
+      return;
+    }
     case "film-light": {
       await startJob(env.DB, msg.jobId, "looking at the light in its clips");
       const got = await runFilmLight(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `looked at the light in ${n} of ${of} clips`));
@@ -612,9 +631,21 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       return;
     }
+    case "film-original": {
+      await startJob(env.DB, msg.jobId, "Looking for it in their own videos");
+      await advanceOriginals(env.DB, msg.projectId, msg.ids);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
     case "film-said": {
       await startJob(env.DB, msg.jobId, "Claude is searching the web");
       await runSaid(env, msg);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "said-subject": {
+      await startJob(env.DB, msg.jobId, "Claude is thinking of how it gets said");
+      await runSubject(env, msg, msg.videos, stepper(env.DB, msg.jobId, 5, 95));
       await finishJob(env.DB, msg.jobId);
       return;
     }

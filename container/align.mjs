@@ -82,11 +82,13 @@ function python() {
 }
 
 /** `quote`: the words are somewhere in it, with other speech round them (src/clip-words.ts). */
-function alignOne(wav, words, quote = false) {
+const alignOne = (wav, words, quote = false) => alignJob({ wav, words, ...(quote ? { quote: true } : {}) });
+/** One thing asked of the process, and its answer (container/align.py says what can be). */
+export function alignJob(job) {
   return new Promise((resolve) => {
     const p = python();
     pyQueue.push({ resolve });
-    p.stdin.write(JSON.stringify({ wav, words, ...(quote ? { quote: true } : {}) }) + "\n");
+    p.stdin.write(JSON.stringify(job) + "\n");
   });
 }
 

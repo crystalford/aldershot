@@ -9,6 +9,7 @@
  *
  * The first thing it says is what it is not: the film as a video.
  */
+import type { YouTubeWords } from "../../film-youtube.ts";
 import { HELD_SHORT } from "../../film-review.ts";
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { iconPause, iconPlay } from "../icons.ts";
@@ -186,12 +187,26 @@ function keepSwitch(projectId: string, on: boolean): string {
   </div>`;
 }
 
-export function renderFilmExport(d: { projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean; pieces?: Piece[]; picked?: string | null }): string {
+/** What goes under it on YouTube (src/film-youtube.ts, decision 170): to copy, below what the person says about it. */
+export const YT_HEAD = "For the description on YouTube", YT_SAYS = "The chapters and every source, in the order they appear, as the film is now. Say what it is about above them.",
+  YT_COPY = "Copy it", YT_NONE = "This film has no sections to make chapters of, and nothing in it has a link.";
+function youtubeBlock(y: YouTubeWords): string {
+  const small = `margin-top:6px;font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}`;
+  return `<div id="youtube" style="margin-top:28px;scroll-margin-top:96px">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${YT_HEAD}</span>${y.text ? `<button type="button" data-copy-youtube style="margin-left:auto;font:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border:0;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};cursor:pointer">${YT_COPY}</button>` : ""}</div>
+      <div style="${small}">${y.text ? YT_SAYS : YT_NONE}</div>
+      ${y.text && y.noChapters ? `<div style="${small}">${y.noChapters}</div>` : ""}${y.left ? `<div data-content style="${small}">YouTube takes 5,000 characters, so the last ${y.left} of ${y.sources.length} sources are left out here. All of them are in credits.md.</div>` : ""}
+      ${y.text ? `<textarea data-content readonly rows="${Math.min(16, y.text.split("\n").length + 1)}" aria-label="${YT_HEAD}" style="display:block;width:100%;box-sizing:border-box;margin-top:10px;padding:12px 14px;border:none;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink70};font-family:inherit;font-size:${SIZE.secondary};line-height:1.6;resize:vertical">${esc(y.text)}</textarea>
+      <script type="module">{ const b = document.querySelector("[data-copy-youtube]"), t = document.querySelector("#youtube textarea"); b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(t.value); b.textContent = "Copied"; } catch { t.focus(); t.select(); b.textContent = "Select it"; } setTimeout(() => { b.textContent = "${YT_COPY}"; }, 2500); }); }</script>` : ""}
+    </div>`;
+}
+
+export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean; pieces?: Piece[]; picked?: string | null }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
     const f = c.fix!;
-    return f.to === "receipts" ? `/p/${esc(d.projectId)}/receipts` : f.to === "read" ? `${p}?lens=script&amp;read=1#read` : f.to === "rules" ? `${p}?lens=rules` : f.to === "booth" ? `${p}/booth?line=${at(f.ref!)}` : f.to === "claim" ? `${p}/shot?at=${at(f.ref!)}#claim` : `${p}/shot?at=${at(f.ref!)}`;
+    return f.to === "receipts" ? `/p/${esc(d.projectId)}/receipts` : f.to === "read" ? `${p}?lens=script&amp;read=1#read` : f.to === "names" ? `${p}/names` : f.to === "rules" ? `${p}?lens=rules` : f.to === "booth" ? `${p}/booth?line=${at(f.ref!)}` : f.to === "claim" ? `${p}/shot?at=${at(f.ref!)}#claim` : `${p}/shot?at=${at(f.ref!)}`;
   };
   const dot = (s: Check["state"]) => (s === "stop" ? ACCENT.red : s === "look" ? WORK : ACCENT.green);
   const stop = d.checks.filter((c) => c.state === "stop").length, look = d.checks.filter((c) => c.state === "look").length;
@@ -221,6 +236,7 @@ export function renderFilmExport(d: { projectId: string; title: string; length: 
       )
       .join("")}</div>
 
+    ${d.youtube ? youtubeBlock(d.youtube) : ""}
     <div style="margin-top:28px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span style="font-size:15px;font-weight:600">The package</span>
       ${d.held ? "" : `<a href="${p}/export/${esc(d.zipName)}" download style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Take all of it (.zip)</a>`}

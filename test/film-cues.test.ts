@@ -156,3 +156,8 @@ test("a time past a hundred minutes is a time, as a long stream's is given, and 
   const c = cuesIn(`Words. [clip: Him | ${U} | 114:53-115:20 | DSPGaming | own sound | bleep 114:55-114:55.5]`).parts[0].cues[0];
   assert.deepEqual([c.link!.atS, c.link!.tillS, c.link!.who, c.link!.look!.bleep], [6893, 6920, "DSPGaming", [[2, 2.5]]]);
 });
+
+test("seconds with a fraction are how long it is, and never part of whose it is", () => {
+  const of = (v: string) => cuesIn(`[quiet: Grass | https://archive.org/details/x | 0:01-0:09 | The Plow, 1936 | ${v}]`).parts[0].quiet[0];
+  assert.deepEqual([of("2.3 seconds"), of("2.6s"), of("0.4 seconds"), of("3 seconds")].map((c) => [c.secs, c.link?.who]), [[2, "The Plow, 1936"], [3, "The Plow, 1936"], [1, "The Plow, 1936"], [3, "The Plow, 1936"]]);
+});

@@ -22,6 +22,8 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { youtubeId } from "../../find-embed.ts";
+import { ORIG_TO } from "./film-originals.ts";
 import { postAt } from "../../film-post-at.ts";
 import { NOTE_LETTERS } from "../../film-over.ts";
 import { faceSays, type LockWhy } from "../../face-lock.ts";
@@ -255,7 +257,7 @@ export interface ShotPageData {
    * link of the person's, and the box to paste one (the canvas's "Paste a
    * link"). Absent for any other shot.
    */
-  link?: { find: Find | null; problem?: string | null; linked?: boolean; said?: { search: SaidSearch | null; key: boolean; problem?: string | null } };
+  link?: { find: Find | null; problem?: string | null; linked?: boolean; /** Where the same moment in their own videos is looked for (src/film-original-store.ts), for a clip from YouTube. */ originals?: boolean; said?: { search: SaidSearch | null; key: boolean; problem?: string | null } };
   /** The home downloader's word on this shot's find (src/home-fetch.ts, shotSays), for a person who has it. */
   fetching?: { line: string; failed: boolean } | null;
   /** Scout's newest look for it on the person's own computer (src/film-hunt-send.ts): where he is or what he did, and the videos he read and passed on. */
@@ -452,7 +454,7 @@ function linkForm(projectId: string, at: string, l: NonNullable<ShotPageData["li
   const now = f
     ? `<div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${
         f.quote ? `<span data-content>“${esc(f.quote)}”</span><br>` : ""
-      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">${isArticle(f.adapter) ? OPEN_ARTICLE : `Open it at <span data-content>${fmt(Math.floor(f.startS))}</span>`} &nearr;</a>${f.terms ? `<br>${LINK_TERMS} <span data-content>${esc(f.terms)}</span>` : ""}${
+      }<span data-content>${esc(findFrom(f))}</span> · <a href="${esc(atMoment(f.url, f.startS))}" target="_blank" rel="noopener" style="color:${C.ink};text-decoration:underline">${isArticle(f.adapter) ? OPEN_ARTICLE : `Open it at <span data-content>${fmt(Math.floor(f.startS))}</span>`} &nearr;</a>${f.terms ? `<br>${LINK_TERMS} <span data-content>${esc(f.terms)}</span>` : ""}${l.originals && f.yours && youtubeId(f.url) ? `<br><a href="/p/${esc(projectId)}/film/originals" style="color:${C.ink70};text-decoration:underline">${ORIG_TO}</a>` : ""}${
         /* What checking the link found (src/link-check.ts): its own sentence, the place's own words in it. */
         f.yours && f.check ? `<br><span data-content style="font-size:12.5px;color:${f.check.state === "there" && f.check.inside !== false ? C.ink70 : ACCENT.red}">${esc(f.check.says)}</span>` : ""
       }</div>`

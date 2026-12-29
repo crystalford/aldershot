@@ -102,7 +102,7 @@ export function heardFindings(shots: ReadonlyArray<PlayShot>, h: Heard, placed: 
 /** When a shot's picture is changed by the film itself, in seconds into it: a clip cut to, a jump in, words coming and going, somebody picked out. */
 function ownChanges(s: PlayShot): number[] {
   const m = s.montage, starts = m && !m.together ? montageCuts(s.dur, m.cuts.length, m.edges) : [], jumps = [s.clip?.view, ...(m?.cuts.map((c) => c.view) ?? [])].flatMap((v) => v?.closer ?? []).map((u) => u * s.dur);
-  return [0, s.dur, ...starts, ...jumps, ...(m?.cuts.flatMap((c) => c.shown?.flat() ?? []) ?? []), ...(s.notes ?? []).flatMap((n) => [n.at, n.till]), ...(s.cutout?.them ? [s.cutout.them.at] : []), ...(s.rewind ? [s.rewind.at] : []), ...(s.mix ? [s.mix.dur] : [])];
+  return [0, s.dur, ...starts, ...jumps, ...(m?.cuts.flatMap((c) => c.shown?.flat() ?? []) ?? []), ...[...(s.notes ?? []), ...(s.count ?? [])].flatMap((n) => [n.at, n.till]), ...(s.cutout?.them ? [s.cutout.them.at] : []), ...(s.rewind ? [s.rewind.at] : []), ...(s.mix ? [s.mix.dur] : [])];
 }
 /** How near one of the film's own changes a change has to be, to be it: the picture is looked at twelve times a second. */
 export const SAME_CUT_S = 0.3;

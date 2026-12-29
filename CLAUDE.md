@@ -132,6 +132,9 @@ the cut and fills shots (`src/scout-*.ts`). What is left of each is in
 - `npm run check:downloader` — runs the home downloader's program for real, against
   stand-ins that freeze, crawl, refuse and fall asleep. Windows only: CI runs it
   there on any change to it, with `-- --broken` to see each guarantee missed.
+- `npm run check:one` — the same for the one program that fetches for Aldershot and
+  Canopticon (decision 174): two stand-in sites, and the real yt-dlp on a video
+  served from the check. Windows only, in CI, on any push to its files.
 - `npm run schema` — rewrites `migrations/schema.sql` from the CREATE
   statements in `src/`. The numbered migrations are hand-written history and
   were never run by anything; this one file is the current shape, and `check`

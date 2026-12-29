@@ -764,7 +764,7 @@ export function renderLanding(d: LandingData): string {
         <div><h3>The timeline</h3><p class="ln-s">Premiere and Resolve open it. Each shot has a marker with its source.</p></div>
         <div><h3>Captions and credits</h3><p class="ln-s">As files, ready to paste.</p></div>
         <div><h3>The sources</h3><p class="ln-s">A list of what backs each line, and a page your viewers can open.</p></div>
-        <div><h3>Shorts</h3><p class="ln-s">The best moments of a long recording, upright and captioned, with a reason for each.</p></div>
+        <div><h3>Shorts</h3><p class="ln-s">The best moments of a finished film or a long recording, upright and captioned, with a reason for each.</p></div>
         <div><h3>Your own Claude chat</h3><p class="ln-s">Connect it, and it can write a film, look at it and change it with you.</p></div>
       </div>
     </div>
