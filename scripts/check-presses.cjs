@@ -2046,9 +2046,12 @@ async function main() {
       await until(async () => /^On “I have never once/.test((await page.locator(".film-mic-at").textContent()) || "") || "no", 8000);
       /* Its clips still coming, so the page is asking how things stand, and an answer that takes longer than that: the page is the same page after, and plays what changed. It loaded itself again halfway, and both were lost. */
       await page.evaluate(() => { if (document.querySelector(".now-state").textContent === "playing") document.querySelector(".now-play").click(); });
+      /* Still coming and nothing new until the edit has been sent, and moved from then on: a page nobody is doing anything on is right to load itself again, and on a slow machine it was told so before a word was typed. */
+      let sent = false;
+      const as = await page.evaluate(() => { const l = document.getElementById("film-live"); return { stamp: l.getAttribute("data-stamp"), way: l.getAttribute("data-way") || "" }; });
+      await page.route("**/film/stamp", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ waiting: true, ...as, ...(sent ? { stamp: "moved-" + Date.now() } : {}) }) }));
+      await page.route("**/film/chat", async (r) => { sent = true; const got = await r.fetch(); await new Promise((d) => setTimeout(d, 7000)); return r.fulfill({ response: got }); });
       await page.evaluate(() => { globalThis.samePage = true; document.getElementById("film-live").setAttribute("data-waiting", "1"); document.dispatchEvent(new Event("film-ask-now")); });
-      await page.route("**/film/stamp", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ waiting: true, stamp: "moved-" + Date.now() }) }));
-      await page.route("**/film/chat", async (r) => { const got = await r.fetch(); await new Promise((d) => setTimeout(d, 7000)); return r.fulfill({ response: got }); });
       await say("go closer on “once”");
       const kept = await until(async () => (await page.evaluate(() => globalThis.samePage === true).catch(() => false)) ? (await page.locator("#film-watch[open]").count()) === 1 || "what changed wasn't played" : "the page loaded itself again under the answer", 16000);
       if (kept === true) { await page.waitForTimeout(7000); if (!(await page.evaluate(() => globalThis.samePage === true))) return "the page loaded itself again under the panel"; }

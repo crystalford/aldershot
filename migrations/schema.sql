@@ -764,7 +764,8 @@ CREATE TABLE IF NOT EXISTS home_fetchers (
     seen_at INTEGER,
     version TEXT,
     pause_until INTEGER,
-    pauses INTEGER NOT NULL DEFAULT 0
+    pauses INTEGER NOT NULL DEFAULT 0,
+    asked TEXT
   );
 
 CREATE TABLE IF NOT EXISTS home_fetch_jobs (
@@ -1502,6 +1503,7 @@ ALTER TABLE home_fetch_jobs ADD COLUMN ledger_id TEXT;
 ALTER TABLE home_fetch_jobs ADD COLUMN beat_at INTEGER;
 ALTER TABLE home_fetch_jobs ADD COLUMN again_at INTEGER;
 ALTER TABLE home_fetchers ADD COLUMN pause_until INTEGER;
+ALTER TABLE home_fetchers ADD COLUMN asked TEXT;
 ALTER TABLE home_fetchers ADD COLUMN pauses INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE film_talk ADD COLUMN answer TEXT;
 ALTER TABLE film_drawings ADD COLUMN picture TEXT;

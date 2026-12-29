@@ -12,7 +12,7 @@
  * person's own computer does, for them, and only an owner's (`mayFetch`).
  */
 import { linesOf, type Line } from "./film-hunt.ts";
-import { ASKED_TO_STOP, NOT_A_BOT, restFromYouTube, restingUntil } from "./home-fetch.ts";
+import { ASKED_TO_STOP, NOT_A_BOT, noteAsked, restFromYouTube, resting } from "./home-fetch.ts";
 import { FRAMES, partOf, readSeen } from "./see-video.ts";
 
 export type LookKind = "search" | "words" | "frames";
@@ -22,7 +22,7 @@ export interface Result { id: string; title: string; channel: string | null; sec
 /** Tries before one is given up, how long a claimed one is waited for, and how long words are kept. */
 export const LOOK_TRIES = 3;
 /** YouTube asking for a pause, and how long it is given. */
-export const SLOW_MS = 15 * 60_000;
+export const SLOW_MS = 60 * 60_000;
 export const LOOK_CLAIM_MS = 5 * 60_000;
 export const WORDS_KEPT_MS = 7 * 86_400_000;
 /** The most a caption file may be: the longest streams' are a few megabytes. */
@@ -54,11 +54,13 @@ export const lookForAgent = (l: Pick<Look, "id" | "kind" | "ask">, results: numb
 export async function claimLook(db: D1Database, userId: string, now = Date.now(), fresh = false): Promise<Look | null> {
   if (fresh) await db.prepare("UPDATE home_looks SET status = 'queued', claimed_at = NULL WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?").bind(userId, now - 60_000).run();
   await db.prepare("UPDATE home_looks SET status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END, tries = tries + 1, error = 'Your computer stopped partway', done_at = CASE WHEN tries + 1 >= ? THEN ? END WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?").bind(LOOK_TRIES, LOOK_TRIES, now, userId, now - LOOK_CLAIM_MS).run();
-  if ((await restingUntil(db, userId, now)) !== null) return null;
+  if ((await resting(db, userId, now)) !== null) return null;
   const next = await db.prepare("SELECT * FROM home_looks WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY created_at, rowid LIMIT 1").bind(userId, now).first<Look>();
   if (!next) return null;
   const took = await db.prepare("UPDATE home_looks SET status = 'claimed', claimed_at = ? WHERE id = ? AND status = 'queued'").bind(now, next.id).run();
-  return (took.meta?.changes ?? 0) > 0 ? { ...next, status: "claimed" } : null;
+  if (!(took.meta?.changes ?? 0)) return null;
+  await noteAsked(db, userId, now);
+  return { ...next, status: "claimed" };
 }
 
 /** YouTube's answer to a search, as yt-dlp writes it: what can be watched now, each once. */

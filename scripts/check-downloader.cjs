@@ -93,7 +93,7 @@ async function run(name, exe, make, tasks, { logBlocked = false, secs = 150, new
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const site = `http://127.0.0.1:${server.address().port}`, ps1 = path.join(dir, "agent.ps1");
   fs.writeFileSync(ps1, make(site));
-  const opts = { StuckSecs: 5, MostSecs: 60, WholeSecs: 60, LookSecs: 8, BeatSecs: 2, SleptSecs: 8, IdleSecs: 1, RestSecs: 0, ...flags };
+  const opts = { StuckSecs: 5, MostSecs: 60, WholeSecs: 60, LookSecs: 8, BeatSecs: 2, SleptSecs: 8, IdleSecs: 1, RestSecs: 0, RestMost: 0, ...flags };
   const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1, ...Object.entries(opts).flatMap(([k, v]) => [`-${k}`, String(v)])], { env: { ...process.env, LOCALAPPDATA: home, FAKE_SITE: site }, stdio: ["ignore", "pipe", "pipe"] });
   let said = ""; child.stdout.on("data", (d) => (said += d)); child.stderr.on("data", (d) => (said += d));
   const ctx = { saw, pid: child.pid, exe, bin, dir };
@@ -109,12 +109,15 @@ async function run(name, exe, make, tasks, { logBlocked = false, secs = 150, new
 
 const J = (n) => `a00000000000000${n}`, job = (n, what, stretch = true) => ({ id: J(n), url: `https://x.example/${what}`, from: stretch ? 1 : null, to: stretch ? 2 : null });
 const nexts = (s) => s.filter((e) => e.p === "/fetcher/next"), to = (s, p) => s.filter((e) => e.p === p);
+/* From the last thing said about one to the asking for the next. */
+const PACED = [job(1, "good"), { look: J(2), kind: "search", ask: "ytsearch5:x" }, job(3, "refused")];
+const gaps = (s) => nexts(s).slice(1, 4).map((e) => e.at - s.filter((x) => x.at <= e.at && x !== e && /\/(finish|fail)$|\/look\/[^/]+$/.test(x.p)).at(-1).at);
 const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
 
 (async () => {
-  const { agentPs1 } = await import("../src/home-fetch-agent.ts");
+  const { agentPs1 } = await import("../src/home-fetch-agent.ts"), { AGENT_VERSION } = await import("../src/home-fetch.ts");
   const exe = compile(), fails = [], ok = (what, yes, more = "") => { console.log(`${yes ? "  ok  " : "  FAIL"} ${what}${yes ? "" : `  ${more}`}`); if (!yes) fails.push(what); };
-  const v5 = (site) => agentPs1(site).replace("$Version = '4'", "$Version = '5'");
+  const v5 = (site) => agentPs1(site).replace(`$Version = '${AGENT_VERSION}'`, "$Version = 'next'");
 
   if (process.argv.includes("--broken")) {
     /* Each taken out, and the thing it is there for has to go wrong. */
@@ -127,19 +130,20 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
     await one("a crawling download looks frozen", "$h = [IO.File]::Open(", "throw 'x'; $h = [IO.File]::Open(", [job(1, "slow")], (r) => to(r.saw, `/fetcher/${J(1)}/fail`).length > 0);
     await one("ffmpeg is left running", "/T /F", "/F", [job(1, "stuck")], (r) => r.stillGoing > 0);
     await one("nothing is heard while it works", "{ Beat $id; $said = $now }", "{ }", [job(1, "slow")], (r) => to(r.saw, "/fetcher/alive").filter((e) => e.json?.id === J(1)).length < 4);
+    await one("look-ups go back to back", "      $soon = 12\n      Rest\n", "      $soon = 12\n", PACED, (r) => gaps(r.saw).some((g) => g < 2900), { flags: { RestSecs: 3, RestMost: 5 } });
     await one("a log it can't write ends it", "Move-Item -Force $Log \"$Log.old\" }\n  } catch {}", "Move-Item -Force $Log \"$Log.old\" }\n  } catch { throw }", [job(1, "good")], (r) => !to(r.saw, `/fetcher/${J(1)}/finish`).length, { logBlocked: true });
   } else {
     let slept = false, site = "";
     const r = await run("whole", exe, (s) => agentPs1((site = s)), [
       job(1, "good?a=1&b=2"), job(2, "stuck"), job(3, "slow", false), job(4, "refused"),
       { look: J(5), kind: "search", ask: ODD }, { look: J(6), kind: "frames", ask: "https://x.example/stuck", frames: 24 }, { look: J(7), kind: "frames", ask: "https://x.example/v", frames: 24 },
-      job(8, "slow-asleep"), { agent: "5" }, { agent: "5" }, { agent: "5" },
+      job(8, "slow-asleep"), { agent: "next" }, { agent: "next" }, { agent: "next" },
     ], {
       secs: 240,
       newer: (n) => { const t = v5(site); return n === 0 ? t.slice(0, t.length / 2) : n === 1 ? "<html>Something went wrong</html>" : t; },
       until: ({ saw, pid, exe: e }) => {
         if (!slept && to(saw, "/fetcher/alive").filter((x) => x.json?.id === J(8)).length >= 2) { slept = true; spawn(e, ["suspend", String(pid), "14"], { stdio: "ignore" }); }
-        return nexts(saw).some((x) => x.v === "5");
+        return nexts(saw).some((x) => x.v === "next");
       },
     });
     const say = () => JSON.stringify(r.saw.map((e) => [e.p, e.json]).slice(-30)).slice(0, 3000);
@@ -155,10 +159,13 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
     ok("a frozen look is stopped too", /taking too long/.test(to(r.saw, `/fetcher/look/${J(6)}/fail`)[0]?.json.error ?? ""), say());
     ok("a video's own pictures are brought", to(r.saw, `/fetcher/look/${J(7)}/sheet/0`).length === 1 && to(r.saw, `/fetcher/look/${J(7)}`)[0]?.json.title === "T’s", say());
     ok("asleep halfway, it begins that one again and it isn't a failure", slept && r.asked.filter((a) => a.at(-1).includes("slow-asleep")).length === 2 && finished(8).length === 1 && failed(8).length === 0, say());
-    ok("half a new version, or a page saying sorry, never replaces it", to(r.saw, "/fetcher/agent.ps1").length === 3 && n.filter((e) => e.v === "4").length === 11);
-    ok("a whole one does, and is running", r.done && r.file.includes("$Version = '5'") && n.at(-1).fresh === "1", say());
+    ok("half a new version, or a page saying sorry, never replaces it", to(r.saw, "/fetcher/agent.ps1").length === 3 && n.filter((e) => e.v === AGENT_VERSION).length === 11);
+    ok("a whole one does, and is running", r.done && r.file.includes("$Version = 'next'") && n.at(-1).fresh === "1", say());
     ok("nothing it started is left running", r.stillGoing === 0, String(r.stillGoing));
     if (fails.length) console.log(`\n${r.log}\n${r.said}`);
+
+    const c = await run("paced", exe, agentPs1, PACED, { secs: 60, until: ({ saw }) => nexts(saw).length > 3, flags: { RestSecs: 3, RestMost: 5 } });
+    ok("it waits between one and the next, look-ups and failures included", c.done && gaps(c.saw).every((g) => g >= 2900 && g < 9000), JSON.stringify(gaps(c.saw)));
 
     const b = await run("blocked", exe, agentPs1, [job(1, "good")], { logBlocked: true, secs: 40, until: ({ saw }) => to(saw, `/fetcher/${J(1)}/finish`).length > 0 });
     ok("a log it can't write doesn't stop it", b.done, b.said);
