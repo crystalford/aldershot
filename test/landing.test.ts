@@ -12,11 +12,10 @@ import { readdirSync, readFileSync, statSync, writeFileSync, mkdtempSync, exists
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHANGED, DOORS, everything, FILM_S, HERO_HEAD, HERO_SAYS, renderLanding, SAID, SAID_FROM, SAMPLE_SAYS, SHOTS } from "../src/ui/pages/landing.ts";
+import { CHANGED, DOORS, FILM_S, HERO_HEAD, HERO_SAYS, renderLanding, SAID, SAID_FROM, SAMPLE_SAYS, SHOTS, UPRIGHT } from "../src/ui/pages/landing.ts";
 import { applyEdits, quickEdit, type EditDo } from "../src/film-edit.ts";
 import { filmChanges, type WatchFilm } from "../src/film-watch.ts";
 import { doorOf } from "../src/door.ts";
-import { GUIDE } from "../src/guide.ts";
 
 const page = (d: Partial<Parameters<typeof renderLanding>[0]> = {}) => renderLanding({ google: false, error: null, sentTo: null, devLink: null, ...d });
 const html = page();
@@ -44,15 +43,26 @@ test("each has its clip and a still, small enough for a phone, and the page says
   for (const s of SAID) for (const x of ["mp4", "jpg"]) assert.ok(there.includes(`${s.clip}.${x}`), `${s.clip}.${x}`);
   for (const f of there) assert.ok(statSync(`public/assets/said/${f}`).size < (f.endsWith(".mp4") ? 1_300_000 : 160_000), f);
   for (const [, f] of html.matchAll(/(?:src|poster)="\/assets\/([\w/.-]+)"|url\(\/assets\/([\w/.-]+)\)/g)) if (f) assert.ok(existsSync(`public/assets/${f}`), f);
-  assert.ok(text.includes(SAID_FROM) && /cut in Aldershot/.test(SAID_FROM) && /public domain/.test(SAID_FROM));
+  assert.ok(text.includes(SAID_FROM) && /[Cc]ut in Aldershot/.test(SAID_FROM) && /public domain/.test(SAID_FROM));
   assert.ok(!/cut .{0,30}by hand/.test(text));
 });
 
-test("ACCEPTANCE: it says what the whole of it is, from an idea to a file, and everything the manual has is on it", () => {
-  const steps = [...text.matchAll(/<h2><span class="n">(\d)<\/span>([^<]+)<\/h2>/g)].map((m) => [Number(m[1]), m[2]]);
-  assert.deepEqual(steps, [[1, "Start with whatever you have."], [2, "It writes the script with you."], [3, "You can watch the whole film the same day."], [4, "It finds real footage, and keeps where it came from."], [5, "Say how you want it cut."], [6, "It’s checked before it goes out."]]);
-  for (const g of GUIDE) if (g.id !== "lines") for (const i of g.items) assert.ok(text.includes(`<a href="/manual/all#${i.id}">`), `${g.id}: ${i.name}`);
-  assert.ok(everything().every((g) => g.items.length > 2));
+test("ACCEPTANCE: it goes from what you ask for, to how a film gets made, to what comes out and what it costs; and every card shows the thing it is about", () => {
+  assert.deepEqual([...text.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ["Say how you want it cut.", "Start with whatever you have.", "Then watch it come together.", "One film, and the shorts that come out of it.", "What it costs.", "What people ask first.", "What’s your film about?"]);
+  const cards = text.split(/<div class="card /).slice(1).concat(text.split(/<div class="card" /).slice(1)).filter((c) => !c.startsWith("price"));
+  assert.equal(cards.length, 14);
+  for (const c of cards) assert.match(c, /class="(?:show|wipe|board|outs)[ "][\s\S]*?class="tx"[^>]*><h3>/, c.slice(0, 120));
+});
+test("the owner, 29 Dec: not a list of everything, nor of what it won't do, and nothing sold about claims", () => {
+  assert.ok(!/\bclaims?\b|\bsources?\b|[Bb]acks (?:this|it)|won’t do/.test(text));
+  assert.ok(text.includes('<a href="/manual">it’s all in the manual</a>'), "the rest is one press away");
+  assert.ok(!/href="\/manual\/all#/.test(text));
+});
+test("the shorts on it are ones made here, small, with the words of somebody who can't see them, and they play only where they can be seen", () => {
+  assert.equal(UPRIGHT.length, 3);
+  for (const [clip, says] of UPRIGHT) { assert.ok(existsSync(`public/assets/said/${clip}.mp4`) && existsSync(`public/assets/said/${clip}.jpg`), clip); assert.ok(html.includes(`src="/sample/said/${clip}.mp4" aria-label="${says}"`), clip); }
+  assert.match(html, /<video data-up muted loop playsinline preload="none"/);
+  assert.match(html, /if \(!calm\.matches && "IntersectionObserver" in window\) \{ const w = new IntersectionObserver\(\(es\) => es\.forEach/);
 });
 
 test("the film at the top is one made here, and its strip is its shots", () => {
@@ -123,6 +133,7 @@ test("nothing is sold that isn't built", () => {
   assert.doesNotMatch(text, /[Tt]railer|earlier cut|Story and Supercut/, "none of these is in the app");
   assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
   assert.match(text, /<a href="\/manual">Manual<\/a>/);
+  assert.match(text, /<h3>Credits, with nothing to set up<\/h3>[\s\S]*?<span class="soon">Coming next\. Not on sale yet\.<\/span>/, "until they can be bought");
   assert.ok(!/downloader/i.test(text));
 });
 
