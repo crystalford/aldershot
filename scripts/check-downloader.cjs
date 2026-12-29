@@ -33,7 +33,7 @@ public static class Fake {
     string me = Process.GetCurrentProcess().MainModule.FileName, dir = Path.GetDirectoryName(me);
     if (a.Length > 0 && a[0] == "child") { Thread.Sleep(600000); return 0; }
     if (a.Length > 0 && a[0] == "suspend") { Process p = Process.GetProcessById(int.Parse(a[1])); NtSuspendProcess(p.Handle); Thread.Sleep(int.Parse(a[2]) * 1000); NtResumeProcess(p.Handle); return 0; }
-    if (Path.GetFileName(me) == "ffprobe.exe") { Console.WriteLine("1.5"); return 0; }
+    if (Path.GetFileName(me) == "ffprobe.exe") { Console.WriteLine(File.ReadAllText(a[a.Length - 1]) == "broken" ? "N/A" : "1.5"); return 0; }
     File.AppendAllText(Path.Combine(dir, "asked.txt"), String.Join("\\u001f", a) + "\\n", new UTF8Encoding(false));
     Stream o = Console.OpenStandardOutput(), e = Console.OpenStandardError();
     string ask = a[a.Length - 1], to = null;
@@ -41,6 +41,17 @@ public static class Fake {
     if (ask == "-U") { Say(o, "up to date"); return 0; }
     if (ask.StartsWith("ytsearch")) { Say(o, "{\\"entries\\":[]}"); return 0; }
     if (Array.IndexOf(a, "sb0/sb1/sb2") >= 0 && !ask.Contains("stuck")) { Say(e, "WARNING: noise"); Say(o, "{\\"title\\":\\"T\\\\u2019s\\",\\"channel\\":\\"C\\",\\"duration\\":10,\\"upload_date\\":\\"20200101\\",\\"rows\\":5,\\"columns\\":5,\\"fps\\":1,\\"width\\":160,\\"height\\":90,\\"fragments\\":[{\\"url\\":\\"" + Environment.GetEnvironmentVariable("FAKE_SITE") + "/pic.jpg\\"}]}"); return 0; }
+    /* Several stretches of one video in one run, as yt-dlp does it: each named by its start, one that fails left out, and one that came broken with nothing said. */
+    if (ask.Contains("many")) {
+      for (int k = 0; k < a.Length - 1; k++) if (a[k] == "--download-sections") {
+        string from = double.Parse(a[k + 1].Substring(1).Split('-')[0], System.Globalization.CultureInfo.InvariantCulture).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), f = to.Replace("%(section_start)s", from);
+        if (from == "20.5") { Say(e, "ERROR: ffmpeg exited with code 8"); continue; }
+        if (ask.Contains("asleep") && from == "40") using (FileStream g = new FileStream(f + ".part", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) for (int n = 0; n < 25; n++) { g.Write(new byte[1000], 0, 1000); g.Flush(); Thread.Sleep(1000); }
+        File.WriteAllText(f, from == "30" ? "broken" : "abc" + from);
+      }
+      return 1;
+    }
+    if (to != null) to = to.Replace("%(section_start)s", "1");
     if (ask.Contains("good")) { Say(e, "WARNING: noise"); File.WriteAllText(to, "abc"); return 0; }
     if (ask.Contains("stuck")) {
       Process.Start(new ProcessStartInfo(me, "child") { UseShellExecute = false });
@@ -108,6 +119,8 @@ async function run(name, exe, make, tasks, { logBlocked = false, secs = 150, new
 }
 
 const J = (n) => `a00000000000000${n}`, job = (n, what, stretch = true) => ({ id: J(n), url: `https://x.example/${what}`, from: stretch ? 1 : null, to: stretch ? 2 : null });
+const many = (what, first, ...more) => ({ id: J(first[0]), url: `https://x.example/${what}`, from: first[1], to: first[1] + 4, more: more.map(([n, from]) => ({ id: J(n), from, to: from + 4 })) });
+const MANY = () => [many("many", [1, 1], [2, 20.5], [3, 30], [4, 40]), job(5, "good")];
 const nexts = (s) => s.filter((e) => e.p === "/fetcher/next"), to = (s, p) => s.filter((e) => e.p === p);
 /* From the last thing said about one to the asking for the next. */
 const PACED = [job(1, "good"), { look: J(2), kind: "search", ask: "ytsearch5:x" }, job(3, "refused")];
@@ -131,6 +144,8 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
     await one("ffmpeg is left running", "/T /F", "/F", [job(1, "stuck")], (r) => r.stillGoing > 0);
     await one("nothing is heard while it works", "{ Beat $id; $said = $now }", "{ }", [job(1, "slow")], (r) => to(r.saw, "/fetcher/alive").filter((e) => e.json?.id === J(1)).length < 4);
     await one("look-ups go back to back", "      $soon = 12\n      Rest\n", "      $soon = 12\n", PACED, (r) => gaps(r.saw).some((g) => g < 2900), { flags: { RestSecs: 3, RestMost: 5 } });
+    await one("a file with nothing in it is sent as a clip", "if ($seconds -le 0) { $missing += $id; continue }", "", MANY(), (r) => to(r.saw, `/fetcher/${J(3)}/finish`).length > 0);
+    await one("one bad stretch takes the others with it", "$missing += $id; continue }\n    # Its length", "throw 'lost' }\n    # Its length", MANY(), (r) => !to(r.saw, `/fetcher/${J(4)}/finish`).length);
     await one("a log it can't write ends it", "Move-Item -Force $Log \"$Log.old\" }\n  } catch {}", "Move-Item -Force $Log \"$Log.old\" }\n  } catch { throw }", [job(1, "good")], (r) => !to(r.saw, `/fetcher/${J(1)}/finish`).length, { logBlocked: true });
   } else {
     let slept = false, site = "";
@@ -163,6 +178,14 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
     ok("a whole one does, and is running", r.done && r.file.includes("$Version = 'next'") && n.at(-1).fresh === "1", say());
     ok("nothing it started is left running", r.stillGoing === 0, String(r.stillGoing));
     if (fails.length) console.log(`\n${r.log}\n${r.said}`);
+
+    const m = await run("many", exe, agentPs1, MANY(), { secs: 60, until: ({ saw }) => to(saw, `/fetcher/${J(5)}/finish`).length > 0 }), one = m.asked.filter((a) => a.at(-1).endsWith("/many"));
+    ok("four stretches of one video are one run of yt-dlp", one.length === 1 && one[0].filter((x) => x === "--download-sections").length === 4 && one[0].includes("*20.5-24.5"), JSON.stringify(one));
+    ok("one that fails and one that comes broken are said to have failed, and the others are kept", [2, 3].every((n) => to(m.saw, `/fetcher/${J(n)}/fail`).length === 1 && !to(m.saw, `/fetcher/${J(n)}/finish`).length) && [1, 4].every((n) => to(m.saw, `/fetcher/${J(n)}/finish`).length === 1 && !to(m.saw, `/fetcher/${J(n)}/fail`).length), JSON.stringify(m.saw.map((e) => [e.p, e.json])).slice(0, 3000) + m.log);
+    ok("each goes to its own", to(m.saw, `/fetcher/${J(1)}/part/1`)[0]?.size === 4 && to(m.saw, `/fetcher/${J(4)}/part/1`)[0]?.size === 5);
+    let nod = false;
+    const z = await run("many-asleep", exe, agentPs1, [many("many-asleep", [1, 1], [4, 40])], { secs: 120, until: ({ saw, pid, exe: e }) => { if (!nod && to(saw, "/fetcher/alive").filter((x) => x.json?.id === J(1)).length >= 3) { nod = true; spawn(e, ["suspend", String(pid), "14"], { stdio: "ignore" }); } return to(saw, `/fetcher/${J(4)}/finish`).length > 0; } }), twice = z.asked.filter((a) => a.at(-1).endsWith("many-asleep"));
+    ok("asleep halfway, only what hadn't come is fetched again", z.done && twice.length === 2 && twice[1].filter((x) => x === "--download-sections").length === 1 && twice[1].includes("*40.0-44.0") && to(z.saw, `/fetcher/${J(1)}/finish`).length === 1 && !z.saw.some((e) => e.p.endsWith("/fail")), JSON.stringify(twice) + z.log);
 
     const c = await run("paced", exe, agentPs1, PACED, { secs: 60, until: ({ saw }) => nexts(saw).length > 3, flags: { RestSecs: 3, RestMost: 5 } });
     ok("it waits between one and the next, look-ups and failures included", c.done && gaps(c.saw).every((g) => g >= 2900 && g < 9000), JSON.stringify(gaps(c.saw)));
