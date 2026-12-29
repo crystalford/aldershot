@@ -2080,6 +2080,15 @@ function render(plan, res) {
 
       /* And how loud all of it is together. */
       if (said) job.heard = await heardIn(outPath).then((all) => ({ hz: HEARD_HZ, said, all, ends })).catch(() => null);
+      /* And when the picture changes all at once, the film's own cuts among them: the ones that aren't are inside a clip that somebody had edited already. */
+      if (job.heard) {
+        const meter = shotMeter();
+        const went = await new Promise((resolve) => {
+          const ff = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-threads", String(FF_THREADS), "-i", outPath, "-map", "0:v:0", "-vf", `fps=${SHOT_FPS},scale=${SHOT_W}:${SHOT_H}:flags=area,format=gray`, "-f", "rawvideo", "pipe:1"], { stdio: ["ignore", "pipe", "ignore"] });
+          ff.stdout.on("data", (d) => meter.push(d)); ff.on("error", () => resolve(false)); ff.on("close", (code) => resolve(code === 0));
+        });
+        if (went) job.heard.cuts = meter.done().shots.filter((s, k) => k && s.how === "cut").map((s) => s.from);
+      }
 
       /* The source copies and the parts are dead weight now, and the disk is
          shared with whatever else this instance is asked to do. */

@@ -1611,8 +1611,8 @@ the wall that fills are 156. The rest, in the order to build it:
 
 - **A time-lapse maker.** A channel and "one a month": a clear, straight face
   from each, the eyes matched, and a grid to swap a bad one.
-- **Footage somebody else edited.** Sudden changes of picture, added words and
-  other sound inside a clip, said before it is used as if it were the original.
+- **More of what somebody else did to a clip.** Their cuts are found (157).
+  Their added words and sound are not.
 - **One clip that carries on** from where it stopped, at each chapter. A chat
   can do it now by giving each part its times; nothing keeps count for it.
 - **A wall of people heard.** A wall fills a clip at a time (156), silent under
