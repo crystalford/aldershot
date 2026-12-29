@@ -38,6 +38,7 @@ public static class Fake {
     Stream o = Console.OpenStandardOutput(), e = Console.OpenStandardError();
     string ask = a[a.Length - 1], to = null;
     for (int k = 0; k < a.Length - 1; k++) if (a[k] == "-o") to = a[k + 1];
+    for (int k = 0; k < a.Length - 2; k++) if (a[k] == "--print-to-file" && !ask.Contains("refused") && !ask.Contains("nopage")) for (int n = 0; n < 2; n++) File.AppendAllText(a[k + 2], "{\\"title\\":\\"T\u2019s\\",\\"channel\\":\\"Caf\u00e9 " + (n + 1) + "\\",\\"upload_date\\":\\"20190314\\",\\"duration\\":61}\\n", new UTF8Encoding(false));
     if (ask == "-U") { Say(o, "up to date"); return 0; }
     if (ask.StartsWith("ytsearch")) { Say(o, "{\\"entries\\":[]}"); return 0; }
     if (Array.IndexOf(a, "sb0/sb1/sb2") >= 0 && !ask.Contains("stuck")) { Say(e, "WARNING: noise"); Say(o, "{\\"title\\":\\"T\\\\u2019s\\",\\"channel\\":\\"C\\",\\"duration\\":10,\\"upload_date\\":\\"20200101\\",\\"rows\\":5,\\"columns\\":5,\\"fps\\":1,\\"width\\":160,\\"height\\":90,\\"fragments\\":[{\\"url\\":\\"" + Environment.GetEnvironmentVariable("FAKE_SITE") + "/pic.jpg\\"}]}"); return 0; }
@@ -80,7 +81,7 @@ function compile() {
 }
 
 /** One run of the program: what it is handed, in order, and everything it said back. */
-async function run(name, exe, make, tasks, { logBlocked = false, secs = 150, newer = null, until, flags = {} } = {}) {
+async function run(name, exe, make, tasks, { logBlocked = false, secs = 150, newer = null, sour = false, until, flags = {} } = {}) {
   /* A folder with a space in it, as many people's are. */
   const home = path.join(tmp, `${name} home`), dir = path.join(home, "AldershotFetcher"), bin = path.join(dir, "bin");
   fs.mkdirSync(bin, { recursive: true });
@@ -95,6 +96,7 @@ async function run(name, exe, make, tasks, { logBlocked = false, secs = 150, new
       const e = { at: Date.now(), p, v: url.searchParams.get("v"), fresh: url.searchParams.get("new"), json, size: body.length };
       saw.push(e);
       if (p === "/fetcher/agent.ps1") { res.end(newer ? newer(sent++) : "sorry"); return; }
+      if (sour && p.endsWith("/about")) { res.statusCode = 500; res.end("no"); return; }
       if (p === "/pic.jpg") { res.end("jpeg"); return; }
       let out = { ok: true, line: "fine" };
       if (p === "/fetcher/next") { on = left.shift() ?? null; out = { agent: e.v, ...(typeof on === "function" ? on(e) : on ?? {}) }; }
@@ -146,6 +148,8 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
     await one("look-ups go back to back", "      $soon = 12\n      Rest\n", "      $soon = 12\n", PACED, (r) => gaps(r.saw).some((g) => g < 2900), { flags: { RestSecs: 3, RestMost: 5 } });
     await one("a file with nothing in it is sent as a clip", "if ($seconds -le 0) { $missing += $id; continue }", "", MANY(), (r) => to(r.saw, `/fetcher/${J(3)}/finish`).length > 0);
     await one("one bad stretch takes the others with it", "$missing += $id; continue }\n    # Its length", "throw 'lost' }\n    # Its length", MANY(), (r) => !to(r.saw, `/fetcher/${J(4)}/finish`).length);
+    await one("whose a video is never arrives", "  Send-About $job.id $about\n", "", [job(1, "good")], (r) => to(r.saw, `/fetcher/${J(1)}/finish`).length > 0 && !to(r.saw, `/fetcher/${J(1)}/about`).length);
+    await one("a name with an accent is read wrong", "ReadAllLines($file, [Text.Encoding]::UTF8)", "ReadAllLines($file, [Text.Encoding]::Default)", [job(1, "good")], (r) => to(r.saw, `/fetcher/${J(1)}/about`)[0]?.json?.channel !== "Caf\u00e9 2");
     await one("a log it can't write ends it", "Move-Item -Force $Log \"$Log.old\" }\n  } catch {}", "Move-Item -Force $Log \"$Log.old\" }\n  } catch { throw }", [job(1, "good")], (r) => !to(r.saw, `/fetcher/${J(1)}/finish`).length, { logBlocked: true });
   } else {
     let slept = false, site = "";
@@ -165,6 +169,9 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
     const failed = (n) => to(r.saw, `/fetcher/${J(n)}/fail`).map((e) => e.json.error), finished = (n) => to(r.saw, `/fetcher/${J(n)}/finish`), n = nexts(r.saw);
     ok("the first thing it asks says it has only just started, and the next doesn't", n[0]?.fresh === "1" && n[1]?.fresh === "0");
     ok("a clip comes in whole", finished(1).length === 1 && finished(1)[0].json.seconds === 1.5 && finished(1)[0].json.parts === 1 && to(r.saw, `/fetcher/${J(1)}/part/1`)[0].size === 3, say());
+    const about = to(r.saw, `/fetcher/${J(1)}/about`);
+    ok("whose it is and when it was put up come with it, letter for letter, once", about.length === 1 && about[0].json?.channel === "Caf\u00e9 2" && about[0].json.title === "T\u2019s" && about[0].json.upload_date === "20190314", JSON.stringify(about.map((e) => e.json)));
+    ok("and one whose page wasn't read says nothing", to(r.saw, `/fetcher/${J(4)}/about`).length === 0 && failed(4).length === 1);
     ok("its address reaches yt-dlp as it was given", r.asked.some((a) => a.at(-1) === "https://x.example/good?a=1&b=2" && a.includes("*1.0-2.0")), JSON.stringify(r.asked[1]));
     ok("a frozen one is stopped, says why, and the next is begun", failed(2)[0] === "The download got stuck and was stopped" && finished(3).length === 1, say());
     ok("one that is only slow is left to finish", failed(3).length === 0 && finished(3).length === 1, say());
@@ -189,6 +196,9 @@ const ODD = 'ytsearch5:it is "so" & 100% ^ done\\\\ and a \\" more\\';
 
     const c = await run("paced", exe, agentPs1, PACED, { secs: 60, until: ({ saw }) => nexts(saw).length > 3, flags: { RestSecs: 3, RestMost: 5 } });
     ok("it waits between one and the next, look-ups and failures included", c.done && gaps(c.saw).every((g) => g >= 2900 && g < 9000), JSON.stringify(gaps(c.saw)));
+
+    const s = await run("sour", exe, agentPs1, [job(1, "good")], { sour: true, secs: 40, until: ({ saw }) => to(saw, `/fetcher/${J(1)}/finish`).length > 0 });
+    ok("a site that won't have it doesn't cost the clip", s.done && !to(s.saw, `/fetcher/${J(1)}/fail`).length, s.said);
 
     const b = await run("blocked", exe, agentPs1, [job(1, "good")], { logBlocked: true, secs: 40, until: ({ saw }) => to(saw, `/fetcher/${J(1)}/finish`).length > 0 });
     ok("a log it can't write doesn't stop it", b.done, b.said);

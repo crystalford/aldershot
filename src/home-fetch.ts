@@ -50,7 +50,7 @@ import { clipsOfFind, type Find } from "./film-crew.ts";
 import { MIN_BLOCK_S, type ComputedFilm } from "./film-plan.ts";
 
 /** The program's version: one that asks with an older one is sent the new one. */
-export const AGENT_VERSION = "6";
+export const AGENT_VERSION = "7";
 /** Bytes in each uploaded part but the last: R2 wants equal parts of at least 5 MB. */
 export const PART_BYTES = 20 * 1024 * 1024;
 /** A claimed job not finished in this long goes back on the list. */
@@ -617,6 +617,9 @@ const keyOf = (j: Pick<FetchJob, "user_id" | "project_id" | "section" | "block" 
 type Bucket = Pick<R2Bucket, "createMultipartUpload" | "resumeMultipartUpload">;
 
 /** Start the upload of a fetched file. */
+/** What one of this person's jobs is to fetch. */
+export const urlOfJob = async (db: D1Database, userId: string, id: string): Promise<string | null> => (await mine(db, userId, id))?.url ?? null;
+
 export async function beginUpload(db: D1Database, bucket: Bucket, userId: string, id: string): Promise<{ ok: boolean; line: string }> {
   const j = await mine(db, userId, id);
   if (!j || j.status !== "claimed") return { ok: false, line: "No such job waiting." };
