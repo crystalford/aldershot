@@ -7,11 +7,12 @@
  * each shot as it will come out, with its words on it.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { connectServer } from "../src/connect-tools.ts";
-import { askCheck, CHECKS_A_DAY, checkSeen, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
+import { askCheck, CHECKS_A_DAY, checkSeen, editedFindings, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
 import { filmStamp, filmWaiting } from "../src/film-live.ts";
 import type { PlayShot } from "../src/film-player.ts";
 import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -66,6 +67,23 @@ test("ACCEPTANCE: what is under a voice is said where it is nearly as loud, and 
   assert.deepEqual(kinds([take], h), []);
 });
 
+test("ACCEPTANCE: a clip with somebody else's cuts in it is said, and none of the film's own changes is", () => {
+  const of = (s: PlayShot, cuts: number[]) => editedFindings([shot(0), s, shot(2)], cuts, new Map([["s1:1", "He walked in."]])), clip = { clip: { src: "/media/a.mp4", fromS: 0, sound: false } };
+  const [f] = of(shot(1, clip), [5, 6.2, 8, 10]);
+  assert.deepEqual([f.ref, f.kind], ["s1:1", "edited"]);
+  assert.match(f.text, /changes 2 times inside the clip under “He walked in\.”, at 0:06, 0:08\. It was edited before it got here\./);
+  assert.deepEqual(of(shot(1, clip), [5.1, 9.9]), [], "where the film cuts to it and away");
+  const at = [6, 7, 8];
+  assert.deepEqual(of(shot(1, { ...clip, clip: { ...clip.clip, view: { closer: [0.2] } }, notes: [{ at: 2, till: 3 }] }), at), [], "a jump in, and words coming and going");
+  assert.deepEqual(of(shot(1, { ...clip, cutout: { them: { as: "lift", at: 1 } }, rewind: { at: 2 }, mix: { dur: 3 } }), at), []);
+  const m = (o: Record<string, unknown>) => shot(1, { look: "picture", montage: { cuts: [{ image: "a", video: true }, { image: "b", video: true }], ...o } });
+  assert.deepEqual(of(m({}), [7.5]), [], "its own cut from one clip to the next");
+  assert.match(of(m({}), [6]) [0].text, /changes once inside one of the clips/);
+  assert.deepEqual(of(m({ together: true, cuts: [{ image: "a", video: true, shown: [[0, 1], [2, 5]] }] }), [6, 7]), [], "taking turns");
+  assert.equal(of(shot(1, { ...clip, stutter: true }), [5.4, 6]).length, 0);
+  assert.deepEqual(of(shot(1, { look: "drawing" }), [7]), [], "a drawing has no clip in it");
+});
+
 test("what a machine says is read by its shape, and anything else is not measured", () => {
   const good = film([-20], [-20], [{ cut: 0, loud: -20, before: -20, after: -20 }]);
   assert.deepEqual(heardOf(JSON.parse(JSON.stringify(good))), good);
@@ -118,6 +136,7 @@ test("one copy for one film: asked for again it is the one there is, and a chang
   assert.equal(w.files.size, 1);
   await w.ask();
   assert.equal(w.sent.length, 1, "nothing changed");
+  assert.match(readFileSync("src/film-check.ts", "utf8"), /JSON\.stringify\(\[CHECK_V, shotsNow\(now\)/, "a copy made before the way they are made changed is not this film's");
   await addFilmRule(w.db, w.id, { kind: "shot", section: "s1", block: 1, secs: 9, text: "x" }, 1);
   const b = await w.ask();
   if (b === "many") return assert.fail("too many");
@@ -167,8 +186,9 @@ test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot fro
   assert.match(await say(), /^A small copy of the film is being made\. It takes about 1 minute/);
   w.raw.prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, look, quiet) VALUES ('c1', ?, 's1', 0, 'u/u1/him.mp4', 'video/mp4', 60000, 0, ?, 10000, 1, 'A', ?, 'free', '{\"stop\":14}', '[]')").run(w.id, Date.now(), V);
   const n = await w.now(), total = Math.round(n.film.totalS * HZ);
-  await w.run(w.sent[0], { hz: HZ, said: Array(total).fill(-20), all: Array(total).fill(-20), ends: [{ cut: 0, loud: -20, before: -20, after: -20 }] });
+  await w.run(w.sent[0], { hz: HZ, said: Array(total).fill(-20), all: Array(total).fill(-20), ends: [{ cut: 0, loud: -20, before: -20, after: -20 }], cuts: [2, 400] });
   const got = await say();
+  assert.match(got, /Shot 1: The picture changes once inside the clip under “I never said that\.”, at 0:02/);
   assert.match(got, /Shot 1: “I never said that\.” stops at/);
   assert.match(got, /1 line of the narrator's isn't recorded yet/);
   assert.match(got, /\[image\]$/);
@@ -180,7 +200,7 @@ test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot fro
 
 test("the export page: a button, how far it has got, what is wrong by its shot, and that the film has changed since", async () => {
   const page = (check: Partial<CheckSeen> | null, checkMany = false): string => renderFilmExport({ projectId: "p1", title: "T", length: "1:00", checks: [], files: [], zipName: "t.zip", check: check as CheckSeen | null, checkMany });
-  assert.match(page(null), /action="\/p\/p1\/film\/check"[\s\S]*Check the sound/);
+  assert.match(page(null), /action="\/p\/p1\/film\/check"[\s\S]*>Check it</);
   assert.match(page({ state: "making", pct: 41.6, same: true, wrong: null }), /Making the small copy, 42%/);
   const wrong = [{ ref: "s1:0", startS: 0, kind: "quiet" as const, text: "Nothing <b>", n: 3 }], one = page({ state: "ready", same: true, wrong });
   assert.match(one, /href="\/p\/p1\/film\/shot\?at=s1%3A0"[\s\S]*Shot 3[\s\S]*Nothing &lt;b&gt;/);

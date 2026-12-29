@@ -80,10 +80,10 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLen
 
 /** The small copy of the film, and what is wrong with how it sounds (src/film-check.ts). */
 export type CheckSeen = FilmCheck & { /** It is of the film as it is now. */ same: boolean; wrong: Array<HeardFinding & { n: number }> | null };
-export const CHECK_HEAD = "How it sounds", CHECK_GO = "Check the sound", CHECK_AGAIN = "Check it again",
-  CHECK_SAYS = "A small copy of the film is made and measured. It finds where there is nothing to hear, where somebody is cut off, and where music covers a voice.",
-  CHECK_GOOD = "Nobody is cut off, nothing covers a voice, and there is no stretch with nothing to hear.",
-  CHECK_OLD = "The film has changed since this was checked.", CHECK_UNMEASURED = "How it sounds couldn’t be measured this time.", CHECK_MANY = "That is as many as can be made in a day. Try again tomorrow.";
+export const CHECK_HEAD = "Check it first", CHECK_GO = "Check it", CHECK_AGAIN = "Check it again",
+  CHECK_SAYS = "A small copy of the film is made and measured. It finds where there is nothing to hear, where somebody is cut off, where music covers a voice, and where a clip was edited before you got it.",
+  CHECK_GOOD = "Nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, and no clip has somebody else’s cuts in it.",
+  CHECK_OLD = "The film has changed since this was checked.", CHECK_UNMEASURED = "It couldn’t be measured this time.", CHECK_MANY = "That is as many as can be made in a day. Try again tomorrow.";
 function checkBlock(projectId: string, c: CheckSeen | null, many: boolean): string {
   const small = `font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}`, go = (label: string) => `<form method="post" action="/p/${esc(projectId)}/film/check" style="margin:12px 0 0"><button type="submit" style="font:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border:0;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};cursor:pointer">${label}</button></form>`;
   const says = (t: string) => `<div style="margin-top:6px;${small}">${t}</div>`;
