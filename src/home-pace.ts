@@ -22,8 +22,6 @@ export const QUIET_MS = 3 * 86_400_000;
 /** How long YouTube is left alone when it asks: longer for each time in a day. */
 export const PAUSE_MS = [60, 120, 240].map((m) => m * 60_000);
 const HOUR = 3_600_000, DAY = 86_400_000, KEPT = 20;
-/** What fetching one takes on its own, roughly, off the time between two. */
-const TAKES_S = 20;
 
 /** YouTube asked for a rest: when, and how many it had been asked for in the hour before. */
 export interface Told { at: number; hour: number }
@@ -67,8 +65,8 @@ export function restOf(row: PaceRow | null | undefined, now = Date.now()): Rest 
 /** The same for a page. The time between two is its pace and isn't said, and nor is a wait that is nearly over. */
 export const restShown = (row: PaceRow | null | undefined, now = Date.now()): Rest | null => { const r = restOf(row, now); return r && r.why !== "pace" && r.until - now > 90_000 ? r : null; };
 
-/** The seconds each of the next ones waits its turn, beside being fetched. */
-export const waitsS = (at: { most: number }, n: number, turnS: number): number => n * Math.max(turnS, betweenS(at.most) - TAKES_S);
+/** The seconds the next ones wait their turn, beside the `each` it takes to fetch one: a breath, or what is left of the gap from the start of one to the start of the next. */
+export const waitsS = (at: { most: number }, n: number, turnS: number, each: number): number => n * Math.max(turnS, betweenS(at.most) - each);
 
 const rowOf = (db: D1Database, userId: string): Promise<PaceRow | null> => db.prepare("SELECT pause_until, asked, told FROM home_fetchers WHERE user_id = ?").bind(userId).first<PaceRow>();
 export const resting = async (db: D1Database, userId: string, now = Date.now()): Promise<Rest | null> => restOf(await rowOf(db, userId), now);

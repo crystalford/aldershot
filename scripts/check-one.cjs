@@ -42,7 +42,7 @@ public static class Fake {
       string once = Path.Combine(dir, "refused.txt");
       if (ask.Contains("REFUSED") || (ask.Contains("ONCE") && !File.Exists(once))) { File.WriteAllText(once, ""); Say(e, "WARNING: noise"); Say(e, "ERROR: [youtube] x: Sign in to confirm you\\u2019re not a bot."); return 1; }
       if (ask.Contains("LIVE")) { Say(o, "[download] It is on now does not pass filter (!is_live), skipping .."); return 0; }
-      if (ask.Contains("NAPS")) Thread.Sleep(9000);
+      if (ask.Contains("NAPS")) Thread.Sleep(17000);
       File.WriteAllText(to.Replace("%(ext)s", "info.json"), ask);
       for (int k = 0; k < a.Length - 2; k++) if (a[k] == "--print-to-file") File.AppendAllText(a[k + 2], "{\\"title\\":\\"T\u2019s\\",\\"channel\\":\\"Caf\u00e9\\",\\"upload_date\\":\\"20190314\\",\\"duration\\":61}\\n", new UTF8Encoding(false));
       return 0;
@@ -77,6 +77,7 @@ function compile() {
   return exe;
 }
 
+const REAL = path.join(__dirname, "..", "test", "fixtures", "page-video.mp4");
 const REFUSED = /not a bot/, tube = (u) => /youtube\.com|youtu\.be|^ytsearch/.test(u), videoOf = (u) => /(?:v=|youtu\.be\/|\/shorts\/)([\w-]{11})/.exec(u)?.[1] ?? u.replace(/[?#].*$/, "");
 /** A site, as the real ones answer (src/home-one.ts, and the same on Canopticon). */
 async function site(name, jobs, { pace = null, version = null, newer = null } = {}) {
@@ -88,6 +89,13 @@ async function site(name, jobs, { pace = null, version = null, newer = null } = 
       const e = { at: Date.now(), p, key: (req.headers.authorization ?? "").replace("Bearer ", ""), json, body, down: s.down };
       s.saw.push(e);
       if (p === "/pic.jpg") return void res.end("jpeg");
+      /* A page with a real video on it, for the real yt-dlp. */
+      if (p.startsWith("/page")) { res.setHeader("content-type", "text/html"); return void res.end('<html><head><title>A page</title></head><body><video src="/v.mp4"></video></body></html>'); }
+      if (p === "/v.mp4") {
+        const all = fs.readFileSync(REAL), r = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? ""), a = r ? Number(r[1]) : 0, z = r && r[2] ? Math.min(Number(r[2]), all.length - 1) : all.length - 1;
+        res.writeHead(r ? 206 : 200, { "content-type": "video/mp4", "accept-ranges": "bytes", "content-length": z - a + 1, ...(r ? { "content-range": `bytes ${a}-${z}/${all.length}` } : {}) });
+        return void res.end(req.method === "HEAD" ? undefined : all.subarray(a, z + 1));
+      }
       if (p === "/fetcher/one/agent.ps1") return void res.end(newer ? newer(s) : "sorry");
       if (s.down) { res.statusCode = 503; return void res.end("no"); }
       const say = (o) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); }, show = ({ id, url, mode, from, to, frames }) => ({ id, url, mode, from, to, frames });
@@ -109,7 +117,7 @@ async function site(name, jobs, { pace = null, version = null, newer = null } = 
       if (!j) { res.statusCode = 404; return void say({ ok: false }); }
       if (m[2] === "begin") { if (j.state !== "claimed") return void say({ ok: false, line: "No such job waiting." }); s.files[j.id] = ""; }
       if (m[2] === "part") s.files[j.id] += body.toString("utf8");
-      if (m[2] === "finish" || m[2] === "result" || !m[2]) j.state = "done";
+      if (m[2] === "finish" || m[2] === "result" || !m[2]) { j.state = "done"; j.seconds = json?.seconds; }
       if (m[2] === "fail") { if (REFUSED.test(json.error)) j.state = "queued"; else { j.state = "failed"; j.tries++; } }
       say({ ok: true, line: "Kept." });
     });
@@ -120,16 +128,18 @@ async function site(name, jobs, { pace = null, version = null, newer = null } = 
 }
 
 /** One run: two lists, and what came of them. */
-async function run(name, exe, make, lists, { secs = 120, until, flags = {}, opts = {}, state = null, old = false, noKey = null, during = null } = {}) {
+async function run(name, exe, make, lists, { secs = 120, until, flags = {}, opts = {}, state = null, old = false, noKey = null, during = null, tools = true } = {}) {
   const home = path.join(tmp, `${name} home`), dir = path.join(home, "HomeDownloader"), bin = path.join(dir, "bin");
   fs.mkdirSync(bin, { recursive: true });
-  for (const f of ["yt-dlp.exe", "ffprobe.exe", "ffmpeg.exe", "deno.exe"]) fs.copyFileSync(exe, path.join(bin, f));
+  if (tools) for (const f of ["yt-dlp.exe", "ffprobe.exe", "ffmpeg.exe", "deno.exe"]) fs.copyFileSync(exe, path.join(bin, f));
   /* The keys are where the two older programs keep them. */
   for (const k of Object.keys(KEYS)) { fs.mkdirSync(path.join(home, OLD[k]), { recursive: true }); if (noKey !== k) fs.writeFileSync(path.join(home, OLD[k], "token.txt"), `${KEYS[k]}\r\n`); }
   if (state !== null) fs.writeFileSync(path.join(dir, "state.json"), state);
   const a = await site("aldershot", lists.aldershot ?? [], opts.aldershot), c = await site("canopticon", lists.canopticon ?? [], opts.canopticon), ps1 = path.join(dir, "agent.ps1");
   a.make = make;
   fs.writeFileSync(ps1, make(a.url));
+  /* An address on the stand-in itself. */
+  for (const j of [...a.jobs, ...c.jobs]) if (j.url.startsWith("/")) j.url = a.url + j.url;
   if (old) for (const k of Object.keys(OLD)) {
     const f = path.join(home, OLD[k], "agent.ps1"); fs.writeFileSync(f, "Start-Sleep -Seconds 900");
     fs.mkdirSync(STARTUP, { recursive: true }); fs.writeFileSync(path.join(STARTUP, VBS[k]), "' made for a check");
@@ -238,6 +248,13 @@ const BOTH = () => ({
     let nap = 0;
     const q = await run("nap", exe, onePs1, { aldershot: [part(1, "NAPSXXXXXXX", 1, 5)] }, { secs: 110, until: settled, during: async (y) => { if (!nap && y.opened().length) { nap = 1; await wait(1500); spawn(y.exe, ["suspend", String(y.pid), "12"], { stdio: "ignore" }); } } });
     ok("asleep while opening one, it goes back on the list and isn't a failure", q.done && st(q.a, 1) === "done" && q.a.saw.some((e) => e.p === "/fetcher/back") && !q.a.saw.some((e) => e.p.endsWith("/fail")), seen(q));
+
+    /* The real yt-dlp and ffmpeg, which it fetches for itself, on a real video served from here: the words it is handed are ones they know, and a page is still opened once. */
+    const rr = await run("real", exe, onePs1, { aldershot: [part(1, "", 1, 3), part(2, "", 4, 5.5), part(3, "", 1, 2)].map((j) => ({ ...j, url: j.id === id(3) ? "/page-b" : "/page-a" })), canopticon: [all(17, "/page-a", "video"), all(18, "/page-a", "audio"), { ...all(19, "/page-b", "section"), from: 1, to: 4 }, all(20, "/page-b", "audio")] }, { tools: false, secs: 420, flags: { StuckSecs: 60, MostSecs: 120, WholeSecs: 120, LookSecs: 120, SleptSecs: 90 }, until: settled }), took = (s, n) => s.jobs.find((j) => j.id === id(n)).seconds ?? 0, size = (s, n) => (s.files[id(n)] ?? "").length;
+    ok("the real tools do all of it", [...rr.a.jobs, ...rr.c.jobs].every((j) => j.state === "done"), rr.log.slice(-6000));
+    ok("each page opened once by them", ["/page-a", "/page-b"].every((q) => rr.a.saw.filter((e) => e.p === q).length === 1), JSON.stringify(rr.a.saw.filter((e) => e.p.startsWith("/page")).map((e) => e.p)));
+    ok("and each part is as long as it was asked for", [[rr.a, 1, 2], [rr.a, 2, 1.5], [rr.a, 3, 1], [rr.c, 19, 3]].every(([s, n, want]) => Math.abs(took(s, n) - want) < 0.25), JSON.stringify([took(rr.a, 1), took(rr.a, 2), took(rr.a, 3), took(rr.c, 19), took(rr.c, 17), took(rr.c, 18)]));
+    ok("the sound is an MP3 of all of it", Math.abs(took(rr.c, 18) - took(rr.c, 17)) < 0.5 && size(rr.c, 18) > 1000 && size(rr.c, 18) < size(rr.c, 17) && Math.abs(took(rr.c, 20) - took(rr.c, 17)) < 0.5, JSON.stringify([took(rr.c, 18), took(rr.c, 20), size(rr.c, 18)]));
 
     /* 8. No key for one of them, and a new version of itself. */
     let n = 0;

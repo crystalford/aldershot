@@ -64,10 +64,11 @@ function claude(...answers: unknown[]) {
 }
 const env = (db: D1Database, key: string | undefined = "sk-his") => ({ DB: db, OWN_ANTHROPIC_KEY: key }) as Parameters<typeof advanceHunt>[0];
 const ASKS = { searches: ["rocket launch ground shook", "launch pad eyewitness"], listen_for: "the ground shook, felt it in my chest", said: true };
-/** The computer, answering everything asked of it. */
+/** The computer, answering everything asked of it, one turn after another (src/home-pace.ts is tried in its own test). */
 async function computer(db: D1Database, words: Record<string, string>, now = T0) {
   let hunt: string | null = null;
-  for (let l = await claimLook(db, "u1", now); l; l = await claimLook(db, "u1", now)) hunt = await answerLook(db, "u1", l.id, l.kind === "search" ? search(VID, OTHER) : words[l.ask], now);
+  const turn = async () => { await db.prepare("UPDATE home_fetchers SET asked = NULL WHERE user_id = 'u1'").run(); return claimLook(db, "u1", now); };
+  for (let l = await turn(); l; l = await turn()) hunt = await answerLook(db, "u1", l.id, l.kind === "search" ? search(VID, OTHER) : words[l.ask], now);
   return hunt;
 }
 
@@ -160,10 +161,9 @@ test("a look is handed out once, put back when the computer went quiet, tried th
   assert.equal((await claimLook(db, "u1", T0 + LOOK_CLAIM_MS + 1))!.id, a.id);
   assert.equal(await failLook(db, "u2", a.id, "x", T0), null, "nobody else's to answer");
   assert.equal(await failLook(db, "u1", a.id, "HTTP Error 429: Too Many Requests", T0), "h1");
-  assert.deepEqual([row().status, row().tries, row().not_before], ["queued", 2, T0 + 60 * 60_000]);
+  assert.deepEqual([row().status, row().tries, row().not_before], ["queued", 1, T0 + 60 * 60_000], "it wasn't about the video, so it costs no try");
   assert.equal(await claimLook(db, "u1", T0 + 60_000), null);
-  await claimLook(db, "u1", T0 + 61 * 60_000);
-  await failLook(db, "u1", a.id, "", T0);
+  for (const h of [61, 63]) { await claimLook(db, "u1", T0 + h * 60_000); await failLook(db, "u1", a.id, "", T0 + h * 60_000); }
   assert.deepEqual([row().status, row().tries, row().error], ["failed", LOOK_TRIES, "It said nothing"]);
   /* YouTube wanting proof of a person is about the computer: nothing at all is looked up until the wait is over, and then it is. */
   await newFetcherKey(db, "u5", T0);
