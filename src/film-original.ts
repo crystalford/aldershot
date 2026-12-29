@@ -69,8 +69,8 @@ export interface Same {
 export const LEAST_WORDS = 8, LEAST_TELLING = 3, LEAST_SHARE = 0.5, MOST_WORDS = 500;
 /** How far past the place where most of it is, in words, more of it is looked for: about three minutes of talk. */
 const AROUND = 500;
-/** A pair of words said more often than this in one video finds nothing by itself, and jumping to another place has to be worth it. */
-const COMMON = 60, NEAR_JUMP = 0.3, FAR_JUMP = 2.5;
+/** What jumping to another place in the video has to be worth, in pairs of words said there and nowhere else: a word heard differently, and a stretch left out. A pair that is said all the time is worth little, or talk about the same things would be strung together out of its "and then I". */
+const NEAR_JUMP = 0.3, FAR_JUMP = 2.5;
 /** Seconds the two can drift apart in one run of words before it isn't the same recording, and seconds between two runs before something was left out. */
 const DRIFT_S = 1.6, LEFT_S = 2;
 const r1 = (n: number): number => Math.round(n * 10) / 10;
@@ -83,13 +83,10 @@ export const enoughSaid = (part: readonly Heard[]): boolean => part.length >= LE
 export function sameWords(clip: readonly Heard[], from: number, till: number, video: Spoken): Same | null {
   const part = clip.slice(0, MOST_WORDS), all = video.words, n = part.length;
   if (!enoughSaid(part)) return null;
-  const hits: Array<{ i: number; j: number }> = [], room = Math.max(40, n), count = new Map<number, Set<number>>();
+  const hits: Hit[] = [], room = Math.max(40, n), count = new Map<number, Set<number>>();
   for (let i = 0; i + 1 < n; i++) {
     const at = video.pairs.get(`${part[i].k} ${part[i + 1].k}`) ?? [];
-    for (const j of at) {
-      hits.push({ i, j });
-      if (at.length <= COMMON) { const b = Math.floor(j / room); (count.get(b) ?? count.set(b, new Set()).get(b)!).add(i); }
-    }
+    for (const j of at) { hits.push({ i, j, is: 1 / (1 + Math.log(at.length)) }); const b = Math.floor(j / room); (count.get(b) ?? count.set(b, new Set()).get(b)!).add(i); }
   }
   /* The few places that have the most of it, two rooms side by side so that one that straddles them isn't missed. */
   const places = [...count.keys()].flatMap((b) => [b, b - 1]).map((b) => ({ b, n: new Set([...(count.get(b) ?? []), ...(count.get(b + 1) ?? [])]).size })).sort((a, b) => b.n - a.n || a.b - b.b), tried: number[] = [];
@@ -106,20 +103,21 @@ export function sameWords(clip: readonly Heard[], from: number, till: number, vi
 /** The likelier of two first: one recording before another time of saying it, and then the one with more of it. */
 export const better = (a: Pick<Same, "steady" | "share">, b: Pick<Same, "steady" | "share">): number => Number(b.steady) - Number(a.steady) || b.share - a.share;
 
+interface Hit { i: number; j: number; /** What it is worth: 1 for a pair said once in the video, less for one said often. */ is: number }
 /** The longest string of words that are in both in the same order. A step to another place costs more than two pairs of words, so one stray phrase isn't worth going for. */
-function strung(hits: Array<{ i: number; j: number }>): Array<{ i: number; j: number }> {
+function strung(hits: Hit[]): Hit[] {
   const some = hits.sort((a, b) => a.i - b.i || a.j - b.j).slice(0, 4000), f = new Float64Array(some.length), was = new Int32Array(some.length).fill(-1);
   let top = -1;
   for (let h = 0; h < some.length; h++) {
-    f[h] = 1;
+    f[h] = some[h].is;
     for (let g = h - 1; g >= 0; g--) {
       if (some[g].i >= some[h].i || some[g].j >= some[h].j) continue;
-      const off = Math.abs(some[h].j - some[h].i - (some[g].j - some[g].i)), v = f[g] + 1 - (off === 0 ? 0 : off <= 3 ? NEAR_JUMP : FAR_JUMP);
+      const off = Math.abs(some[h].j - some[h].i - (some[g].j - some[g].i)), v = f[g] + some[h].is - (off === 0 ? 0 : off <= 3 ? NEAR_JUMP : FAR_JUMP);
       if (v > f[h]) { f[h] = v; was[h] = g; }
     }
     if (top < 0 || f[h] > f[top]) top = h;
   }
-  const out: Array<{ i: number; j: number }> = [];
+  const out: Hit[] = [];
   for (let h = top; h >= 0; h = was[h]) out.push(some[h]);
   return out.reverse();
 }

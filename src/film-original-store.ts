@@ -178,19 +178,22 @@ export async function advanceOriginals(db: D1Database, projectId: string, ids: r
     else if (!enoughSaid(parts.get(o.id)!)) await put(o, { state: "none", why: "few" });
     else going.push(o);
   }
+  /* A word or two more heard in one of them says nothing: between two as good, the one that went up first. */
+  const rough = (p: Place): Pick<Same, "steady" | "share"> => ({ steady: p.steady, share: Math.round(p.share * 6) }), up = (p: Place): string => abouts.get(p.video)?.up ?? "9";
+  const first = (a: Place, b: Place): number => better(rough(a), rough(b)) || up(a).localeCompare(up(b)) || b.share - a.share;
   const look = (o: Original, video: string, lines: ReturnType<typeof spoken>): void => {
     if (video === o.video || o.places.some((p) => p.video === video)) return;
     const s = sameWords(parts.get(o.id)!, o.from_s, o.till_s, lines);
-    if (s) o.places = [...o.places, { ...s, video, title: abouts.get(video)?.title ?? o.tried.find((t) => t.id === video)?.title ?? null }].sort((a, b) => better(a, b) || (abouts.get(a.video)?.up ?? "9").localeCompare(abouts.get(b.video)?.up ?? "9")).slice(0, PLACES);
+    if (s) o.places = [...o.places, { ...s, video, title: abouts.get(video)?.title ?? o.tried.find((t) => t.id === video)?.title ?? null }].sort(first).slice(0, PLACES);
   };
   const done = async (o: Original, why: keyof typeof ORIGINAL_WHY): Promise<unknown> => put(o, o.places.length ? { state: "found" } : { state: "none", why });
 
   /* Everything of theirs that has been read already, gone through once for all of them. */
-  const first = going.filter((o) => o.state === "reading");
-  if (first.length) {
+  const fresh = going.filter((o) => o.state === "reading");
+  if (fresh.length) {
     const theirs = [...abouts].filter(([, a]) => isOwn(a, own)).map(([v]) => v).slice(0, KNOWN_MOST);
-    await saidSoFar(db, user, theirs, (video, lines) => { const s = spoken(lines); for (const o of first) look(o, video, s); }, now());
-    for (const o of first) {
+    await saidSoFar(db, user, theirs, (video, lines) => { const s = spoken(lines); for (const o of fresh) look(o, video, s); }, now());
+    for (const o of fresh) {
       if (o.places.some(sure)) { await put(o, { state: "found" }); continue; }
       const about = abouts.get(o.video), asks = asksFor(about?.title ?? null, parts.get(o.id)!, [about?.channel ?? "", ...own.map((c) => c.name ?? c.page)]), searches = own.slice(0, 2).flatMap((c) => asks.slice(0, own.length > 1 ? 1 : 2).map((q) => `${c.uc ?? c.page} ${q}`));
       if (!searches.length) { await done(o, "nothing"); continue; }
@@ -214,7 +217,8 @@ export async function advanceOriginals(db: D1Database, projectId: string, ids: r
   for (const o of going.filter((x) => x.state === "checking")) {
     const got: Array<[string, Line[]]> = [], words = await saidSoFar(db, user, o.tried.map((t) => t.id), (video, lines) => void got.push([video, lines]), now());
     for (const [video, lines] of got) look(o, video, spoken(lines));
-    if (words.waiting.length && !o.places.some(sure)) { await put(o, { state: "checking", waits: words.waiting }); continue; }
+    /* All of them, though one has it: they have been asked for already, and the one that went up first may be the last to come. */
+    if (words.waiting.length) { await put(o, { state: "checking", waits: words.waiting }); continue; }
     await learnt(db, projectId, own, o.tried.map((t) => abouts.get(t.id)));
     await done(o, "not");
   }

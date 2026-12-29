@@ -5187,7 +5187,7 @@ app.get("/p/:id/film/shot", async (c) => {
         link: isReal(section.blocks[ref.i].picture.kind)
           ? {
               find: now.finds.find((f) => f.ref.section === ref.section && f.ref.i === ref.i) ?? null,
-              linked: c.req.query("linked") === "1",
+              linked: c.req.query("linked") === "1", originals: mayFetch(user),
               problem: why === "url" ? "A link needs its web address, starting with http." : why === "when" ? "Say the moment as minutes and seconds, like 2:13." : null,
               /* Find it from what was said (src/said-find.ts): the newest search from this shot, and whether the account has the key it runs on. */
               said: { search: await saidSearch(c.env.DB, project.id, shotKey), key: Boolean(c.env.OWN_ANTHROPIC_KEY?.trim()), problem: why === "said" ? SAID_PROBLEMS.words : null },

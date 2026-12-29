@@ -38,6 +38,25 @@ test("what the copy leaves out of the middle is said, with how long it was and i
   assert.match(s.left[0].words, /^now to be fair .* write it down$/);
 });
 
+test("three minutes left out is still one clip, a pause shortened is nothing left out, and a stray phrase further on isn't the end of it", () => {
+  const far = talk(60, 4), v = spoken(lines(`${before} ${MOMENT} ${far} ${AFTER} ${talk(60, 2)}`)), c = clipOf(`${MOMENT} ${AFTER}`), s = sameWords(c.words, c.from, c.till, v)!;
+  assert.equal(s.left.length, 1); near(s.left[0].secs, long(far), 2);
+  const paused = spoken([...lines(`${before} ${MOMENT}`), ...lines(AFTER, start + long(MOMENT) + 6)]);
+  assert.deepEqual(sameWords(c.words, c.from, c.till, paused)!.left, []);
+  const stray = clipOf(`${MOMENT} yes I know that is what he said she counted`), later = spoken(lines(`${before} ${MOMENT} ${talk(20, 8)} yes I ${talk(60, 6)}`)), t = sameWords(stray.words, stray.from, stray.till, later)!;
+  near(t.till, start + long(`${MOMENT} yes I know that is what he said she counted`));
+});
+
+test("words that are said all through a video don't lead away from where the clip is", () => {
+  const c = clipOf(`${MOMENT} ${talk(2, 33)}`), s = sameWords(c.words, c.from, c.till, original)!;
+  near(s.from, start); assert.deepEqual(s.left, []);
+});
+
+test("a clip that is mostly somebody else talking isn't found by the little that is shared", () => {
+  const c = clipOf(`${MOMENT.split(" ").slice(0, 9).join(" ")} hold on let me stop this right there because everybody watching has already seen what happened last month when somebody else tried explaining these numbers`);
+  assert.equal(sameWords(c.words, c.from, c.till, original), null);
+});
+
 test("somebody else talking over the middle of the copy isn't something left out", () => {
   const c = clipOf(`${MOMENT} hold on did everybody hear that he just admitted it right there ${MIDDLE} ${AFTER}`), s = sameWords(c.words, c.from, c.till, original)!;
   near(s.from, start); assert.deepEqual(s.left, []);

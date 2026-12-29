@@ -217,6 +217,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   "film-hunt": { quick: "one question to Claude at a time, seconds each; the shot says which step he is on (src/film-hunt-send.ts, huntSays)" },
   "film-said": { quick: "one question to Claude with its web search on, up to a minute; the shot says it is being looked for (src/ui/pages/film-shot.ts, SAID_WAIT)" },
   "said-subject": { in: "src/said-by-year.ts" },
+  "film-original": { quick: "captions that are here already are compared, a second or two for a whole film; the page says which step each clip is on (src/ui/pages/film-originals.ts)" },
   "film-voice": { in: "src/film-voices.ts" },
   "film-reel-see": { in: "src/film-reel-see.ts" },
   "film-tempo": { quick: "one music file listened to once" },

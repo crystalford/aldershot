@@ -201,11 +201,13 @@ async function expand(opts) {
    * whenever the sample film was the newest project — and the editor not at
    * all. Films are listed by /api/films and crawled at their own route.
    */
+  let fromOthers = null;
   const films = await (async () => {
     try {
       /* The sample first: it is the film the fixture works on (finds, a
          drawing waiting), and an account can have films of its own. */
       const all = (await fetchJson(base + "/api/films"))?.films ?? [];
+      fromOthers = all.find((f) => f.title === "Clips from other people, a fixture")?.id ?? null;
       return [...all.filter((f) => f.sample), ...all.filter((f) => !f.sample)].map((f) => f.id);
     } catch {
       return [];
@@ -316,6 +318,9 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/voices") {
       /* Real voices (src/film-voices.ts): what a search found, a recording listened to, and one still being listened to. A shot with a line of its own. */
       add(route, filmId ? ["q=dust%20storm", "v=fixture-voice-" + filmId, "v=fixture-voice-wait-" + filmId].map((x) => `/p/${filmId}/film/voices?at=s13%3A0&${x}`) : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/originals") {
+      /* The same moment in their own videos (src/film-original-store.ts): one channel chosen, one found with something left out, one being looked for and one that couldn't be. Looking asks nobody for anything. */
+      add(route, filmId ? [`/p/${filmId}/film/originals`, ...(fromOthers ? [`/p/${fromOthers}/film/originals`] : [])] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/names") {
       /* A name kept out of the film (src/film-names-store.ts): the fixture's, found in some places and answered in one. Looking at it asks a machine for nothing the film has already been gone through for. */
       add(route, filmId ? [`/p/${filmId}/film/names`, `/p/${filmId}/film/names?name=Perry`] : [], filmId ? null : "no film in this account");
