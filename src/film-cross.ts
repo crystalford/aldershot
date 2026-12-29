@@ -36,6 +36,8 @@ export const CROSS_S: Record<CrossKind, { out: number; in: number }> = { whip: {
 export const CROSS_NEEDS_S = { before: 1.2, after: 0.8 };
 /** An iris smaller than this part of the frame's width is too few pixels to go into; and eyes less open than this, beside how wide an iris is, are shut. */
 export const IRIS_LEAST = 0.0035, OPEN_LEAST = 0.55;
+/** How much of the way in the face has to have been read, and not filled in from the readings round it: where nothing was read, the eye is said to be where it last was, and somebody who has turned away is gone into through their hair. */
+export const SURE_LEAST = 0.8;
 
 /** The end or the start of a shot, going across a cut. `eye`: where the eye is at each thirtieth of a second of it, across, down and half the iris, as parts of the frame. `next`: what is inside it, and how that is framed. */
 export interface Leaving { as: CrossKind; s: number; eye?: number[]; next?: { src: string; still?: true; from: number; view?: import("./film-player.ts").ReelLook } }
@@ -60,7 +62,7 @@ export function crossAt(as: CrossKind, leaving: boolean, u: number, eye: readonl
   /* It is behind the eye until the hole is wide enough to show its edges. */
   const off = 1 - c((t - 0.6) / 0.25, 0, 1);
   /* Far enough in that the hole is wider than the corner to corner of the frame, whatever size the eye is. */
-  const wide = 1 + 2.6 * t * t * t, most = Math.max(12, 0.68 / (r * 3.6)), z = Math.exp(Math.log(most) * Math.pow(t, 2.1));
+  const wide = 1 + 2.6 * t * t * t, most = Math.max(12, 0.78 / (r * 3.6)), z = Math.exp(Math.log(most) * Math.pow(t, 2.1));
   return { ax: z, bx: ex + (0.5 - ex) * k - z * ex, ay: z, by: ey + (0.5 - ey) * k - z * ey, blur: 0, lit: 1 - 0.75 * c((t - 0.45) / 0.4, 0, 1), hole: [ex, ey, r * wide, c((t - 0.3) / 0.28, 0, 1)], behind: [0.62 + 0.38 * (1 - Math.pow(1 - t, 3)), 0.5 + (ex + (0.5 - ex) * k - 0.5) * off, 0.5 + (ey + (0.5 - ey) * k - 0.5) * off] };
 }
 
@@ -85,16 +87,17 @@ export function eyePath(t: FaceTrack | null | undefined, from: number, len: numb
   if (t === undefined) return "waiting";
   if (!t?.eye) return "noeye";
   const n = Math.round(len * 30) + 1, out: number[] = [];
-  let shut = 0;
+  let shut = 0, unsure = 0;
   for (let k = 0; k < n; k++) {
     const s = from + (k / 30) * rate, p = (s - t.from) * t.fps, i = Math.max(0, Math.min(t.eye.x.length - 1, Math.floor(p))), j = Math.min(t.eye.x.length - 1, i + 1), f = Math.max(0, Math.min(1, p - i));
     if (p < -1 || p > t.eye.x.length + 1) return "waiting";
     const [l, u, r, b] = part(s), at = (a: readonly number[]): number => a[i] + (a[j] - a[i]) * f;
     if (at(t.eye.open) < OPEN_LEAST) shut++;
+    if (t.sure[i] === "0" && t.sure[j] === "0") unsure++;
     out.push((at(t.eye.x) - l) / (r - l), (at(t.eye.y) - u) / (b - u), at(t.eye.r) / (r - l));
   }
   const on = out.filter((_, k) => k % 3 === 2);
-  if (out.some((x, k) => k % 3 !== 2 && (x < 0.03 || x > 0.97)) || shut > n * 0.3) return "noeye";
+  if (out.some((x, k) => k % 3 !== 2 && (x < 0.03 || x > 0.97)) || shut > n * 0.3 || unsure > n * (1 - SURE_LEAST)) return "noeye";
   return Math.min(...on) < IRIS_LEAST ? "small" : out.map((x) => Math.round(x * 1e5) / 1e5);
 }
 
