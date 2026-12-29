@@ -623,7 +623,7 @@ export function renderLanding(d: LandingData): string {
   <div class="ln-top">
     <div class="ln-w ln-bar">
       <a href="#top" aria-label="Aldershot" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:17px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:#ECECF1;border-radius:2px"></span><span style="width:5.5px;height:11px;background:#ECECF1;opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:#ECECF1;opacity:.22;border-radius:2px"></span></span></a>
-      <nav class="nav-anchor"><a href="#cutting">Editing</a><a href="#how">How it works</a><a href="#out">What you get</a><a href="#pricing">Price</a><a href="/manual">Manual</a></nav>
+      <nav class="nav-anchor"><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/manual">Help</a></nav>
       <div style="flex:1"></div>
       <a href="/signin" style="color:rgba(236,236,241,0.8);white-space:nowrap">Sign in</a>
       <a href="#start" class="go" style="min-height:40px;padding:0 15px;font-size:15px">Start a film</a>
@@ -727,7 +727,7 @@ export function renderLanding(d: LandingData): string {
     </div>
   </div>
 
-  <div id="out" class="ln-sec">
+  <div class="ln-sec">
     <div class="ln-w">
       <h2>One film, and the shorts that come out of it.</h2>
       <div class="cards">
@@ -760,7 +760,7 @@ export function renderLanding(d: LandingData): string {
 
   <div id="pricing" class="ln-sec">
     <div class="ln-w">
-      <h2>What it costs.</h2>
+      <h2>Pricing.</h2>
       <div class="cards">
         <div class="card price" style="--h:#5FD6BE">
           <h3>Free, with your own Claude key</h3>
@@ -796,7 +796,7 @@ export function renderLanding(d: LandingData): string {
     <h2>What’s your film about?</h2>
     <a href="#start" class="go">Start a film</a>
   </div>
-  <div class="ln-w ln-foot"><span style="font-weight:600;color:rgba(236,236,241,0.85)">aldershot</span><a href="/signin">Sign in</a><a href="/manual">Manual</a><span style="flex:1 1 320px;text-align:right">Photographs by Dorothea Lange and Arthur Rothstein, 1936 to 1938, Library of Congress.</span></div>
+  <div class="ln-w ln-foot"><span style="font-weight:600;color:rgba(236,236,241,0.85)">aldershot</span><a href="/signin">Sign in</a><a href="/manual">Help</a><span style="flex:1 1 320px;text-align:right">Photographs by Dorothea Lange and Arthur Rothstein, 1936 to 1938, Library of Congress.</span></div>
 </div>
 ${landingScript()}
 </body></html>`);

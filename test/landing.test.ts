@@ -48,7 +48,7 @@ test("each has its clip and a still, small enough for a phone, and the page says
 });
 
 test("ACCEPTANCE: it goes from what you ask for, to how a film gets made, to what comes out and what it costs; and every card shows the thing it is about", () => {
-  assert.deepEqual([...text.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ["Say how you want it cut.", "Start with whatever you have.", "Then watch it come together.", "One film, and the shorts that come out of it.", "What it costs.", "What people ask first.", "What’s your film about?"]);
+  assert.deepEqual([...text.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ["Say how you want it cut.", "Start with whatever you have.", "Then watch it come together.", "One film, and the shorts that come out of it.", "Pricing.", "What people ask first.", "What’s your film about?"]);
   const cards = text.split(/<div class="card /).slice(1).concat(text.split(/<div class="card" /).slice(1)).filter((c) => !c.startsWith("price"));
   assert.equal(cards.length, 14);
   for (const c of cards) assert.match(c, /class="(?:show|wipe|board|outs)[ "][\s\S]*?class="tx"[^>]*><h3>/, c.slice(0, 120));
@@ -132,7 +132,7 @@ test("nothing is sold that isn't built", () => {
   assert.match(text, /<summary>Can it publish to YouTube\?<\/summary><p>Not yet\./);
   assert.doesNotMatch(text, /[Tt]railer|earlier cut|Story and Supercut/, "none of these is in the app");
   assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
-  assert.match(text, /<a href="\/manual">Manual<\/a>/);
+  assert.match(text, /<nav class="nav-anchor"><a href="#how">How it works<\/a><a href="#pricing">Pricing<\/a><a href="\/manual">Help<\/a><\/nav>/, "three words anybody knows");
   assert.match(text, /<h3>Credits, with nothing to set up<\/h3>[\s\S]*?<span class="soon">Coming next\. Not on sale yet\.<\/span>/, "until they can be bought");
   assert.ok(!/downloader/i.test(text));
 });
