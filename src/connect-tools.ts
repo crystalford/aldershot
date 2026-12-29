@@ -41,7 +41,7 @@ import { awayOr, fetchable, fetcherStatus, mayFetch, whyOf } from "./home-fetch.
 import { filmScript, withPart } from "./film-write.ts";
 import { youtubeId } from "./find-embed.ts";
 import { HITS_MOST, saidWhere, videosOf, VIDEOS_MOST, waitSays } from "./film-said-where.ts";
-import { watchUrl, type Result } from "./home-look.ts";
+import { askLook, watchUrl, WHOLE_PILE, type Result } from "./home-look.ts";
 import type { PictureFinding } from "./film-picture-lints.ts";
 import { clock, numbered, seeFilm, seeShot, type Tile } from "./film-see.ts";
 import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
@@ -61,6 +61,8 @@ import { makePile } from "./pile-store.ts";
 import { fmt } from "./rules.ts";
 import { wrote } from "./connect-auth.ts";
 import { findLine } from "./find-line.ts";
+import { inOrder, plainSubject, searchSaid } from "./said-by-year.ts";
+import { aboutsFor, dayOf } from "./video-about.ts";
 import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
 
@@ -69,6 +71,7 @@ export const INSTRUCTIONS = [
   "To start a film, call start_film with the whole script. Call script_format first to see how to say what is seen under each line (a clip with its link and times, a photo, a drawing, a quiet shot).",
   "Only use links and times the person gave you or that you found and can point to. Never make one up: Aldershot shows every link as the person's own and unchecked.",
   "find_words finds every time something is said in the videos a film links to. Use it for exact quotes and their times instead of guessing.",
+  "what_they_said lays out everything said about a subject by the day each video went up. Use it when somebody asks what a person has said about something, or how it changed.",
   "manual says everything Aldershot can do and what to write for each: editing moves like freezing somebody or matching faces across cuts, sound, music, rules. Read it when somebody asks what is possible, and before suggesting how a film could be cut better.",
   "You can see a film: look_at_film shows twelve shots at a time by number, check_film shows the same shots as they will come out and what is wrong with them, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
@@ -90,6 +93,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one. Under a line with several clips, a few frames of each.", { film_id: FILM_ID, shot: SHOT, clip: { type: "integer", minimum: 1, description: "Under a line with several clips, which one to look at closer: 1 for the first. Optional." } }, ["film_id", "shot"], false),
   def("look_at_video", "Look at a video before using it", "Up to twenty-four frames of any YouTube video, spread across it or across a part of it, each with its time; and its name, channel, date, length and captions for that part. Nothing has to be in a film. Look at the whole of it first, then at the part that looks right, before putting a clip in a script. The person's own computer fetches YouTube's small preview pictures, so the first call asks and the next, a minute later, has them.", { url: str("The video's link."), from: str("Where to start looking, like 2:14. Optional."), to: str("Where to stop, like 3:00. Optional."), film_id: str("The film or collection it might be for. Optional.") }, ["url"], false),
   def("find_words", "Find every time words are said", "Every time a word or a phrase is said in the videos a film links to, with its time and the words round it: for a supercut, or for finding a quote. Their own computer reads the videos' captions, so the first time takes a few minutes; call it again for the rest. Works for a film or a collection.", { film_id: str("The project's id, from list_films."), words: str("The word or the phrase, as it is said."), videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the film links to." } }, ["film_id", "words"], false),
+  def("what_they_said", "What was said about a subject, by date", "Every part of the videos a project links to where a subject comes up, oldest first, with the day each video went up, its time and the words themselves: for how somebody's story changed over the years. Think of the ways it gets said out loud, not only its name, and give them all in words: for driving, also car, licence, behind the wheel. Read what comes back before saying two parts disagree, and give both with their dates and links. Their own computer reads the videos' captions, so the first time takes a while; call it again for the rest.", { film_id: str("The project's id, from list_films."), subject: str("What it is about, in a word or a few."), words: { type: "array", maxItems: 40, items: { type: "string" }, description: "Other words and short phrases people use when they talk about it." }, videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the project links to." } }, ["film_id", "subject"], false),
   def("find_line", "Find a line from a film or a show", "Where a line can be found on YouTube, and when it is said in it: for a cut-in, where somebody else's line answers what was just said. Their own computer does the searching and the reading, so the first call starts it; call again in a minute or two for the answer. Never guess a link or a time instead.", { film_id: str("The project's id, from list_films."), line: str("The line, word for word."), from: str("What it is from, and who says it, like: Community, Chang.") }, ["film_id", "line"], false),
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
   def("keep_on_shelf", "Keep a shot for other films", "Puts what is on a shot (its clips and what is done with them: a cut-in, a run of matched faces, a crop) on the person's shelf under a name, to use in any film. Its words stay with the film.", { film_id: FILM_ID, shot: SHOT, name: str("What to call it. Short, and what somebody would ask for it by.") }, ["film_id", "shot", "name"], true),
@@ -287,6 +291,27 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
         got.failed.length ? `\nTheir computer couldn't read: ${got.failed.map(name).join("; ")}.` : "",
         look.length > VIDEOS_MOST ? `\nOnly the ${VIDEOS_MOST} most used of ${look.length} videos were looked in. Give the others in videos.` : "",
         got.hits.length ? "\nThese times come from captions and are good to a second or two. For a clip of one, give a second either side and put exactly the words in quotation marks over it with own sound: it is found in the sound and cut on the word." : "",
+      ].filter(Boolean).join("\n"));
+    },
+    async what_they_said(a) {
+      const p = await getProject(db, given(a, "film_id", 64), userId), subject = plainSubject(given(a, "subject", 200));
+      if (!p) return no(NO_FILM);
+      if (!/[\p{L}\p{N}]/u.test(subject)) return no("It needs a subject to look for.");
+      const user = await getUserById(db, userId), st = await fetcherStatus(db, userId), away = awayOr(st);
+      if (!user || !mayFetch(user) || !st.on) return no("This reads captions with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
+      const links = (k: string): string[] => (Array.isArray(a[k]) ? (a[k] as unknown[]).filter((v): v is string => typeof v === "string") : []), given_ = links("videos").flatMap((v) => { const id = youtubeId(v); return id ? [id] : []; });
+      const plan = await getFilmPlan(db, p.id), known = videosOf(plan ? await filmNow(db, p.id, plan) : null, (await materialOf(db, p.id)).filter((x) => !x.off_at)), look = given_.length ? [...new Set(given_)] : known.map((v) => v.id), names = new Map(known.map((v) => [v.id, v.name]));
+      if (!look.length) return no("It doesn't link to any YouTube videos yet, and only those have captions to read. Give links in videos.");
+      const got = await searchSaid(db, userId, look, subject, links("words").slice(0, 40).map((w) => w.slice(0, 60))), abouts = await aboutsFor(db, p.id), up = (v: string) => abouts.get(v)?.up ?? null, rows = inOrder(got.found.slice(0, 70), up);
+      for (const id of got.not) await askLook(db, userId, `${WHOLE_PILE}${p.id}`, "words", id);
+      const waiting = got.waiting.length + got.not.length, name = (v: string): string => abouts.get(v)?.title || names.get(v) || watchUrl(v);
+      return say([
+        `“${subject}”: ${count(got.found.length, "part")} in ${count(got.read.length, "video")} read so far.${waiting ? ` ${count(waiting, "more is", "more are")} ${away ? `waiting. ${away}` : got.until ? `waiting. ${waitSays(got.until)}` : "being read by their computer, after any clips their films are waiting for: call this again later for the rest."}` : ""}`,
+        ...rows.map((h, i) => `${i && rows[i - 1].video === h.video ? "" : `\n${dayOf(up(h.video)) ?? "Day not known"}, ${name(h.video)}, ${watchUrl(h.video)}\n`}- ${clock(h.from)} to ${clock(h.to)}: ${h.text}`),
+        got.failed.length ? `\nTheir computer couldn't read: ${got.failed.map(name).join("; ")}.` : "",
+        got.silent.length ? `\nNo captions to read: ${got.silent.map(name).join("; ")}.` : "",
+        got.found.length > rows.length ? `\nAnd ${got.found.length - rows.length} more. Ask about something narrower, or in fewer videos.` : "",
+        rows.length ? "\nThese are captions: they don't say who is talking, and they get words wrong. Listen to a part before it is used." : "",
       ].filter(Boolean).join("\n"));
     },
     async find_line(a) {

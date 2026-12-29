@@ -380,6 +380,21 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, r2_key, spot)
    )`,
 
+  /* What somebody said about a subject, gone through by meaning (src/said-by-year.ts): the other ways it gets said, the passages about it with what each says, and pairs that don't seem to agree. */
+  `CREATE TABLE IF NOT EXISTS said_subjects (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     subject TEXT NOT NULL,
+     ways TEXT, rows TEXT, pairs TEXT,
+     videos INTEGER NOT NULL DEFAULT 0,
+     why TEXT,
+     usd REAL,
+     asked_at INTEGER NOT NULL,
+     done_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS said_subjects_by_project ON said_subjects(project_id, asked_at)`,
+
   /* Whose a video is and when it was put up, as the person's own computer read it on its page (src/video-about.ts). */
   `CREATE TABLE IF NOT EXISTS video_about (
      user_id TEXT NOT NULL REFERENCES v2_users(id),

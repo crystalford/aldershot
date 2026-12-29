@@ -261,6 +261,9 @@ async function expand(opts) {
     } else if (route === "/house/read/:doc") {
       /* The owner's documents (src/materials.ts, HOUSE_DOCS): each one read. */
       add(route, ["/house/read/words", "/house/read/decisions", "/house/read/design-language"]);
+    } else if (route === "/p/:id/said") {
+      /* What they said, by year (src/said-by-year.ts): nothing asked, its words found, gone through by meaning with two that don't agree, and one that couldn't be. Looking asks nobody for anything. */
+      add(route, filmId ? ["", "?q=the%20harbour", "?q=the%20storm", "?q=the%20boats"].map((x) => `/p/${filmId}/said${x}`) : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/material") {
       /* What a project is made from (src/material.ts): one still being collected, with a piece of each kind and one open, and a film's own. */
       const kept = await (async () => { try { return ((await fetchJson(base + "/api/projects"))?.projects ?? []).filter((p) => p.kind === "collection").map((p) => p.id); } catch { return []; } })();

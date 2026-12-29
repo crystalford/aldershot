@@ -5,7 +5,7 @@
  * The program that fetches clips (src/home-fetch-agent.ts) also answers these,
  * and does them first: each is a few seconds, and Scout is waiting. Nothing
  * audiovisual moves: a search comes back as names and lengths, and a video's
- * words as its caption file, kept as lines with their times for a week so a
+ * words as its caption file, kept as lines with their times for a month so a
  * second shot wanting the same video doesn't ask again.
  *
  * INVARIANT 9 holds as it does for clips: the site never asks YouTube, the
@@ -23,7 +23,7 @@ export interface Result { id: string; title: string; channel: string | null; sec
 /** Tries before one is given up, how long a claimed one is waited for, and how long words are kept. */
 export const LOOK_TRIES = 3;
 export const LOOK_CLAIM_MS = 5 * 60_000;
-export const WORDS_KEPT_MS = 7 * 86_400_000;
+export const WORDS_KEPT_MS = 30 * 86_400_000;
 /** The most a caption file may be: the longest streams' are a few megabytes. */
 export const LOOK_MAX_BYTES = 16 * 1024 * 1024;
 /** The most lines kept, as text: a database row holds two megabytes. */
@@ -35,7 +35,7 @@ const VIDEO = /^[\w-]{11}$/;
 /** A search as the program may be handed it: words only, so nothing in it can be read as an option or end a quote. */
 export const searchWords = (q: string): string => q.normalize("NFKC").replace(/[^\p{L}\p{N}\s'&.,-]+/gu, " ").replace(/\s+/g, " ").trim().replace(/^[-.,&']+/, "").slice(0, 100).trim();
 
-/** Ask for one. What a video says, already read this week, is copied rather than asked for again. */
+/** Ask for one. What a video says, read already, is copied rather than asked for again. */
 export async function askLook(db: D1Database, userId: string, huntId: string, kind: LookKind, ask: string, now = Date.now()): Promise<void> {
   const had = kind === "words" ? await db.prepare("SELECT answer FROM home_looks WHERE user_id = ? AND kind = 'words' AND ask = ? AND status = 'done' AND done_at > ? ORDER BY done_at DESC LIMIT 1").bind(userId, ask, now - WORDS_KEPT_MS).first<{ answer: string }>() : null;
   await db.prepare("INSERT INTO home_looks (id, user_id, hunt_id, kind, ask, status, answer, created_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(hex(8), userId, huntId, kind, ask, had ? "done" : "queued", had?.answer ?? null, now, had ? now : null).run();
@@ -49,12 +49,14 @@ export const lookForAgent = (l: Pick<Look, "id" | "kind" | "ask">, results: numb
   return { look: l.id, kind: l.kind, ask: l.kind === "search" ? `ytsearch${results}:${l.ask}` : watchUrl(l.ask) };
 };
 
+/** What asks for a whole pile of videos' words (src/said-by-year.ts): it waits for the clips a film is waiting for, and goes after everything asked for by somebody watching. */
+export const WHOLE_PILE = "said:";
 /** The next one for this person's computer, claimed. One claimed and never answered is put back, and counted as a try, unless the program has only just started: then it was the program that stopped. Nothing while YouTube is being left alone. */
 export async function claimLook(db: D1Database, userId: string, now = Date.now(), fresh = false): Promise<Look | null> {
   if (fresh) await db.prepare("UPDATE home_looks SET status = 'queued', claimed_at = NULL WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?").bind(userId, now - 60_000).run();
   await db.prepare("UPDATE home_looks SET status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END, tries = tries + 1, error = 'Your computer stopped partway', done_at = CASE WHEN tries + 1 >= ? THEN ? END WHERE user_id = ? AND status = 'claimed' AND claimed_at < ?").bind(LOOK_TRIES, LOOK_TRIES, now, userId, now - LOOK_CLAIM_MS).run();
   if ((await resting(db, userId, now)) !== null) return null;
-  const next = await db.prepare("SELECT * FROM home_looks WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY created_at, rowid LIMIT 1").bind(userId, now).first<Look>();
+  const next = await db.prepare("SELECT * FROM home_looks WHERE user_id = ?2 AND status = 'queued' AND (not_before IS NULL OR not_before <= ?1) AND (hunt_id NOT LIKE 'said:%' OR NOT EXISTS (SELECT 1 FROM home_fetch_jobs j WHERE j.user_id = ?2 AND j.status = 'queued' AND (j.not_before IS NULL OR j.not_before <= ?1) AND (j.again_at IS NULL OR j.again_at <= ?1))) ORDER BY hunt_id LIKE 'said:%', created_at, rowid LIMIT 1").bind(now, userId).first<Look>();
   if (!next) return null;
   const took = await db.prepare("UPDATE home_looks SET status = 'claimed', claimed_at = ? WHERE id = ? AND status = 'queued'").bind(now, next.id).run();
   if (!(took.meta?.changes ?? 0)) return null;
