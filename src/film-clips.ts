@@ -143,6 +143,16 @@ export interface FilmClip {
   stock?: { credit: string; url: string; licence: string } | null;
 }
 
+/**
+ * An old film's own edge, left out as well. Where its picture is was measured
+ * in the dark round it (container/shots.mjs), and a scan has a bright line of
+ * its own down the side of the picture, yellow or green, that isn't dark: it
+ * stood at the right of nineteen shots of one film (30 Dec 2026). A film was
+ * shown with its edges behind the frame of the screen; so is this.
+ */
+export const FILM_EDGE = 0.025;
+export const insideEdge = ([l, t, r, b]: [number, number, number, number]): [number, number, number, number] => { const w = (r - l) * FILM_EDGE, h = (b - t) * FILM_EDGE, n = (v: number): number => Math.round(v * 10000) / 10000; return [n(l + w), n(t + h), n(r - w), n(b - h)]; };
+
 /** A picture box as kept: four parts of the frame, left before right and top before bottom. Anything else is the whole frame. */
 export function readBox(v: string | null | undefined): [number, number, number, number] {
   try {
@@ -221,7 +231,7 @@ export async function filmClips(db: D1Database, projectId: string): Promise<Film
     .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, c.light, r.box AS box FROM film_clips c LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
     .bind(projectId)
     .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null; word_cut: string | null; face: string | null; light: string | null }>();
-  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: readBox(r.box) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), ...(readFace(r.face) ? { face: readFace(r.face)! } : {}), ...(readKeptLight(r.light) ? { light: readKeptLight(r.light)! } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
+  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: insideEdge(readBox(r.box)) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), ...(readFace(r.face) ? { face: readFace(r.face)! } : {}), ...(readKeptLight(r.light) ? { light: readKeptLight(r.light)! } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */

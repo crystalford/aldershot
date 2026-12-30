@@ -72,12 +72,13 @@ export const DESIGNS = {
   map: { name: "Map", line: "Places as pins, joined in order. A diagram, not to scale.", fields: [f("places", "The places, one a line", true), f("caption", "Caption")] },
   person: { name: "Name card", line: "Who someone is: their name and what they are.", fields: [f("name", "Name"), f("role", "What they are"), f("note", "One line about them")] },
   versus: { name: "Two numbers", line: "Two figures side by side, counting up, with bars to compare them.", fields: [f("leftLabel", "Left label"), f("left", "Left figure"), f("rightLabel", "Right label"), f("right", "Right figure"), f("caption", "Caption")] },
+  under: { name: "Under the ground", line: "The land cut open: what is on top, and what is stored underneath it, whose level can fall.", fields: [f("top", "On top of the land"), f("store", "What is underneath"), f("caption", "Caption"), f("falls", "Its level falls (yes or no)")] },
 } as const satisfies Record<string, Design>;
 
 export type DesignId = keyof typeof DESIGNS;
 export const DESIGN_IDS = Object.keys(DESIGNS) as DesignId[];
 /** The essay kit's designs, which are this file's own and not ported from the canvas. */
-export const ESSAY_KIT: DesignId[] = ["post", "headline", "document", "map", "person", "versus"];
+export const ESSAY_KIT: DesignId[] = ["post", "headline", "document", "map", "person", "versus", "under"];
 
 /**
  * The designs Sketch reaches for on his own when a shot just says what it
@@ -86,7 +87,7 @@ export const ESSAY_KIT: DesignId[] = ["post", "headline", "document", "map", "pe
  * receipt in particular says what backs a claim, which is a verdict Sketch
  * has no business drawing.
  */
-export const SKETCH_PICKS: DesignId[] = ["signal", "rings", "count", "noise", "path", "quote", "layers", "print", "timeline", "chart", "wave", "post", "headline", "document", "map", "person", "versus"];
+export const SKETCH_PICKS: DesignId[] = ["signal", "rings", "count", "noise", "path", "quote", "layers", "print", "timeline", "chart", "wave", "post", "headline", "document", "map", "person", "versus", "under"];
 
 /**
  * THE LINE AS THE PICTURE (decision 93): what a shot with no picture shows —
@@ -194,6 +195,46 @@ export function drawingEngine() {
       if ((line + " " + w).trim().length > n && line) { out.push(line); line = w; } else line = (line + " " + w).trim();
     });
     if (line) out.push(line);
+    return out;
+  }
+
+  /** How wide a row is at size 1: capitals are half as wide again as small letters. */
+  const wide = (r: string) => { let n = 0; for (const ch of r) n += /[MW@%]/.test(ch) ? 0.88 : /[A-Z&]/.test(ch) ? 0.69 : /[0-9]/.test(ch) ? 0.62 : /[ilj.,'’:;!|]/.test(ch) ? 0.29 : ch === " " ? 0.27 : /[mw]/.test(ch) ? 0.84 : 0.56; return n; };
+
+  /**
+   * WORDS STAY ON THE FRAME, AND ARE BIG ENOUGH TO READ ON A PHONE.
+   *
+   * A design says where its words go and how big; it doesn't know how long
+   * they are. On the first film made the way a customer makes one, 30 Dec
+   * 2026, a place's name ran off the right of a map and its labels were eight
+   * pixels high on a phone. So once a design has placed its words: a small one
+   * grows as far as it can without touching another, one too long for the
+   * frame is set smaller, and one past an edge is moved in. Not words that are
+   * typed in a letter at a time, which would change size as they came.
+   */
+  const EDGE = 28, READS = 28;
+  const TYPED = /^(text|claim|passage|title|sub|figure|headline)$/;
+  const GROWS = /^(signal|rings|count|path|layers|chart|wave|compare|print|map|versus|under|timeline)$/;
+  function settle(t: string, X: TextMark[]): TextMark[] {
+    if (t === "title" || t === "line") return X;
+    const box = (m: TextMark, size: number, x = m.x) => { const w = wide(m.t) * size * (m.weight >= 600 ? 1.04 : 1), l = m.anchor === "middle" ? x - w / 2 : m.anchor === "end" ? x - w : x; return { l, r: l + w, t: m.y - size * 0.8, b: m.y + size * 0.26, w }; };
+    const out = X.map((m) => ({ ...m })), kin = (m: TextMark) => m.id.replace(/\d+$/, "");
+    const skip = (m: TextMark) => !m.t || TYPED.test(m.id);
+    /* Labels of one kind grow together, to the biggest that all of them can be. */
+    if (GROWS.test(t)) for (const kind of new Set(out.filter((m) => !skip(m)).map(kin))) {
+      const us = out.filter((m) => !skip(m) && kin(m) === kind), at = (m: TextMark, size: number) => box(m, us.includes(m) ? Math.max(size, m.size) : m.size);
+      for (let size = READS; size > Math.min(...us.map((m) => m.size)); size -= 1) {
+        if (us.some((m) => { const b = at(m, size); return b.l < EDGE || b.r > 960 - EDGE || out.some((o) => { if (o === m || !o.t) return false; const c = at(o, size); return b.l < c.r + 10 && c.l < b.r + 10 && b.t < c.b && c.t < b.b; }); })) continue;
+        us.forEach((m) => { m.size = Math.max(m.size, size); });
+        break;
+      }
+    }
+    out.forEach((m) => { if (!skip(m)) { const w = box(m, m.size).w; if (w > 960 - 2 * EDGE) m.size = Math.max(12, (m.size * (960 - 2 * EDGE)) / w); } });
+    /* Labels of one kind are one size, and the rows of one label are moved in together. */
+    const sizes: Record<string, number> = {}, over: Record<string, number> = {};
+    out.forEach((m) => { if (!skip(m)) sizes[kin(m)] = Math.min(sizes[kin(m)] ?? 999, m.size); });
+    out.forEach((m) => { if (skip(m)) return; m.size = sizes[kin(m)]; const b = box(m, m.size), by = b.l < EDGE ? EDGE - b.l : b.r > 960 - EDGE ? 960 - EDGE - b.r : 0; if (Math.abs(by) > Math.abs(over[m.id] ?? 0)) over[m.id] = by; });
+    out.forEach((m) => { if (!skip(m)) m.x += over[m.id] ?? 0; });
     return out;
   }
 
@@ -442,7 +483,7 @@ export function drawingEngine() {
         if (i > 0) { const [x0, y0] = pts[i - 1]; path("M " + x0 + " " + y0 + " Q " + ((x0 + x) / 2) + " " + (Math.min(y0, y) - 60) + " " + x + " " + y, { stroke: ACC, w: 2, dots: true, draw: p(a - 0.4, a) }); }
         circ(x, y - 18 * (1 - k), 9 * k + 0.01, { fill: ACC, stroke: "none" });
         circ(x, y, 22 * k + 0.01, { stroke: ACC, w: 1.5, op: 0.35 * k });
-        text(x, y + 40, names[i], { id: "place" + i, size: 20, weight: 600, op: k });
+        wrap(names[i], n > 2 ? 20 : 26).slice(0, 2).forEach((ln, j) => text(x, y + 46 + j * 32, ln, { id: "place" + i, size: 26, weight: 600, op: k }));
       });
       text(480, 520, fw.caption, { id: "caption", size: 22, ...SERIF, fill: "rgba(236,236,241,0.72)", op: p(0.4, 1.2) });
     } else if (t === "person") {
@@ -459,13 +500,38 @@ export function drawingEngine() {
       const num = (raw: string) => parseFloat(String(raw || "").replace(/[^\d.]/g, "")) || 0, a = num(fw.left), b = num(fw.right), max = Math.max(a, b, 1e-9), k = p(0.3, Math.max(1.4, Math.min(3, d * 0.45)));
       const shown = (raw: string, v: number) => { const s0 = String(raw || ""), m = s0.match(/[\d.,]+/); if (!m) return s0; const dec = (m[0].split(".")[1] || "").length; return s0.replace(m[0], (v * k).toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g, m[0].includes(",") ? "," : "")); };
       ([[250, fw.left, a, fw.leftLabel, "leftLabel"], [710, fw.right, b, fw.rightLabel, "rightLabel"]] as Array<[number, string, number, string, string]>).forEach(([x, raw, v, lab, id], i) => {
-        text(x, 220, shown(raw, v), { id: i ? "right" : "left", size: 84, weight: 600, fill: i ? ACC : MGI });
+        /* As big as its own half of the frame lets it be, by what it counts up to and not by where it has got to; words where a figure goes are set on two rows. */
+        const all = String(raw || ""), size = Math.min(84, 400 / Math.max(0.1, wide(all) * 1.04)), rows = size < 46 ? wrap(all, 17).slice(0, 3) : [];
+        if (rows.length) rows.forEach((ln, j) => text(x, 220 - (rows.length - 1 - j) * 46, ln, { id: i ? "right" : "left", size: 40, weight: 600, fill: i ? ACC : MGI }));
+        else text(x, 220, shown(raw, v), { id: i ? "right" : "left", size, weight: 600, fill: i ? ACC : MGI });
         text(x, 270, lab, { id, size: 22, fill: "rgba(236,236,241,0.7)", op: p(0.2, 0.8) });
+        if (!a || !b) return;
         rect(x - 150, 320, Math.max(0.01, 300 * (v / max) * k), 14, { fill: i ? ACC : MGI, op: 0.85, rx: 7 });
         rect(x - 150, 320, 300, 14, { fill: MGI, op: 0.08, rx: 7 });
       });
       path("M 480 140 L 480 360", { stroke: MGF, w: 1.5, draw: p(0, 0.8) });
       text(480, 450, fw.caption, { id: "caption", size: 26, ...SERIF, op: p(1.2, 2) });
+    } else if (t === "under") {
+      /* The ground cut open: the land with something growing on it, earth in bands beneath, and at the bottom what is stored there, with a well down into it. When its level falls, where it used to be stays as a dotted line. */
+      const g = 190, was = 318, foot = 470, fall = yes(fw.falls) ? 74 * p(1.6, Math.max(3.2, d * 0.75)) : 0, top = was + fall, k = p(0, 0.7), wet = p(0.6, 1.4);
+      rect(0, g, 960, 540 - g, { fill: "#1B1712", op: k });
+      for (let i = 0; i < 4; i++) rect(0, g + 26 + i * 34, 960, 1.5, { fill: MGI, op: 0.07 * k });
+      for (let i = 0; i < 150; i++) circ(6 + 948 * hash(i * 3 + 1), g + 14 + 275 * hash(i * 7 + 2), 1 + 2 * hash(i * 11 + 5), { fill: MGI, stroke: "none", op: 0.1 * k });
+      rect(0, top, 960, Math.max(0.01, foot - top), { fill: ACC, op: 0.34 * wet });
+      let wave = "M 0 " + top; for (let x = 0; x <= 960; x += 16) wave += " L " + x + " " + (top + 2.2 * Math.sin(x / 38 + lt * 1.6)).toFixed(1);
+      path(wave, { stroke: ACC, w: 3, op: wet });
+      rect(0, foot, 960, 540 - foot, { fill: "#0E0C0A", op: k });
+      if (fall > 1) path("M 40 " + was + " L 920 " + was, { stroke: ACC, w: 2, dots: true, op: 0.8 });
+      /* What grows on it. */
+      for (let i = 0; i < 80; i++) { const x = 6 + i * 12, h = 13 + 9 * hash(i + 40), sway = 2 * Math.sin(lt * 1.4 + i * 0.5); path("M " + x + " " + g + " Q " + x + " " + (g - h / 2) + " " + (x + sway) + " " + (g - h), { stroke: "#7FB38A", w: 3, draw: p(0.2 + 0.5 * hash(i), 0.9 + 0.5 * hash(i)) }); }
+      /* The well, and what comes up it. */
+      const wx = 250, end = foot - 14;
+      rect(wx - 7, g - 40, 14, (end - g + 40) * p(0.8, 1.6) + 0.01, { fill: "#0B0C12", stroke: MGI, op: 1 });
+      if (lt > 1.6) for (let i = 0; i < 9; i++) { const u = ((lt * 0.35 + i / 9) % 1), y = end - u * (end - g + 40); if (y < end - 4) circ(wx, y, 3.4, { fill: ACC, stroke: "none", op: 0.9 }); }
+      if (lt > 1.8) for (let j = 0; j < 2; j++) for (let i = 0; i < 9; i++) { const u = ((lt * 0.7 + i / 9 + j * 0.05) % 1), s = j ? 1 : -1; circ(wx + s * 120 * u, g - 40 - 60 * u * (1 - u) * 2.2 + 26 * u * u, 2.6, { fill: ACC, stroke: "none", op: 0.8 * (1 - u * 0.6) }); }
+      text(560, g - 62, fw.top, { id: "top", size: 30, weight: 600, op: p(0.4, 1.1) });
+      text(560, Math.min(foot - 18, (top + foot) / 2 + 12), fw.store, { id: "store", size: 32, weight: 600, op: p(1, 1.7) });
+      text(480, 515, fw.caption, { id: "caption", size: 26, fill: "rgba(236,236,241,0.8)", op: p(1.6, 2.4) });
     }
     return { paths: P, circles: C, texts: X, rects: R };
   }
@@ -482,6 +548,7 @@ export function drawingEngine() {
    */
   function marks(t: DesignId | "line" | "title", w: Record<string, string>, lt: number, d: number, font: string): string {
     const s = shapes(t, w, lt, d);
+    s.texts = settle(t, s.texts);
     const out: string[] = [];
     if (t === "title")
       out.push(`<defs><linearGradient id="aldtitlefall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#060609" stop-opacity="0.5"/><stop offset="0.45" stop-color="#060609" stop-opacity="0.42"/><stop offset="1" stop-color="#060609" stop-opacity="0.93"/></linearGradient><radialGradient id="aldtitlelight" cx="0.78" cy="0.2" r="0.85"><stop offset="0" stop-color="${ACC}" stop-opacity="0.2"/><stop offset="0.55" stop-color="${ACC}" stop-opacity="0.06"/><stop offset="1" stop-color="${ACC}" stop-opacity="0"/></radialGradient></defs>`);

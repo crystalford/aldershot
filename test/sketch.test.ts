@@ -57,6 +57,7 @@ const WORDS: Record<DesignId, Record<string, string>> = {
   map: { places: "Jodrell Bank\nManchester\nMoscow", caption: "Where the pictures went" },
   person: { name: "Bernard Lovell", role: "Director, Jodrell Bank", note: "His telescope picked up Luna 9 before anyone else in the West." },
   versus: { leftLabel: "Planned", left: "327.6", rightLabel: "Spent", right: "193.1", caption: "Mars Climate Orbiter, in millions of dollars" },
+  under: { top: "A green field", store: "The Ogallala Aquifer", caption: "The water is pumped out faster than rain puts it back", falls: "yes" },
 };
 
 test("the drawing code is the canvas's: the same marks, design by design, moment by moment", () => {
