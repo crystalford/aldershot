@@ -58,6 +58,7 @@ import type { Env } from "./env.ts";
 import { ensureV2Schema } from "./schema.ts";
 import { clearCookie, consumeToken, mintSession, sessionCookie, startLogin } from "./auth.ts";
 import { renderConfirm, renderLanding, renderSignIn } from "./ui/pages/landing.ts";
+import { LEGAL, renderLegal, type LegalPage } from "./ui/pages/legal.ts";
 import { renderManual } from "./ui/pages/manual.ts";
 import { renderGuide } from "./ui/pages/guide.ts";
 import { renderNotFound } from "./ui/pages/not-found.ts";
@@ -11205,6 +11206,9 @@ app.get("/manual", async (c) => {
   const limitUsd = visitor ? (await underLimit(c.env.DB, visitor.id)).capUsd : DEFAULT_LIMIT_USD;
   return c.html(renderManual({ signedIn: !!visitor, limitUsd }));
 });
+/** Terms, privacy, refunds and how to reach somebody (decision 181). Public, and the same for everybody. */
+for (const which of Object.keys(LEGAL) as LegalPage[]) app.get(`/${which}`, (c) => c.html(renderLegal(which)));
+
 /** Everything it can do, one thing at a time (src/guide.ts): as a page, and as the plain text a chat or anything else can read. Public, as the Manual is. */
 app.get("/manual/all", async (c) => {
   await ensureV2Schema(c.env.DB);

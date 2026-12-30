@@ -4427,8 +4427,9 @@ async function checkStrings() {
     // Landing.dc.html — the 960 law governs the app shell. manual.ts is the
     // same kind of page: the public Manual, a full document with the canvas's
     // own 1080px column and its 620px measure (Manual.dc.html), and guide.ts
-    // is its other half, in the same column.
-    const rogue = UI_FILES.filter((f) => !f.endsWith('shell.ts') && !f.endsWith('tokens.ts') && !f.endsWith('landing.ts') && !f.endsWith('manual.ts') && !f.endsWith('pages/guide.ts'))
+    // is its other half, in the same column. legal.ts is the terms, privacy,
+    // refunds and contact pages: public documents too, in one reading column.
+    const rogue = UI_FILES.filter((f) => !f.endsWith('shell.ts') && !f.endsWith('tokens.ts') && !f.endsWith('landing.ts') && !f.endsWith('manual.ts') && !f.endsWith('pages/guide.ts') && !f.endsWith('pages/legal.ts'))
       .filter((f) => {
         const src = fs.readFileSync(f, 'utf8');
         if (/(?<!min-)width:\s*min\(9\d\dpx/.test(src)) return true;
