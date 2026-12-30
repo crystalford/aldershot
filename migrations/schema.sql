@@ -869,7 +869,11 @@ CREATE TABLE IF NOT EXISTS home_fetchers (
     asked TEXT,
     told TEXT,
     one_seen_at INTEGER,
-    one_alone INTEGER NOT NULL DEFAULT 0
+    one_alone INTEGER NOT NULL DEFAULT 0,
+    doing TEXT,
+    doing_at INTEGER,
+    speed TEXT,
+    paused INTEGER NOT NULL DEFAULT 0
   );
 
 CREATE TABLE IF NOT EXISTS home_fetch_jobs (
@@ -1619,6 +1623,10 @@ ALTER TABLE home_fetchers ADD COLUMN asked TEXT;
 ALTER TABLE home_fetchers ADD COLUMN told TEXT;
 ALTER TABLE home_fetchers ADD COLUMN one_seen_at INTEGER;
 ALTER TABLE home_fetchers ADD COLUMN one_alone INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE home_fetchers ADD COLUMN doing TEXT;
+ALTER TABLE home_fetchers ADD COLUMN doing_at INTEGER;
+ALTER TABLE home_fetchers ADD COLUMN speed TEXT;
+ALTER TABLE home_fetchers ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT;
 ALTER TABLE home_looks ADD COLUMN taken_by TEXT;
 ALTER TABLE film_talk ADD COLUMN answer TEXT;

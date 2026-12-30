@@ -20,6 +20,8 @@ import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { agoWords, MAX_TRIES, online, type FetcherStatus, waitingSays, whyOf } from "../../home-fetch.ts";
 import { paceSays, restSays } from "../../home-pace.ts";
+import type { ComputerNow } from "../../home-now.ts";
+import type { Speed } from "../../home-one.ts";
 import { oneInstallLine } from "../../home-one-agent.ts";
 import type { TrashRow } from "../../library-ops.ts";
 import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
@@ -64,7 +66,7 @@ export interface SettingsData {
   /** How much the assistant decides by itself, and whether Scout looks outside your footage. They were on the screen for starting something; they are defaults, so they are here. Absent: the block isn't shown. */
   prefs?: { askMode: AskMode; outsidePref: OutsidePref };
   /** The home downloader (src/home-fetch.ts), the owner's alone for now: where it is, and the site's address for the line that removes it. Absent: the block isn't drawn. */
-  fetcher?: { status: FetcherStatus; site: string; removed?: boolean };
+  fetcher?: { status: FetcherStatus; now?: ComputerNow | null; site: string; removed?: boolean };
   /** The person's key for an agent (src/agent.ts): its last four characters and when it was last used, or null for none. Absent: the block isn't drawn. */
   agent?: { key: AgentKey | null; removed?: boolean };
   /** Claude connected to this account (src/connect-auth.ts): the address, what is connected and what it has done. Absent: the block isn't drawn. */
@@ -922,6 +924,34 @@ function oneBlock(st: FetcherStatus, site: string): string {
       <code data-content style="display:block;margin-top:8px;padding:12px 14px;border-radius:${RADIUS.button};background:${C.surface};font-family:${FONT.mono};font-size:${SIZE.secondary};user-select:all;overflow-wrap:anywhere">${esc(oneInstallLine(site))}</code></details>`;
 }
 
+/*
+ * WHAT THE DOWNLOADER IS DOING TO THE CONNECTION, AND HOW TO HOLD IT BACK
+ * (decision 179; the owner, 29 Dec: "i think i need to know about the home
+ * downloader.. like what its doing at all times"). The words are kept up to
+ * date by the bar's own question (src/ui/client.ts), and the buttons work
+ * without it.
+ */
+export const NET_PAUSE = "Pause the downloader", NET_GO = "Carry on", NET_SPEED = "How fast it may go",
+  SPEED_SAYS: Record<Speed, { name: string; line: string }> = {
+    gentle: { name: "Gentle", line: "Leaves room for everyone else on your internet: up to 8 megabits a second in, and 2 out." },
+    medium: { name: "Medium", line: "Up to 24 megabits a second in, and 6 out. Others may notice on a slow connection." },
+    full: { name: "No limit", line: "As fast as your internet goes. It can slow everyone down, so it is best when nobody else is on." },
+  };
+function netBlock(c: ComputerNow): string {
+  const n = c.net, box = `margin-top:16px;padding:16px;border-radius:${RADIUS.button};background:${C.canvas}`;
+  const pill = `font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap`;
+  return `<div id="computer-net" style="${box}">
+      <div data-content data-pc="says" role="status" style="font-size:${SIZE.body};font-weight:600;line-height:1.45">${esc(n.says)}</div>
+      <div data-content data-pc="today" style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${esc(n.today)}</div>
+      <form method="post" action="/settings/computer" data-computer style="margin:12px 0 0"><button type="submit" name="do" data-pc="pause" value="${n.paused ? "go" : "pause"}" style="${pill};background:${C.pill};color:${C.ink}">${n.paused ? NET_GO : NET_PAUSE}</button></form>
+      <form method="post" action="/settings/computer" data-computer style="margin:18px 0 0">
+        <div style="font-size:${SIZE.secondary};color:${C.ink70}">${NET_SPEED}</div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${(Object.keys(SPEED_SAYS) as Speed[]).map((k) => `<button type="submit" name="speed" value="${k}" class="pc-speed" aria-pressed="${n.speed === k}" data-line="${esc(SPEED_SAYS[k].line)}" style="${pill}">${SPEED_SAYS[k].name}</button>`).join("")}</div>
+        <div data-content data-pc="speed" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink45};max-width:560px">${SPEED_SAYS[n.speed].line}</div>
+      </form>
+    </div>`;
+}
+
 const STATE_SAYS: Record<string, string> = { queued: "Waiting", claimed: "Getting it now", done: "On its shot", failed: "Couldn't get it" };
 
 /** "Your computer": whether the program is there and asking, what it did this week, and the last few it was asked for. */
@@ -933,7 +963,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
     ? ""
     : `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:${up ? ACCENT.green : st.seenAt ? ACCENT.red : "rgba(236,236,241,0.3)"}"></span>
-        <span data-content class="fetcher-seen" style="flex:0 1 auto;max-width:calc(100% - 18px);font-size:${SIZE.body};font-weight:600;line-height:1.45">${st.seenAt === null ? "Your computer hasn't asked for work yet." : up ? (st.rest ? restSays(st.rest, now) : "Your computer is on and asking for work.") : st.partway ? waitingSays(st.seenAt, now, true) : `Your computer last asked for work ${agoWords(st.seenAt, now)}.`}</span>
+        <span data-content class="fetcher-seen" style="flex:0 1 auto;max-width:calc(100% - 18px);font-size:${SIZE.body};font-weight:600;line-height:1.45">${st.seenAt === null ? "Your computer hasn't asked for work yet." : up ? (f.now?.net.paused ? "Your computer is on, and the downloader is paused." : st.rest ? restSays(st.rest, now) : "Your computer is on and asking for work.") : st.partway ? waitingSays(st.seenAt, now, true) : `Your computer last asked for work ${agoWords(st.seenAt, now)}.`}</span>
         <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(st.tail ?? "")}${st.version ? ` · ${st.one ? "one downloader, version" : "program version"} ${esc(st.version.replace(/^one-/, ""))}` : ""}</span>
       </div>
       <div data-content class="fetcher-week" style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">This week: ${st.done} fetched, ${st.waiting} waiting, ${st.failed} couldn't be fetched (each is tried ${MAX_TRIES} times).</div>
@@ -956,6 +986,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
     <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${FETCHER_LINE}</div>
     <div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45};max-width:620px">${FETCHER_YOURS}</div>
     ${f.removed ? `<div role="status" style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">Turned off. Its key no longer works. To take the program off your computer too, paste this into PowerShell:<br><code data-content style="display:inline-block;margin-top:6px;font-family:${FONT.mono};font-size:${SIZE.meta};user-select:all;overflow-wrap:anywhere">irm '${esc(f.site)}/fetcher/uninstall.ps1' | iex</code></div>` : ""}
+    ${st.on && st.one && f.now ? netBlock(f.now) : ""}
     ${head}
     <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <form method="post" action="/settings/fetcher" style="margin:0"><button type="submit" style="${quiet}">${st.on ? FETCHER_NEW : FETCHER_MAKE}</button></form>

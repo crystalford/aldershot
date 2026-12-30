@@ -7046,7 +7046,23 @@ const showComputer = (pc) => {
     r.append(el("span", "", x.what), el("span", "", x.of && !bad ? x.says + ", for " + x.of : x.says));
     return r;
   };
-  const out = [el("div", "pc-line", pc.line)];
+  const out = [el("div", "pc-line", pc.line), el("div", "pc-net", pc.net.says)];
+  /* Held back or let go from here, as in Settings. */
+  const stop = document.createElement("form"), press = el("button", "pc-stop", pc.net.paused ? "Carry on" : "Pause the downloader"), more = el("a", "pc-more", "How fast it may go");
+  stop.method = "post"; stop.action = "/settings/computer"; stop.setAttribute("data-computer", "");
+  press.name = "do"; press.value = pc.net.paused ? "go" : "pause";
+  more.href = "/settings#computer";
+  stop.append(press, more);
+  if (pc.state !== "off") out.push(stop);
+  /* The same in Settings, while it is open. */
+  const net = document.getElementById("computer-net");
+  if (net) {
+    const put = (k, t) => { const n = net.querySelector("[data-pc=" + k + "]"); if (n && n.textContent !== t) n.textContent = t; return n; };
+    put("says", pc.net.says); put("today", pc.net.today);
+    const b = put("pause", pc.net.paused ? "Carry on" : "Pause the downloader");
+    b.value = pc.net.paused ? "go" : "pause";
+    net.querySelectorAll(".pc-speed").forEach((s) => { const on = s.value === pc.net.speed; s.setAttribute("aria-pressed", String(on)); if (on) put("speed", s.getAttribute("data-line")); });
+  }
   const part = (head, xs, bad) => { if (xs.length) out.push(el("div", "pc-head", head), ...xs.map((x) => row(x, bad))); };
   if (pc.now) {
     part("Now", [pc.now]);
@@ -7129,10 +7145,20 @@ if (barWork) {
       }));
     }
     /* A person with the downloader has work put on it from outside this page, by a connected chat or another tab: looked for sooner. */
-    at = setTimeout(look, pc && pc.state === "working" ? 5000 : (doing && doing.length) || pc ? 15000 : 90000);
+    at = setTimeout(look, pc && (pc.state === "working" || pc.state === "paused" || document.getElementById("computer-net")) ? 5000 : (doing && doing.length) || pc ? 15000 : 90000);
   };
   look();
   document.addEventListener("bar-ask-now", look);
+  /* Pause and the speeds: done where you are, and what is said is asked for again, so a press that didn't take shows as one that didn't. */
+  document.addEventListener("submit", async (e) => {
+    const f = e.target.closest && e.target.closest("form[data-computer]"), b = e.submitter;
+    if (!f || !b) return;
+    e.preventDefault();
+    b.disabled = true;
+    try { await fetch(f.action, { method: "POST", body: new URLSearchParams({ [b.name]: b.value }), redirect: "manual" }); } catch (x) {}
+    await look();
+    b.disabled = false;
+  });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
 }
 
