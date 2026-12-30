@@ -29,7 +29,7 @@
  *   - "a reel of what it did" at the end of a direction.
  */
 
-import { esc, noDevNotes } from "../shell.ts";
+import { esc, noDevNotes, page } from "../shell.ts";
 import { GUIDE_TITLE } from "./guide.ts";
 import { FONT_CSS } from "../fontfaces.ts";
 import { compute, fmt, type Rule } from "../../rules.ts";
@@ -43,6 +43,8 @@ const ROSE = "#E3A29B";
 const SCOL: Record<string, string> = { A: "#D8CFB8", B: "#8FA3B8", C: "#9A8FD0" };
 
 export interface ManualData {
+  /** Who is signed in, for the bar. */
+  email?: string | null;
   /** Signed in: the bar has the app's three places. Signed out: Sign in and Start a film. */
   signedIn: boolean;
   /** The person's monthly limit for generated things, in dollars; the default for a visitor. */
@@ -231,25 +233,15 @@ export function renderManual(d: ManualData): string {
   const button = (href: string, label: string, primary: boolean) =>
     `<a href="${href}" style="font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;${primary ? `background:${INK};color:#101013` : "box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)"}">${label}</a>`;
 
-  return noDevNotes(`<!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>How Aldershot works</title>
-<meta name="description" content="You say what you’re making. Aldershot plans the film, goes through the footage you have, finds what’s missing, and puts it together."/>
-<style>${FONT_CSS}</style>
-<style>
-  *,*::before,*::after{box-sizing:border-box}
-  html,body{margin:0;padding:0;background:#101013;overflow-x:hidden;overflow-x:clip}
-  html{scroll-behavior:smooth}
-  a{color:${INK};text-decoration:none}
+  const css = `  html{scroll-behavior:smooth}
+  .mn-wrap a{color:${INK};text-decoration:none}
   a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid ${INK};outline-offset:2px}
   input::placeholder{color:rgba(236,236,241,0.38)}
   @keyframes mnIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
   .mn-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:56px}
-  .mn-nav{position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:1px}
-  .mn-nav a{display:flex;gap:8px;font-size:13px;padding:5px 10px;border-radius:6px;color:rgba(236,236,241,0.62)}
+  .mn-nav{margin-left:-10px;position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:1px}
+  .mn-wrap .mn-nav a{display:flex;gap:8px;font-size:13px;padding:5px 10px;border-radius:6px;color:rgba(236,236,241,0.62)}
   .mn-nav a:hover{background:#18181D;color:${INK}}
   .mn-ch{margin-top:72px;scroll-margin-top:24px}
   .mn-n{font-size:12.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)}
@@ -261,18 +253,8 @@ export function renderManual(d: ManualData): string {
   .mn-row:hover{background:#18181D}
   @media (max-width:900px){.mn-wrap{grid-template-columns:1fr;gap:0}.mn-nav{display:none}}
   @media (max-width:680px){.mn-cols,.mn-ways{grid-template-columns:1fr}}
-</style>
-</head>
-<body>
-<div style="min-height:100vh;background:#101013;color:${INK};font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased">
-  <div style="display:flex;align-items:center;gap:22px;height:52px;padding:0 24px;border-bottom:1px solid rgba(255,255,255,0.06)">
-    <a href="/" aria-label="Aldershot home" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:15.5px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:${INK};border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.22;border-radius:2px"></span></span></a>
-    ${d.signedIn ? `<div style="display:flex;gap:18px;font-size:13px;color:rgba(236,236,241,0.55)"><a href="/">Projects</a><a href="/footage">Footage</a><a href="/make">New</a></div>` : ""}
-    <div style="flex:1"></div>
-    ${d.signedIn ? "" : `<a href="/signin" style="font-size:13px;color:rgba(236,236,241,0.7)">Sign in</a><a href="/#start" style="font-size:13px;font-weight:600;padding:7px 13px;border-radius:7px;background:${INK};color:#101013">Start a film</a>`}
-  </div>
-
-  <div style="max-width:1080px;margin:0 auto;padding:clamp(32px,6vw,72px) clamp(16px,4vw,28px) 100px">
+`;
+  const main = `  <div style="${d.signedIn ? "" : "max-width:1440px;margin:0 auto;padding:clamp(32px,6vw,72px) clamp(16px,4vw,28px) 100px"}">
     <div class="mn-wrap">
       <nav class="mn-nav" aria-label="Chapters">
         <div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.45);padding:0 10px 8px">The manual</div>
@@ -384,7 +366,32 @@ export function renderManual(d: ManualData): string {
       </div>
     </div>
   </div>
-</div>
+`;
+  /* Signed in, it is a page of the app like any other: its bar, its width, its left edge (decision 186). */
+  if (d.signedIn) return page({ title: "How Aldershot works", view: "room", at: null, screenLabel: "Manual", email: d.email ?? null }, `<style>${css}</style><div style="-webkit-font-smoothing:antialiased">${main}</div>${manualScript()}`);
+  return noDevNotes(`<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>How Aldershot works</title>
+<meta name="description" content="You say what you’re making. Aldershot plans the film, goes through the footage you have, finds what’s missing, and puts it together."/>
+<style>${FONT_CSS}</style>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#101013;overflow-x:hidden;overflow-x:clip}
+  a{color:${INK};text-decoration:none}
+${css}</style>
+</head>
+<body>
+<div style="min-height:100vh;background:#101013;color:${INK};font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased">
+  <div style="display:flex;align-items:center;gap:22px;height:52px;padding:0 24px;border-bottom:1px solid rgba(255,255,255,0.06)">
+    <a href="/" aria-label="Aldershot home" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:15.5px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:${INK};border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.22;border-radius:2px"></span></span></a>
+    ${d.signedIn ? `<div style="display:flex;gap:18px;font-size:13px;color:rgba(236,236,241,0.55)"><a href="/">Projects</a><a href="/footage">Footage</a><a href="/make">New</a></div>` : ""}
+    <div style="flex:1"></div>
+    ${d.signedIn ? "" : `<a href="/signin" style="font-size:13px;color:rgba(236,236,241,0.7)">Sign in</a><a href="/#start" style="font-size:13px;font-weight:600;padding:7px 13px;border-radius:7px;background:${INK};color:#101013">Start a film</a>`}
+  </div>
+
+${main}</div>
 ${manualScript()}
 </body></html>`);
 }

@@ -93,7 +93,7 @@ export function renderOriginals(d: OriginalsData): string {
     : `<h2 style="margin:26px 0 0;font-size:20px;font-weight:600;letter-spacing:-0.015em">${ORIG_WHOSE}</h2><div style="margin-top:4px;${say}">${ORIG_WHOSE_SAYS}</div>${pills}${box}`;
   const state = !d.own.length || !d.clips.length ? "" : `<div id="orig-state" role="status" style="margin-top:18px;${say}"><span data-content>${others.length ? `${count(others.length, "clip is", "clips are")} from somebody else’s videos${mine ? `, and ${mine} from their own` : ""}.${found ? ` ${count(found, "original")} found.` : ""}${going ? ` ${going} being looked for.` : ""}` : ORIG_ALL_OWN}</span>${going && d.computer === "away" ? ` <span>${ORIG_AWAY}</span>` : ""}</div>
     ${left && d.computer === "none" ? `<div style="margin-top:8px;${say}">${ORIG_NO_COMPUTER}</div>` : left ? `<form method="post" action="/p/${p}/film/originals" style="margin:12px 0 0"><input type="hidden" name="do" value="look"><button type="submit" style="${strong}"><span data-content>${left === 1 ? "Look for the one left" : `Look for all ${left}`}</span></button></form><div style="margin-top:8px;max-width:640px;${small}">${ORIG_COST}</div>` : ""}`;
-  return `<div id="originals" style="max-width:860px;margin:0 auto"${going ? ' data-going="1"' : ""}>
+  return `<div id="originals" style="max-width:860px"${going ? ' data-going="1"' : ""}>
     <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${ORIG_HEAD}</h1>
     <p style="margin:10px 0 0;max-width:640px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${ORIG_SAYS}</p>

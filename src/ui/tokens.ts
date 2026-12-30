@@ -153,21 +153,13 @@ export const SIZE = {
 } as const;
 
 /**
- * The 960px width law. Every surface, no exceptions — this was fixed after
- * pages drifted to different widths in the previous build.
+ * The width law. One frame, for every page there is and the bar over it
+ * (decision 186). It was 960 for some and 1440 for the rest, because the room
+ * is three columns and 960 can't hold them; going from one to the other moved
+ * everything on the screen. A page never sets its own.
  */
 export const LAYOUT = {
-  width: "min(960px,100%)",
-  /*
-   * THE ROOM IS WIDER, and it is the shell that says so.
-   *
-   * One Take is three columns — direction at 360, the thing itself, the
-   * player at 300 — and 960 cannot hold them. The law is that a PAGE never
-   * declares its own width, not that every surface is 960: the shell decides,
-   * which is what stops six pages drifting to six measures. Every surface not
-   * yet rebuilt still gets `width` above.
-   */
-  room: "min(1440px,100%)",
+  width: "min(1440px,100%)",
   gutter: "clamp(24px,5vw,40px)",
   pagePad: "40px 0 96px",
 } as const;

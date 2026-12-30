@@ -4421,8 +4421,8 @@ async function checkStrings() {
 /* ── Layout law ────────────────────────────────────────────────────────── */
 {
   const shell = fs.readFileSync(path.join(ROOT, 'src/ui/shell.ts'), 'utf8');
-  const ok = shell.includes('LAYOUT.width') && TOKENS.includes('min(960px,100%)');
-  if (!ok) fail('layout', 'The 960px width law is not enforced in the shell.');
+  const ok = shell.includes('LAYOUT.width') && TOKENS.includes('width: "min(1440px,100%)"') && !/LAYOUT\.room/.test(shell);
+  if (!ok) fail('layout', 'The one width is not enforced in the shell.');
   else {
     // No page module may set its own PAGE width. `min-width:min(200px,100%)`
     // on a flex child is fine and appears throughout the prototype — what is
@@ -4449,7 +4449,7 @@ async function checkStrings() {
         return wide;
       });
     if (rogue.length) fail('layout', 'A page sets its own width. Every surface uses the shell column.', rogue.map((f) => path.relative(ROOT, f)).join('\n'));
-    else pass('layout', '960px law enforced in the shell; no page overrides it');
+    else pass('layout', 'one width for every page, set in the shell; no page overrides it');
   }
 }
 

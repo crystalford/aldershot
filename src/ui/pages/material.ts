@@ -320,7 +320,7 @@ const SCRIPT = `<script type="module">(() => {
 
 /** Start one: a name, and nothing else. */
 export function renderCollect(d: { title?: string; problem?: string | null } = {}): string {
-  return `<div style="max-width:560px;margin:0 auto">
+  return `<div style="max-width:560px">
     <h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Start collecting</h1>
     <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">For a film with no script yet. Put in clips, quotes, figures, photos, notes and questions as you find them, in any order. The script comes later, a part at a time.</div>
     ${d.problem ? `<div data-content role="alert" style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink}">${esc(d.problem)}</div>` : ""}

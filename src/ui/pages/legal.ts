@@ -81,7 +81,7 @@ export function renderLegal(which: LegalPage): string {
   a{color:${C.ink};text-decoration:underline;text-underline-offset:3px;text-decoration-color:${C.ink45}}
   a:hover{text-decoration-color:${C.ink}}
   a:focus-visible{outline:2px solid ${C.ink};outline-offset:3px;border-radius:2px}
-  .bar{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 clamp(16px,4vw,28px)}
+  .bar{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 max(clamp(16px,4vw,28px),calc((100vw - 1440px) / 2))}
   .bar a{text-decoration:none;font-weight:600}
   .mk{display:inline-flex;align-items:flex-end;gap:2.5px;margin-left:4px}
   .mk i{width:5.5px;height:11px;border-radius:2px;background:${C.ink}}

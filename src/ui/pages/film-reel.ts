@@ -80,7 +80,7 @@ export function renderReel(d: ReelPageData): string {
   const head = `<a href="${back}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the shot</a>
     <h1 data-content style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(reel.title)}</h1>
     <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}"><span data-content>Credit: ${esc(reel.credit)} · ${esc(reel.licence.split(" (")[0])}</span> · <a href="${esc(reel.url)}" rel="noreferrer" style="color:${C.ink70}">its page on the Internet Archive</a></div>`;
-  const wrap = (inner: string) => `<div style="max-width:1080px;margin:0 auto">${head}${inner}</div>`;
+  const wrap = (inner: string) => `<div style="max-width:1080px">${head}${inner}</div>`;
 
   if (at.state === "working")
     return wrap(`<div id="reel-wait" role="status" style="margin-top:26px;max-width:560px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface}">
