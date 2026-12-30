@@ -142,7 +142,8 @@ import { renderVoices } from "./ui/pages/film-voices.ts";
 import { askSearch, askVoice, cutOf, cutVoice, filmVoice, filmVoices, nameVoice, scoutVoices, voiceCredit, voiceLines, voiceSearch, voiceSub, wouldRun, VOICE_Q_MAX } from "./film-voices.ts";
 import { isLocId } from "./voices-loc.ts";
 import { filmVideos } from "./film-footage.ts";
-import { renderUsed, VIDEOS_SHOWN } from "./ui/pages/footage-films.ts";
+import { IN_FILMS, renderUsed, VIDEOS_SHOWN, type Words } from "./ui/pages/footage-films.ts";
+import { partPieces, partsOf, partsScript, PICKS_MOST } from "./footage-parts.ts";
 import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.ts";
 import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
@@ -1482,16 +1483,49 @@ const roomHandler = async (c: Ctx) => {
  * one surface that no crawl reached and no person could arrive at.
  */
 
-/** One video the films use: it plays, and where it is used is listed (src/ui/pages/footage-films.ts, decision 188). */
+/** What is known of what is said in one video, as passages. Only the home downloader reads them, so nobody without it is told of any. */
+async function wordsOf(c: Ctx, user: { id: string; is_owner?: number | boolean | null }, v: { url: string | null }): Promise<Words> {
+  const id = v.url ? youtubeId(v.url) : null;
+  if (!id || !mayFetch(user)) return { state: "never", passages: [] };
+  let passages: Passage[] = [];
+  const at = await saidSoFar(c.env.DB, user.id, [id], (video, lines) => { passages = passagesOf(lines, video); });
+  return { state: at.read.length ? "read" : at.silent.length ? "silent" : at.waiting.length ? "waiting" : at.failed.length ? "failed" : "not", passages };
+}
+/** One video the films use: it plays, where it is used is listed, and what is said in it can be read and clipped from (src/ui/pages/footage-films.ts, decisions 188 and 189). */
 app.get("/footage/used", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c), id = c.req.query("v") ?? "", v = (await filmVideos(c.env.DB, user.id)).find((x) => x.id === id);
   if (!v) return c.redirect("/footage?tab=films", 302);
-  const plans = new Map(await Promise.all(v.films.slice(0, 12).map(async (f) => [f.projectId, await getFilmPlan(c.env.DB, f.projectId).catch(() => null)] as const)));
-  return c.html(surface("archive", "Footage", `${v.title} — Aldershot`, renderUsed(v, (id, at) => {
-    const r = shotRef(at), s = r ? plans.get(id)?.sections.find((x) => x.id === r.section) : null, b = r && s?.blocks[r.i];
+  const [plans, words, projects] = await Promise.all([Promise.all(v.films.slice(0, 12).map(async (f) => [f.projectId, await getFilmPlan(c.env.DB, f.projectId).catch(() => null)] as const)).then((x) => new Map(x)), wordsOf(c, user, v), listProjects(c.env.DB, user.id)]);
+  /* The films it is in already come first: the likeliest place for more of it. */
+  const has = new Set(v.films.map((f) => f.projectId)), films = projects.filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" })).sort((a, b) => Number(has.has(b.id)) - Number(has.has(a.id)));
+  return c.html(surface("archive", "Footage", `${v.title} — Aldershot`, renderUsed(v, (pid, at) => {
+    const r = shotRef(at), s = r ? plans.get(pid)?.sections.find((x) => x.id === r.section) : null, b = r && s?.blocks[r.i];
     return s ? { section: s.title, words: (b && b.sound.text) || "" } : null;
-  }), user.email));
+  }, { words, films, says: c.req.query("kept") === "1" ? IN_FILMS.kept : "" }), user.email));
+});
+app.post("/footage/used", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), f = await c.req.parseBody({ all: true }), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "").slice(0, 400), v = (await filmVideos(c.env.DB, user.id)).find((x) => x.id === text("v"));
+  if (!v?.url) return c.redirect("/footage?tab=films", 303);
+  const db = c.env.DB, id = youtubeId(v.url), back = (more = ""): Response => c.redirect(`/footage/used?v=${encodeURIComponent(v.id)}${more}#said`, 303);
+  if (!id || !mayFetch(user)) return back();
+  if (text("do") === "read") {
+    if ((await fetcherStatus(db, user.id)).on && ["not", "failed"].includes((await wordsOf(c, user, v)).state)) await askLook(db, user.id, `${WHOLE_PILE}${v.films[0].projectId}`, "words", id);
+    return back();
+  }
+  const parts = partsOf((await wordsOf(c, user, v)).passages, ([] as unknown[]).concat(f.part ?? []).slice(0, PICKS_MOST).map(Number));
+  if (!parts.length) return back();
+  if (text("do") === "film") {
+    const film = await createFilmFromScript(db, user.id, { title: v.title.slice(0, 140), claim: "", script: partsScript(v, watchUrl(id), parts) });
+    await setTold(db, film, TOLD_FIRST);
+    return c.redirect(`/p/${film}/film`, 303);
+  }
+  const project = await getProject(db, text("film"), user.id);
+  if (!project) return back();
+  const have = await materialOf(db, project.id), fresh = partPieces(v, watchUrl(id), parts).filter((p) => !already(p, have));
+  if (fresh.length) await addPieces(db, project.id, user.id, fresh);
+  return back("&kept=1");
 });
 
 app.get("/footage", async (c) => {
