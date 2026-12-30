@@ -2774,7 +2774,7 @@ async function voiceLine(body, res) {
       clean = VOICE_PLAIN;
       lufs = await measured().catch((e2) => (notes.push(`measuring plainly: ${e2.message}`), null));
     }
-    const made = () => run(["-i", raw, "-af", voiceFilter(gainFor(lufs), ask.seconds, clean), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]);
+    const made = () => run(["-i", raw, "-af", voiceFilter(gainFor(lufs), ask.seconds, clean, ask.fade), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]);
     try {
       await made();
     } catch (e) {

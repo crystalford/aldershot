@@ -59,15 +59,16 @@ export function loudnessIn(log) {
 export const gainFor = (lufs) => (lufs === null ? 0 : Math.max(-VOICE_GAIN_MOST, Math.min(VOICE_GAIN_MOST, VOICE_LUFS - lufs)));
 
 /** The one pass that makes it: cleaned, moved by one amount, held under the peak, faded over the quiet at its ends. */
-export function voiceFilter(gain, seconds, clean = VOICE_CLEAN) {
-  const fadeOut = Math.min(0.3, seconds / 4), fadeIn = Math.min(0.12, seconds / 4);
+export function voiceFilter(gain, seconds, clean = VOICE_CLEAN, /** Shorter ones, for a line cut close to its words (src/film-lift.ts). */ fade = { in: 0.12, out: 0.3 }) {
+  const fadeOut = Math.min(fade.out, seconds / 4), fadeIn = Math.min(fade.in, seconds / 4);
   return `${clean},volume=${gain.toFixed(2)}dB,alimiter=limit=0.8:level=false:attack=3:release=120,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${(seconds - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)}`;
 }
 
+const softness = (f) => (f && [f.in, f.out].every((n) => Number.isFinite(n) && n >= 0.005 && n <= 1) ? { in: f.in, out: f.out } : null);
 /** Whether what was asked for is a stretch of a recording. */
 export function voiceAsk(body) {
   const from = Number(body.from), to = Number(body.to);
-  return Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.3 && to - from <= VOICE_MOST_S ? { from, seconds: to - from } : null;
+  return Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.3 && to - from <= VOICE_MOST_S ? { from, seconds: to - from, ...(softness(body.fade) ? { fade: softness(body.fade) } : {}) } : null;
 }
 
 /**

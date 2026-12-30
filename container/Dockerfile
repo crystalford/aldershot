@@ -171,4 +171,11 @@ COPY models/ models/
 RUN /opt/venv/bin/python -c "import cutout, facemap, pointmap; facemap.detector(); facemap.Marks(); cutout.net()"
 COPY render.mjs .
 EXPOSE 8080
+# The programs that do the work, each behind steady.sh under its own name, so an
+# ask to stop reaches only render.mjs, which waits for them (leave.mjs).
+COPY steady.sh /opt/steady/steady.sh
+RUN chmod +x /opt/steady/steady.sh \
+  && for b in ffmpeg ffprobe rsvg-convert python; do ln -s steady.sh /opt/steady/$b; done \
+  && /opt/steady/ffmpeg -version > /dev/null && /opt/steady/ffprobe -version > /dev/null && /opt/steady/rsvg-convert --version > /dev/null && /opt/steady/python -c "import torch"
+ENV PATH="/opt/steady:${PATH}" ALIGN_PYTHON=/opt/steady/python DEPTH_PYTHON=/opt/steady/python FACES_PYTHON=/opt/steady/python
 CMD ["node", "render.mjs"]

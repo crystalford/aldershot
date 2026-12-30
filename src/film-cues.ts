@@ -28,7 +28,8 @@ import { CROSS_CUE, type CrossKind } from "./film-cross.ts";
 import { postAt } from "./film-post-at.ts";
 import { isToldCue, toldIn, toldSaid, type Told } from "./film-told.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
-import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them } from "./film-over.ts";
+import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them, VOICE_LONGEST_S, type OverVoice } from "./film-over.ts";
+import { ownFootage } from "./own-footage-link.ts";
 import { readLink } from "./film-crew.ts";
 import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
@@ -56,7 +57,7 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note", "voice"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|words that move|through the eye|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
@@ -110,6 +111,24 @@ const clock = (t: string): number => t.split(":").reduce((n, p) => n * 60 + Numb
 
 /** What a clip with nothing said of it is called: the place it is from. Never kept as what somebody said is seen. */
 export const hostOf = (url: string): string => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+/** "[voice: me, Aug 19 | https://aldershot.io/sources/… | 3:18-3:24]": which of the person's videos a line was said in (src/film-lift.ts). Or what is wrong with it. */
+function voiceIn(body: string): OverVoice | string {
+  let url = "", at: RegExpExecArray | null = null, exact = false;
+  const what: string[] = [];
+  for (const p of body.split("|").map((x) => x.trim()).filter(Boolean)) {
+    if (/^https?:\/\//i.test(p)) { if (url) return "has two links in it. A line is said in one video."; url = p; }
+    else if (TIME.test(p)) at = TIME.exec(p);
+    else if (EXACT.test(p)) exact = true;
+    else what.push(p);
+  }
+  if (!url || !ownFootage(url)) return "needs the address of a video on your Footage page, like https://aldershot.io/sources/… Open the video there and copy the address.";
+  if (!at?.[2]) return "needs when it starts and ends in that video, like 3:18-3:24.";
+  const atS = clock(at[1]), tillS = clock(at[2]);
+  if (tillS <= atS) return "ends before it starts.";
+  if (tillS - atS > VOICE_LONGEST_S) return `is longer than one line can be. Keep it under ${VOICE_LONGEST_S} seconds, and give the rest a line of its own.`;
+  return { url, atS, tillS, ...(exact ? { exact: true as const } : {}), ...(what.length ? { what: what.join(", ").slice(0, 120) } : {}) };
+}
+
 /** One cue, read, or a sentence saying why it can't be. Null when it isn't one: a [check: …] is the script's own mark. */
 function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true; then?: true }) | { problem: string } | null {
   const word = name.toLowerCase().trim();
@@ -321,6 +340,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else if (say) has.note = both;
         continue;
       }
+      if (over === "voice") {
+        const v = voiceIn(m[2]);
+        if (typeof v === "string") problems.push(`${short} ${v}`);
+        else if (has.voice) problems.push("One line has more than one [voice: …]. Give each its own words.");
+        else has.voice = v;
+        continue;
+      }
       if (over === "outline" || over === "lift") {
         const them = themIn(over, m[2]);
         if (typeof them === "string") problems.push(`${short} ${them}`);
@@ -503,6 +529,7 @@ Rules:
 - To race through a long stretch of time on a clock and stop on the moment, write [speed ramp: five months] under the line, with | from 2023-11-14 after it to run it on a calendar from that day. For a line where the wait is the point. It goes over a photo or a drawing, never over a clip.
 - To cut quickly through several clips or photos on a beat, put them under one line as a clip and [then: …], and write [montage] under them. It can also be on the music, counting down, torn or with beeps: [montage: on the music | counting down].
 - To have the film end by running back into its first frame, for something that plays over and over, write [loop the film] on a line of its own at the top.
+- To have a line in my own voice out of one video of mine while the picture shows others, write the words exactly as I say them, and under them [voice: me, Aug 19 | https://aldershot.io/sources/… | 3:18-3:24], then the pictures as usual: a clip and [then: …]. It takes the address of a video on my Footage and the times I say it at, to about the second. It is cut on my first and last word, cleaned up and set to one level with my other lines, and none of the footage under it is heard. Add | exact to use the times as they are.
 - To leave me a note about a shot, write [note: The date here is a guess, check it] under it. I see it on the shot's page and in the storyboard, and it is never on the film. Any note already there is mine: keep it, and do what it asks if it asks for something.
 - To show something posted on X, write [post: https://x.com/name/status/123] under the line, with its real address. Who wrote it, what they wrote and the day are read from the post. Never write out a post's words yourself, and never give an address you haven't got.
 - To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, at the moment it comes up, and for a ring a third number for how wide: it stays with that too, and goes when that goes out of sight. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a film, and only where a viewer would miss it.

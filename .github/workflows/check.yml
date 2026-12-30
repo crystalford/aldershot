@@ -474,6 +474,13 @@ jobs:
           done
           echo "it built and never answered:"; docker logs render; exit 1
 
+      # And what is being made when the machine is asked to stop is finished
+      # (container/steady.sh): every program in it is asked at once.
+      - name: A film being made outlives the ask to stop
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh aldershot-render -c 'ffmpeg -nostdin -v error -f lavfi -i testsrc2=s=1280x720:d=6 -c:v libx264 -preset slow /tmp/a.mp4 & P=$!; sleep 1; kill -TERM $P; wait $P && [ "$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/a.mp4)" = "6.000000" ]'
+
       # And it reads how deep a picture is. The model is fetched and checked
       # when the image is built, and nothing else in CI has it or the runtime
       # that runs it: the main job drives render.mjs as a plain node process,

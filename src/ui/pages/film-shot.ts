@@ -110,6 +110,7 @@ export const SHAPE_TEXT: Record<Shape, { name: string; line: string }> = {
  * (src/depth-move.ts), which the canvas doesn't draw and are named as people
  * who shoot name them.
  */
+export const LIFT_FROM = "The voice is from a video of yours:";
 export const MOVE_TEXT: Record<CameraMove, string> = { in: "Slow push in", left: "Drift left", right: "Drift right", punch: "Punch in to a detail", still: "Still", parallax: "Parallax", rack: "Rack focus", read: "Read it", reveal: "Pull back from a detail", table: "On a table, lit" };
 
 /** Each way as it reads after "Aldershot recommends". */
@@ -178,6 +179,8 @@ export interface ShotPageData {
   /** The film has more shots than this one, so it can be taken out; a shot that has just been, by the script it was in; and why one couldn't be. */
   outs?: { can: boolean; was?: string; why?: string };
   /** What is over its picture (src/film-over.ts). */
+  /** Its voice is out of one of their videos (src/film-lift.ts): which part, and why there is none yet when there isn't. */
+  lift?: { href: string; says: string; why?: string };
   over?: OverOf;
   /** What is on the person's shelf (src/shelf.ts), and how keeping this shot went. */
   shelf?: { list: Kept[]; kept?: boolean; problem?: string };
@@ -1677,6 +1680,7 @@ export function renderShot(d: ShotPageData): string {
       missing || !waysBlocks.trim() ? "" : `<details data-other${waysBusy ? " open" : ""}><summary><span>${OTHER_PICTURE}</span></summary>${waysBlocks}</details>`
     }
     ${shotNote(d.projectId, at, b.own?.over?.note ?? "", field, button)}
+    ${d.lift ? `<div style="margin:14px 0;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${d.lift.why ? `<div data-content role="alert" style="margin-bottom:4px;color:${C.ink}">${esc(d.lift.why)}</div>` : ""}<span>${LIFT_FROM}</span> <a data-content href="${esc(d.lift.href)}" style="color:${C.ink}">${esc(d.lift.says)}</a></div>` : ""}
     ${d.over ? `<details data-over${d.over.problem || !noOver(d.over.over) || d.over.heard?.linger ? " open" : ""}><summary><span>${OVER_HEAD}</span></summary>${overBlock(d.projectId, at, d.over)}</details>` : ""}
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${takeOut(d.projectId, at, d.outs)}

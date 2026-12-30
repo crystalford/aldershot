@@ -30,7 +30,7 @@
  */
 import { OVER_SAYS } from "./film-over.ts";
 import { toldSays } from "./film-told.ts";
-import { askCheck, checkSeen, type CheckAsk } from "./film-check.ts";
+import { askCheck, checkSeen } from "./film-check.ts";
 import { askX, postsToRead, readPosts, type AskPost } from "./film-posts.ts";
 import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
@@ -51,6 +51,8 @@ import { tenths } from "./film-cues.ts";
 import { askLook, watchUrl, WHOLE_PILE, type Result } from "./home-look.ts";
 import type { PictureFinding } from "./film-picture-lints.ts";
 import { clock, numbered, seeFilm, seeShot, type Tile } from "./film-see.ts";
+import type { JobMessage } from "./queue.ts";
+import { askLifts, liftsWrong } from "./film-lift.ts";
 import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
 import { getUserById } from "./user.ts";
 import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms, MUSIC_SAYS, type FilmNow } from "./film-store.ts";
@@ -181,7 +183,7 @@ export function swapSays(s: SwapSeen): string {
 
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: CheckAsk | NamesAsk) => Promise<void>) | null = null): McpServer {
+export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: JobMessage) => Promise<void>) | null = null): McpServer {
   const link = (id: string) => `${origin}/p/${id}/film`;
   const film = async (a: Record<string, unknown>) => {
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
@@ -199,7 +201,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
   const fetching = async (id: string): Promise<string> => {
     try {
       const posts = await postsFor(id), clips = await askForClips(db, await getUserById(db, userId), id);
-      return posts ? `${posts}${clips ? `\n${clips}` : ""}` : clips;
+      const plan = make ? await getFilmPlan(db, id) : null, lifts = plan ? await askLifts(db, make!, userId, id, await filmNow(db, id, plan)) : null;
+      return [posts, clips, lifts?.sent ? "The voices it takes from their own videos are being taken out now, a few seconds a line. check_film says if the words of one weren't there." : ""].filter(Boolean).join("\n");
     } catch (e) {
       console.error("[connect] the film's clips weren't asked for", e);
       return "";
@@ -265,8 +268,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (got === "many") return no("That is as many copies as can be made in a day. look_at_film still shows what each shot has on it, and the film's own page plays it.");
       const { check: c, is } = got;
       if (c.state === "making") return say(`${got.missed ? `The last copy didn't finish: ${got.missed} Another is being tried; if it stops too, tell them that and leave it. ` : ""}A small copy of the film is being made${c.pct ? `, ${c.pct}% done` : ""}${c.of !== is && c.pct ? ". It is of the film before the last change; the next one will have it" : ""}. It takes about ${count(Math.max(1, Math.round(now.film.totalS / 150)), "minute")}. Call this again then.`);
-      const s = checkSeen(now, c, Number(a.from_shot) || 1), wrong = s.heard;
-      return shown([`Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, and no clip has somebody else's cuts in it.", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is and when the picture changes. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
+      const s = checkSeen(now, c, Number(a.from_shot) || 1), wrong = s.heard, none = await liftsWrong(db, f.project.id, now.film), at = numbered(now);
+      return shown([`Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, ...(none.length ? [none.map((l) => `Shot ${at.find((x) => x.section === l.ref.section && x.i === l.ref.i)?.n}: ${l.why}`).join("\n")] : []), wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, and no clip has somebody else's cuts in it.", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is and when the picture changes. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
     },
     async look_at_shot(a) {
       const f = await film(a);
