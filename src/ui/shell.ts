@@ -40,7 +40,7 @@ export function esc(s: unknown): string {
  * project is the only navigation there is, and this is the control for it.
  *
  * The three bars carry a colour from MARK_PALETTE, one per visit, stepped on
- * hover. The server paints the first of the four and client.ts corrects it
+ * hover. The server paints the first of them and client.ts corrects it
  * to wherever this browser's cycle had got to.
  */
 function wordmark(): string {
@@ -722,10 +722,10 @@ p,div{text-wrap:pretty}
 .tl-voice{position:relative;height:44px}
 .tl-v{position:absolute;top:0;bottom:0;box-sizing:border-box;display:flex;align-items:center;gap:5px;padding:0 6px;border-radius:7px;overflow:hidden;border-left:1.5px solid #101013;border-right:1.5px solid #101013}
 .tl-v .sb-strip{max-width:none}
-.tl-v[data-kind=line]{background:rgba(224,106,106,0.07);box-shadow:inset 0 0 0 1.5px rgba(224,106,106,0.6);color:rgba(224,106,106,0.9)}
-.tl-v[data-kind=line]::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#E06A6A}
-.tl-v[data-kind=recorded]{background:rgba(94,201,143,0.14);color:#5EC98F}
-.tl-v[data-kind=clip],.tl-v[data-kind=recording]{background:rgba(94,184,201,0.1);box-shadow:inset 0 0 0 1.5px rgba(94,184,201,0.3);color:#5EB8C9}
+.tl-v[data-kind=line]{background:rgba(245,70,81,0.08);box-shadow:inset 0 0 0 1.5px rgba(245,70,81,0.6);color:rgba(245,70,81,0.9)}
+.tl-v[data-kind=line]::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#F54651}
+.tl-v[data-kind=recorded]{background:rgba(79,153,249,0.14);color:#4F99F9}
+.tl-v[data-kind=clip],.tl-v[data-kind=recording]{background:rgba(60,222,147,0.1);color:#3CDE93}
 .tl-v.is-now{outline:2px solid #ECECF1;outline-offset:-2px}
 .tl-head{position:absolute;top:16px;bottom:0;left:0;width:2px;margin-left:-1px;border-radius:1px;background:#ECECF1;pointer-events:none;z-index:3}
 .tl-head::before{content:"";position:absolute;left:-5px;top:-4px;width:12px;height:12px;border-radius:3px 3px 6px 6px;background:#ECECF1}
@@ -741,7 +741,7 @@ p,div{text-wrap:pretty}
 .tl-pull{position:absolute;top:0;bottom:0;z-index:4;pointer-events:none}
 .tl-pull[hidden]{display:none}
 .tl-pull button{position:absolute;top:0;bottom:0;width:22px;margin:0 0 0 -11px;padding:0;border:none;background:none;cursor:ew-resize;pointer-events:auto;touch-action:none}
-.tl-pull button::before{content:"";position:absolute;left:7px;width:8px;top:0;bottom:0;border-radius:4px;background:#8FB4FF}
+.tl-pull button::before{content:"";position:absolute;left:7px;width:8px;top:0;bottom:0;border-radius:4px;background:#ECECF1}
 .tl-pull button::after{content:"";position:absolute;left:10px;width:2px;top:50%;height:18px;margin-top:-9px;border-radius:1px;background:#101013}
 .tl-pull button[data-edge=join]::before{left:9.5px;width:3px}
 .tl-pull button[data-edge=join]::after{left:5px;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#8FB4FF}

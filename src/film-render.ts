@@ -51,6 +51,7 @@ import { shotCues } from "./film-captions.ts";
 import { isLong, lookIn, madeIt, startMaking, type LongAsk, type Making, type MakingWho, type PartAsk } from "./film-long.ts";
 import { filmParts, pictureAt } from "./film-parts.ts";
 import { PICKED } from "./film-cutout.ts";
+import { crossFrames, type CrossFrame } from "./film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
@@ -322,6 +323,10 @@ export interface FilmCut {
    */
   /** Its picture runs back at its end, from one second of its file to another (src/film-player.ts, runBack). */
   rewind?: { at: number; from: number; to: number };
+  /** The frames of it that go across a cut, each moved as the page moves it (src/film-cross.ts, container/crosses.py); and whether the start of the next part is behind them. */
+  cross?: { frames: Array<CrossFrame & { n: number }>; next?: true };
+  /** Not in what is made: the start of the shot after the last one, which is seen inside its eye (src/film-parts.ts, planOf). */
+  peek?: true;
   /** Its first frames play over before it goes on (src/film-stutter.ts): how many, and how many times. */
   stutter?: { frames: number; plays: number };
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
@@ -499,6 +504,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.hold ? { hold: true as const } : {}), ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.rewind && clipKey ? { rewind: s.rewind } : {}),
+      ...(s.leave || s.enter ? { cross: { frames: crossFrames(s.dur, s.leave, s.enter), ...(s.leave?.as === "eye" ? { next: true as const } : {}) } } : {}),
       ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
       ...(s.count || s.notes?.some((n) => !n.behind) ? { notes: [...(s.notes ?? []).filter((n) => !n.behind), ...(s.count ?? [])].map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
@@ -730,12 +736,17 @@ export function sectionShots(shots: PlayShot[], section: string): PlayShot[] {
   return mine.map((s) => ({ ...s, startS: Math.round((s.startS - t) * 1000) / 1000 }));
 }
 
+/** The film's plan with its pictures left by their place in storage (src/film-parts.ts, pictureAt), for whatever makes only some of it. */
+export async function planByPlace(env: Pick<Env, "DB">, projectId: string, now: FilmNow, shots: PlayShot[]): Promise<FilmRenderPlan> {
+  const paths = new Set(shots.flatMap((s) => [s.scene ? null : s.depth, ...(s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])])]).filter((p): p is string => Boolean(p)));
+  return await planNow(env, projectId, now, shots, Object.fromEntries([...paths].map((p) => [p, pictureAt(p)])));
+}
+
 /** The film written down to be made in parts, or one section of it (src/film-long.ts). Its pictures are left by their place in storage, and put in as each part is made. */
 export async function startLong(env: Env, who: MakingWho, now: FilmNow, shots: PlayShot[], section: string | null, over: { format?: FilmRenderPlan["format"]; hear?: true } = {}): Promise<{ problem: string } | Making> {
   const parts = filmParts(shots).filter((p) => section === null || p.section === section);
   if (!parts.length) return { problem: "That section isn't in the film any more." };
-  const paths = new Set(shots.flatMap((s) => [s.scene ? null : s.depth, ...(s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])])]).filter((p): p is string => Boolean(p)));
-  const plan = await planNow(env, who.projectId, now, shots, Object.fromEntries([...paths].map((p) => [p, pictureAt(p)])));
+  const plan = await planByPlace(env, who.projectId, now, shots);
   return await startMaking(env, who, plan, parts, over);
 }
 

@@ -8,9 +8,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
 import { createFilmFromScript, filmFrom, getFilmPlan } from "../src/film-store.ts";
 import { ADD_CLIP, ADD_PICTURE, IN_CLIP, isLens, renderFilm, voiceStrip } from "../src/ui/pages/film.ts";
 import { NEXT_LINE, NEXT_RECORDED, PX_PER_S, RECORD_AGAIN, RECORD_LINE, TIME_PICTURE, TIME_VOICE, framesFor, rulerOf, timeSide, timeTracks } from "../src/ui/pages/film-timeline.ts";
+import { HUE } from "../src/ui/tokens.ts";
 import { OPENING_SAMPLE } from "../src/sample-scene2.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -116,7 +118,7 @@ test("beside the player: the shot that is on as its line, with the press that re
   const some = structuredClone(film);
   some.sections[0].blocks[4].sound.status = "rec";
   const after = panelsIn(timeSide("p1", some, false, "s1:0"));
-  assert.ok(after[4].html.includes(voiceStrip(blocks[4].sound.text, true)) && after[4].html.includes("color:#5EC98F") && !after[4].html.includes(RECORD_LINE));
+  assert.ok(after[4].html.includes(voiceStrip(blocks[4].sound.text, true)) && after[4].html.includes("color:#4F99F9") && !after[4].html.includes(RECORD_LINE));
   assert.match(after[4].html, new RegExp(`<a data-record href="/p/p1/film/booth\\?line=s1%3A4"[^>]*>${RECORD_AGAIN}</a>`));
   assert.ok(after[3].html.includes(`${NEXT_RECORDED}<div data-content`));
   assert.ok(after[4].html.includes(">Line 2 of "), "a recorded line is still the line it is");
@@ -178,4 +180,13 @@ test("how many frames a stretch of the strip gets: enough to fill it at a frame'
   /* A long film's seconds are never narrower than the least a second gets, so its frames are counted at that. */
   assert.equal(framesFor(60, 3600), Math.ceil((60 * PX_PER_S) / 139) + 1);
   assert.equal(framesFor(100000, 100000), 14);
+});
+
+test("each stretch of sound is coloured by what it is: your voice, somebody else's, or a line still to record; which one is on is white", () => {
+  const css = readFileSync("src/ui/shell.ts", "utf8"), of = (kind: string): string => css.match(new RegExp(`\\n[^\\n]*\\.tl-v\\[data-kind=${kind}\\][^{\\n]*\\{([^}]*)\\}`))?.[1] ?? "";
+  const colour = (kind: string): string => of(kind).match(/(?:^|;)color:([^;]+)/)?.[1] ?? "";
+  assert.deepEqual([colour("recorded"), colour("clip"), colour("recording")], [HUE.voice, HUE.sound, HUE.sound]);
+  const n = (h: string): string => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",");
+  assert.ok(colour("line").startsWith(`rgba(${n(HUE.red)},`));
+  for (const s of [".tl-v.is-now{outline:2px solid ", ".tl-pull button::before{"]) assert.match(css.slice(css.indexOf(s), css.indexOf("}", css.indexOf(s))), /#ECECF1/, s);
 });

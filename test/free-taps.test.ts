@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { brakeFor, capFor, capVerdict, CHARGE_MULTIPLE, DEFAULT_CAP_USD, DEFAULT_LIMIT_USD, FREE_CAP_USD, FREE_NO_GEN, isFree, limitFor, limitVerdict, setLimit, standingOf, underAsk, underCap, underLimit } from "../src/spend.ts";
+import { brakeFor, capFor, capVerdict, CHARGE_MULTIPLE, DEFAULT_CAP_USD, DEFAULT_LIMIT_USD, FREE_CAP_USD, FREE_FULL, FREE_NO_GEN, FREE_TOGETHER_USD, freeTogether, isFree, limitFor, limitVerdict, setLimit, standingOf, underAsk, underCap, underLimit } from "../src/spend.ts";
 import { PAID } from "../src/plans.ts";
 import { d1QuotaStore, QuotaExhausted, QuotaLedger, quotaDay, type Quota, type QuotaStore } from "../src/scout-adapters.ts";
 import { YOUTUBE_QUOTA } from "../src/scout-youtube.ts";
@@ -68,7 +68,35 @@ test("ACCEPTANCE: a free account's work stops when it has cost us a dollar, the 
   /* What the paying account's refusal says is untouched. */
   assert.match(capVerdict({ spentUsd: 500, capUsd: 400 }).says, /as far as your monthly limit lets it go\. Nothing else will run until you raise it in Settings\.$/);
   assert.match(capVerdict({ spentUsd: 500, capUsd: 400, free: false }).says, /raise it in Settings/);
-  assert.equal(src("src/queue.ts").match(/const cap = await underCap\(env\.DB, msg\.userId\);\s*if \(!cap\.allowed\) \{\s*await failJob\(env\.DB, msg\.jobId, cap\.says\);\s*return;/)?.length, 1, "and it is the dispatcher that asks, in front of every job");
+  assert.equal(src("src/queue.ts").match(/const cap = await underCap\(env\.DB, msg\.userId, Date\.now\(\), payFirst\(env\)\);\s*if \(!cap\.allowed\) \{\s*await failJob\(env\.DB, msg\.jobId, cap\.says\);\s*return;/)?.length, 1, "and it is the dispatcher that asks, in front of every job");
+});
+
+test("ACCEPTANCE: every free account together stops at five dollars, so a crowd trying it is never a bill; nobody who pays is stopped by it or counted in it, nor the owner", async () => {
+  const { raw, db, ran, called } = accounts();
+  assert.equal(FREE_TOGETHER_USD, 5);
+  const add = raw.prepare("INSERT INTO v2_users (id, email, plan, is_owner, created_at) VALUES (?, ?, ?, 0, 1)");
+  /* Everybody who isn't free, spending far past it: none of it is Free's. */
+  for (const p of [...PAID, "pro"]) { add.run(`on-${p}`, `${p}@example.invalid`, p); ran(`on-${p}`, "render", 50); called(`on-${p}`, 50, "us"); }
+  ran("owner", "render", 90); called("owner", 90, "us");
+  assert.equal(await freeTogether(db, NOW), 0);
+  /* Six people who spent nearly their own dollar, one on no plan at all, and one whose account is gone. */
+  add.run("lapsed", "l@example.invalid", "");
+  for (const who of ["lapsed", "gone"]) ran(who, "render", 0.9);
+  for (let i = 0; i < 3; i++) { add.run(`f${i}`, `f${i}@example.invalid`, "free"); ran(`f${i}`, "render", 0.9); }
+  called("f0", 60, "user");
+  /* The platform's own hourly check of the judge is nobody's (src/canary.ts). */
+  raw.prepare("INSERT INTO model_calls (id, user_id, work, model, provider, paid_by, unit_prices, cost_usd, at) VALUES ('canary', NULL, 'judge', 'm', 'workers-ai', 'us', '{}', 30, ?)").run(NOW);
+  ran("f1", "render", 9, Date.UTC(2026, 10, 30));
+  assert.equal(Math.round((await freeTogether(db, NOW)) * 100), 450, "last month's, and a call on their own key, are not in it");
+  assert.equal((await underCap(db, "free", NOW)).allowed, true);
+  called("f2", 0.5, "us");
+  const v = await underCap(db, "free", NOW);
+  assert.deepEqual([v.allowed, v.says, v.spentUsd], [false, FREE_FULL, 0], "somebody who has spent nothing is told it is everybody's, not theirs");
+  assert.ok(!/raise|Settings/.test(FREE_FULL) && FREE_FULL.includes("the 1st"));
+  assert.deepEqual([(await underAsk(db, "free", NOW)).allowed, (await underAsk(db, "free", NOW)).says], [false, FREE_FULL], "and a call made in the request asks the same question");
+  for (const who of ["paid", "owner", "on-pro"]) assert.equal((await underCap(db, who, NOW)).allowed, true, who);
+  assert.match((ran("f0", "render", 0.2), await underCap(db, "f0", NOW)).says, /^Free includes \$1\.00/, "past their own dollar, that is the reason given");
+  assert.equal((await underCap(db, "free", Date.UTC(2027, 0, 1))).allowed, true, "and a new month opens it");
 });
 
 test("nothing is generated on our account for a free account: the limit refuses whatever it is set to, and says what does work", async () => {
@@ -100,7 +128,7 @@ test("a model call asked for in the request is the brake's question for a free a
   ran("paid", "tts", DEFAULT_LIMIT_USD / CHARGE_MULTIPLE);
   assert.match((await underAsk(db, "paid", NOW)).says, /raise it in Settings/);
   const index = src("src/index.ts");
-  assert.equal((index.match(/const limit = await underAsk\(c\.env\.DB, user\.id\);/g) ?? []).length, 2, "drafting a script and writing a line");
+  assert.equal((index.match(/const limit = await underAsk\(c\.env\.DB, user\.id, Date\.now\(\), payFirst\(c\.env\)\);/g) ?? []).length, 2, "drafting a script and writing a line");
 });
 
 test("Settings says it: no limit to set on a free account, and what its work has cost to run against the dollar", () => {

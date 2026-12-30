@@ -28,7 +28,7 @@ export function overAt(now: FilmNow, ref: Ref, problem?: string, shot?: PlayShot
   if (!b) return undefined;
   const heard = Boolean(clip && !isPhoto(clip) && clip.ownSound && b.sound.mode === "sync");
   const c = shot?.look === "clip" ? shot.clip : null, v = c?.view;
-  return { ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...((k) => (k ? { carry: k } : {}))(mayCarry(now, ref)), ...(now.wide.count ? { counts: { label: now.wide.count, ...(shot?.count?.length ? { n: shot.count.at(-1)!.n } : {}) } } : {}), ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
+  return { ...(now.film.sections.find((x) => x.blocks.length)?.id === ref.section && ref.i === 0 ? { first: true as const } : {}), ...(shot?.crossWhy ? { crossWhy: shot.crossWhy } : {}), ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...((k) => (k ? { carry: k } : {}))(mayCarry(now, ref)), ...(now.wide.count ? { counts: { label: now.wide.count, ...(shot?.count?.length ? { n: shot.count.at(-1)!.n } : {}) } } : {}), ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
 }
 
 /** One press. Null when it was done, or which problem it had. */
@@ -60,7 +60,9 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       return m ? put({ ...had, marks: [...marks, m] }) : null;
     }
     case "note": { const { note: _n, ...rest } = had, note = ask.text.slice(0, NOTE_LETTERS); return note === (had.note ?? "") ? null : put(note ? { ...rest, note } : rest); }
-    case "sweep": case "sweep-off": { const { sweep: _s, ...rest } = had; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
+    case "sweep": case "sweep-off": { const { sweep: _s, ...more } = had, { cross: _c, ...plain } = more, rest = ask.does === "sweep" ? plain : more; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
+    /* One way across a cut: light over a picture that is moving is neither. */
+    case "whip": case "eye": case "cross-off": { const { cross: _c, ...more } = had, { sweep: _s, ...plain } = more; return put(ask.does === "cross-off" ? more : { ...plain, cross: ask.does }); }
     case "stutter": case "stutter-off": { const { stutter: _s, ...rest } = had; return put(ask.does === "stutter" ? { ...rest, stutter: true } : rest); }
     case "colour": case "colour-off": { const { colour: _c, ...rest } = had; return put(ask.does === "colour" ? { ...rest, colour: true } : rest); }
     case "outline": case "lift": case "them-off": { const { them: _t, ...rest } = had; return put(ask.does === "them-off" ? rest : { ...rest, them: { as: ask.does, ...(ask.on ? { on: ask.on } : {}) } }); }

@@ -1,0 +1,110 @@
+/**
+ * ONE BALANCE, ADDED TO BEFORE ANYTHING RUNS (decision 178).
+ *
+ * The owner, 29 Dec: free accounts "can run up the costs", and "people who
+ * want to pay to use it instead of all the fuss". So making a film starts
+ * with adding money, everything it uses comes out of that, and at nothing it
+ * stops. There is no bill to come later, because there is nothing to bill.
+ *
+ * NOTHING IS KEPT TWICE. What came in is `money_in`, a row each time. What
+ * went out is what the ledgers already say the work cost (src/usage.ts,
+ * src/call-ledger.ts), at the multiples below, from the first day there was a
+ * balance. A stored running total is a second answer to "how much is left",
+ * and the day the two differ nobody can say which is right.
+ *
+ * A CALL ON THE PERSON'S OWN CLAUDE IS NOT IN IT. That is the whole of the
+ * cheaper way to use this: same balance, no Claude taken from it.
+ *
+ * SWITCHED OFF until `PAY_FIRST` is "on": no way to add, and Free as it was.
+ */
+import { PAID } from "./plans.ts";
+import { PRICES } from "./usage.ts";
+import { ulid } from "./id.ts";
+
+/**
+ * What a person is charged for what it cost us. To be set again once one real
+ * film has been measured from end to end: these are from list prices.
+ */
+export const MACHINE_TIMES = 3;
+export const CLAUDE_TIMES = 2;
+
+/** What can be added at once. The least is what a card's own fee leaves worth taking. */
+export const ADDS = [15, 40, 100] as const;
+export type Add = (typeof ADDS)[number];
+export const isAdd = (n: unknown): n is Add => (ADDS as readonly unknown[]).includes(n);
+
+export const payFirst = (env: { PAY_FIRST?: string }): boolean => env.PAY_FIRST === "on";
+
+export interface Balance {
+  addedUsd: number;
+  usedUsd: number;
+  /** Never below nothing: the job that was running when it ran out is on us. */
+  leftUsd: number;
+}
+
+export const NOTHING_YET = "Add money in Settings to start. Nothing runs, and nothing is taken, until you do.";
+export const NOTHING_LEFT = "Your balance is used up, so nothing new will run. Add money in Settings and this can start again. Everything you’ve made is still here.";
+
+export async function balanceOf(db: D1Database, userId: string): Promise<Balance> {
+  const added = await db.prepare("SELECT SUM(usd) AS usd, MIN(at) AS since FROM money_in WHERE user_id = ?").bind(userId).first<{ usd: number | null; since: number | null }>();
+  if (!added?.since) return { addedUsd: 0, usedUsd: 0, leftUsd: 0 };
+  const [jobs, calls] = await Promise.all([
+    db.prepare("SELECT SUM(cost_usd) AS usd FROM usage_events WHERE user_id = ? AND created_at >= ?").bind(userId, added.since).first<{ usd: number | null }>(),
+    db.prepare("SELECT SUM(cost_usd * CASE provider WHEN 'anthropic' THEN ? ELSE ? END) AS usd FROM model_calls WHERE user_id = ? AND at >= ? AND paid_by = 'us'").bind(CLAUDE_TIMES, MACHINE_TIMES, userId, added.since).first<{ usd: number | null }>(),
+  ]);
+  const addedUsd = added.usd ?? 0, usedUsd = (jobs?.usd ?? 0) * MACHINE_TIMES + (calls?.usd ?? 0);
+  return { addedUsd, usedUsd, leftUsd: Math.max(0, addedUsd - usedUsd) };
+}
+
+/**
+ * Money that has arrived. `ref` is what paid it, and one payment is one row
+ * however many times Stripe tells us about it: a webhook is delivered again
+ * whenever our answer was slow. An account on a plan it pays for stays on it.
+ */
+export async function addMoney(db: D1Database, m: { userId: string; usd: number; ref: string; at?: number }): Promise<boolean> {
+  if (!Number.isFinite(m.usd) || m.usd <= 0) return false;
+  const put = await db.prepare("INSERT OR IGNORE INTO money_in (id, user_id, usd, ref, at) VALUES (?, ?, ?, ?, ?)").bind(ulid(), m.userId, m.usd, m.ref, m.at ?? Date.now()).run();
+  if (!put.meta.changes) return false;
+  const keeps: string[] = [...PAID, "pro", "balance"];
+  await db.prepare(`UPDATE v2_users SET plan = 'balance' WHERE id = ? AND plan NOT IN (${keeps.map(() => "?").join(",")})`).bind(m.userId, ...keeps).run();
+  return true;
+}
+
+const MONTH = 30 * 86_400_000;
+
+/**
+ * KEEPING THE FILES, A DAY AT A TIME. The ledger prices a file's first month
+ * when it arrives and never again, which is how a full account nobody opens
+ * would cost us for ever. So each day, for each account with a balance, what
+ * has been here longer than that month is a thirtieth of a month more.
+ *
+ * The row's id is the account and the day, so a sweep that runs every hour
+ * writes it once. Taken only while something is left.
+ */
+export async function chargeKeeping(db: D1Database, now = Date.now()): Promise<number> {
+  const day = new Date(now).toISOString().slice(0, 10), old = now - MONTH;
+  const { results } = await db.prepare("SELECT id FROM v2_users WHERE plan = 'balance' AND is_owner = 0 AND id NOT IN (SELECT user_id FROM usage_events WHERE job_type = 'keeping' AND id LIKE 'keep:%:' || ?)").bind(day).all<{ id: string }>();
+  let wrote = 0;
+  for (const { id } of results) {
+    const one = async (table: string, more = ""): Promise<number> => (await db.prepare(`SELECT COALESCE(SUM(bytes), 0) AS b FROM ${table} WHERE user_id = ? AND created_at < ?${more}`).bind(id, old).first<{ b: number }>())?.b ?? 0;
+    const bytes = (await one("sources")) + (await one("renders", " AND state = 'ready'")) + (await one("film_reels")) + (await one("film_voices"));
+    if (!bytes || (await balanceOf(db, id)).leftUsd <= 0) continue;
+    const usd = ((bytes / 1e9) * PRICES.usd_per_gb_month_r2) / 30;
+    await db.prepare("INSERT OR IGNORE INTO usage_events (id, user_id, job_type, bytes_stored, unit_prices, cost_usd, outcome, created_at) VALUES (?, ?, 'keeping', ?, ?, ?, 'found', ?)").bind(`keep:${id}:${day}`, id, bytes, JSON.stringify({ usd_per_gb_month_r2: PRICES.usd_per_gb_month_r2 }), usd, now).run();
+    wrote++;
+  }
+  return wrote;
+}
+
+/** What this month's use of the balance went on, dearest first, in what the person was charged. */
+export type Went = "claude" | "reading" | "making" | "keeping" | "rest";
+export async function wentOn(db: D1Database, userId: string, since: number): Promise<Array<{ on: Went; usd: number }>> {
+  const first = (await db.prepare("SELECT MIN(at) AS at FROM money_in WHERE user_id = ?").bind(userId).first<{ at: number | null }>())?.at;
+  if (!first) return [];
+  const from = Math.max(first, since), sums = new Map<Went, number>(), put = (on: Went, usd: number): void => void sums.set(on, (sums.get(on) ?? 0) + usd);
+  const jobs = await db.prepare("SELECT job_type AS t, SUM(cost_usd) AS usd FROM usage_events WHERE user_id = ? AND created_at >= ? GROUP BY job_type").bind(userId, from).all<{ t: string; usd: number | null }>();
+  for (const r of jobs.results) put(["transcribe", "align", "probe", "frames", "proxy"].includes(r.t) ? "reading" : ["render", "shorts", "film-check"].includes(r.t) ? "making" : r.t === "keeping" ? "keeping" : "rest", (r.usd ?? 0) * MACHINE_TIMES);
+  const calls = await db.prepare("SELECT provider AS p, SUM(cost_usd) AS usd FROM model_calls WHERE user_id = ? AND at >= ? AND paid_by = 'us' GROUP BY provider").bind(userId, from).all<{ p: string; usd: number | null }>();
+  for (const r of calls.results) put(r.p === "anthropic" ? "claude" : "rest", (r.usd ?? 0) * (r.p === "anthropic" ? CLAUDE_TIMES : MACHINE_TIMES));
+  return [...sums].map(([on, usd]) => ({ on, usd })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd);
+}

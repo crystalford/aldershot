@@ -26,7 +26,7 @@
  * of the strip that is on (`.film-shot`).
  */
 import { onScreenS } from "../../film-pace.ts";
-import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
+import { C, HUE, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "../../film-plan.ts";
 import { pictureNeed } from "../../film-needs.ts";
@@ -68,9 +68,9 @@ export function timeSide(projectId: string, film: ComputedFilm, music: boolean, 
       return `<div class="tl-line${at === first ? " is-now" : ""}" data-now-for="${esc(at)}">
         <div data-content style="${small}">${esc(where)}</div>
         ${said ? `<div class="tl-big" data-content${mine >= 0 ? "" : ` style="font-size:18px;line-height:1.45;font-weight:400;color:rgba(236,236,241,0.86)"`}>${mine >= 0 ? esc(text) : `“${esc(text)}”`}</div>` : `<div class="tl-big" data-content style="color:${C.ink45}">${esc(mode === "sync" ? CLIP_SOUND : quietSays(b.dur, mode, music))}</div>`}
-        ${mine >= 0 ? `<div style="max-width:260px;color:${toRecord ? C.ink32 : ACCENT.green}">${voiceStrip(text, !toRecord)}</div>` : ""}
+        ${mine >= 0 ? `<div style="max-width:260px;color:${toRecord ? C.ink32 : HUE.voice}">${voiceStrip(text, !toRecord)}</div>` : ""}
         ${mine >= 0 ? `<div style="margin-top:14px">${toRecord
-            ? `<a data-record href="${booth}" style="display:inline-flex;align-items:center;gap:10px;height:42px;padding:0 18px 0 15px;border-radius:999px;background:${C.surface};box-shadow:inset 0 0 0 1.5px rgba(224,106,106,0.7);font-size:${SIZE.body};font-weight:600;color:${C.ink};text-decoration:none"><span style="width:12px;height:12px;border-radius:50%;background:${ACCENT.red}"></span>${RECORD_LINE}</a>`
+            ? `<a data-record href="${booth}" style="display:inline-flex;align-items:center;gap:10px;height:42px;padding:0 18px 0 15px;border-radius:999px;background:${C.surface};box-shadow:inset 0 0 0 1.5px rgba(245,70,81,0.7);font-size:${SIZE.body};font-weight:600;color:${C.ink};text-decoration:none"><span style="width:12px;height:12px;border-radius:50%;background:${HUE.red}"></span>${RECORD_LINE}</a>`
             : `<a data-record href="${booth}" style="display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);font-size:${SIZE.secondary};font-weight:600;color:${C.ink};text-decoration:none">${RECORD_AGAIN}</a>`}</div>` : ""}
         ${next ? `<div style="margin-top:18px;padding-top:12px;border-top:1px solid ${C.hairline};${small}">${unvoiced(next.b) ? NEXT_LINE : NEXT_RECORDED}<div data-content style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.45;color:${C.ink70}">${esc(next.b.sound.text.trim())}</div></div>` : ""}
       </div>`;

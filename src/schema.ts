@@ -1355,6 +1355,16 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS usage_by_user_month ON usage_events(user_id, created_at)`,
 
   /*
+   * MONEY A PERSON HAS ADDED (src/balance.ts), a row each time. `ref` is the
+   * payment, and the same payment told to us twice is one row. What is left
+   * is worked out from this and the two ledgers, never stored.
+   */
+  `CREATE TABLE IF NOT EXISTS money_in (
+     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES v2_users(id), usd REAL NOT NULL, ref TEXT NOT NULL UNIQUE, at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS money_in_by_user ON money_in(user_id, at)`,
+
+  /*
    * ONE ROW A MODEL CALL (src/call-ledger.ts): what each text call cost and
    * who paid. user_id is null for the platform's own calls (the canary);
    * paid_by is 'user' when the account's own key paid, and those rows are
@@ -2572,6 +2582,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "jobs", column: "beat_at", ddl: "ALTER TABLE jobs ADD COLUMN beat_at INTEGER" },
   /* The one section of the film it is, where it isn't all of it. */
   { table: "renders", column: "section", ddl: "ALTER TABLE renders ADD COLUMN section TEXT" },
+  /* Which stretch of a film a short was made from (src/film-short-make.ts): its first shot and its last, and what it opens on. */
+  { table: "renders", column: "span", ddl: "ALTER TABLE renders ADD COLUMN span TEXT" },
   { table: "film_checks", column: "section", ddl: "ALTER TABLE film_checks ADD COLUMN section TEXT" },
 ];
 

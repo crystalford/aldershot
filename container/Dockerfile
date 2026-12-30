@@ -157,11 +157,13 @@ COPY captions.mjs .
 COPY levels.mjs .
 COPY heard.mjs .
 COPY follow.mjs .
+COPY tall.mjs .
 COPY hold.mjs .
 COPY mix.mjs .
 COPY names.mjs .
 COPY parts.mjs .
 COPY facemap.py .
+COPY crosses.py .
 COPY pointmap.py .
 COPY cutout.py .
 COPY models/ models/

@@ -22,6 +22,9 @@ import { huntFor, shotLive } from "./film-hunt-run.ts";
 import { HUNT } from "./film-hunt.ts";
 import { addOwnChannel, askOriginals, channelsIn, clipsIn, dropOwnChannel, isOwn, originalsOf, originalsWaiting, ownChannels, rowFor, useOriginal } from "./film-original-store.ts";
 import { renderOriginals } from "./ui/pages/film-originals.ts";
+import { renderShorts, shortGoing } from "./ui/pages/film-shorts.ts";
+import { SHORT_KIND, saidOn, stretchAt, suggestShorts } from "./film-shorts.ts";
+import { madeShorts, SHORT_PICK_S, spanOf } from "./film-short-make.ts";
 import { aliveFor, backFor, claimFor, idsIn, ONE_VERSION, oneRuns, workFor } from "./home-one.ts";
 import { ONE_UNINSTALL_PS1, oneInstallLine, oneInstallPs1, onePs1 } from "./home-one-agent.ts";
 import { readPace } from "./home-pace.ts";
@@ -72,7 +75,8 @@ import { ulid } from "./id.ts";
 import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
 import { type Project, blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
-import { applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
+import { addMoney, balanceOf, chargeKeeping, isAdd, payFirst, wentOn } from "./balance.ts";
+import { addMoneyUrl, applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
 import { beatId, moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
@@ -5422,6 +5426,36 @@ app.post("/p/:id/film/section", async (c) => {
   return back();
 });
 
+/** Shorts out of it (src/film-shorts.ts, decision 175): what would stand by itself, the ones made, and one asked for. */
+app.get("/p/:id/film/shorts", async (c) => {
+  readFilmAhead(c);
+  const x = await filmExport(c);
+  if (!x) return c.notFound();
+  const user = await requireUser(c), shots = x.parts.shots, words = (s: PlayShot): string => { const t = saidOn(s)?.text ?? s.sound.text ?? ""; return (t || s.title || "Nothing said").slice(0, 70); };
+  return c.html(page({ title: x.project.title, view: "room", screenLabel: "Shorts", email: user.email }, renderShorts({
+    projectId: x.project.id, picks: suggestShorts(shots), made: await madeShorts(c.env.DB, x.project.id), held: x.held, problem: c.req.query("why") ?? null, now: Date.now(),
+    shots: shots.map((s, k) => ({ at: `${s.section}:${s.shot - 1}`, n: k + 1, scene: s.sceneTitle, text: words(s) })),
+  })));
+});
+app.post("/p/:id/film/shorts", async (c) => {
+  const x = await filmExport(c);
+  if (!x) return c.notFound();
+  const user = await requireUser(c), here = `/p/${x.project.id}/film/shorts`, f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "").slice(0, 120), shots = x.parts.shots;
+  if (x.held) return c.redirect(here, 303);
+  const on = stretchAt(shots, { from: text("from"), till: text("till") });
+  if (!on) return c.redirect(`${here}?why=back`, 303);
+  const secs = shots.slice(on.a, on.b).reduce((n, s) => n + s.dur, 0);
+  if (secs > SHORT_PICK_S || secs < 5) return c.redirect(`${here}?why=${secs < 5 ? "brief" : "long"}`, 303);
+  const span = spanOf(shots, on.a, on.b), going = (await madeShorts(c.env.DB, x.project.id)).filter((m) => shortGoing(m, Date.now()));
+  if (going.some((m) => m.from === span.from && m.till === span.till)) return c.redirect(here, 303);
+  if (going.length >= 3) return c.redirect(`${here}?why=busy`, 303);
+  const render = await createRender(c.env.DB, { user_id: user.id, project_id: x.project.id, format: "mp4_1080", aspect: "9:16", kind: SHORT_KIND });
+  await c.env.DB.prepare("UPDATE renders SET span = ? WHERE id = ?").bind(JSON.stringify(span), render.id).run();
+  const job = await createJob(c.env.DB, { user_id: user.id, type: "render", ref_id: render.id });
+  await dispatch(c.env, c.executionCtx, { type: "film-short", jobId: job.id, userId: user.id, projectId: x.project.id, renderId: render.id });
+  return c.redirect(here, 303);
+});
+
 /** A small copy of the film, to hear what is wrong with it before it is rendered (src/film-check.ts). Nobody else sees it, so a film held until its lines are read can still be checked. */
 app.post("/p/:id/film/check", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -5971,7 +6005,7 @@ app.post("/film/draft", async (c) => {
   const show = (d: Parameters<typeof renderFilmNew>[0], status: 200 | 400 | 402 | 503 = 200) =>
     c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ topic, told: toldAsked(f.told), ...d })), status);
   /* A model call the person asked for: the same brake as the others (a free account's is the brake itself, src/spend.ts). */
-  const limit = await underAsk(c.env.DB, user.id);
+  const limit = await underAsk(c.env.DB, user.id, Date.now(), payFirst(c.env));
   if (!limit.allowed) return show({ topicProblem: limit.says }, 402);
   const out = await draftFilm(c.env, user.id, topic);
   if ("problem" in out) return show({ topicProblem: out.problem }, out.problem === DRAFT_PROBLEMS.away ? 503 : 400);
@@ -10014,7 +10048,7 @@ app.post("/api/beats/:id/write", async (c) => {
   if (!space.moments.length) return c.json({ error: NOTHING_TO_GO_ON }, 422);
 
   /* A model call the person asked for: the same brake as a generated voice (a free account's is the brake itself, src/spend.ts). */
-  const limit = await underAsk(c.env.DB, user.id);
+  const limit = await underAsk(c.env.DB, user.id, Date.now(), payFirst(c.env));
   if (!limit.allowed) return c.json({ error: limit.says }, 402);
 
   const out = await writeThreadLine(c.env, user.id, {
@@ -11026,6 +11060,22 @@ app.post("/api/billing/plan", async (c) => {
   }
 });
 
+/** Money that isn't, for trying the balance on one's own machine: only where signing in is pretend as well. */
+const pretends = (env: Env): boolean => env.PRETEND_MONEY === "on" && Boolean(env.DEV_LOGIN_EMAIL);
+
+/** ADD MONEY (src/balance.ts): a plain form that leads to Stripe's page. What was paid is believed when Stripe's webhook says so. */
+app.post("/api/balance/add", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), usd = Number((await c.req.parseBody()).usd);
+  if (!payFirst(c.env) || !isAdd(usd)) return c.redirect("/settings#balance", 303);
+  if (pretends(c.env)) {
+    await addMoney(c.env.DB, { userId: user.id, usd, ref: `pretend:${ulid()}` });
+    return c.redirect("/settings#balance", 303);
+  }
+  if (!billingReady(c.env)) return c.redirect("/settings#balance", 303);
+  return c.redirect(await addMoneyUrl(c.env, user, c.env.APP_ORIGIN || new URL(c.req.url).origin, usd), 303);
+});
+
 /** Manage or cancel an existing subscription, on Stripe's own portal. */
 app.post("/api/billing/portal", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -11620,6 +11670,9 @@ app.get("/settings", async (c) => {
         },
         meters,
         limit: { usd: limit.capUsd, chargedUsd: limit.spentUsd, free },
+        balance: user.plan === "balance" || (free && payFirst(c.env))
+          ? { ...(await balanceOf(c.env.DB, user.id)), went: await wentOn(c.env.DB, user.id, since), canAdd: payFirst(c.env) && (pretends(c.env) || billingReady(c.env)), pretend: pretends(c.env), added: c.req.query("added") === "1" }
+          : null,
         cost,
         /*
          * Owner-only: whether this product is working is a fact about our
@@ -12400,6 +12453,13 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     }
   } catch (err) {
     console.error(`[canary] the check itself threw: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* A day of keeping what an account with a balance has here (src/balance.ts). Once a day, however often this runs. */
+  try {
+    await chargeKeeping(env.DB);
+  } catch (err) {
+    console.log(`[sweep] keeping: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   /* A kept copy each week, for the films whose makers switched it on and that have changed since their last render (src/film-keep.ts): one film a sweep. */

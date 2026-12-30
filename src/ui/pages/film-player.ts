@@ -47,6 +47,7 @@ import { filmSounds } from "../../film-underscore.ts";
 import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { shotCues } from "../../film-captions.ts";
+import { SMEAR, crossAt } from "../../film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
 import { atMoment } from "./look.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
@@ -113,6 +114,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || ((first.look === "ghost" || first.look === "hold") && !first.kinetic) ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
       </div>
+      ${shots.some((x) => x.leave || x.enter) ? `<canvas class="now-inside" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none"></canvas>${SMEAR}` : ""}
       <div class="now-inset" hidden style="position:absolute;overflow:hidden;background:#15151A;pointer-events:none"><video muted playsinline preload="metadata" style="display:block;width:100%;height:100%;object-fit:cover"></video></div>
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
@@ -185,6 +187,7 @@ const montageMarks = ${montageMarks.toString()};
 const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
 let montageWas = "";
 const montageCuts = ${montageCuts.toString()};
+const crossAt = ${crossAt.toString()};
 const stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
 const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
 /* The telemetry beeps (src/film-montage.ts): a short tone as each cut of a montage that asks for them lands, while playing. The sound is made only after Play is pressed, as a browser asks. */
@@ -593,6 +596,64 @@ function mount(root, dataEl, drive) {
     if (spareEl.getAttribute("src") !== c.src) spareEl.setAttribute("src", c.src);
     try { spareEl.currentTime = c.at; } catch (e) {}
     frameClip(spareEl, c.view, 0);
+  };
+  /* A CUT GOT ACROSS BY MOVING THE PICTURE (src/film-cross.ts): the shot's picture, and what is on it, put where the sum says for this moment, as the encoder puts it. What is inside an eye is the first frame of the next shot, which is open and waiting by then; if it isn't, the eye goes dark and it is a cut. */
+  const insideEl = q("now-inside"), smear = q("now-smear");
+  let crossOn = false, insideWas = "", insideCan = null;
+  if (smear) smear.firstElementChild.id = "smear" + Math.random().toString(36).slice(2, 8);
+  const picFilter = el.pic.style.filter;
+  const insideOf = (next) => {
+    const key = next.src + "@" + next.from;
+    if (insideWas === key && insideCan) return insideCan;
+    const c = document.createElement("canvas"), x = c.getContext("2d");
+    c.width = 960; c.height = 540;
+    if (next.still) {
+      const s = surface(next.src, () => render(), 1600);
+      if (!s) return null;
+      const i = document.createElement("canvas"); i.width = s.w; i.height = s.h; i.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(s.data), s.w, s.h), 0, 0);
+      const k = Math.max(960 / s.w, 540 / s.h);
+      x.drawImage(i, (960 - s.w * k) / 2, (540 - s.h * k) / 2, s.w * k, s.h * k);
+    } else {
+      const v = spareEl;
+      if (!v || v.getAttribute("src") !== next.src || v.readyState < 2 || v.seeking || Math.abs(v.currentTime - next.from) > 0.3) return null;
+      const w = v.videoWidth, h = v.videoHeight, k = Math.min(1, w / h / (16 / 9)), j = Math.min(1, (16 / 9) / (w / h)), r = next.view && v.__part ? v.__part : [(1 - j) / 2, (1 - k) / 2, (1 + j) / 2, (1 + k) / 2];
+      try { x.filter = v.style.filter || "none"; x.drawImage(v, r[0] * w, r[1] * h, (r[2] - r[0]) * w, (r[3] - r[1]) * h, 0, 0, 960, 540); } catch (e) { return null; }
+    }
+    insideWas = key; insideCan = c;
+    return c;
+  };
+  const crossing = (sh, lt) => {
+    if (!insideEl) return;
+    const go = sh.leave && lt > sh.dur - sh.leave.s ? sh.leave : null, come = !go && sh.enter && lt < sh.enter.s ? sh.enter : null, on = playing && (go || come);
+    const goes = [el.pic, insetBox, el.credit, el.who, q("now-mark"), q("now-note"), el.ramp, el.kin].filter(Boolean);
+    if (!on) {
+      if (!crossOn) return;
+      crossOn = false;
+      for (const x of goes) { if (x !== el.pic || !sh.kinetic) x.style.transform = ""; x.style.transformOrigin = ""; }
+      el.pic.style.filter = picFilter; insideEl.hidden = true;
+      return;
+    }
+    crossOn = true;
+    const f = crossAt(on.as, Boolean(go), go ? (lt - (sh.dur - go.s)) / go.s : lt / come.s, go && go.eye ? go.eye : null), W = insideEl.clientWidth, H = insideEl.clientHeight;
+    /* Everything moves about the frame's own corner, wherever in the frame it is. */
+    for (const x of goes) {
+      const own = x === el.pic && sh.kinetic && /^scale\(([\d.]+)\)$/.exec(x.style.transform || ""), k = own ? Number(own[1]) : 1;
+      x.style.transformOrigin = -(x.offsetLeft || 0) + "px " + -(x.offsetTop || 0) + "px";
+      x.style.transform = "translate(" + (f.bx * W).toFixed(2) + "px," + (f.by * H).toFixed(2) + "px) scale(" + f.ax.toFixed(5) + "," + f.ay.toFixed(5) + ")" + (own ? " translate(" + (50 * (1 - k)).toFixed(3) + "%," + (50 * (1 - k)).toFixed(3) + "%) scale(" + k + ")" : "");
+    }
+    const b = f.blur * W * 0.29;
+    if (b >= 0.3) smear.querySelector("feGaussianBlur").setAttribute("stdDeviation", b.toFixed(2) + " 0");
+    el.pic.style.filter = (picFilter + (b >= 0.3 ? " url(#" + smear.firstElementChild.id + ")" : "") + (f.lit < 1 ? " brightness(" + f.lit.toFixed(3) + ")" : "")).trim();
+    const c = f.hole && go.next ? insideOf(go.next) : null;
+    insideEl.hidden = !c || !(f.hole[3] > 0);
+    if (!insideEl.hidden) {
+      const x = insideEl.getContext("2d"), z = f.behind;
+      x.fillStyle = "#000"; x.fillRect(0, 0, 960, 540);
+      x.drawImage(c, (z[1] - z[0] / 2) * 960, (z[2] - z[0] / 2) * 540, z[0] * 960, z[0] * 540);
+      const r = f.ax * f.hole[2] * W, m = "radial-gradient(circle at " + ((f.ax * f.hole[0] + f.bx) * W).toFixed(1) + "px " + ((f.ay * f.hole[1] + f.by) * H).toFixed(1) + "px,#000 " + (r * 0.8).toFixed(1) + "px,transparent " + r.toFixed(1) + "px)";
+      insideEl.style.webkitMaskImage = m; insideEl.style.maskImage = m;
+      insideEl.style.opacity = f.hole[3].toFixed(3);
+    }
   };
   /* A take read to camera over the shot's picture (src/film-takes.ts, TAKE_LAYOUTS): boxed in the top right corner as the
      canvas boxes it, or the right half with the picture squeezed into the left. Quiet: its sound is the shot's voice. */
@@ -1013,6 +1074,7 @@ function mount(root, dataEl, drive) {
     /* Only while the film plays: a page that is only looked at opens nothing ahead. */
     if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = sh.mix.hold ? "1" : (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
     if (playing && clipEl) openNext(k, lt);
+    crossing(sh, lt);
     if (sh.captions) {
       /* Over a section's title while that is up (src/house.ts), and the same captions the file has (src/film-captions.ts). */
       const up = house && house.chapters.some((x) => T >= x.start && T < x.start + house.chapterS) ? "26%" : "9%";

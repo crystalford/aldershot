@@ -1140,6 +1140,12 @@ CREATE TABLE IF NOT EXISTS usage_events (
 
 CREATE INDEX IF NOT EXISTS usage_by_user_month ON usage_events(user_id, created_at);
 
+CREATE TABLE IF NOT EXISTS money_in (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES v2_users(id), usd REAL NOT NULL, ref TEXT NOT NULL UNIQUE, at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS money_in_by_user ON money_in(user_id, at);
+
 CREATE TABLE IF NOT EXISTS model_calls (
     id TEXT PRIMARY KEY, user_id TEXT, job_id TEXT,
     work TEXT NOT NULL, model TEXT NOT NULL, provider TEXT NOT NULL, paid_by TEXT NOT NULL,
@@ -1651,6 +1657,7 @@ ALTER TABLE film_scripts ADD COLUMN because TEXT;
 ALTER TABLE film_scripts ADD COLUMN moves TEXT;
 ALTER TABLE jobs ADD COLUMN beat_at INTEGER;
 ALTER TABLE renders ADD COLUMN section TEXT;
+ALTER TABLE renders ADD COLUMN span TEXT;
 ALTER TABLE film_checks ADD COLUMN section TEXT;
 
 -- Indexes over those columns (ADDED_INDEXES; created after the ALTERs).

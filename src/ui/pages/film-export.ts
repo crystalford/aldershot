@@ -11,8 +11,9 @@
  */
 import type { YouTubeWords } from "../../film-youtube.ts";
 import { HELD_SHORT } from "../../film-review.ts";
-import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
-import { iconPause, iconPlay } from "../icons.ts";
+import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
+import { playerBar } from "../player-bar.ts";
+import { SHORTS_LINK_HEAD, SHORTS_LINK_SAYS, SHORTS_TO } from "./film-shorts.ts";
 import { esc } from "../shell.ts";
 import type { Check, PackageFile } from "../../film-export.ts";
 import type { FilmCheck, HeardFinding } from "../../film-check.ts";
@@ -49,22 +50,7 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLen
     /* The one player (client.ts, wirePlayer): the bar beside the video in the same wrapper, as on a source's page. */
     body = `<div style="margin-top:10px">
       <video playsinline preload="metadata" src="${src}" style="display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background:#000"></video>
-      <div class="player" style="margin-top:8px;display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:${RADIUS.card};background:${C.surface}">
-        <button class="pl-play" aria-label="Play" style="flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:${RADIUS.button};background:transparent;border:none;cursor:pointer">
-          <span class="pl-i-play" style="display:grid">${iconPlay(12, C.ink)}</span>
-          <span class="pl-i-pause" hidden>${iconPause(12, C.ink)}</span>
-        </button>
-        <span class="pl-now" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">0:00</span>
-        <div class="pl-track" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="position:relative;flex:1 1 60px;min-width:min(50px,100%);height:16px;cursor:pointer;touch-action:none">
-          <div style="position:absolute;left:0;right:0;top:7px;height:2px;background:rgba(255,255,255,0.10)"></div>
-          <div class="pl-buffer" style="position:absolute;left:0;top:7px;width:0;height:2px;background:rgba(255,255,255,0.18)"></div>
-          <div class="pl-played" style="position:absolute;left:0;top:7px;width:0;height:2px;background:${C.ink}"></div>
-          <div class="pl-knob" style="position:absolute;left:0;top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:${C.ink}"></div>
-        </div>
-        <span class="pl-dur" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.renderLength ?? "0:00")}</span>
-        <button class="pl-rate" aria-label="Speed" style="flex:none;padding:0 6px;background:transparent;border:none;color:${C.ink70};cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:600"><span data-content>1×</span></button>
-        <button class="pl-full" aria-label="Fullscreen" style="flex:none;padding:0 6px;background:transparent;border:none;color:${C.ink70};cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:600">Full</button>
-      </div>
+      ${playerBar(d.renderLength ?? "0:00")}
     </div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <a href="${src}?download=1" style="font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;background:${C.ink};color:${C.canvas};text-decoration:none">Download the film (.mp4)</a>
@@ -237,6 +223,8 @@ export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId:
       .join("")}</div>
 
     ${d.youtube ? youtubeBlock(d.youtube) : ""}
+    <div style="margin-top:28px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${SHORTS_LINK_HEAD}</span><a href="${p}/shorts" style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${SHORTS_TO}</a></div>
+    <div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${SHORTS_LINK_SAYS}</div>
     <div style="margin-top:28px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span style="font-size:15px;font-weight:600">The package</span>
       ${d.held ? "" : `<a href="${p}/export/${esc(d.zipName)}" download style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Take all of it (.zip)</a>`}

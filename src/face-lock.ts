@@ -24,9 +24,9 @@ import type { BestMoment } from "./face-best.ts";
 import type { Box } from "./film-plan.ts";
 
 /** What the machine said of one stretch of a clip. Places are parts of the frame; `from` is seconds into the file. */
-export interface FaceTrack { w: number; h: number; fps: number; from: number; held: number; turned: number; tall: number; /** A 1 for each reading that was sure, a 0 for one filled in from those near it. */ sure: string; /** Where the picture cuts to something else, in seconds into the file. */ cuts: number[]; x: number[]; y: number[] }
+export interface FaceTrack { w: number; h: number; fps: number; from: number; held: number; turned: number; tall: number; /** A 1 for each reading that was sure, a 0 for one filled in from those near it. */ sure: string; /** Where the picture cuts to something else, in seconds into the file. */ cuts: number[]; x: number[]; y: number[]; /** Where the iris of whichever eye is nearer is at each reading, half how wide it is, and how open the lids are beside it, where that was asked for (src/film-cross.ts). */ eye?: { x: number[]; y: number[]; r: number[]; open: number[] } }
 /** As it is kept on the clip: the stretch looked at, when, and what was there. */
-export interface KeptFace { from: number; till: number; at: number; track: FaceTrack | null; /** The best moments of it, best first, where they were asked for (src/face-best.ts); which of them the rest here is about, and how long it was to be on for. */ picks?: BestMoment[]; n?: number; len?: number }
+export interface KeptFace { from: number; till: number; at: number; track: FaceTrack | null; /** The best moments of it, best first, where they were asked for (src/face-best.ts); which of them the rest here is about, and how long it was to be on for. */ picks?: BestMoment[]; n?: number; len?: number; /** Its eyes were looked for as well. */ eye?: true }
 /** The framing of a locked clip: how much of its picture is shown, and where that is at each reading, left then top, from `from` seconds into its file. */
 export interface FaceHold { w: number; h: number; fps: number; from: number; at: number[] }
 export type LockWhy = "waiting" | "none" | "unsure" | "cut" | "small";
@@ -51,14 +51,16 @@ export function readTrack(v: unknown): FaceTrack | null {
   const t = v as Record<string, unknown>, list = (a: unknown): a is number[] => Array.isArray(a) && a.length > 0 && a.length <= FACE_MOST_S * 60 && a.every((n) => num(n) && n > -1 && n < 2);
   if (!num(t.w) || !num(t.h) || t.w < 16 || t.h < 16 || !num(t.fps) || t.fps < 1 || t.fps > 60 || !num(t.from) || !num(t.held) || !num(t.turned) || !num(t.tall) || t.tall <= 0 || t.tall > 3 || !list(t.x) || !list(t.y) || t.x.length !== t.y.length) return null;
   if (typeof t.sure !== "string" || t.sure.length !== t.x.length || !/^[01]+$/.test(t.sure) || !Array.isArray(t.cuts) || t.cuts.length > 1000 || !t.cuts.every(num)) return null;
-  return { w: t.w, h: t.h, fps: t.fps, from: t.from, held: t.held, turned: t.turned, tall: t.tall, sure: t.sure, cuts: t.cuts, x: t.x, y: t.y };
+  const e = t.eye as FaceTrack["eye"] | undefined, n = t.x.length;
+  if (e !== undefined && !(e && typeof e === "object" && [e.x, e.y, e.r].every((a) => list(a) && a.length === n) && Array.isArray(e.open) && e.open.length === n && e.open.every(num))) return null;
+  return { w: t.w, h: t.h, fps: t.fps, from: t.from, held: t.held, turned: t.turned, tall: t.tall, sure: t.sure, cuts: t.cuts, x: t.x, y: t.y, ...(e ? { eye: { x: e.x, y: e.y, r: e.r, open: e.open } } : {}) };
 }
 export function readFace(raw: string | null | undefined): KeptFace | undefined {
   try {
     const k = JSON.parse(raw ?? "null") as Record<string, unknown> | null;
     if (!k || !num(k.from) || !num(k.till) || !num(k.at)) return undefined;
     const picks = Array.isArray(k.picks) ? (k.picks as BestMoment[]).filter((p) => p && num(p.s) && p.s >= 0 && num(p.open)).map((p) => ({ s: p.s, open: p.open })) : undefined;
-    return { from: k.from, till: k.till, at: k.at, track: k.track === null ? null : readTrack(k.track), ...(picks ? { picks, n: num(k.n) ? k.n : 1, len: num(k.len) ? k.len : 0 } : {}) };
+    return { from: k.from, till: k.till, at: k.at, track: k.track === null ? null : readTrack(k.track), ...(picks ? { picks, n: num(k.n) ? k.n : 1, len: num(k.len) ? k.len : 0 } : {}), ...(k.eye === true ? { eye: true as const } : {}) };
   } catch {
     return undefined;
   }
@@ -66,7 +68,7 @@ export function readFace(raw: string | null | undefined): KeptFace | undefined {
 /** A longer reading, cut down to a part of it. */
 export function trackPart(t: FaceTrack, from: number, till: number): FaceTrack {
   const n = t.x.length, a = Math.max(0, Math.min(n - 1, Math.floor((from - t.from) * t.fps))), z = Math.max(a + 1, Math.min(n, Math.ceil((till - t.from) * t.fps) + 1));
-  return { ...t, from: Math.round((t.from + a / t.fps) * 1000) / 1000, sure: t.sure.slice(a, z), x: t.x.slice(a, z), y: t.y.slice(a, z) };
+  return { ...t, from: Math.round((t.from + a / t.fps) * 1000) / 1000, sure: t.sure.slice(a, z), x: t.x.slice(a, z), y: t.y.slice(a, z), ...(t.eye ? { eye: { x: t.eye.x.slice(a, z), y: t.eye.y.slice(a, z), r: t.eye.r.slice(a, z), open: t.eye.open.slice(a, z) } } : {}) };
 }
 /** Whether what was looked at has all of this stretch in it. */
 export const looked = (k: KeptFace | null | undefined, from: number, len: number): k is KeptFace => Boolean(k && k.from <= from + 0.05 && k.till >= from + len - 0.05);

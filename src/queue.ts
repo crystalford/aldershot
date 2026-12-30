@@ -55,12 +55,14 @@ import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
 import { runFilmRender } from "./film-render.ts";
+import { runFilmShort } from "./film-short-make.ts";
 import { LOOK_EVERY_S, runFilmPart, type LongAsk, type PartAsk } from "./film-long.ts";
 import { runFilmCheck, type CheckAsk } from "./film-check.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
 import { meter } from "./usage.ts";
 import { nearingCap, underCap } from "./spend.ts";
+import { payFirst } from "./balance.ts";
 import { getSource } from "./sources.ts";
 import { readSource } from "./ingest.ts";
 import { runShortRender } from "./short-render.ts";
@@ -222,6 +224,8 @@ export type JobMessage =
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
   /* A small copy of the film, to look at and listen to (src/film-check.ts): a row of its own, made before this is sent. */
   | CheckAsk
+  /* A stretch of the film as a vertical short (src/film-short-make.ts): a render row of its own kind, made before this is sent. */
+  | { type: "film-short"; jobId: string; userId: string; projectId: string; renderId: string }
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
   /* One part of a film too long to be made in one go (src/film-long.ts). */
   | PartAsk
@@ -631,6 +635,11 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       return;
     }
+    case "film-short": {
+      await runFilmShort(env, msg);
+      await tellRenderFinished(env, msg.userId, msg.renderId, env.APP_ORIGIN);
+      return;
+    }
     case "film-original": {
       await startJob(env.DB, msg.jobId, "Looking for it in their own videos");
       await advanceOriginals(env.DB, msg.projectId, msg.ids);
@@ -721,7 +730,7 @@ export async function dispatch(
    */
   /* A page that reads ahead (src/read-ahead.ts) hands on the database and not its memory of it: the job is still going when the page is gone. */
   env = { ...env, DB: behind(env.DB) };
-  const cap = await underCap(env.DB, msg.userId);
+  const cap = await underCap(env.DB, msg.userId, Date.now(), payFirst(env));
   if (!cap.allowed) {
     await failJob(env.DB, msg.jobId, cap.says);
     return;

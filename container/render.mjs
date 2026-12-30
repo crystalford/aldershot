@@ -44,6 +44,7 @@ import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
 import { endIn, HEARD_HZ, heardIn } from "./heard.mjs";
 import { cropX, pan, track } from "./follow.mjs";
+import { atCuts, fillOf, readTall, tallGraph, WORDS_UP } from "./tall.mjs";
 import { holdFilter } from "./hold.mjs";
 import { houseSound, laySounds } from "./mix.mjs";
 import { joinParts, pictures } from "./parts.mjs";
@@ -95,7 +96,12 @@ function writeAssFile(dir, cues, style, w, h) {
   const wordSize = Math.round(h * 0.066);
   /* A film's are as the player shows them (src/ui/pages/film-player.ts, now-caps): 3.1% of its width, which is 3.8% here because this format counts a letter's whole line. */
   const film = style === "Film", filmSize = Math.round(w * 0.038);
-  const styleLine = film
+  /* A short made out of a film (container/tall.mjs): two lines at most of it under the picture, clear of what an app lies over the bottom, and whose a clip is under them. */
+  const short = style === "Short", shortSize = Math.round(w * 0.064), bySize = Math.round(w * 0.03);
+  const styleLine = short
+    ? [`Style: Cap,Instrument Sans,${shortSize},&H00FFFFFF,&H00FFFFFF,&H00101013,&H78000000,-1,0,0,0,100,100,0,0,1,${Math.round(shortSize * 0.09)},${Math.round(shortSize * 0.05)},2,${marginH},${marginH},${Math.round(h * WORDS_UP)},1`,
+       `Style: By,Instrument Sans,${bySize},&H2EFFFFFF,&H2EFFFFFF,&H64101013,&H96000000,0,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(bySize * 0.08))},0,2,${marginH},${marginH},${Math.round(h * (WORDS_UP - 0.035))},1`].join("\n")
+    : film
     ? `Style: Cap,Instrument Sans,${filmSize},&H00FFFFFF,&H00FFFFFF,&H5A000000,&H5A000000,-1,0,0,0,100,100,0,0,3,${Math.round(filmSize * 0.16)},0,2,${marginH},${marginH},${Math.round(h * 0.09)},1`
     : byWord
     ? `Style: Cap,Instrument Sans,${wordSize},&H00FFFFFF,&H00A8A8A8,&H00101013,&H96000000,-1,0,0,0,100,100,0,0,1,${Math.round(wordSize * 0.1)},${Math.round(wordSize * 0.04)},2,${marginH},${marginH},${Math.round(h * 0.16)},1`
@@ -127,7 +133,7 @@ function writeAssFile(dir, cues, style, w, h) {
       const clean = (t) => String(t).replace(/\r?\n/g, " ").replace(/[{}]/g, "").trim();
       const text = byWord && Array.isArray(c.words) && c.words.length ? karaoke(c, clean) : clean(c.text);
       /* Above a section's title while that is up: 0 is the style's own margin. */
-      return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},Cap,,0,0,${film && c.up ? Math.round(h * 0.26) : 0},,${text}`;
+      return `Dialogue: 0,${assTime(c.start_ms)},${assTime(c.end_ms)},${short && c.by ? "By" : "Cap"},,0,0,${film && c.up ? Math.round(h * 0.26) : 0},,${text}`;
     })
     .join("\n");
 
@@ -423,7 +429,7 @@ async function pool(items, lanes, work, onDone) {
 function render(plan, res) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const dir = `/tmp/render-${id}`;
-  const cuts = Array.isArray(plan?.cuts) ? plan.cuts : [];
+  const cuts = Array.isArray(plan?.cuts) ? [...plan.cuts] : [];
   /* A long film from its sections, which are finished files already (parts.mjs). */
   const joining = Boolean(plan?.join && Array.isArray(plan.join.parts) && plan.join.parts.length);
   if (!cuts.length && !joining) return jsonError(res, 400, { error: "nothing to render" });
@@ -894,7 +900,7 @@ function render(plan, res) {
        * count of parts followed goes back to the Worker as x-reframe.
        */
       const STEP = 0.5;
-      const followCentres = async (cut, i) => {
+      const facesOver = async (cut, i) => {
         const fdir = `${dir}/follow-${String(i).padStart(4, "0")}`;
         mkdirSync(fdir, { recursive: true });
         await runFfmpeg([
@@ -915,8 +921,11 @@ function render(plan, res) {
         });
         await rm(fdir, { recursive: true, force: true }).catch(() => {});
         if (!said || said.ok !== true || !Array.isArray(said.frames)) return null;
-        const xs = track(said.frames);
-        return xs.some((x) => x !== null) ? xs : null;
+        return said.frames;
+      };
+      const followCentres = async (cut, i) => {
+        const frames = await facesOver(cut, i), xs = frames && track(frames);
+        return xs && xs.some((x) => x !== null) ? xs : null;
       };
       job.reframe = { followed: 0, of: 0 };
       /*
@@ -996,7 +1005,34 @@ function render(plan, res) {
         return `${held ? held.then : ""},perspective=x0='W*${x}':y0='H*${y}':x1='W-W*${x}':y1='H*${y}':x2='W*${x}':y2='H*${e}':x3='W-W*${x}':y3='H*${e}':sense=source:eval=frame:interpolation=cubic${drainFor(view, holdS)}`;
       };
 
+      /* A stretch of a film, stood up (container/tall.mjs): each of its shots framed for itself, in the one pass. */
+      const tall = readTall(plan.tall, cuts.length === 1 ? cuts[0].end_s - cuts[0].start_s : 0);
+      const tallFor = async (cut) => {
+        const shape = shapes.get(cut.url), crop = shape ? w / (shape.w * (h / shape.h)) : 1, shots = [], wanted = crop < 0.98 && tall.some((s) => s.fill);
+        /* Every cut in it, to the frame: a clip has cuts of its own, and following somebody across one is a picture of nobody. */
+        const cutsIn = !wanted ? [] : await new Promise((resolve) => {
+          const ff = spawn("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS), "-i", at(cut.url), "-an", "-vf", "scale=320:-2,select='gt(scene,0.28)',metadata=print:file=-", "-f", "null", "-"], { stdio: ["ignore", "pipe", "ignore"] });
+          let so = ""; const timer = setTimeout(() => { try { ff.kill("SIGKILL"); } catch {} }, 180000);
+          ff.stdout.on("data", (d) => (so += d)); ff.on("error", () => { clearTimeout(timer); resolve([]); });
+          ff.on("close", () => { clearTimeout(timer); resolve([...so.matchAll(/pts_time:([\d.]+)/g)].map((m) => Number(m[1]) - cut.start_s)); });
+        });
+        let k = 0;
+        for (const s of tall) {
+          const pieces = wanted && s.fill ? atCuts(s.from, s.till, cutsIn) : [];
+          if (pieces.length) job.reframe.of++;
+          const seen = [];
+          for (const p of pieces) {
+            const frames = await facesOver({ url: cut.url, start_s: cut.start_s + p.from, end_s: cut.start_s + p.till }, 9000 + k++).catch(() => null);
+            if (!frames) break;
+            seen.push(frames);
+          }
+          const fill = pieces.length && seen.length === pieces.length ? fillOf(seen, STEP, crop, w / (shape.w * (w / shape.h))) : null;
+          if (fill) { job.reframe.followed++; shots.push(...pieces.map((p, n) => ({ ...p, xs: fill.xs[n], square: fill.square }))); } else shots.push({ from: s.from, till: s.till, xs: null });
+        }
+        return tallGraph(w, h, shots, STEP);
+      };
       const frameFor = async (cut, i) => {
+        if (tall && cut.url && !cut.clip) return tallFor(cut);
         const base = fillFor(cut.url);
         if (!cut.url || cut.clip) return base;
         if (plan.reframe === "whole") return PAD;
@@ -1625,6 +1661,37 @@ function render(plan, res) {
       });
 
       /*
+       * A CUT GOT ACROSS BY MOVING THE PICTURE (src/film-cross.ts, decision
+       * 162): a whip pan, or in through an eye. After every part is made,
+       * since what is inside the eye is the start of the next one. The frames
+       * and where each goes are the page's own numbers (crosses.py). One that
+       * fails is a plain cut, and is said: a film isn't lost for it.
+       */
+      const crossing = parts.map((p, i) => i).filter((i) => cuts[i].cross && Array.isArray(cuts[i].cross.frames) && cuts[i].cross.frames.length && cuts[i].cross.frames.length <= 120);
+      if (crossing.length) {
+        job.stage = "moving across the cuts";
+        const starts = [...parts], made = new Map();
+        await pool(crossing, LANES, async (i) => {
+          const out = parts[i].replace(/\.mp4$/, "-cross.mp4"), ask = `${dir}/cross-${i}.json`;
+          writeFileSync(ask, JSON.stringify({ part: starts[i], out, w: Number(w), h: Number(h), frames: cuts[i].cross.frames, ...(cuts[i].cross.next && starts[i + 1] ? { next: starts[i + 1] } : {}) }));
+          const why = await new Promise((resolve) => {
+            const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.CROSS_SCRIPT || "/app/crosses.py", ask], { stdio: ["ignore", "pipe", "pipe"] });
+            job.running.add(py);
+            let said = "", err = "";
+            py.stdout.on("data", (d) => { said += d; });
+            py.stderr.on("data", (d) => { err = (err + d).slice(-400); });
+            py.on("error", (e) => { job.running.delete(py); resolve(String(e.message || e)); });
+            py.on("close", (code) => { job.running.delete(py); resolve(code === 0 ? "" : said.trim().slice(-300) || err || `it stopped with ${code}`); });
+          });
+          if (why) console.log(`render ${id}: the way across cut ${i} is a plain cut: ${why}`);
+          else made.set(i, out);
+        });
+        for (const [i, out] of made) await rename(out, parts[i]);
+      }
+      /* The start of the shot after this part of the film, sent to be seen inside an eye: it isn't in the part. */
+      if (cuts.length && cuts[cuts.length - 1].peek) { cuts.pop(); parts.pop(); }
+
+      /*
        * LEVELS MATCHED ACROSS SOURCES (levels.mjs). A cut from two or more
        * videos: each part cut from footage is measured, the parts of each
        * video are taken together, and every part of a video gets that
@@ -1737,7 +1804,7 @@ function render(plan, res) {
       }
 
       const outPath = `${dir}/out.mp4`;
-      const cues = Array.isArray(plan.captions) ? plan.captions : [];
+      const cues = [...(Array.isArray(plan.captions) ? plan.captions : []), ...(tall || []).filter((s) => s.by).map((s) => ({ start_ms: s.from * 1000, end_ms: s.till * 1000, text: s.by, by: true }))];
       const wantCaptions = cues.length > 0 && plan.captionStyle && plan.captionStyle !== "None";
 
       /* In a section of a long film they go on with the look, in the one pass: there is no sound to be cleaned up in this one, and a pass is a good part of what a section takes. */
@@ -2592,7 +2659,7 @@ async function depthOf(body, res) {
 /** Where the face is in each of some stretches of a clip (facemap.py), for Face Lock; or, with `points`, where a thing somebody pointed at is (pointmap.py), for a ring, an arrow or a bar to stay on. The machine reads the clip from storage; nothing is written here. */
 async function facesOf(body, res, points = false) {
   const all = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite), script = process.env.FACES_SCRIPT || "/app/facemap.py";
-  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(all(s.use, 2) ? { use: s.use } : {}), ...(s.best === true && !points ? { best: true } : {}), ...(points && all(s.at, 4) && all(s.box, 4) && Number(s.frame) > 0 ? { at: s.at, box: s.box, frame: Number(s.frame) } : {}) })).filter((s) => !points || s.at);
+  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(all(s.use, 2) ? { use: s.use } : {}), ...(s.best === true && !points ? { best: true } : {}), ...(s.eye === true && !points ? { eye: true } : {}), ...(points && all(s.at, 4) && all(s.box, 4) && Number(s.frame) > 0 ? { at: s.at, box: s.box, frame: Number(s.frame) } : {}) })).filter((s) => !points || s.at);
   if (!/^https?:\/\//.test(url) || !spans.length || spans.length !== body.spans.length || spans.length > 20) return jsonError(res, 400, { error: "no clip to find a face in" });
   const said = await new Promise((resolve) => {
     const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [points ? script.replace(/[^/]+$/, "pointmap.py") : script, JSON.stringify({ url, spans })], { stdio: ["ignore", "pipe", "pipe"] });

@@ -10,6 +10,7 @@
  * with no events shows $0.00 rather than a plausible-looking figure.
  */
 
+import { balanceBlock, type BalanceView } from "./balance.ts";
 import { isMaterialJob } from "../../material.ts";
 import { LIBRARIES, LIBRARIES_HEAD, LIBRARIES_SAYS, LIBRARY_IDS, OWN_KEY_HEAD, SCOUT_LOOKS, SCOUT_LOOKS_HEAD, type LibraryId } from "../../libraries.ts";
 import { claudeBlock, type ClaudeData } from "./connect.ts";
@@ -29,7 +30,7 @@ import { scoutRow } from "./room.ts";
 import type { KeptError } from "../../site-errors.ts";
 
 /** A free account's use of our machines, on the plan's card (src/spend.ts, FREE_CAP_USD; decision 57). */
-export const FREE_METER = { label: "Our machines", note: "What your work has cost to run this month: reading footage, exporting, shorts and sound. Free stops at a dollar and starts again on the 1st." } as const;
+export const FREE_METER = { label: "Our machines", note: "What your work has cost to run this month: reading footage, exporting, shorts and sound. Free stops at a dollar, or when everybody on Free has used what they share, and starts again on the 1st." } as const;
 
 export interface Meter {
   label: string;
@@ -114,6 +115,8 @@ export interface SettingsData {
   meters: Meter[];
   /** The monthly limit and what it has been charged this month. src/spend.ts. */
   limit: { usd: number; chargedUsd: number; /** A free account: nothing is generated on our account, and there is nothing to set (decision 57). */ free?: boolean };
+  /** Where making a film starts with adding money (src/balance.ts): in place of the plan and the limit. */
+  balance?: BalanceView | null;
   /** Whether Stripe is configured. A button that cannot charge is not shown. */
   billingReady: boolean;
   /** What is in the bin, so the "deleted pile" the subtitle promises exists. */
@@ -1062,8 +1065,8 @@ export function renderSettings(d: SettingsData): string {
    * connected, where finished work goes, what is waiting to be deleted, and
    * the account last. It began with the account and a way to close it.
    */
-  const body = `${planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
-${limitBlock(d.limit)}
+  const body = `${d.balance ? balanceBlock(d.balance, sectionLabel) : planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
+${d.balance ? "" : limitBlock(d.limit)}
 ${d.cost ? costPanel(d.cost) : ""}
 ${d.prefs ? prefsBlock(d.prefs) : ""}
 ${integrationsBlock(d)}

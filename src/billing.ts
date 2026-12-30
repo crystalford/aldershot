@@ -25,6 +25,7 @@
 
 import { safeEqual } from "./auth.ts";
 import { isPaid, PLANS, type PAID, type Plan } from "./plans.ts";
+import { addMoney, isAdd, type Add } from "./balance.ts";
 import type { User } from "./user.ts";
 
 export interface BillingEnv {
@@ -159,6 +160,32 @@ export async function checkoutUrl(env: BillingEnv, user: User, origin: string, p
     allow_promotion_codes: "true",
     success_url: `${origin}/settings?paid=1`,
     cancel_url: `${origin}/settings`,
+  });
+  return session.url;
+}
+
+/**
+ * WHERE TO SEND SOMEONE WHO IS ADDING MONEY (src/balance.ts): one payment,
+ * not a subscription, so there is nothing to cancel and nothing that takes
+ * again. The amount is on the session as we set it, and it is the balance's
+ * webhook below that believes it.
+ */
+export async function addMoneyUrl(env: BillingEnv, user: User, origin: string, usd: Add): Promise<string> {
+  const customer = await customerFor(env, user);
+  const session = await stripe<{ url: string }>(env, "/checkout/sessions", {
+    mode: "payment",
+    customer,
+    "line_items[0][price_data][currency]": "usd",
+    "line_items[0][price_data][product_data][name]": "Aldershot balance",
+    "line_items[0][price_data][unit_amount]": String(usd * 100),
+    "line_items[0][quantity]": "1",
+    client_reference_id: user.id,
+    "metadata[user_id]": user.id,
+    "metadata[balance_usd]": String(usd),
+    "automatic_tax[enabled]": "true",
+    "customer_update[address]": "auto",
+    success_url: `${origin}/settings?added=1#balance`,
+    cancel_url: `${origin}/settings#balance`,
   });
   return session.url;
 }
@@ -317,6 +344,21 @@ export async function applyEvent(env: BillingEnv, event: StripeEvent): Promise<s
       : null;
 
   if (!user) return `ignored ${event.type}: no account`;
+
+  /*
+   * MONEY ADDED, WHICH IS NOT A PLAN. It arrives as the same event a
+   * subscription's checkout does, and read as one it would have put the
+   * account on Starter for nothing a month. A bank's payment completes the
+   * session first and is paid for later, so only "paid" counts, whichever of
+   * the two events says it.
+   */
+  if (obj.mode === "payment") {
+    if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") return `ignored ${event.type}`;
+    const usd = Number((obj.metadata as Record<string, string> | undefined)?.balance_usd);
+    if (!isAdd(usd) || typeof obj.id !== "string") return `ignored ${event.type}: not an amount we sell`;
+    if (obj.payment_status !== "paid") return `waiting on ${event.type}: not paid yet`;
+    return (await addMoney(env.DB, { userId: user.id, usd, ref: `stripe:${obj.id}` })) ? `${event.type}: ${user.id} added $${usd}` : `ignored ${event.type}: already added`;
+  }
 
   let plan: Plan | null = null;
 

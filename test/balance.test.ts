@@ -1,0 +1,157 @@
+/**
+ * ONE BALANCE, ADDED TO BEFORE ANYTHING RUNS (src/balance.ts, decision 178).
+ *
+ * In the person's terms: I add money, what a film uses comes out of it, my
+ * own Claude takes nothing from it, and at nothing it stops and says so. In
+ * the owner's: nobody can cost him anything before they have paid, and with
+ * the switch off nothing is any different.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { ADDS, addMoney, balanceOf, chargeKeeping, CLAUDE_TIMES, isAdd, MACHINE_TIMES, NOTHING_LEFT, NOTHING_YET, payFirst, wentOn } from "../src/balance.ts";
+import { addMoneyUrl, applyEvent } from "../src/billing.ts";
+import { checkCap, isPaid, PAID } from "../src/plans.ts";
+import { FREE_CAP_USD, freeTogether, underAsk, underCap, underLimit } from "../src/spend.ts";
+import { checkStorage } from "../src/storage.ts";
+import { BALANCE, BALANCE_SAYS, balanceBlock, dollars } from "../src/ui/pages/balance.ts";
+import { renderSettings } from "../src/ui/pages/settings.ts";
+import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
+
+const NOW = Date.UTC(2027, 0, 20), DAY = 86_400_000, src = (f: string): string => readFileSync(f, "utf8");
+function setup() {
+  const raw = new DatabaseSync(":memory:"); realSchema(raw); raw.exec("PRAGMA foreign_keys = OFF");
+  const add = raw.prepare("INSERT INTO v2_users (id, email, plan, is_owner, created_at) VALUES (?, ?, ?, ?, 1)");
+  add.run("ann", "ann@example.invalid", "free", 0); add.run("sub", "sub@example.invalid", "creator", 0); add.run("owner", "o@example.invalid", "studio", 1);
+  let n = 0;
+  const ran = (who: string, type: string, usd: number, at = NOW) => raw.prepare("INSERT INTO usage_events (id, user_id, job_type, unit_prices, cost_usd, created_at) VALUES (?, ?, ?, '{}', ?, ?)").run(`e${++n}`, who, type, usd, at);
+  const called = (who: string, usd: number, by: "us" | "user", provider = "anthropic", at = NOW) => raw.prepare("INSERT INTO model_calls (id, user_id, work, model, provider, paid_by, unit_prices, cost_usd, at) VALUES (?, ?, 'x', 'm', ?, ?, '{}', ?, ?)").run(`c${++n}`, who, provider, by, usd, at);
+  const plan = (who: string) => (raw.prepare("SELECT plan FROM v2_users WHERE id = ?").get(who) as { plan: string }).plan;
+  return { raw, db: fakeD1(raw) as unknown as D1Database, ran, called, plan };
+}
+const cents = (n: number): number => Math.round(n * 100);
+
+test("ACCEPTANCE: what a film uses comes out of what was added, and at nothing it stops and says what to do", async () => {
+  const { db, ran, called, plan } = setup();
+  /* Tried on Free before any of this: not taken from money added later. */
+  ran("ann", "render", 0.4, NOW - DAY); called("ann", 0.1, "us", "anthropic", NOW - DAY);
+  assert.equal(await addMoney(db, { userId: "ann", usd: 15, ref: "stripe:cs_1", at: NOW - 1000 }), true);
+  assert.equal(plan("ann"), "balance");
+  assert.deepEqual(await balanceOf(db, "ann"), { addedUsd: 15, usedUsd: 0, leftUsd: 15 });
+  ran("ann", "render", 0.5); ran("ann", "transcribe", 0.1); called("ann", 3, "us"); called("ann", 0.2, "us", "workers-ai");
+  const b = await balanceOf(db, "ann");
+  assert.equal(cents(b.usedUsd), cents(0.6 * MACHINE_TIMES + 3 * CLAUDE_TIMES + 0.2 * MACHINE_TIMES));
+  assert.equal(cents(b.leftUsd), 1500 - cents(b.usedUsd));
+  /* Far past a free account's dollar, and still running. */
+  assert.ok(3.8 > FREE_CAP_USD);
+  for (const v of [await underCap(db, "ann", NOW), await underAsk(db, "ann", NOW), await underLimit(db, "ann", NOW)]) assert.equal(v.allowed, true);
+  called("ann", 4, "us");
+  for (const v of [await underCap(db, "ann", NOW), await underAsk(db, "ann", NOW), await underLimit(db, "ann", NOW)]) assert.deepEqual([v.allowed, v.says], [false, NOTHING_LEFT]);
+  assert.equal((await balanceOf(db, "ann")).leftUsd, 0, "the job that was running when it ran out is not owed");
+  /* And adding again starts it again, less what went over. */
+  await addMoney(db, { userId: "ann", usd: 15, ref: "stripe:cs_2", at: NOW });
+  assert.equal((await underCap(db, "ann", NOW)).allowed, true);
+});
+
+test("ACCEPTANCE: Claude on the person's own account takes nothing from it", async () => {
+  const { db, called } = setup();
+  await addMoney(db, { userId: "ann", usd: 15, ref: "a", at: NOW - 1 });
+  called("ann", 500, "user");
+  assert.equal((await balanceOf(db, "ann")).leftUsd, 15);
+  assert.deepEqual(await wentOn(db, "ann", 0), []);
+});
+
+test("ACCEPTANCE: where films are paid for first, nobody who hasn't paid can cost anything; with the switch off, Free is as it was", async () => {
+  const { db } = setup();
+  assert.deepEqual([payFirst({}), payFirst({ PAY_FIRST: "off" }), payFirst({ PAY_FIRST: "on" })], [false, false, true]);
+  assert.equal((await underCap(db, "ann", NOW)).allowed, true);
+  for (const v of [await underCap(db, "ann", NOW, true), await underAsk(db, "ann", NOW, true)]) assert.deepEqual([v.allowed, v.says], [false, NOTHING_YET]);
+  for (const who of ["sub", "owner"]) assert.equal((await underCap(db, who, NOW, true)).allowed, true, `${who} is not stopped by it`);
+  assert.ok(!/PAY_FIRST|PRETEND_MONEY/.test(src("wrangler.jsonc")), "nothing turns it on by being merged");
+});
+
+test("one payment is one row however often it is told to us; only the amounts sold count; a plan somebody pays for is left alone", async () => {
+  const { db, plan, raw } = setup();
+  assert.deepEqual([await addMoney(db, { userId: "ann", usd: 40, ref: "x" }), await addMoney(db, { userId: "ann", usd: 40, ref: "x" })], [true, false]);
+  assert.equal((await balanceOf(db, "ann")).addedUsd, 40);
+  for (const usd of [0, -15, Number.NaN]) assert.equal(await addMoney(db, { userId: "ann", usd, ref: `bad${usd}` }), false);
+  await addMoney(db, { userId: "sub", usd: 15, ref: "y" });
+  assert.equal(plan("sub"), "creator");
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM money_in").get()!.n, 2);
+  assert.deepEqual([...ADDS].map(isAdd).concat([isAdd(14), isAdd("15")]), [true, true, true, false, false]);
+  assert.ok(!(PAID as readonly string[]).includes("balance") && !isPaid("balance"), "it is not a plan on the shelf");
+});
+
+test("ACCEPTANCE: Stripe's word is what adds it: paid, an amount we sell, once; and it never puts anybody on a monthly plan", async () => {
+  const { db, plan } = setup(), env = { DB: db };
+  const event = (o: object = {}, type = "checkout.session.completed") => ({ type, created: 1, data: { object: { id: "cs_9", mode: "payment", payment_status: "paid", client_reference_id: "ann", metadata: { balance_usd: "40" }, ...o } } });
+  assert.match(await applyEvent(env, event({ payment_status: "unpaid" })), /not paid yet/);
+  assert.match(await applyEvent(env, event({ metadata: { balance_usd: "4000" } })), /not an amount/);
+  assert.match(await applyEvent(env, event({}, "checkout.session.expired")), /^ignored/);
+  assert.deepEqual([plan("ann"), (await balanceOf(db, "ann")).addedUsd], ["free", 0]);
+  assert.match(await applyEvent(env, event({}, "checkout.session.async_payment_succeeded")), /added \$40/);
+  assert.match(await applyEvent(env, event()), /already added/);
+  assert.deepEqual([plan("ann"), (await balanceOf(db, "ann")).addedUsd], ["balance", 40]);
+  /* A subscription's checkout is what it always was. */
+  await applyEvent(env, { type: "checkout.session.completed", created: 2, data: { object: { id: "cs_10", mode: "subscription", client_reference_id: "ann", metadata: { plan: "creator" } } } });
+  assert.equal(plan("ann"), "creator");
+});
+
+test("what is sent to Stripe is one payment of the amount pressed, with whose it is on it", async () => {
+  const { db } = setup(), was = globalThis.fetch, sent: Array<[string, URLSearchParams]> = [];
+  globalThis.fetch = (async (u: string, i: RequestInit) => { sent.push([String(u), new URLSearchParams(String(i.body))]); return new Response(JSON.stringify({ id: "cus_1", url: "https://pay.example/1" })); }) as typeof fetch;
+  try { assert.equal(await addMoneyUrl({ DB: db, STRIPE_SECRET_KEY: "k" }, { id: "ann", email: "ann@example.invalid" } as never, "https://a.example", 40), "https://pay.example/1"); } finally { globalThis.fetch = was; }
+  const [url, p] = sent.at(-1)!;
+  assert.match(url, /\/checkout\/sessions$/);
+  assert.deepEqual(["mode", "line_items[0][price_data][unit_amount]", "line_items[0][price_data][currency]", "metadata[balance_usd]", "client_reference_id"].map((k) => p.get(k)), ["payment", "4000", "usd", "40", "ann"]);
+  assert.ok(![...p.keys()].some((k) => /recurring|subscription/.test(k)));
+});
+
+test("hours of footage and storage don't stop somebody with a balance, and they are not counted among the free", async () => {
+  const { db, raw, ran } = setup();
+  await addMoney(db, { userId: "ann", usd: 100, ref: "z", at: NOW - 1 });
+  raw.prepare("INSERT INTO usage_events (id, user_id, job_type, source_minutes, unit_prices, cost_usd, created_at) VALUES ('m', 'ann', 'transcribe', 600, '{}', 0, ?)").run(Date.now());
+  assert.equal((await checkCap(db, "ann", "balance", 300)).ok, true);
+  assert.equal((await checkStorage(db, "ann", "balance", 200e9)).ok, true);
+  ran("ann", "render", 30);
+  assert.equal(await freeTogether(db, NOW), 0);
+});
+
+test("keeping the files is taken a day at a time, once a day, from the month after they came, and only while something is left", async () => {
+  const { db, raw } = setup();
+  await addMoney(db, { userId: "ann", usd: 15, ref: "k", at: NOW - 60 * DAY });
+  const file = (id: string, who: string, gb: number, at: number) => raw.prepare("INSERT INTO sources (id, user_id, title, origin, r2_key, bytes, created_at) VALUES (?, ?, 't', 'upload', 'k', ?, ?)").run(id, who, gb * 1e9, at);
+  file("old", "ann", 100, NOW - 31 * DAY); file("new", "ann", 500, NOW - 2 * DAY); file("theirs", "sub", 100, NOW - 90 * DAY);
+  assert.equal(await chargeKeeping(db, NOW), 1);
+  assert.equal(await chargeKeeping(db, NOW + 3_600_000), 0, "the next hour's sweep finds the day done");
+  /* Somebody who added money and then took a plan has storage in the plan. */
+  await addMoney(db, { userId: "sub", usd: 15, ref: "k2", at: NOW - 60 * DAY });
+  assert.equal(await chargeKeeping(db, NOW + 60_000), 0);
+  const rows = raw.prepare("SELECT user_id, cost_usd FROM usage_events WHERE job_type = 'keeping'").all() as Array<{ user_id: string; cost_usd: number }>;
+  assert.deepEqual(rows.map((r) => r.user_id), ["ann"]);
+  assert.equal(Math.round(rows[0].cost_usd * 30 * 1000) / 1000, 1.5, "a hundred gigabytes is a dollar and a half a month");
+  assert.equal(await chargeKeeping(db, NOW + DAY), 1);
+  raw.prepare("INSERT INTO usage_events (id, user_id, job_type, unit_prices, cost_usd, created_at) VALUES ('big', 'ann', 'render', '{}', 50, ?)").run(NOW);
+  assert.equal(await chargeKeeping(db, NOW + 2 * DAY), 0);
+  assert.match(src("src/index.ts"), /await chargeKeeping\(env\.DB\);/);
+});
+
+test("Settings shows what is left, the three amounts and what it went on, in place of the plans and the limit", async () => {
+  const { db, ran, called } = setup();
+  await addMoney(db, { userId: "ann", usd: 15, ref: "s", at: NOW - 1 });
+  called("ann", 2, "us"); ran("ann", "transcribe", 0.1); ran("ann", "render", 0.02);
+  const went = await wentOn(db, "ann", NOW - DAY);
+  assert.deepEqual(went.map((w) => [w.on, cents(w.usd)]), [["claude", 400], ["reading", 30], ["making", 6]]);
+  const view = { ...(await balanceOf(db, "ann")), went, canAdd: true, pretend: false, added: false }, base = { name: "A", email: "ann@example.invalid", plan: "balance", isOwner: false, meters: [], billingReady: true, trash: [], connections: [], ownKey: null, limit: { usd: 0, chargedUsd: 0, free: true } };
+  const html = renderSettings({ ...base, balance: view } as never), without = renderSettings({ ...base, plan: "free", balance: null } as never);
+  assert.ok(html.includes("$10.64") && html.includes(BALANCE) && html.includes(BALANCE_SAYS.left));
+  for (const n of ADDS) assert.ok(html.includes(`<button name="usd" value="${n}"`) && html.includes(`>Add $${n}</button>`));
+  assert.ok(!html.includes("Change plan") && !html.includes("Your monthly limit") && without.includes("Change plan") && !without.includes(BALANCE));
+  const block = (o: object) => balanceBlock({ ...view, ...o }, (t) => t);
+  assert.ok(block({ canAdd: false }).includes(BALANCE_SAYS.off) && !block({ canAdd: false }).includes("<button"));
+  assert.ok(block({ addedUsd: 15, leftUsd: 0 }).includes(BALANCE_SAYS.gone) && block({ addedUsd: 0, leftUsd: 0 }).includes(BALANCE_SAYS.new));
+  assert.deepEqual([dollars(0), dollars(0.004), dollars(10.649), dollars(15)], ["$0.00", "under 1¢", "$10.64", "$15.00"], "never rounded up: it can't say there is more than there is");
+  const index = src("src/index.ts");
+  assert.match(index, /const pretends = \(env: Env\): boolean => env\.PRETEND_MONEY === "on" && Boolean\(env\.DEV_LOGIN_EMAIL\);/, "money that isn't can't be added where people really sign in");
+});
