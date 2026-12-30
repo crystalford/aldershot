@@ -29,6 +29,7 @@
  *   THE NEXT MOVE is whichever of the things left to do would leave the
  *   film strongest once done, said with what it would change.
  */
+import type { Abouts } from "./video-about.ts";
 import type { ComputedBlock, ComputedFilm } from "./film-plan.ts";
 import type { PlayShot } from "./film-player.ts";
 import { pictureLints, type PictureFinding } from "./film-picture-lints.ts";
@@ -65,7 +66,7 @@ const unvoiced = (b: ComputedBlock) => isLine(b) && b.sound.status !== "rec";
 /** The shots that are a text card, as "section:i" (src/film-picture-lints.ts leaves them out of one check). */
 const cardsOf = (film: ComputedFilm): Set<string> => new Set(film.sections.flatMap((s) => s.blocks.flatMap((b, i) => (b.picture.kind === "card" ? [`${s.id}:${i}`] : []))));
 
-export function countsOf(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Counts {
+export function countsOf(film: ComputedFilm, shots: ReadonlyArray<PlayShot>, abouts?: Abouts): Counts {
   const blocks = film.sections.flatMap((s) => s.blocks);
   const real = shots.filter((s) => s.look !== "credits" && !s.title && (Boolean(s.clip) || Boolean(s.photo) || Boolean(s.stock)));
   const library = real.filter((s) => Boolean(s.stock)).length;
@@ -79,7 +80,7 @@ export function countsOf(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Co
     own: real.length - library,
     library,
     clips: blocks.filter((b) => pictureNeed(b) === "empty" && b.sound.mode === "sync").length,
-    findings: pictureLints(shots, cardsOf(film)).length,
+    findings: pictureLints(shots, cardsOf(film), abouts).length,
   };
 }
 
@@ -142,9 +143,9 @@ export function movesOf(c: Counts): Move[] {
 
 export interface Standing { counts: Counts; level: Level; why: string; moves: Move[]; /** What the picture's own checks found, each a sentence with its shots. */ findings: PictureFinding[] }
 
-export function standing(film: ComputedFilm, shots: ReadonlyArray<PlayShot>): Standing {
-  const counts = countsOf(film, shots);
-  return { counts, level: levelOf(counts), why: whyOf(counts), moves: movesOf(counts), findings: pictureLints(shots, cardsOf(film)) };
+export function standing(film: ComputedFilm, shots: ReadonlyArray<PlayShot>, abouts?: Abouts): Standing {
+  const counts = countsOf(film, shots, abouts);
+  return { counts, level: levelOf(counts), why: whyOf(counts), moves: movesOf(counts), findings: pictureLints(shots, cardsOf(film), abouts) };
 }
 
 /** "17 of 125 shots have a picture · 0 of 45 lines recorded · 3 shots are real footage", as its parts. */

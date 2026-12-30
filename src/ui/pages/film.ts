@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import type { Abouts } from "../../video-about.ts";
 import { NAMES_TO } from "./film-names.ts";
 import { renderWatch, watchParts } from "./film-watch.ts";
 import type { WatchFilm } from "../../film-watch.ts";
@@ -192,6 +193,8 @@ function sceneMaker(d: FilmPageData, s: ComputedSection): string {
 }
 
 export interface FilmPageData {
+  /** The day each clip's video was put up, for the check on a film told by date. */
+  abouts?: Abouts;
   /** The film a shot at a time, and when a connected chat last changed it, for watching what was changed (src/ui/pages/film-watch.ts). */
   watch?: WatchFilm; chatAt?: number;
   /** What can be pulled on each shot (src/film-edge.ts). Worked out for the Timeline only. */
@@ -578,7 +581,7 @@ function standsOf(st: Standing, film: ComputedFilm, hrefOf: (k: MoveKind) => str
       ${st.findings.map((f) => `<div data-finding="${f.kind}" style="margin-top:12px">
         <div style="font-size:${SIZE.body};font-weight:600">${esc(f.name)}</div>
         <div data-content style="margin-top:2px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${esc(f.text)}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${f.items.map((it) => `<a href="${esc(playHref(it.startS))}" data-play-from="${it.startS}" data-content style="display:inline-block;max-width:100%;padding:5px 10px;border-radius:8px;background:${C.raised};box-shadow:inset 0 0 0 1px ${C.hairline};font-size:${SIZE.meta};line-height:1.4;color:${C.ink};text-decoration:none">${esc(it.label)}<span style="margin-left:8px;color:${C.ink45}">${esc(it.note)}</span></a>`).join("")}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${f.items.map((it) => `<a href="${esc(playHref(it.startS))}" data-play-from="${it.startS}" data-content style="display:inline-block;max-width:100%;padding:5px 10px;border-radius:8px;background:${C.raised};box-shadow:inset 0 0 0 1px ${C.hairline};font-size:${SIZE.meta};line-height:1.4;color:${C.ink};text-decoration:none">${esc(it.label)}<span data-content style="margin-left:8px;color:${C.ink45}">${esc(it.note)}</span></a>`).join("")}</div>
       </div>`).join("")}
     </div>` : ""}
   </section>`;
@@ -632,7 +635,7 @@ export function renderFilm(d: FilmPageData): string {
     .join("");
 
   /* Where the film stands (src/film-standing.ts): how finished, how strong and why, and the move that does the most. */
-  const stands = standing(film, playing);
+  const stands = standing(film, playing, d.abouts);
   const unrecIn = film.sections.find((x) => x.blocks.some((b) => b.sound.mode === "vo" && b.sound.status !== "rec"));
   const noClip = film.sections.flatMap((x) => x.blocks.map((b, i) => ({ b, at: `${x.id}:${i}` }))).find((x) => pictureNeed(x.b) === "empty" && x.b.sound.mode === "sync");
   const moveHref = (k: MoveKind): string => k === "look" ? `/p/${d.projectId}/film/look` : k === "fill" ? `/p/${d.projectId}/film/fill` : k === "footage" ? "/footage" : k === "clip" ? `/p/${d.projectId}/film/shot?at=${encodeURIComponent(noClip?.at ?? "")}` : `/p/${d.projectId}/film/booth?line=${encodeURIComponent(unrecIn ? firstUnrecorded(unrecIn) : "")}`;

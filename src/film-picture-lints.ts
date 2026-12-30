@@ -48,7 +48,7 @@
  */
 import { COLD_OPEN } from "./film-cold-open.ts";
 import { montageCuts } from "./film-montage.ts";
-import { videoKey } from "./video-about.ts";
+import { dayOf, videoKey, type Abouts } from "./video-about.ts";
 import { readFor } from "./film-over.ts";
 import { MAX_CPS } from "./captions.ts";
 import type { PlayShot } from "./film-player.ts";
@@ -60,7 +60,7 @@ export const SAME_RUN = 3;
 /** How many of a finding's shots are named: the first few, and the sentence carries the count. */
 export const PICTURE_SHOWS = 4;
 
-export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same" | "untold";
+export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same" | "untold" | "order" | "undated";
 export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string }
 export interface PictureFinding { kind: PictureCheck; name: string; text: string; items: PictureItem[] }
 
@@ -80,6 +80,8 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
   busy: "A lot going on at once",
   same: "One video for a long time",
   untold: "A move that has nothing to work with",
+  order: "Out of order",
+  undated: "Clips with no date",
 };
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
@@ -125,7 +127,7 @@ function usesOf(s: PlayShot): Use[] {
 }
 
 /** `cards` is the shots that are a text card, as "section:i": a card has one design and nobody can give it another, so it neither counts toward the same design again nor ends a run of it. */
-export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<string> = new Set()): PictureFinding[] {
+export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<string> = new Set(), /** Whose each video is and the day it was put up. */ abouts?: Abouts): PictureFinding[] {
   const out: PictureFinding[] = [];
   const add = (kind: PictureCheck, text: string, items: PictureItem[]) => out.push({ kind, name: PICTURE_CHECKS[kind], text, items: items.slice(0, PICTURE_SHOWS) });
 
@@ -154,8 +156,9 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
   if (over.length) add("untold", `${n(over.length, "speed ramp is", "speed ramps are")} on a shot with a clip playing, where the clock doesn’t show. Take the clip off, or the ramp.`, over.map((s) => item(s, "a clip is playing")));
 
   /* THE PACE (decision 111), in a film that has people heard in it. */
-  const theirs = (s: PlayShot) => Boolean(s.clip?.sound);
-  if (shots.filter(theirs).length >= PACE_LEAST) {
+  /* Somebody heard is somebody heard whether their clip is in yet or not: a film of one man's streams was told he talks too long (decision 185). */
+  const theirs = (s: PlayShot) => Boolean(s.clip?.sound) || s.sound.mode === "sync";
+  if (shots.filter(theirs).length >= PACE_LEAST && !ofClips(shots)) {
     const long = runs(shots, (s) => !theirs(s) && !s.title && s.look !== "credits", (a, b) => a.section === b.section, true).map((r) => ({ r, s: r.reduce((k, x) => k + x.dur, 0) })).filter((x) => x.s > TALK_S);
     if (long.length) add("talk", `${long.length === 1 ? "In one place" : `In ${long.length} places`} you talk for more than ${TALK_S} seconds before anybody else is heard. Put a few words of theirs in the middle, or make it shorter.`, long.map((x) => item(x.r[0]!, `${Math.round(x.s)} seconds from here`)));
 
@@ -216,8 +219,25 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
   const crowd = every.find((x, k) => every[k + BUSY - 1] && every[k + BUSY - 1].t - x.t < BUSY_S);
   if (crowd) { const from = every.indexOf(crowd); add("busy", `${BUSY} effects come inside ${BUSY_S} seconds. Each one takes away from the next: keep the best of them.`, every.slice(from, from + BUSY).map((x) => item(x.s, x.note))); }
 
+  /*
+   * A FILM MADE ONLY OF CLIPS (decision 185). Nobody narrates it, so what says
+   * where you are is the date, and that is what goes wrong.
+   */
+  if (ofClips(shots)) {
+    const dated = shots.flatMap((s) => { const up = s.look === "clip" && s.find ? abouts?.get(videoKey(s.find.url))?.up ?? null : null; return up && dayOf(up) ? [{ s, up, video: videoKey(s.find!.url) }] : []; }).filter((x, k, all) => x.video !== all[k - 1]?.video);
+    const steps = dated.slice(1).map((x, k) => ({ x, was: dated[k], back: x.up < dated[k].up })), back = steps.filter((x) => x.back);
+    /* In order nearly everywhere is a film told in order. One that goes back and forth means to. */
+    if (dated.length >= ORDER_LEAST && back.length && back.length <= steps.length * 0.2) add("order", `The film goes by date, and ${n(back.length, "clip is", "clips are")} earlier than the one before. Move ${back.length === 1 ? "it" : "them"}, or say on the screen that it goes back.`, back.map(({ x, was }) => item(x.s, `${dayOf(x.up)}, after ${dayOf(was.up)}`)));
+    const clips = shots.filter((s) => s.look === "clip" && !s.montage), says = (s: PlayShot) => /\b(?:19|20)\d\d\b/.test([s.over, s.credit, ...(s.notes ?? []).map((x) => x.text)].filter(Boolean).join(" ").replace(/<[^>]*>/g, " ")), none = clips.filter((s) => !says(s));
+    if (clips.length >= ORDER_LEAST && none.length && none.length <= clips.length * 0.4) add("undated", `${n(none.length, "clip has", "clips have")} no year on the screen, and the rest do. Put it in the corner: corner 2013.`, none.map((s) => { const up = s.find ? dayOf(abouts?.get(videoKey(s.find.url))?.up) : null; return item(s, up ? `put up ${up}` : "no date"); }));
+  }
+
   return out;
 }
+/** The fewest clips before an order can be seen in them. */
+export const ORDER_LEAST = 6;
+/** Nobody narrates it: somebody is heard, and there isn't a line of the person's own. */
+export const ofClips = (shots: ReadonlyArray<PlayShot>): boolean => shots.some((s) => s.sound.mode === "sync") && !shots.some((s) => s.sound.mode === "vo" && Boolean(s.sound.text?.trim()));
 
 /** An effect, and when in the film it lands. */
 interface Eff { s: PlayShot; t: number; note: string }
