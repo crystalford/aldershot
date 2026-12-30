@@ -12,6 +12,7 @@
  * characters, and no "<" or ">".
  * (support.google.com/youtube/answer/9884579, "Video chapters")
  */
+import { ownFootage } from "./home-fetch.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
 import type { FilmClip } from "./film-clips.ts";
 import type { PlayShot } from "./film-player.ts";
@@ -55,7 +56,8 @@ export function sourcesOf(shots: readonly Pick<PlayShot, "section" | "shot" | "s
     const links = finds.filter((f) => here(f.ref)).flatMap(clipsOfFind).map((f) => ({ url: f.url, title: f.title, who: f.channel }));
     /* What is on the shot is what is seen. A link nobody has fetched yet is what will be. */
     for (const x of [...links.filter((l) => !files.length || files.some((f) => videoKey(f.url) === videoKey(l.url))), ...files]) {
-      if (!/^https?:\/\//.test(x.url)) continue;
+      /* Nobody but them can open a page of their own Footage (src/film-own-footage.ts). */
+      if (!/^https?:\/\//.test(x.url) || ownFootage(x.url)) continue;
       const k = videoKey(x.url), a = abouts.get(k), had = seen.get(k);
       if (had) { had.title ??= x.title; continue; }
       seen.set(k, { url: tidyUrl(x.url), title: a?.title ?? x.title ?? null, who: whoseClip(x.who, x.url, abouts) || a?.channel || null, up: a?.up ?? null, at: Math.floor(s.startS) });

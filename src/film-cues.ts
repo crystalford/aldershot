@@ -481,6 +481,7 @@ The next paragraph I say.
 Rules:
 - A cue in square brackets goes under the words it is seen over. One clip a cue. If two clips are seen over one paragraph, put each one straight after the words it goes with.
 - The words that start a cue are clip, photo, draw, card, me or quiet. Use "me" when I'm on camera, and "card" for words on screen.
+- A video of my own that is on my Footage in Aldershot is used the same way, with the address of its page there as the link: https://aldershot.io/sources/… Times can go to the hundredth of a second: 4:10.37-4:16.02.
 - To cut between several clips under one paragraph, put the first as a clip and each of the others straight under it as [then: what is seen | https://link | 1:02-1:05]. They share the paragraph equally, so about one for every three to five seconds of talking, and no more than eight.
 - Each of those comes in where a phrase of mine starts. To cut to one on a word instead, add which, exactly as it is in the paragraph: [then: the window | https://link | 1:02-1:05 | on "the window"]. For a clip that shows the thing the word is.
 - If a copy has somebody's logo or face round the edge, add the part to keep as left, top, right and bottom in hundredths of the frame: crop 0 10 70 90. Only if you've seen it.

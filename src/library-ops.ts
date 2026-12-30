@@ -307,14 +307,16 @@ export async function purge(
   const keys: string[] = [];
   if (entity === "source") {
     const src = await db
-      .prepare(`SELECT r2_key, poster_r2_key FROM sources WHERE id=?`)
+      .prepare(`SELECT r2_key, poster_r2_key, proxy_r2_key FROM sources WHERE id=?`)
       .bind(id)
-      .first<{ r2_key: string | null; poster_r2_key: string | null }>();
+      .first<{ r2_key: string | null; poster_r2_key: string | null; proxy_r2_key: string | null }>();
     /* audioKeyFor rather than the same expression written out again: a second
        copy of the scheme is a copy that stops matching the day the scheme
        changes, and then every extracted audio file leaks silently. */
     if (src?.r2_key) keys.push(src.r2_key, audioKeyFor(src.r2_key), proxyKeyFor(src.r2_key));
     if (src?.poster_r2_key) keys.push(src.poster_r2_key);
+    /* The copy of one from their own archive is under a name of its own (src/proxy.ts). */
+    if (src?.proxy_r2_key && !keys.includes(src.proxy_r2_key)) keys.push(src.proxy_r2_key);
   }
 
   /*

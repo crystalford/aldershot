@@ -188,6 +188,9 @@ export function fetchable(url: string): boolean {
   }
 }
 
+/** The video on Footage a link is to (src/film-own-footage.ts): the page of one, here. Never fetched: it is here already. */
+export const ownFootage = (url: string): string | null => /^https?:\/\/(?:www\.)?(?:aldershot\.io|localhost(?::\d+)?|127\.0\.0\.1(?::\d+)?)\/sources\/([\w-]{6,64})\/?(?:[?#].*)?$/i.exec(url)?.[1] ?? null;
+
 /** A shot that is waiting for a find's footage: one Scout found or a link pasted, on a shot a clip can be the picture of, with no file yet. */
 export interface Wanted {
   ref: { section: string; i: number };
@@ -204,7 +207,8 @@ export interface Wanted {
 /** Every shot of a film that is a find with no footage: what the home downloader is for. */
 /** A clip that is stopped is one frame of it, however long it is on screen. */
 const FREEZE_WANT_S = 0.5;
-export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): Wanted[] {
+export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[], /** Only the ones that are a video of the person's own. */ own = false): Wanted[] {
+  const takes = (url: string): boolean => (own ? ownFootage(url) !== null : fetchable(url) && ownFootage(url) === null);
   const out: Wanted[] = [];
   for (const s of film.sections) {
     s.blocks.forEach((b, i) => {
@@ -219,14 +223,14 @@ export function wantedOf(film: ComputedFilm, finds: Find[], clips: FilmClip[]): 
         if (on && on.cut === undefined && on.at > find.at) return;
         const all = clipsOfFind(find);
         all.forEach((f, cut) => {
-          if (!fetchable(f.url) || clips.some((c) => c.ref.section === s.id && c.ref.i === i && c.cut === cut && c.stock?.url === f.url)) return;
+          if (!takes(f.url) || clips.some((c) => c.ref.section === s.id && c.ref.i === i && c.cut === cut && c.stock?.url === f.url)) return;
           out.push({ ref, find: f, shotS: f.look?.freeze ? FREEZE_WANT_S : all.every((n) => n.look?.beside) ? b.dur : b.dur / all.length, spoken: false, cut, what: b.picture.what });
         });
         return;
       }
       if (on) return;
       /* A pasted link its check found gone has nothing to fetch. */
-      if (!find || !fetchable(find.url) || find.check?.state === "gone") return;
+      if (!find || !takes(find.url) || find.check?.state === "gone") return;
       out.push({ ref, find, shotS: find.look?.freeze ? FREEZE_WANT_S : b.dur, spoken: b.sound.mode === "sync", what: b.picture.what });
     });
   }

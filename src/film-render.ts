@@ -62,6 +62,7 @@ import { filmScores, scoreEngine, type Score } from "./scene-score.ts";
 import { SCENE_FACES } from "./film-staged.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { presignGet } from "./r2sign.ts";
+import { presignSource } from "./connections.ts";
 import { advance, beatJob, failJob, finishJob, startJob } from "./jobs.ts";
 import { Cancelled, encode, EncodeError, encoderFor, StillEncoding, type EncodeStatus } from "./encode.ts";
 import { putFromResponse } from "./r2stream.ts";
@@ -685,8 +686,21 @@ export async function planNow(env: Pick<Env, "DB">, projectId: string, now: Film
   return { ...built, ...(track ? { music: { key: track.key, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}) };
 }
 
-/** Gives the encoder a way to read one file in storage, for two hours. */
-export const signerFor = (env: Env) => async (key: string): Promise<string | null> => (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
+/**
+ * The original a video's editing copy was made from, as an address the encoder
+ * can read, or null for any other file. A page plays the copy, which is 480
+ * lines high; a film made from it would be that, blown up (decision 184). It
+ * can be in our storage or in the person's own archive.
+ */
+export async function originalOf(env: Env, key: string): Promise<string | null> {
+  if (!key.endsWith(".edit.mp4")) return null;
+  const s = await env.DB.prepare("SELECT user_id, r2_key, connection_id FROM sources WHERE proxy_r2_key = ? LIMIT 1").bind(key).first<{ user_id: string; r2_key: string; connection_id: string | null }>();
+  if (!s || s.r2_key === key) return null;
+  if (s.connection_id) return presignSource(env, s.user_id, s).catch(() => null);
+  return (await presignGet(env, s.r2_key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${s.r2_key}` : null);
+}
+/** Gives the encoder a way to read one file in storage, for two hours: the original of it, where what a page plays is a smaller copy. */
+export const signerFor = (env: Env) => async (key: string): Promise<string | null> => (await originalOf(env, key)) ?? (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
 
 /** A plan with every file in it signed, so the encoder can read it. One that can't be is said, and nothing goes out without it. */
 export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRenderPlan["music"]; carries?: FilmRenderPlan["carries"] }>(env: Env, built: P): Promise<{ problem: string } | { plan: P }> {

@@ -19,6 +19,7 @@
  * change if the shelf does. Its clips have files here already, so they go
  * straight on their shots (`fromShelf`) and nothing is downloaded.
  */
+import { fromFootage } from "./film-own-footage.ts";
 import type { Env } from "./env.ts";
 import { addFilmClip, CLIP_KINDS, clipOf, cutsOn, isPhoto, type FilmClip } from "./film-clips.ts";
 import { lookOf, type ClipLook } from "./film-plan.ts";
@@ -131,15 +132,16 @@ export async function withKept(db: D1Database, userId: string, script: string): 
   });
 }
 
-/** Clips a film is waiting for that are on the shelf, put on their shots. Returns how many. */
+/** Clips a film is waiting for that are on the shelf or on Footage, put on their shots. Returns how many. */
 export async function fromShelf(db: D1Database, userId: string, projectId: string, now: Pick<FilmNow, "film" | "finds" | "clips">, at = Date.now()): Promise<number> {
-  const wanted = wantedOf(now.film, now.finds, now.clips);
-  if (!wanted.length) return 0;
+  /* A video of theirs from Footage first (src/film-own-footage.ts): it is here, whatever is on the shelf. */
+  const mine = await fromFootage(db, userId, projectId, now, at), wanted = wantedOf(now.film, now.finds, now.clips);
+  if (!wanted.length) return mine;
   const files = (await shelfOf(db, userId)).flatMap((k) => k.files);
-  if (!files.length) return 0;
+  if (!files.length) return mine;
   /* One somebody took off its shot stays off, as with a stretch already here (src/home-arriving.ts). */
   const off = new Set(((await db.prepare("SELECT section, block, from_url FROM film_clips WHERE project_id = ? AND off = 1 AND from_url IS NOT NULL").bind(projectId).all<{ section: string; block: number; from_url: string }>()).results ?? []).map((r) => `${r.section}:${r.block} ${r.from_url}`));
-  let n = 0;
+  let n = mine;
   for (const w of wanted) {
     const b = now.film.sections.find((s) => s.id === w.ref.section)?.blocks[w.ref.i], f = files.find((x) => x.url === w.find.url && Math.abs(x.atS - Math.max(0, w.find.startS)) < 0.05);
     if (!f || !b || !CLIP_KINDS.includes(b.picture.kind) || off.has(`${w.ref.section}:${w.ref.i} ${f.url}`)) continue;

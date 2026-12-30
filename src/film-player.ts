@@ -52,7 +52,7 @@ import { behindAt, behindSvg, cutoutFor, wantsCutout, type CutoutAsked, type Cut
 import type { PointAsked, PointTrack } from "./film-follow.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
-import { FETCHED_TERMS } from "./home-fetch.ts";
+import { FETCHED_TERMS, ownFootage } from "./home-fetch.ts";
 import { findEmbed } from "./find-embed.ts";
 import type { ComputedFilm, PictureState } from "./film-plan.ts";
 import { findFrom, type Find, clipsOfFind } from "./film-crew.ts";
@@ -538,9 +538,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
          credited to the find it has, when it has one: the footage is whose
          it was. With no find there is nobody to name. */
       /* A still copied from a stock library is credited to whoever the library credits, whatever the shot was planned as: its terms ask for it (src/stock-nasa.ts). */
-      const credit = filmed ? null : file?.stock ? `Credit: ${whose(file.stock)}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f, parts.abouts) : kind === "wanted" && file && f ? creditOf(b.picture.what, f, parts.abouts) : null;
+      const credit = filmed || (file?.stock && ownFootage(file.stock.url)) ? null : file?.stock ? `Credit: ${whose(file.stock)}` : kind === "found" && (status === "have" || status === "approved") ? creditOf(b.picture.what, f, parts.abouts) : kind === "wanted" && file && f ? creditOf(b.picture.what, f, parts.abouts) : null;
       /* Each cut keeps its own credit. */
-      const cutCredits = stills.map((c) => (c.stock ? `Credit: ${whose(c.stock)}` : null));
+      const cutCredits = stills.map((c) => (c.stock && !ownFootage(c.stock.url) ? `Credit: ${whose(c.stock)}` : null));
       /* As it is on the picture: with its channel and the day it was put up, where the film says those. In the roll a name is said once, however many days it was on. */
       const dated = (of: string | null, url: string | undefined): string | null => (of && wide.dates ? `Credit: ${datedClip(of.replace(/^Credit: /, ""), url, parts.abouts)}` : of);
       if (isMontage) for (const c of cutCredits) if (c && !credits.includes(c)) credits.push(c);
