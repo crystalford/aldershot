@@ -29,7 +29,7 @@ test("Free: one footage-hour a month, 1080p", () => {
 });
 
 test("4K is Creator's and Studio's, as the canvas lists it", () => {
-  assert.deepEqual(Object.entries(PLANS).filter(([, p]) => p.fourK).map(([k]) => k).sort(), ["creator", "pro", "studio"]);
+  assert.deepEqual(Object.entries(PLANS).filter(([, p]) => p.fourK).map(([k]) => k).sort(), ["balance", "creator", "pro", "studio"]);
   assert.ok(landing.includes('["7 footage-hours a month", "20 generated seconds included", "4K"]'));
 });
 
