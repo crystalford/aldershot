@@ -48,7 +48,7 @@ test("each has its clip and a still, small enough for a phone, and the page says
 });
 
 test("ACCEPTANCE: it goes from what you ask for, to how a film gets made, to what comes out and what it costs; and every card shows the thing it is about", () => {
-  assert.deepEqual([...text.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ["Say how you want it cut.", "Start with whatever you have.", "Then watch it come together.", "One film, and the shorts that come out of it.", "Pricing.", "What people ask first.", "What’s your film about?"]);
+  assert.deepEqual([...text.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ["Say how you want it cut.", "Start with whatever you have.", "Then watch it come together.", "One film, and the shorts that come out of it.", "What people ask first.", "What’s your film about?"]);
   const cards = text.split(/<div class="card /).slice(1).concat(text.split(/<div class="card" /).slice(1)).filter((c) => !c.startsWith("price"));
   assert.equal(cards.length, 14);
   for (const c of cards) assert.match(c, /class="(?:show|wipe|board|outs)[ "][\s\S]*?class="tx"[^>]*><h3>/, c.slice(0, 120));
@@ -96,7 +96,8 @@ test("the page's script parses, plays nothing by itself for a person who asked f
   assert.match(scripts[0], /if \(near && !calm\.matches && !document\.hidden\)/);
   assert.ok(html.includes("@media (prefers-reduced-motion:reduce){*{animation:none!important"));
   assert.match(html, /<video id="clip" muted playsinline[^>]* aria-label="/);
-  assert.match(html, /id="clip-play" class="pp" aria-pressed="false" aria-label="Play"/, "and it can be stopped");
+  assert.match(html, /id="clip-play" aria-pressed="false" aria-label="Play"/, "and it can be stopped");
+  assert.match(html, /:where\(#film-play,#clip-play\) span\{/, "one picture on it at a time: named by its id outright, this would beat the rule that hides the other");
 });
 
 test("the box: a sentence, then the sign-in it needs; what the last sign-in answered is said there", () => {
@@ -132,8 +133,8 @@ test("nothing is sold that isn't built", () => {
   assert.match(text, /<summary>Can it publish to YouTube\?<\/summary><p>Not yet\./);
   assert.doesNotMatch(text, /[Tt]railer|earlier cut|Story and Supercut/, "none of these is in the app");
   assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
-  assert.match(text, /<nav class="nav-anchor"><a href="#how">How it works<\/a><a href="#pricing">Pricing<\/a><a href="\/manual">Help<\/a><\/nav>/, "three words anybody knows");
-  assert.match(text, /<h3>We run everything<\/h3>[\s\S]*?<span class="soon">Not on sale yet\.<\/span>[\s\S]*?<h3>Use your own Claude, and pay much less<\/h3>[\s\S]*?<span class="soon">Not on sale yet\.<\/span>/, "until they can be bought");
+  assert.match(text, /<nav class="nav-anchor"><a href="#how">How it works<\/a><a href="\/manual">Help<\/a><\/nav>/, "words anybody knows");
+  assert.ok(!/id="pricing"|#pricing|on sale|\$15|Credits/.test(text), "no prices until they can be paid (decision 178)");
   assert.ok(!/<h3>Free|Free with|own Claude key/.test(text), "nothing says a film is free: reading, exporting and keeping it cost us, whoever pays for Claude");
   assert.ok(!/downloader/i.test(text));
 });

@@ -289,7 +289,7 @@ export const DOORS: Array<[string, string, string]> = [
   ["A script", "", "Sign in and paste your script. You get a film you can play today, with real footage wherever Scout can find it."],
   ["A long video", "Find the ten best short clips in this recording", "Sign in and add the video. You get your ten best short clips, ranked, captioned and cut vertical."],
 ];
-const BOX_NOTE = "You see the price before anything runs.";
+const BOX_NOTE = "No card needed.";
 
 /** Three changes, in the words the page a film is on says them (src/film-watch.ts, filmChanges); test/landing.test.ts makes the changes and compares. */
 export const CHANGED = ["Jumps in on “exactly”", "Moves “She has been on the telephone since dinner.” to after “This is Howard.”", "Takes out “Then it is morning.”"] as const;
@@ -441,9 +441,9 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .lead{max-width:760px}
 .fr16{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000 center/cover no-repeat}
 .fr16 video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.pp{position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:50%;background:rgba(12,12,15,0.6);display:grid;place-items:center;opacity:0;transition:opacity .2s}
-.fr16:hover .pp,.pp:focus-visible,.pp[aria-pressed="false"]{opacity:1}
-.pp span{display:flex}
+:is(#film-play,#clip-play){position:absolute;right:12px;top:12px;width:40px;height:40px;border-radius:50%;background:rgba(12,12,15,0.6);display:grid;place-items:center;opacity:0;transition:opacity .2s}
+:is(#film-play,#clip-play):is(:focus-visible,[aria-pressed="false"]),.fr16:hover :is(#film-play,#clip-play){opacity:1}
+:where(#film-play,#clip-play) span{display:flex}
 #shots{--th:42px;--tw:calc(var(--th)*16/9);position:relative;display:flex;gap:3px;height:var(--th);margin-top:10px}
 #shots button{min-width:3px;padding:0;border-radius:4px;opacity:.55;background-image:url(/assets/dust-bowl/shots.jpg);background-repeat:no-repeat;background-size:auto 100%;background-color:#0B0B0D;transition:opacity .2s}
 #shots button:hover,#shots button.on{opacity:1}
@@ -507,7 +507,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c7{grid-column:span 7}.c12{grid-column:span 12}
 .card>.tx{padding:22px 24px 26px}
 .card h3{font-size:21px;margin-bottom:6px;text-wrap:balance}
-.show{position:relative;flex:1;min-height:216px;margin:8px 8px 0;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#212126 0%,#1B1B20 100%)}
+.show{position:relative;flex:1;min-height:216px;margin:8px 8px 0;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#232329 0%,#1C1C21 100%)}
 .way{padding:18px;font-size:15px;line-height:1.45}
 .way em{display:block;margin:2px 0 13px;font-style:normal;font-size:14px;color:var(--h)}
 .dot{display:inline-flex;align-items:center;gap:7px;font-size:14px;line-height:1.4;color:rgba(236,236,241,0.66)}
@@ -516,7 +516,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .way .typed::after{content:"";display:inline-block;width:2px;height:16px;margin-left:3px;vertical-align:-3px;background:var(--h)}
 .way.pile div{position:absolute;max-width:80%;padding:9px 12px;border-radius:9px;background:#2E2E36;font-size:14px;box-shadow:0 8px 22px rgba(0,0,0,0.45)}
 .way.long{display:flex;align-items:center;gap:2px}
-.way.long i{flex:1;border-radius:2px;background:#44444E}
+.way.long i{flex:1;border-radius:2px;background:rgba(236,236,241,0.24)}
 .way.long i.k{background:var(--h)}
 .cap{margin-top:12px;font-size:15px;line-height:1.5;color:rgba(236,236,241,0.6)}
 .c3>.tx{min-height:158px}.c5>.tx,.c7>.tx{min-height:134px}
@@ -535,13 +535,6 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .chat p:nth-child(odd){align-self:flex-end;background:#ECECF1;color:#101013}
 .caps{display:grid;place-content:center;text-align:center;font-size:19px;line-height:1.35;font-weight:600}
 .caps mark{background:none;color:var(--h)}
-.price{padding:28px 28px 30px;gap:0}
-.price h3{font-size:25px}
-.price ul{list-style:none;margin:20px 0 26px;padding:0;display:grid;gap:11px;font-size:17px;line-height:1.45}
-.price li{display:flex;gap:11px}
-.price li::before{content:"";flex:none;width:8px;height:8px;margin-top:8px;border-radius:50%;background:var(--h)}
-.price .go{align-self:flex-start;margin-top:auto}
-.soon{align-self:flex-start;margin-top:auto;padding:12px 16px;border-radius:10px;background:#2A2A31;font-size:15px;font-weight:600}
 .qs{padding:8px 24px;border-radius:20px;background:#17171B}
 .qs details+details{border-top:1px solid rgba(255,255,255,0.08)}
 .qs summary{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:18px 0;font-size:18px;font-weight:600;letter-spacing:-0.01em;list-style:none;cursor:pointer}
@@ -577,7 +570,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .c3>.tx,.c5>.tx,.c7>.tx{min-height:0}
 .board{grid-template-columns:repeat(2,minmax(0,1fr))}
 .outs{padding:12px;gap:14px}.ups{gap:8px}
-.price{padding:24px 20px 26px}.qs{padding:4px 18px}
+.qs{padding:4px 18px}
 .ln-row{grid-template-columns:104px minmax(0,1fr);gap:0 14px;padding:10px 12px}
 #say-note{margin-left:0;flex-basis:100%}
 }
@@ -623,7 +616,7 @@ export function renderLanding(d: LandingData): string {
   <div class="ln-top">
     <div class="ln-w ln-bar">
       <a href="#top" aria-label="Aldershot" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:17px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:#ECECF1;border-radius:2px"></span><span style="width:5.5px;height:11px;background:#ECECF1;opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:#ECECF1;opacity:.22;border-radius:2px"></span></span></a>
-      <nav class="nav-anchor"><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="/manual">Help</a></nav>
+      <nav class="nav-anchor"><a href="#how">How it works</a><a href="/manual">Help</a></nav>
       <div style="flex:1"></div>
       <a href="/signin" style="color:rgba(236,236,241,0.8);white-space:nowrap">Sign in</a>
       <a href="#start" class="go" style="min-height:40px;padding:0 15px;font-size:15px">Start a film</a>
@@ -641,7 +634,7 @@ export function renderLanding(d: LandingData): string {
     <div>
       <div class="fr16" style="background-image:url(/assets/dust-bowl/poster.jpg)">
         <video id="film" muted loop playsinline preload="metadata" poster="/assets/dust-bowl/poster.jpg" src="/sample/dust-bowl/film.mp4" aria-label="A short film about the Dust Bowl, with a few words on screen"></video>
-        <button type="button" id="film-play" class="pp" aria-pressed="false" aria-label="Play the film">${PLAY}</button>
+        <button type="button" id="film-play" aria-pressed="false" aria-label="Play the film">${PLAY}</button>
       </div>
       <div id="shots">${SHOTS.map(([at, secs], i) => `<button type="button" data-at="${at}" tabindex="-1" aria-label="Shot ${i + 1}" style="flex:${secs};background-position:calc(50% - ${i - (SHOTS.length - 1) / 2} * var(--tw)) 0"></button>`).join("")}</div>
       <p class="cap">${SAMPLE_SAYS}</p>
@@ -656,7 +649,7 @@ export function renderLanding(d: LandingData): string {
       <div>
         <div id="clip-frame" class="fr16" style="background-image:url(/assets/said/${SAID[0].clip}.jpg)">
           <video id="clip" muted playsinline preload="metadata" poster="/assets/said/${SAID[0].clip}.jpg" src="/sample/said/${SAID[0].clip}.mp4" aria-label="${esc(`${SAID[0].say}. ${SAID[0].does}`)}"></video>
-          <button type="button" id="clip-play" class="pp" aria-pressed="false" aria-label="Play">${PLAY}</button>
+          <button type="button" id="clip-play" aria-pressed="false" aria-label="Play">${PLAY}</button>
         </div>
         <p id="clip-does">${SAID[0].does}</p>
       </div>
@@ -755,27 +748,6 @@ export function renderLanding(d: LandingData): string {
           <div class="tx"><h3>From Claude</h3><p class="ln-s">Connect your own Claude chat and work on the film from there.</p></div>
         </div>
       </div>
-    </div>
-  </div>
-
-  <div id="pricing" class="ln-sec">
-    <div class="ln-w">
-      <h2>Pricing.</h2>
-      <div class="cards">
-        <div class="card price" style="--h:${ACCENT.gold}">
-          <h3>We run everything</h3>
-          <p class="ln-s">Nothing to set up. Add money when you want to make something.</p>
-          <ul><li>Claude, the footage and the exports, all included</li><li>You see the price before anything runs</li><li>It stops when your money runs out, so there is never a bill</li></ul>
-          <span class="soon">Not on sale yet.</span>
-        </div>
-        <div class="card price" style="--h:${ACCENT.green}">
-          <h3>Use your own Claude, and pay much less</h3>
-          <p class="ln-s">Connect the Claude you already have, and it does the writing and the directing.</p>
-          <ul><li>You only pay for reading footage, exporting and storage</li><li>Any Claude account can connect, paid or not</li><li>The same balance, and it lasts far longer</li></ul>
-          <span class="soon">Not on sale yet.</span>
-        </div>
-      </div>
-      <p class="ln-s" style="margin-top:20px">From $15, with no monthly plan. Before you pay anything, you can open a finished film and change it.</p>
     </div>
   </div>
 

@@ -130,12 +130,9 @@ test("Settings: your plan, then the canvas's Change plan — each tagged, and on
   assert.doesNotMatch(owner, /plan-pick|planAction|Change plan/);
 });
 
-test("the landing page sells one balance, two ways to run Claude, and says neither is on sale yet; none of the four plans nobody can buy", () => {
+test("the landing page sells nothing while nothing can be bought", () => {
   const html = renderLanding({ sentTo: null, devLink: null, error: null, google: false });
-  const pricing = html.slice(html.indexOf('id="pricing"'), html.indexOf("What people ask first."));
-  assert.ok(pricing.length > 500);
-  assert.ok(pricing.includes("We run everything") && pricing.includes("Use your own Claude, and pay much less"));
-  assert.equal((pricing.match(/Not on sale yet\./g) ?? []).length, 2);
-  assert.equal((pricing.match(/<a /g) ?? []).length, 0, "no button on something nobody can buy");
-  for (const p of PAID) assert.ok(!pricing.includes(PLANS[p].label) && !pricing.includes(`$${PLANS[p].price}`), p);
+  assert.ok(html.includes("What people ask first."));
+  assert.ok(!html.includes('id="pricing"') && !/\?plan=/.test(html));
+  for (const p of PAID) assert.ok(!html.includes(`$${PLANS[p].price}`), p);
 });
