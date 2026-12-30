@@ -64,6 +64,7 @@ import { AGAIN_AFTER_S, runFilmRender } from "./film-render.ts";
 import { runFilmShort } from "./film-short-make.ts";
 import { LOOK_EVERY_S, runFilmPart, type LongAsk, type PartAsk } from "./film-long.ts";
 import { runFilmCheck, type CheckAsk } from "./film-check.ts";
+import { runFilmLook, type LookAsk } from "./film-looks.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
 import { meter } from "./usage.ts";
@@ -240,6 +241,8 @@ export type JobMessage =
   | { type: "sound"; jobId: string; userId: string; sourceIds: string[] }
   /* A small copy of the film, to look at and listen to (src/film-check.ts): a row of its own, made before this is sent. */
   | CheckAsk
+  /* One shot of it, finished, for the player (src/film-looks.ts). */
+  | LookAsk
   /* A stretch of the film as a vertical short (src/film-short-make.ts): a render row of its own kind, made before this is sent. */
   | { type: "film-short"; jobId: string; userId: string; projectId: string; renderId: string }
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
@@ -496,6 +499,8 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       if (on) await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since });
       return;
     }
+    case "film-look":
+      return await runFilmLook(env, msg);
     case "film-part": {
       const on = await runFilmPart(env, msg);
       if (on) await dispatch(env, { waitUntil: () => undefined }, { ...msg, encodeId: on.encodeId, since: on.since });

@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+/**
+ * Is a shot's finished copy the shot as it is exported, and does the page play it? (src/film-looks.ts, decision 187)
+ *
+ *   - a made-up film with three clips side by side, a clip slowed down, cuts
+ *     every second, and a plain clip;
+ *   - opened in a browser, the page says which of those is a rough look and
+ *     why, has a copy of each made by itself, and then plays the copy;
+ *   - every copy, frame for frame, is the same as that stretch of the exported
+ *     film;
+ *   - the plain clip has none, and nothing is said about it.
+ *
+ * NEEDS what check:film-render needs (see its header). Not in `check`: it
+ * wants ffmpeg and an encoder running.
+ */
+const { execFileSync, spawnSync } = require('node:child_process');
+const { existsSync, mkdirSync, readdirSync, writeFileSync } = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
+const path = require('node:path');
+const os = require('node:os');
+const { chromium } = require('playwright');
+const { chromeOptions } = require('./chrome.cjs');
+
+const BASE = process.env.BASE || 'http://localhost:8787', ENCODER = process.env.RENDER_URL || 'http://127.0.0.1:8080', ROOT = process.env.FIXTURES || path.join(os.tmpdir(), 'aldershot-render-check');
+const v = (k) => `https://www.youtube.com/watch?v=lookcheck0${k}`, clip = (k, more = '') => `[${more ? 'clip' : 'clip'}: Clip ${k} | ${v(k)} | 0:02-0:06 | A | public domain${more}]`, then = (k) => clip(k).replace('[clip', '[then');
+const SCRIPT = `# Looks
+
+They were all saying it on the same day, in three different rooms, and nobody noticed.
+${clip(0)}
+${then(1)}
+${then(2)}
+[side by side]
+
+Nobody stopped him that time either.
+${clip(3, ' | slow 60')}
+
+One, two, three, four.
+${clip(4)}
+${then(5)}
+${then(6)}
+
+And the street went by outside.
+${clip(7)}`;
+
+const frame = (file, t) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', t.toFixed(3), '-i', file, '-frames:v', '1', '-vf', 'scale=320:180', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 24 });
+const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) n += Math.abs(a[i] - b[i]); return n / Math.max(1, a.length); };
+
+async function main() {
+  for (const bin of ['ffmpeg', 'rsvg-convert']) if (spawnSync(bin, [bin === 'rsvg-convert' ? '--version' : '-version']).status !== 0) return console.log(`\n⚠ SKIPPED — ${bin} isn't installed.`);
+  for (const [what, url] of [['dev server', `${BASE}/api/health`], ['encoder', `${ENCODER}/render`], ['fixture host', 'http://127.0.0.1:8099/__alive']])
+    if (!(await fetch(url).then((r) => r.status < 500).catch(() => false))) return console.log(`\n⚠ SKIPPED — no ${what} at ${url}.`);
+  const dir = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject', d = new DatabaseSync(path.join(dir, readdirSync(dir).filter((f) => f.endsWith('.sqlite'))[0]));
+  d.exec('PRAGMA busy_timeout = 10000');
+  const user = d.prepare('SELECT id FROM v2_users LIMIT 1').get();
+  if (!user) return console.log('\n⚠ SKIPPED — no account in the local database.');
+  const made = await fetch(`${BASE}/film/new`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ title: 'The look check', claim: '', script: SCRIPT, told: 'asis', asis: '1' }) });
+  const id = /\/p\/([^/]+)\/film/.exec(made.headers.get('location') || '')?.[1];
+  if (!id) { console.log(`\n✘ film looks — couldn't start a film from a script (${made.status})`); process.exitCode = 1; return; }
+  const film = async () => JSON.parse(/id="film-play">([\s\S]*?)<\/script>/.exec(await (await fetch(`${BASE}/p/${id}/film`)).text())[1]);
+  const sec = (await film()).shots[0].section, cols = d.prepare('PRAGMA table_info(film_clips)').all().map((c) => c.name);
+  const put = d.prepare(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, cut${cols.includes('look') ? ', look' : ''}) VALUES (?,?,?,?,?,'video/mp4',12000,0,?,2000,0,'A',?,'public domain',?${cols.includes('look') ? ',?' : ''})`);
+  const on = [[0, 0], [0, 1], [0, 2], [1, null], [2, 0], [2, 1], [2, 2], [3, null]];
+  on.forEach(([block, cut], k) => {
+    const key = `u/${user.id}/films/${id}/clips/look${k}.mp4`, file = path.join(ROOT, 'media', key);
+    mkdirSync(path.dirname(file), { recursive: true });
+    /* A colour of its own, and a block that crosses the picture, so a frame says which clip and when. */
+    execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=${['0x803030', '0x308030', '0x303080', '0x806030', '0x603080', '0x308080', '0x808030', '0x505050'][k]}:s=1280x720:r=30`, '-f', 'lavfi', '-i', 'color=c=white:s=160x720:r=30', '-t', '12', '-filter_complex', "[0][1]overlay=x='mod(t*200,1120)':y=0,format=yuv420p", '-c:v', 'libx264', '-preset', 'veryfast', '-g', '15', file]);
+    put.run(...[`look-${k}-${id}`, id, sec, block, key, Date.now() + k, v(k), cut, ...(cols.includes('look') ? [k === 3 ? JSON.stringify({ rate: 0.6 }) : null] : [])]);
+  });
+  await new Promise((ok) => setTimeout(ok, 250));
+  const { shots } = await film(), bad = [], rough = shots.filter((s) => s.rough);
+  console.log(`  ${shots.map((s) => `${s.shot}: ${s.rough || 'plays exactly'}`).join('; ')}`);
+  if (shots[0].rough !== 'several clips at once' || shots[1].rough !== 'a change of speed' || shots[2].rough !== 'fast cuts' || shots[3].rough) bad.push('which shots are rough, and why');
+
+  const browser = await chromium.launch(chromeOptions()), page = await browser.newPage({ viewport: { width: 1440, height: 900 } }), threw = [];
+  page.on('pageerror', (e) => threw.push(e.message));
+  /* This browser may have no H.264: what the page is given is the same pictures in a form any of them plays. */
+  const web = new Map();
+  await page.route(/\/media\/.*\.mp4/, async (r) => {
+    const u = new URL(r.request().url());
+    if (!web.has(u.pathname)) {
+      const res = await fetch(BASE + u.pathname); let from = path.join(ROOT, u.pathname);
+      if (res.ok) { from = path.join(ROOT, `look-${web.size}.mp4`); writeFileSync(from, Buffer.from(await res.arrayBuffer())); }
+      if (!existsSync(from)) return r.fulfill({ status: 404 });
+      const to = path.join(ROOT, `look-${web.size}.webm`);
+      execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-i', from, '-an', '-vf', 'scale=640:-2', '-c:v', 'libvpx', '-g', '5', '-b:v', '2M', '-deadline', 'realtime', '-cpu-used', '8', to]);
+      web.set(u.pathname, require('node:fs').readFileSync(to));
+    }
+    const all = web.get(u.pathname), m = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || ''), a = m ? Number(m[1]) : 0, b = m && m[2] ? Math.min(Number(m[2]), all.length - 1) : all.length - 1;
+    await r.fulfill({ status: m ? 206 : 200, headers: { 'content-type': 'video/webm', 'accept-ranges': 'bytes', ...(m ? { 'content-range': `bytes ${a}-${b}/${all.length}` } : {}) }, body: all.subarray(a, b + 1) });
+  });
+  await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'domcontentloaded' });
+  const says = () => page.evaluate(() => document.querySelector('.now-how-says')?.textContent ?? null), seek = (t) => page.evaluate((x) => document.getElementById('now').player.seek(x), t);
+  await seek(0.5);
+  const first = await says();
+  if (!/^Rough look, because of several clips at once\./.test(first || '')) bad.push(`it should say it is rough before there is a copy, not “${first}”`);
+  const all = async () => (await (await fetch(`${BASE}/p/${id}/film/looks`)).json()).looks;
+  let looks = [];
+  for (let i = 0; i < 180; i++) { looks = await all(); if (looks.length && looks.every((l) => l.state === 'ready' || l.state === 'failed')) break; await new Promise((ok) => setTimeout(ok, 1000)); }
+  console.log(`  copies: ${looks.map((l) => `${l.at.split(':')[1]} ${l.state}`).join(', ')}`);
+  if (looks.length !== rough.length || looks.some((l) => l.state !== 'ready')) bad.push('a copy of each rough shot, made by the page being open');
+  for (const s of rough) {
+    await seek(s.startS + 1.2);
+    await page.waitForFunction(() => /^Finished look/.test(document.querySelector('.now-how-says')?.textContent ?? ''), null, { timeout: 40_000 }).catch(() => bad.push(`shot ${s.shot} should be playing its finished copy`));
+    const at = await page.evaluate(() => { const e = [...document.querySelectorAll('.now-done')].filter((x) => !x.hidden); return e.length === 1 ? e[0].currentTime : -1; });
+    if (Math.abs(at - 1.2) > 0.1) bad.push(`shot ${s.shot} should be at the clock's moment, not ${at}`);
+    await page.locator('.now-frame').screenshot({ path: path.join(ROOT, `look-shot-${s.shot}.png`) });
+  }
+  await seek(shots[3].startS + 0.5);
+  if (await says()) bad.push(`nothing is said on a shot that plays exactly, and it says “${await says()}”`);
+  /* Played through from the top, each comes on and goes. */
+  const seen = await page.evaluate(async () => { const p = document.getElementById('now').player, out = {}; p.seek(0); p.play(); const t0 = performance.now(); while (p.isPlaying() && performance.now() - t0 < 40_000) { const s = p.shots(), k = s.findLastIndex((x) => x.startS <= p.at()), on = [...document.querySelectorAll('.now-done')].find((x) => !x.hidden), o = (out[k + 1] ||= { n: 0, on: 0, off: 0 }); o.n++; if (on) { o.on++; o.off = Math.max(o.off, Math.abs(on.currentTime - (p.at() - s[k].startS))); } await new Promise((r) => setTimeout(r, 50)); } return out; });
+  console.log(`  played through: ${Object.entries(seen).map(([k, o]) => `shot ${k} finished ${Math.round((100 * o.on) / o.n)}% of the time, ${o.off.toFixed(2)}s off at most`).join('; ')}`);
+  for (const s of rough) if (!(seen[s.shot]?.on / seen[s.shot]?.n > 0.8)) bad.push(`shot ${s.shot} should play finished from its start`);
+  if (seen[4]?.on) bad.push('the plain clip has no copy over it');
+  await browser.close();
+  if (threw.length) bad.push(`the page threw: ${threw[0]}`);
+
+  await fetch(`${BASE}/p/${id}/film/render`, { method: 'POST', redirect: 'manual' });
+  let r;
+  for (let i = 0; i < 300; i++) { await new Promise((ok) => setTimeout(ok, 1000)); r = d.prepare("SELECT state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1").get(id); if (r && r.state !== 'queued' && r.state !== 'running') break; }
+  if (!r || r.state !== 'ready') bad.push(`the film should export: ${r?.error}`);
+  else {
+    const get = async (p, n) => { const f = path.join(ROOT, n); writeFileSync(f, Buffer.from(await (await fetch(BASE + p)).arrayBuffer())); return f; }, whole = await get(`/media/${r.r2_key}`, 'look-film.mp4');
+    for (const s of rough) {
+      const l = looks.find((x) => x.at === `${s.section}:${s.shot - 1}`);
+      if (!l?.src) continue;
+      const one = await get(l.src, `look-copy-${s.shot}.mp4`), ds = [0.1, 0.3, 0.5, 0.7, 0.9].map((u) => { const t = Math.round(u * s.dur * 30) / 30 + 1 / 60; const a = frame(one, t); /* The same picture, or the one either side of it: each file rounds where a shot starts to a frame of its own. */ return Math.min(...[-1, 0, 1].map((k) => apart(a, frame(whole, s.startS + t + k / 30)))); });
+      console.log(`  shot ${s.shot} against the export: ${ds.map((x) => x.toFixed(1)).join(', ')} of 255`);
+      if (Math.max(...ds) > 3) bad.push(`shot ${s.shot}'s copy isn't the export's shot`);
+    }
+  }
+  if (bad.length) { console.log(`\n✘ film looks — ${bad.join('; ')}`); process.exitCode = 1; }
+  else console.log('\n✔ film looks — each shot a browser plays roughly is said to be, gets a copy that is the export frame for frame, and plays it');
+}
+main().catch((e) => { console.error(e.stack || e.message); process.exitCode = 1; });

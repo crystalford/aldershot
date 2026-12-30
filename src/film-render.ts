@@ -364,7 +364,7 @@ export interface FilmCut {
 export interface FilmRenderPlan {
   cuts: FilmCut[];
   /** A small copy, to check, is a third of the size (src/film-check.ts). */
-  format: "mp4_1080" | "mp4_360";
+  format: "mp4_1080" | "mp4_720" | "mp4_360";
   /** Asked for how loud it is, moment by moment, with its words alone and with everything (container/heard.mjs). */
   hear?: true;
   aspect: "16:9";
@@ -373,7 +373,7 @@ export interface FilmRenderPlan {
   captions?: Array<{ start_ms: number; end_ms: number; text: string; up?: true }>;
   captionStyle?: "Film";
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
-  enhance: true;
+  enhance: boolean;
   /** How a shot of an old film is framed, as its own source (src/film-player.ts, `reelView`): the encoder asks it where each one opens. Absent when no shot is one. */
   reelView?: string;
   /** What draws a ring or an arrow (src/film-mark.ts), the same way, and the letters its words are in. Absent when nothing has one. */

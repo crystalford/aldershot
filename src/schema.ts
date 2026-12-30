@@ -480,6 +480,17 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (user_id, video)
    )`,
 
+  /* The finished copy of one shot, for the player to play where a browser can only play it roughly (src/film-looks.ts): each by a sum of what it is made from. */
+  `CREATE TABLE IF NOT EXISTS film_looks (
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     user_id TEXT NOT NULL,
+     state TEXT NOT NULL,
+     at INTEGER NOT NULL,
+     used_at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, name)
+   )`,
+
   /* A small copy of a film, made to be looked at and listened to before it is exported (src/film-check.ts): what the film was, where the copy is, and how loud it is. */
   `CREATE TABLE IF NOT EXISTS film_checks (
      id TEXT PRIMARY KEY,
