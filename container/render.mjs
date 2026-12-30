@@ -429,7 +429,7 @@ async function pool(items, lanes, work, onDone) {
 function render(plan, res) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const dir = `/tmp/render-${id}`;
-  const cuts = Array.isArray(plan?.cuts) ? plan.cuts : [];
+  const cuts = Array.isArray(plan?.cuts) ? [...plan.cuts] : [];
   /* A long film from its sections, which are finished files already (parts.mjs). */
   const joining = Boolean(plan?.join && Array.isArray(plan.join.parts) && plan.join.parts.length);
   if (!cuts.length && !joining) return jsonError(res, 400, { error: "nothing to render" });
@@ -1661,6 +1661,37 @@ function render(plan, res) {
       });
 
       /*
+       * A CUT GOT ACROSS BY MOVING THE PICTURE (src/film-cross.ts, decision
+       * 162): a whip pan, or in through an eye. After every part is made,
+       * since what is inside the eye is the start of the next one. The frames
+       * and where each goes are the page's own numbers (crosses.py). One that
+       * fails is a plain cut, and is said: a film isn't lost for it.
+       */
+      const crossing = parts.map((p, i) => i).filter((i) => cuts[i].cross && Array.isArray(cuts[i].cross.frames) && cuts[i].cross.frames.length && cuts[i].cross.frames.length <= 120);
+      if (crossing.length) {
+        job.stage = "moving across the cuts";
+        const starts = [...parts], made = new Map();
+        await pool(crossing, LANES, async (i) => {
+          const out = parts[i].replace(/\.mp4$/, "-cross.mp4"), ask = `${dir}/cross-${i}.json`;
+          writeFileSync(ask, JSON.stringify({ part: starts[i], out, w: Number(w), h: Number(h), frames: cuts[i].cross.frames, ...(cuts[i].cross.next && starts[i + 1] ? { next: starts[i + 1] } : {}) }));
+          const why = await new Promise((resolve) => {
+            const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.CROSS_SCRIPT || "/app/crosses.py", ask], { stdio: ["ignore", "pipe", "pipe"] });
+            job.running.add(py);
+            let said = "", err = "";
+            py.stdout.on("data", (d) => { said += d; });
+            py.stderr.on("data", (d) => { err = (err + d).slice(-400); });
+            py.on("error", (e) => { job.running.delete(py); resolve(String(e.message || e)); });
+            py.on("close", (code) => { job.running.delete(py); resolve(code === 0 ? "" : said.trim().slice(-300) || err || `it stopped with ${code}`); });
+          });
+          if (why) console.log(`render ${id}: the way across cut ${i} is a plain cut: ${why}`);
+          else made.set(i, out);
+        });
+        for (const [i, out] of made) await rename(out, parts[i]);
+      }
+      /* The start of the shot after this part of the film, sent to be seen inside an eye: it isn't in the part. */
+      if (cuts.length && cuts[cuts.length - 1].peek) { cuts.pop(); parts.pop(); }
+
+      /*
        * LEVELS MATCHED ACROSS SOURCES (levels.mjs). A cut from two or more
        * videos: each part cut from footage is measured, the parts of each
        * video are taken together, and every part of a video gets that
@@ -2628,7 +2659,7 @@ async function depthOf(body, res) {
 /** Where the face is in each of some stretches of a clip (facemap.py), for Face Lock; or, with `points`, where a thing somebody pointed at is (pointmap.py), for a ring, an arrow or a bar to stay on. The machine reads the clip from storage; nothing is written here. */
 async function facesOf(body, res, points = false) {
   const all = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite), script = process.env.FACES_SCRIPT || "/app/facemap.py";
-  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(all(s.use, 2) ? { use: s.use } : {}), ...(s.best === true && !points ? { best: true } : {}), ...(points && all(s.at, 4) && all(s.box, 4) && Number(s.frame) > 0 ? { at: s.at, box: s.box, frame: Number(s.frame) } : {}) })).filter((s) => !points || s.at);
+  const url = String(body.url || ""), spans = (Array.isArray(body.spans) ? body.spans : []).filter((s) => s && Number(s.from) >= 0 && Number(s.for) > 0 && Number(s.for) <= 60).map((s) => ({ from: Number(s.from), for: Number(s.for), ...(all(s.use, 2) ? { use: s.use } : {}), ...(s.best === true && !points ? { best: true } : {}), ...(s.eye === true && !points ? { eye: true } : {}), ...(points && all(s.at, 4) && all(s.box, 4) && Number(s.frame) > 0 ? { at: s.at, box: s.box, frame: Number(s.frame) } : {}) })).filter((s) => !points || s.at);
   if (!/^https?:\/\//.test(url) || !spans.length || spans.length !== body.spans.length || spans.length > 20) return jsonError(res, 400, { error: "no clip to find a face in" });
   const said = await new Promise((resolve) => {
     const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [points ? script.replace(/[^/]+$/, "pointmap.py") : script, JSON.stringify({ url, spans })], { stdio: ["ignore", "pipe", "pipe"] });

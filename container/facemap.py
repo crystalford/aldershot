@@ -35,6 +35,11 @@ the middle they are looking, how open the mouth is, how sharp the face is, and
 how far apart its own readings were: a hand across a face pulls them apart.
 Those are measurements and nothing is chosen here: src/face-best.ts chooses.
 
+WHERE AN EYE IS (`eye` on a span; decision 162), for a picture that goes in
+through one: the middle of the iris, half how wide it is and how open the lids
+are beside it, of whichever eye is nearer the camera and the same one
+throughout.
+
 A FRAME IT ISN'T SURE OF IS LEFT OUT. Each is read twice from two squares, and
 five times where those two disagree; where the readings put the eyes further
 apart than AGREE, none is believed. What is left is smoothed, and the frames
@@ -173,7 +178,12 @@ def eyes(p):
         wide = max(float(np.linalg.norm(across)), 1e-3)
         lids.append(float(np.mean([np.linalg.norm(p[u] - p[v]) for u, v in zip(up, low)])) / wide)
         look.append(float(np.dot(p[iris] - (p[a] + p[b]) / 2, across / wide)) / wide)
-    return {"lids": float(np.mean(lids)), "look": float(np.mean(look))}
+    out = {"lids": float(np.mean(lids)), "look": float(np.mean(look))}
+    for name, (_, up, low, iris) in zip(("ir", "il"), EYES):
+        # The iris is a middle and four points round it.
+        half = float(np.mean([np.linalg.norm(p[iris + k] - p[iris]) for k in (1, 2, 3, 4)]))
+        out[name] = np.array([p[iris][0], p[iris][1], half, float(np.mean([np.linalg.norm(p[u] - p[v]) for u, v in zip(up, low)])) / max(2 * half, 1e-3)])
+    return out
 
 
 def sharpness(img, m):
@@ -191,7 +201,7 @@ def spread(ms):
 
 
 def settle(ms):
-    return {k: np.median([m[k] for m in ms], 0) for k in ("a", "b", "c", "yaw", "pitch", "tall", "open", "lids", "look", "p")}
+    return {k: np.median([m[k] for m in ms], 0) for k in ("a", "b", "c", "yaw", "pitch", "tall", "open", "lids", "look", "ir", "il", "p")}
 
 
 def seek(marks, img, t):
@@ -307,7 +317,7 @@ def aim(t, m, sharp=0.0):
     """Point a track at what was just read, and keep the reading."""
     a, b = m["a"], m["b"]
     t.update(cx=float(m["c"][0]), cy=float(m["c"][1]), side=float(m["tall"] * 1.6), roll=math.atan2(b[1] - a[1], b[0] - a[0]), lost=0, n=t["n"] + 1)
-    t["at"].append((float(a[0] + b[0]) / 2, float(a[1] + b[1]) / 2, float(m["tall"]), float(m["yaw"]), m["off"], float(m["lids"]), float(m["pitch"]), float(m["look"]), float(m["open"] / m["tall"]), sharp))
+    t["at"].append((float(a[0] + b[0]) / 2, float(a[1] + b[1]) / 2, float(m["tall"]), float(m["yaw"]), m["off"], float(m["lids"]), float(m["pitch"]), float(m["look"]), float(m["open"] / m["tall"]), sharp, *map(float, m["ir"]), *map(float, m["il"])))
 
 
 def smooth(x, ok, sig):
@@ -320,7 +330,7 @@ def smooth(x, ok, sig):
     return np.interp(np.arange(len(x)), have, n[have] / d[have])
 
 
-def one(det, marks, url, start, dur, use=None, best=False):
+def one(det, marks, url, start, dur, use=None, best=False, eye=False):
     """The face a span is of: the one that is largest for longest in the part of it that is used."""
     w, h, it = frames(url, start, dur)
     n, people, cuts = follow(det, marks, it, best)
@@ -338,7 +348,7 @@ def one(det, marks, url, start, dur, use=None, best=False):
         return sum(v[2] for i, v in enumerate(t["at"]) if v and a <= t["from"] + i < z)
 
     main = max(people, key=lambda t: (size(t, a0, z0), size(t, 0, n)))
-    a = np.full((n, 10), np.nan)
+    a = np.full((n, 18), np.nan)
 
     def lay(t):
         for i, v in enumerate(t["at"]):
@@ -366,8 +376,13 @@ def one(det, marks, url, start, dur, use=None, best=False):
         return None
     # Not smoothed: a blink is two readings long, and smoothing is what would hide it. None where it wasn't sure.
     said = {k: [round(float(v), d) if o and np.isfinite(v) else None for v, o in zip(a[:, i], ok)] for k, i, d in (("yaw", 3, 1), ("lids", 5, 3), ("pitch", 6, 1), ("look", 7, 3), ("mouth", 8, 3), ("sharp", 9, 1), ("off", 4, 4))} if best else None
+    iris = None
+    if eye:
+        c = 10 if np.nanmedian(a[ok, 12]) >= np.nanmedian(a[ok, 16]) else 14
+        ex, ey, er, eo = (smooth(a[:, c + k], ok, SMOOTH * (1 if k < 2 else 2 if k == 2 else 0.5)) for k in range(4))
+        iris = {"x": [round(float(v), 5) for v in ex / w], "y": [round(float(v), 5) for v in ey / h], "r": [round(float(v), 5) for v in er / w], "open": [round(float(v), 3) for v in eo]}
     x, y = smooth(a[:, 0], ok, SMOOTH) / w, smooth(a[:, 1], ok, SMOOTH) / h
-    return {"w": w, "h": h, "fps": FPS, "from": round(start, 3), "held": round(float(ok[a0:max(z0, a0 + 1)].mean()), 3), "sure": "".join("1" if k else "0" for k in ok), "cuts": [round(start + c / FPS, 3) for c in cuts], "turned": round(float(np.median(np.abs(a[ok, 3]))), 1), "tall": round(float(np.median(a[ok, 2])) / h, 4), "x": [round(float(v), 5) for v in x], "y": [round(float(v), 5) for v in y], **({"said": said} if said else {})}
+    return {"w": w, "h": h, "fps": FPS, "from": round(start, 3), "held": round(float(ok[a0:max(z0, a0 + 1)].mean()), 3), "sure": "".join("1" if k else "0" for k in ok), "cuts": [round(start + c / FPS, 3) for c in cuts], "turned": round(float(np.median(np.abs(a[ok, 3]))), 1), "tall": round(float(np.median(a[ok, 2])) / h, 4), "x": [round(float(v), 5) for v in x], "y": [round(float(v), 5) for v in y], **({"said": said} if said else {}), **({"eye": iris} if iris else {})}
 
 
 def main():
@@ -375,7 +390,7 @@ def main():
     det, marks = detector(), Marks()
     out = []
     for s in ask["spans"]:
-        out.append(one(det, marks, ask["url"], max(0.0, float(s["from"])), min(MOST_S, float(s["for"])), s.get("use"), bool(s.get("best"))))
+        out.append(one(det, marks, ask["url"], max(0.0, float(s["from"])), min(MOST_S, float(s["for"])), s.get("use"), bool(s.get("best")), bool(s.get("eye"))))
     print(json.dumps({"ok": True, "spans": out}, separators=(",", ":")))
 
 

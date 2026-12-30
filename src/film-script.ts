@@ -289,6 +289,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       if (over.note && first) by.set(first, { ...by.get(first), note: over.note });
       if (over.count) { const w = over.count, b = at(w.on); if (b) by.set(b, { ...by.get(b), count: w }); else problems.push(`“${w.on}” isn’t in the words above ${countSaid(w)}.`); }
       if (over.sweep && first) by.set(first, { ...by.get(first), sweep: true });
+      if (over.cross && first) by.set(first, { ...by.get(first), cross: over.cross });
       if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }
       if (over.colour && first) by.set(first, { ...by.get(first), colour: true });
       for (const [b, o] of by) { before.over?.set(b, o); guide?.over?.(b, o); }

@@ -163,6 +163,7 @@ COPY mix.mjs .
 COPY names.mjs .
 COPY parts.mjs .
 COPY facemap.py .
+COPY crosses.py .
 COPY pointmap.py .
 COPY cutout.py .
 COPY models/ models/
