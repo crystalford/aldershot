@@ -153,9 +153,18 @@ function audioKey(url) {
   return createHash("sha256").update(path).digest("hex").slice(0, 32);
 }
 
+/*
+ * AND NOT ONE SOMEBODY IS STILL READING. A person's recordings are lined up
+ * on one machine (src/align-source.ts, alignTake), several at once: dropping
+ * "the others" as each arrived would take the audio out from under the ones
+ * before it. `reading` counts who is on each file, and `decoding` is a file
+ * on its way, so a second ask for it waits for the whole of it.
+ */
+const reading = new Map(), decoding = new Map();
+const letGo = (name) => { const n = (reading.get(name) || 1) - 1; if (n > 0) reading.set(name, n); else reading.delete(name); };
 function dropOtherDecodes(keep) {
   for (const f of readdirSync("/tmp")) {
-    if (f.startsWith("align-") && f.endsWith(".wav") && f !== keep) {
+    if (f.startsWith("align-") && f.endsWith(".wav") && f !== keep && !f.startsWith("align-slice-") && !reading.has(f)) {
       rm(`/tmp/${f}`, { force: true }).catch(() => {});
     }
   }
@@ -203,12 +212,22 @@ export async function alignHandler(body, res, json, jsonError) {
   const name = `align-${audioKey(body.url)}.wav`;
   const full = `/tmp/${name}`;
   const slice = `/tmp/align-slice-${randomUUID()}.wav`;
+  reading.set(name, (reading.get(name) || 0) + 1);
+  try {
+    return await alignIn({ body, windows, name, full, slice }, res, json, jsonError);
+  } finally {
+    letGo(name);
+  }
+}
+
+async function alignIn({ body, windows, name, full, slice }, res, json, jsonError) {
   const t0 = Date.now();
-  const cached = existsSync(full);
+  const cached = existsSync(full) && !decoding.has(name);
   if (!cached) {
     dropOtherDecodes(name);
+    if (!decoding.has(name)) decoding.set(name, decode(body.url, full).finally(() => decoding.delete(name)));
     try {
-      await decode(body.url, full);
+      await decoding.get(name);
     } catch (e) {
       await rm(full, { force: true });
       return jsonError(res, 422, { error: `could not decode the audio: ${e.message}` });

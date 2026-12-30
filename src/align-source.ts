@@ -424,6 +424,14 @@ export async function alignTake(
   env: Env,
   key: string,
   words: string[],
+  /**
+   * Whose machine it is lined up on: one for all of a person's recordings.
+   * It was one a recording, each loading the same 1.26 GB to read a few
+   * seconds, and forty-three lines added at once took every machine there
+   * is: nobody could export, or look at a film, until they were done
+   * (30 Dec 2026).
+   */
+  whose: string,
 ): Promise<Aligned[]> {
   if (!words.length) return [];
   const head = await env.MEDIA.head(key);
@@ -443,7 +451,7 @@ export async function alignTake(
    */
   const [result] = await alignBatch(env, key, url, [
     { startMs: 0, endMs: 10 * 60 * 1000, first: 0, last: words.length - 1, words },
-  ]);
+  ], `takes-${whose}`);
   if (!result?.ok || !result.timings) {
     throw new Error(result?.error || "the aligner did not answer");
   }

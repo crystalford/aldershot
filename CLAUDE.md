@@ -183,6 +183,11 @@ its claim — fix the test, not the breakage.
   Every `fetch("http://container/…")` carries `signal: AbortSignal.timeout(…)`;
   `test/audio.test.ts` reads every file in `src` and counts the call sites, so
   a new one has to be added to its count.
+- The first process in a container isn't stopped by a signal it doesn't answer.
+  Cloudflare asks with SIGTERM and waits fifteen minutes, so for months every
+  job was followed by up to fifteen minutes of an idle four-core machine.
+  `container/leave.mjs` answers. One machine a file is the other half: forty-three
+  recordings took all sixteen (`alignTake`); share one a person.
 - Loudness from `src/sound.ts` is only comparable within one video. The level
   depends on what it was read from (a mono original reads 3 dB lower from its
   stereo editing copy).

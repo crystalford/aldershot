@@ -31,6 +31,7 @@
 // docs/decisions/transcription.md.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { leaveWhenAsked } from "./leave.mjs";
 import { createServer } from "node:http";
 import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
@@ -2861,7 +2862,7 @@ async function shotsIn(url, res) {
   }
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://container");
   const path = url.pathname;
 
@@ -2967,4 +2968,7 @@ createServer(async (req, res) => {
   res.writeHead(404).end();
 /* 8080 is what the Container binding expects (defaultPort in src/render.ts).
    PORT is only for scripts/bench-render.cjs, which runs this file directly. */
-}).listen(Number(process.env.PORT) || 8080);
+});
+/* One that failed has nothing left to be taken. */
+leaveWhenAsked(server, () => [...RENDERS.values()].filter((job) => !job.error).length);
+server.listen(Number(process.env.PORT) || 8080);
