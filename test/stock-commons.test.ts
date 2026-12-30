@@ -55,3 +55,18 @@ test("on the shot's page: a person is looked for by name, and each photograph sa
   assert.ok(show({ commons: { q: "x", problem: "caway" } }).includes(COMMONS_PROBLEMS.caway) && show({ stockWhy: "cgone" }).includes(COMMONS_PROBLEMS.cgone));
   assert.ok(!show({}).includes('id="commons"'));
 });
+
+test("ACCEPTANCE: a large photograph is found and taken, though its smaller copy is on Wikimedia's other host, and nowhere else is trusted", async () => {
+  const at = (host: string) => ({ query: { pages: [{ ...page(NAME), imageinfo: [{ ...page(NAME).imageinfo[0], width: 7284, thumburl: `https://${host}/t/1920px.jpg` }] }] } });
+  const get = (host: string) => (async (u: string) => (String(u).includes("/w/api.php") ? new Response(JSON.stringify(at(host))) : new Response(new Uint8Array(10), { headers: { "content-type": "image/jpeg" } }))) as unknown as typeof fetch;
+  const found = await commonsFor(get("thumb.wikimedia.org"), "dust storm");
+  assert.ok("list" in found && found.list.length === 1);
+  assert.ok("bytes" in (await commonsFetch(get("thumb.wikimedia.org"), NAME, 1000)));
+  for (const host of ["thumb.wikimedia.org.example.com", "example.com"]) assert.deepEqual(await commonsFetch(get(host), NAME, 1000), { problem: "cgone" });
+});
+
+test("too busy, said with a 200 and an error inside, is no answer and never “it has none”", async () => {
+  const busy = (async () => new Response(JSON.stringify({ error: { code: "ratelimited" } }))) as unknown as typeof fetch;
+  assert.deepEqual(await commonsFor(busy, "dust"), { q: "dust", problem: "caway" });
+  assert.deepEqual(await commonsFetch(busy, NAME, 1000), { problem: "caway" });
+});

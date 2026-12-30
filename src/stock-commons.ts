@@ -17,6 +17,8 @@
 import type { StockPicture } from "./stock-nasa.ts";
 
 export const COMMONS_API = "commons.wikimedia.org", COMMONS_FILES = "upload.wikimedia.org";
+/** Where its files are: the files themselves, and since late 2026 a host of its own for copies made smaller. Every photograph over 1920 across comes from the second, and was read as one with no file: the page said Commons had no photograph of the most copied picture of the Dust Bowl (30 Dec 2026). */
+export const FILE_HOSTS: readonly string[] = [COMMONS_FILES, "thumb.wikimedia.org"];
 export const COMMONS_LEAST = 600;
 const WAIT_MS = 12_000;
 /** Wikimedia asks every program to say what it is. */
@@ -30,7 +32,7 @@ export const commonsUrl = (q: string): string =>
 
 const FREE = /^(public domain|pd\b.*|cc0\b.*|cc by(-sa)? \d(\.\d)?.*|no restrictions)$/i;
 const plain = (v: unknown, most: number): string => (typeof v === "string" ? v.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, "\"").replace(/&#0?39;|&apos;/g, "’").replace(/&nbsp;/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim().slice(0, most) : "");
-const onFiles = (v: unknown): string | null => { try { const u = new URL(String(v)); return u.protocol === "https:" && u.hostname === COMMONS_FILES ? u.href : null; } catch { return null; } };
+const onFiles = (v: unknown): string | null => { try { const u = new URL(String(v)); return u.protocol === "https:" && FILE_HOSTS.includes(u.hostname) ? u.href : null; } catch { return null; } };
 
 export function readCommons(json: unknown): CommonsPicture[] {
   const pages = (json as { query?: { pages?: unknown } } | null)?.query?.pages;
@@ -67,7 +69,9 @@ export type CommonsFound = { q: string; list: CommonsPicture[] } | { q: string; 
 export async function commonsFor(get: typeof fetch, q: string): Promise<CommonsFound> {
   const r = await get(commonsUrl(q), { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
   if (!r?.ok) return { q, problem: "caway" };
-  return { q, list: readCommons(await r.json().catch(() => null)) };
+  /* It says it is too busy with a 200 and an error inside. That is no answer, and never "it has none". */
+  const json = (await r.json().catch(() => null)) as { error?: unknown } | null;
+  return !json || json.error ? { q, problem: "caway" } : { q, list: readCommons(json) };
 }
 
 const NAMED = /^File:[^|#<>\[\]{}\n]{1,240}$/;
@@ -82,7 +86,9 @@ export async function commonsFetch(get: typeof fetch, name: string, most: number
   if (!NAMED.test(name)) return { problem: "cgone" };
   const asked = await get(commonsItemUrl(name), { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
   if (!asked?.ok) return { problem: "caway" };
-  const picture = readCommons(await asked.json().catch(() => null))[0];
+  const json = (await asked.json().catch(() => null)) as { error?: unknown } | null;
+  if (!json || json.error) return { problem: "caway" };
+  const picture = readCommons(json)[0];
   if (!picture) return { problem: "cgone" };
   try {
     const r = await get(picture.file, { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(WAIT_MS * 2) });
