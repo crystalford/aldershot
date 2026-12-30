@@ -25,6 +25,7 @@ import { renderOriginals } from "./ui/pages/film-originals.ts";
 import { renderShorts, shortGoing } from "./ui/pages/film-shorts.ts";
 import { SHORT_KIND, saidOn, stretchAt, suggestShorts } from "./film-shorts.ts";
 import { madeShorts, SHORT_PICK_S, spanOf } from "./film-short-make.ts";
+import { hearTrouble, notNow } from "./home-trouble.ts";
 import { aliveFor, backFor, claimFor, heard as downloaderSaid, idsIn, isSpeed, setRules, ONE_VERSION, oneRuns, workFor } from "./home-one.ts";
 import { ONE_UNINSTALL_PS1, oneInstallLine, oneInstallPs1, onePs1 } from "./home-one-agent.ts";
 import { readPace } from "./home-pace.ts";
@@ -4284,7 +4285,8 @@ app.post("/fetcher/:ask{work|claim|back|alive}", async (c, next) => {
   if (!b || typeof b !== "object") return c.json({ ok: false }, 400);
   switch (ask) {
     case "work": {
-      const program = typeof b.program === "string" ? b.program : "", got = await workFor(db, user.id, { program, started: b.started === true, youtube: b.youtube !== false, pace: readPace(b.pace), off: b.off === true });
+      const program = typeof b.program === "string" ? b.program : "", got = await workFor(db, user.id, { program, started: b.started === true, youtube: b.youtube !== false, pace: readPace(b.pace), off: b.off === true, not: notNow(b.not) });
+      await hearTrouble(db, user.id, b.trouble);
       /* An older one of itself updates first, and is shown nothing to start on. */
       const rules = await downloaderSaid(db, user.id, b.now);
       /* Paused, it is shown nothing to start on, whatever it makes of being told. */
@@ -4292,7 +4294,7 @@ app.post("/fetcher/:ask{work|claim|back|alive}", async (c, next) => {
     }
     case "claim": {
       const id = typeof b.id === "string" && JOB_ID.test(b.id) ? b.id : undefined, url = typeof b.url === "string" ? b.url.slice(0, 2000) : undefined;
-      return id || url ? c.json({ ok: true, jobs: await claimFor(db, user.id, id ? { id } : { url }) }) : c.json({ ok: false }, 400);
+      return id || url ? c.json({ ok: true, jobs: await claimFor(db, user.id, { ...(id ? { id } : { url }), not: notNow(b.not) }) }) : c.json({ ok: false }, 400);
     }
     case "back":
       await backFor(db, user.id, idsIn(b.ids));

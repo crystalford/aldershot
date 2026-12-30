@@ -16,6 +16,7 @@
 import { aboutSays, paceOf, placeSays, tillIn, WORKING_MS } from "./home-arriving.ts";
 import { agoWords, online, waitingSays, whyOf } from "./home-fetch.ts";
 import { doingOf, isSpeed, type Doing, type Speed } from "./home-one.ts";
+import { lessSays, troubleIn } from "./home-trouble.ts";
 import { paceNow, restSays, restShown, type PaceRow } from "./home-pace.ts";
 
 export interface OneFetch {
@@ -40,6 +41,8 @@ export interface ComputerNow {
   came: OneFetch[];
   failed: OneFetch[];
   net: NetNow;
+  /** Its captions or small pictures refused, while the clips carry on (src/home-trouble.ts). */
+  less: string[];
 }
 
 /** How many of each it lists, and how far back "just came" and "didn't come" go. */
@@ -73,7 +76,7 @@ function netSays(d: Doing | null, fresh: boolean, on: boolean, paused: boolean, 
 
 /** Null for a person who hasn't got it. Reads, and writes nothing. */
 export async function computerNow(db: D1Database, userId: string, now = Date.now()): Promise<ComputerNow | null> {
-  const f = await db.prepare("SELECT seen_at, pause_until, asked, told, doing, doing_at, speed, paused, version FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ seen_at: number | null; doing: string | null; doing_at: number | null; speed: string | null; paused: number; version: string | null } & PaceRow>();
+  const f = await db.prepare("SELECT seen_at, pause_until, asked, told, trouble, doing, doing_at, speed, paused, version FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ seen_at: number | null; doing: string | null; doing_at: number | null; speed: string | null; paused: number; version: string | null } & PaceRow>();
   if (!f) return null;
   const from = "FROM home_fetch_jobs j LEFT JOIN v2_projects p ON p.id = j.project_id WHERE j.user_id = ?";
   const cols = "j.project_id, j.section, j.title, j.channel, j.url, j.status, j.error, j.claimed_at, j.done_at, j.upload_id, j.beat_at, p.title AS of, p.kind AS kind";
@@ -107,6 +110,7 @@ export async function computerNow(db: D1Database, userId: string, now = Date.now
     more: Math.max(0, waiting - queued.length),
     came: came.map((r) => one(r, `Came in ${agoWords(r.done_at, now)}`)),
     failed: failed.map((r) => one(r, `${sentence(whyOf(r.error))}.`)),
+    less: on && !paused ? lessSays(troubleIn(f.trouble), now) : [],
     net: {
       says: netSays(d, fresh, on, paused, f.version !== null && !f.doing),
       /* Its own day, by the clock of the computer it is on: two days old at most, and then it is no longer today. */

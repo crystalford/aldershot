@@ -1015,7 +1015,8 @@ const STATEMENTS: string[] = [
      doing TEXT,
      doing_at INTEGER,
      speed TEXT,
-     paused INTEGER NOT NULL DEFAULT 0
+     paused INTEGER NOT NULL DEFAULT 0,
+     trouble TEXT
    )`,
   `CREATE TABLE IF NOT EXISTS home_fetch_jobs (
      id TEXT PRIMARY KEY,
@@ -2519,6 +2520,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* The payment money came in by, which is all a refund says about whose it was (src/balance.ts, decision 180). */
   { table: "money_in", column: "payment", ddl: "ALTER TABLE money_in ADD COLUMN payment TEXT" },
   { table: "home_fetchers", column: "paused", ddl: "ALTER TABLE home_fetchers ADD COLUMN paused INTEGER NOT NULL DEFAULT 0" },
+  /* What YouTube refused, at which step and in what words, as the program says it (src/home-trouble.ts, decision 183). */
+  { table: "home_fetchers", column: "trouble", ddl: "ALTER TABLE home_fetchers ADD COLUMN trouble TEXT" },
   { table: "home_fetch_jobs", column: "taken_by", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT" },
   { table: "home_looks", column: "taken_by", ddl: "ALTER TABLE home_looks ADD COLUMN taken_by TEXT" },
   /* What a question to the film was answered with (src/film-ask.ts): the

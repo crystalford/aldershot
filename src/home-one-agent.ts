@@ -28,6 +28,11 @@
  *     it is told to pause. Aldershot says which, whenever it is asked for work
  *     or told it is still here, and is told what it is doing and how much.
  *
+ *   - What YouTube refused is written down with the step it was at and the exact
+ *     words (decision 183). Its page or the video refused is about this
+ *     connection, and rests everything. The captions or the small pictures
+ *     refused rests only those, and the clips keep coming.
+ *
  * All of it is tried on a real Windows machine by scripts/check-one.cjs.
  */
 import { siteOf } from "./home-fetch-agent.ts";
@@ -70,6 +75,8 @@ $Hour = [long]$HourSecs * 1000
 $Paces = @(__PACES__)
 # YouTube asking this computer to slow down, or to prove a person is there.
 $Refusal = "\b429\b|too many requests|not a (ro)?bot\b|rate-limited by youtube|content isn.t available, try again later"
+# What is only ffmpeg telling how it is going: hundreds of lines a video, and the log is for finding out what went wrong.
+$Chatter = '^\s|^frame=|^(Input|Output) #|^Stream mapping|^Press \[q|Resumed reading|^\[(libx264|aac|libdav1d|out#|[av]ist)|^\[[^\]]+\] Opening '
 
 # The two sites. 'old' is the folder of the program each had to itself.
 $Sites = @(
@@ -86,6 +93,8 @@ if (-not $mine) { exit 0 }
 # The log is for reading later: not being able to write it never stops the work.
 function Log([string]$m) {
   try {
+    # The address of a video's own file has this connection's address in it.
+    $m = $m -replace 'https?://\S*googlevideo\S*', '(the video)'
     Add-Content -Path $Log -Encoding UTF8 -Value ("{0} {1}" -f (Get-Date -Format s), $m)
     if ((Get-Item $Log).Length -gt 2MB) { Move-Item -Force $Log "$Log.old" }
   } catch {}
@@ -96,15 +105,23 @@ function Num([double]$n, [string]$how) { return $n.ToString($how, [Globalization
 
 # ---- the pace: one for YouTube, whichever site wants it ----
 
-$script:State = @{ pause = [long]0; asked = @(); told = @(); last = ''; heard = @(); worked = @(); off = $false }
+$script:State = @{ pause = [long]0; asked = @(); told = @(); last = ''; heard = @(); worked = @(); off = $false; did = @{ step = ''; at = [long]0 }; refused = @(); less = @{ words = [long]0; frames = [long]0 }; row = 0; sorted = $false }
+# yt-dlp's version, as it says it.
+$script:Yt = ''
 function Pace-Json {
   $asked = (@($script:State.asked | ForEach-Object { [string][long]$_ }) -join ',')
   $told = (@($script:State.told | ForEach-Object { '{"at":' + [long]$_.at + ',"hour":' + [int]$_.hour + '}' }) -join ',')
   return '"pause_until":' + [long]$script:State.pause + ',"asked":[' + $asked + '],"told":[' + $told + ']'
 }
 function Names-Json($all) { return '[' + (@($all | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' }) -join ',') + ']' }
+function Text-Json([string]$t) { return ($t | ConvertTo-Json -Compress) }
+# What YouTube refused lately, what else is being left alone, and which yt-dlp this is: told to Aldershot, which has the page that shows it.
+function Trouble-Json {
+  $all = (@($script:State.refused | ForEach-Object { '{"at":' + [long]$_.at + ',"step":"' + $_.step + '","says":' + (Text-Json $_.says) + ',"after":"' + $_.after + '","after_at":' + [long]$_.after_at + ',"video":' + (Text-Json $_.video) + '}' }) -join ',')
+  return '"refused":[' + $all + '],"less":{"words":' + [long]$script:State.less.words + ',"frames":' + [long]$script:State.less.frames + '}'
+}
 function Save-State {
-  $json = '{' + (Pace-Json) + ',"last":"' + $script:State.last + '","heard":' + (Names-Json $script:State.heard) + ',"worked":' + (Names-Json $script:State.worked) + ',"off":' + ([string]$script:State.off).ToLower() + '}'
+  $json = '{' + (Pace-Json) + ',"last":"' + $script:State.last + '","heard":' + (Names-Json $script:State.heard) + ',"worked":' + (Names-Json $script:State.worked) + ',"off":' + ([string]$script:State.off).ToLower() + ',"did":{"step":"' + $script:State.did.step + '","at":' + [long]$script:State.did.at + '},"row":' + [int]$script:State.row + ',"sorted":' + ([string]$script:State.sorted).ToLower() + ',' + (Trouble-Json) + '}'
   [IO.File]::WriteAllText("$StateFile.new", $json)
   Move-Item -Force "$StateFile.new" $StateFile
 }
@@ -114,10 +131,12 @@ function Load-State {
   try {
     $s = [IO.File]::ReadAllText($StateFile) | ConvertFrom-Json
     if ($null -eq $s -or $null -eq $s.pause_until -or $null -eq $s.asked -or $null -eq $s.told) { throw 'not whole' }
-    $new = @{ pause = [long]$s.pause_until; asked = @($s.asked | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ }); told = @(); last = [string]$s.last; heard = @($s.heard | Where-Object { $_ }); worked = @($s.worked | Where-Object { $_ }); off = [bool]$s.off }
+    $new = @{ pause = [long]$s.pause_until; asked = @($s.asked | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ }); told = @(); last = [string]$s.last; heard = @($s.heard | Where-Object { $_ }); worked = @($s.worked | Where-Object { $_ }); off = [bool]$s.off; did = @{ step = [string]$s.did.step; at = [long]$s.did.at }; refused = @(); less = @{ words = [long]$s.less.words; frames = [long]$s.less.frames }; row = [int]$s.row; sorted = [bool]$s.sorted }
+    foreach ($t in @($s.refused)) { if ($null -ne $t) { $new.refused += @{ at = [long]$t.at; step = [string]$t.step; says = [string]$t.says; after = [string]$t.after; after_at = [long]$t.after_at; video = [string]$t.video } } }
     foreach ($t in @($s.told)) { if ($null -ne $t) { $new.told += @{ at = [long]$t.at; hour = [int]$t.hour } } }
     # A clock that has been put back: nothing rests longer than the longest rest.
     if ($new.pause -gt (Now-Ms) + 5 * $Hour) { $new.pause = [long]0 }
+    foreach ($k in 'words', 'frames') { if ($new.less[$k] -gt (Now-Ms) + 5 * $Hour) { $new.less[$k] = [long]0 } }
     $script:State = $new
   } catch { Log ("Its notes couldn't be read, so they are begun again: {0}" -f $_.Exception.Message) }
 }
@@ -186,14 +205,88 @@ function Turn-At {
 }
 function Take-Turn { $script:State.asked = @(@(Lately) + @(Now-Ms)); Save-State }
 # YouTube refused: nothing of either site's is asked of it until this is up. Refused again while it is resting is the same once.
+# Refused once and then let through is how it is on most days, and half an hour is enough. Refused again at the next thing asked is YouTube meaning it: longer each time in a row.
 function Rest-Now {
   $now = Now-Ms
   if ($script:State.pause -gt $now) { return }
-  $today = @($script:State.told | Where-Object { $_.at -gt ($now - 24 * $Hour) }).Count
-  $script:State.pause = [long]($now + @(1, 2, 4)[[Math]::Min(2, $today)] * $Hour)
+  $script:State.pause = [long]($now + @(0.5, 1, 2, 4)[[Math]::Min(3, $script:State.row)] * $Hour)
+  $script:State.row = $script:State.row + 1
   $script:State.told = @(@($script:State.told) + @(@{ at = $now; hour = @(Lately).Count }) | Select-Object -Last 20)
   Save-State
   Log ("YouTube asked for a rest. Next is after {0} minutes, at up to {1} an hour" -f [Math]::Round(($script:State.pause - $now) / 60000, 1), (Most-Now))
+}
+# The last thing YouTube gave: what a refusal came just after.
+function Did([string]$step) {
+  $script:State.did = @{ step = $step; at = Now-Ms }
+  if (-not $script:State.less.ContainsKey($step)) { $script:State.row = 0 }
+}
+function Video-Of([string]$url) { if ($url -match '(?:v=|youtu\.be/|/shorts/)([\w-]{11})') { return $Matches[1] } else { return '' } }
+# This video's page was refused a little while ago. YouTube often refuses the same one again and lets others through, so the others go first.
+function Lately-Refused([string]$url) {
+  $v = Video-Of $url; $now = Now-Ms
+  return $v -ne '' -and @($script:State.refused | Where-Object { $_.video -ceq $v -and $_.step -ne 'words' -and $_.step -ne 'frames' -and $_.at -gt ($now - 3 * $Hour) }).Count -gt 0
+}
+# Its captions, or its small pictures, are being left alone.
+function Is-Less([string]$mode) { return $script:State.less.ContainsKey($mode) -and $script:State.less[$mode] -gt (Now-Ms) }
+function Less-Now { return @('words', 'frames' | Where-Object { Is-Less $_ }) }
+$Steps = @{ page = "opening a video's page"; list = 'a list or a search'; video = 'getting a video'; words = 'getting captions'; frames = 'getting the small pictures' }
+# Without yt-dlp's directions to its manual.
+function Said-Only([string]$why) {
+  $t = (($why -replace '^.*?(ERROR|WARNING):\s*', '') -split '\s+(?:Use --|Also see|See\s+https?:)', 2)[0].Trim()
+  if ($t.Length -gt 300) { return $t.Substring(0, 300) }
+  return $t
+}
+# Whether this is YouTube refusing. The step it was at and what it said are written down, and what rests is what it refused.
+function Refused([string]$why, [string]$step, [string]$url = '') {
+  if ($why -notmatch $Refusal) { return $false }
+  $now = Now-Ms
+  $says = Said-Only $why
+  Log ("YouTube refused at {0}: {1}. The last thing it gave was {2}" -f $Steps[$step], $says.TrimEnd('.'), $(if ($script:State.did.step) { '{0}, {1} minutes before' -f $Steps[$script:State.did.step], [Math]::Round(($now - $script:State.did.at) / 60000, 1) } else { 'before this program began' }))
+  $today = @($script:State.refused | Where-Object { $_.step -eq $step -and $_.at -gt ($now - 24 * $Hour) }).Count
+  $script:State.refused = @(@($script:State.refused) + @(@{ at = $now; step = $step; says = $says; after = $script:State.did.step; after_at = [long]$script:State.did.at; video = (Video-Of $url) }) | Select-Object -Last 20)
+  if ($script:State.less.ContainsKey($step)) {
+    $script:State.less[$step] = [long]($now + @(1, 2, 4)[[Math]::Min(2, $today)] * $Hour)
+    Save-State
+    Log ("Only that waits, for {0} minutes. The clips carry on" -f [Math]::Round(($script:State.less[$step] - $now) / 60000, 1))
+  } else { Save-State; Rest-Now }
+  return $true
+}
+# Once, for the rests written down before this program knew which step was refused (version 2 and the two older programs): their own logs say. The ones that were only captions go from the record, because the clips did nothing to earn them.
+function Sort-Past {
+  if ($script:State.sorted) { return }
+  try {
+    $lines = @()
+    foreach ($name in 'HomeDownloader\downloader.log', 'AldershotFetcher\fetcher.log', 'CanopticonFetcher\fetcher.log') {
+      foreach ($file in $name, "$name.old") {
+        $file = Join-Path $env:LOCALAPPDATA $file
+        if (-not (Test-Path $file)) { continue }
+        foreach ($l in @(Select-String -Path $file -Pattern 'ERROR:|WARNING: Unable to download' | ForEach-Object { $_.Line })) {
+          $when = [regex]::Match($l, '^\W*(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d) ')
+          if (-not $when.Success -or $l -notmatch $Refusal) { continue }
+          $lines += @{ at = [long]([DateTime]::ParseExact($when.Groups[1].Value, 's', [Globalization.CultureInfo]::InvariantCulture).ToUniversalTime() - [DateTime]'1970-01-01').TotalMilliseconds; words = ($l -match 'Unable to download video subtitles'); says = (Said-Only $l) }
+        }
+      }
+    }
+    $keep = @(); $past = @(); $gone = 0
+    foreach ($t in @($script:State.told)) {
+      $near = @($lines | Where-Object { [Math]::Abs($_.at - $t.at) -le 60000 })
+      $page = @($near | Where-Object { -not $_.words })
+      if ($near.Count -gt 0) {
+        $one = if ($page.Count -gt 0) { $page[0] } else { $near[0] }
+        $past += @{ at = [long]$t.at; step = $(if ($one.words) { 'words' } else { 'page' }); says = $one.says; after = ''; after_at = [long]0; video = '' }
+      }
+      if ($near.Count -gt 0 -and $page.Count -lt 1) {
+        $gone++
+        # The rest it began, if that is still on.
+        if ($script:State.pause -gt $t.at -and $script:State.pause -le $t.at + 4 * $Hour + 60000 -and $t.at -eq @($script:State.told)[-1].at) { $script:State.pause = [long]0 }
+      } else { $keep += $t }
+    }
+    $script:State.told = $keep
+    $script:State.refused = @(@($past) + @($script:State.refused) | Select-Object -Last 20)
+    Log ("Rests written down before now: {0}. Only for captions, and taken off the record: {1}" -f ($keep.Count + $gone), $gone)
+  } catch { Log ("Its past rests couldn't be sorted, and stay as they are: {0}" -f $_.Exception.Message) }
+  $script:State.sorted = $true
+  Save-State
 }
 # What a site had written down before this program was here, or before it lost its notes: taken in once, so a rest that is still on is kept.
 function Hear-Pace($s, $p) {
@@ -244,7 +337,7 @@ function Ask-Site($s, [bool]$youtube) {
   $body = '{"program":"' + $Version + '","started":' + ([string]$s.fresh).ToLower() + ',"youtube":' + ([string]$youtube).ToLower() + ',"off":' + ([string]$script:State.off).ToLower()
   if ($script:State.heard -contains $s.name) { $body += ',"pace":{' + (Pace-Json) + '}' }
   # Only Aldershot has the page that shows it. What is for the other site is said to be for it, and nothing more.
-  if ($s.name -eq 'aldershot') { $body += ',"now":' + (Doing-Json) }
+  if ($s.name -eq 'aldershot') { $body += ',"now":' + (Doing-Json) + ',"not":' + (Names-Json (Less-Now)) + ',"trouble":{' + (Trouble-Json) + ',"ytdlp":' + (Text-Json $script:Yt) + '}' }
   try {
     $r = Call $s '/fetcher/work' ($body + '}') 30
     if (-not $s.up) { Log ("{0} answers" -f $s.name) }
@@ -261,6 +354,7 @@ function Ask-Site($s, [bool]$youtube) {
   }
 }
 function Claim($s, [string]$json) {
+  if ($s.name -eq 'aldershot') { $json = $json.Substring(0, $json.Length - 1) + ',"not":' + (Names-Json (Less-Now)) + '}' }
   $r = Call $s '/fetcher/claim' $json 30
   $out = @()
   foreach ($j in @($r.jobs | Where-Object { $_ })) { $out += @{ id = [string]$j.id; url = [string]$j.url; mode = [string]$j.mode; from = $j.from; to = $j.to; frames = $j.frames; most = $j.most; site = $s; done = $false } }
@@ -408,7 +502,7 @@ function Run-Tool([string]$exe, [string[]]$with, [int]$most, [string]$grows) {
 # yt-dlp, its words as UTF-8, and not waiting long on a dead connection.
 function Run-Yt([string[]]$with, [int]$most, [string]$grows) {
   $said = Run-Tool (Join-Path $Bin 'yt-dlp.exe') (@('--encoding', 'utf-8', '--socket-timeout', '30', '--no-progress') + $with) $most $grows
-  foreach ($l in @($said.err)) { if ($l) { Log $l } }
+  foreach ($l in @($said.err)) { if ($l -and $l -notmatch $Chatter) { Log $l } }
   return $said
 }
 # From what has been opened already, so a computer that fell asleep can carry on without opening it again.
@@ -433,7 +527,6 @@ function Reason($said, [string]$else) {
   if (-not $why) { $why = ($all | Where-Object { "$_".Trim() } | Select-Object -Last 1) }
   return "$why"
 }
-function Refused([string]$why) { if ($why -match $Refusal) { Rest-Now; return $true }; return $false }
 
 # ---- sending ----
 
@@ -473,7 +566,11 @@ function Put-Part($s, [string]$url, [byte[]]$bytes, [long]$before) {
     $q.GetResponse().Close()
   } catch {
     # The reason as the web gave it, and not wrapped in PowerShell's own.
-    if ($_.Exception.InnerException -is [Net.WebException]) { throw $_.Exception.InnerException }
+    for ($x = $_.Exception; $null -ne $x; $x = $x.InnerException) { if ($x -is [Net.WebException]) { throw $x } }
+    # The connection dropped partway. That is about the connection and not the file: said the way a site that doesn't answer is, so the part is sent again and the file is kept (decision 183).
+    for ($x = $_.Exception; $null -ne $x; $x = $x.InnerException) {
+      if ($x -is [IO.IOException] -or $x -is [Net.Sockets.SocketException]) { throw (New-Object Net.WebException(("The connection dropped while it was being sent: {0}" -f $x.Message), [Net.WebExceptionStatus]::ConnectionClosed)) }
+    }
     throw
   }
 }
@@ -534,8 +631,12 @@ function Send-Held {
     $txt = Join-Path $Held ($f.BaseName + '.txt')
     if (-not $s -or ([DateTime]::UtcNow - $f.LastWriteTimeUtc).TotalSeconds -gt [double]$HeldHours * $HourSecs) { Clear-Files $f.FullName; Clear-Files $txt; continue }
     if (-not $s.up) { continue }
+    # Tried and not taken, it waits longer each time: five minutes, ten, twenty, and then an hour. Sending is what a home connection has least of.
+    $had = @(Get-Content $txt -ErrorAction SilentlyContinue)
+    $tries = 0; if ($had.Count -gt 1) { $tries = [int]$had[1] }
+    if ($tries -gt 0 -and ([DateTime]::UtcNow - (Get-Item $txt).LastWriteTimeUtc).TotalSeconds -lt [Math]::Min(1.0, 5 * [Math]::Pow(2, $tries - 1) / 60) * $HourSecs) { continue }
     try {
-      $secs = [double]::Parse([IO.File]::ReadAllText($txt), [Globalization.CultureInfo]::InvariantCulture)
+      $secs = [double]::Parse([string]$had[0], [Globalization.CultureInfo]::InvariantCulture)
       try { Send-File $s $id $f.FullName $secs } catch {
         if ($_.Exception.Message -notlike 'NOT WAITING*') { throw }
         # It went back on the list while the site was away. Taken again, without what else is wanted of that video.
@@ -546,7 +647,7 @@ function Send-Held {
       }
       Clear-Files $f.FullName; Clear-Files $txt
     } catch {
-      if (Is-Down $_) { $s.up = $false } elseif ($_.Exception.Message -eq 'PAUSED') { return } else { Log ("Kept {0}: {1}" -f $id, $_.Exception.Message); Clear-Files $f.FullName; Clear-Files $txt }
+      if (Is-Down $_) { $s.up = $false; [IO.File]::WriteAllText($txt, ([string]$had[0] + [Environment]::NewLine + ($tries + 1))); Log ("{0} still couldn't take {1}, which is kept: {2}" -f $name, $id, $_.Exception.Message) } elseif ($_.Exception.Message -eq 'PAUSED') { return } else { Log ("Kept {0}: {1}" -f $id, $_.Exception.Message); Clear-Files $f.FullName; Clear-Files $txt }
     }
   }
 }
@@ -563,10 +664,11 @@ function Do-List($w) {
   $json = ($said.out -join '')
   if (-not $json.StartsWith('{')) {
     $why = Reason $said 'yt-dlp read no list'
-    if (Is-Tube $w.url) { Refused $why | Out-Null }
+    if (Is-Tube $w.url) { Refused $why 'list' $w.url | Out-Null }
     Fail-Want $w $why
     return
   }
+  if (Is-Tube $w.url) { Did 'list' }
   $path = if ($w.mode -eq 'search') { Path-Of $w } else { "/fetcher/$($w.id)/result" }
   Call $w.site $path $json 120 | Out-Null
   $w.done = $true
@@ -599,33 +701,65 @@ function Do-Frames($w, [string[]]$load) {
     $n = [int][Math]::Min($frags.Count - 1, [Math]::Floor($f / $each))
     if ($want -notcontains $n) { $want += $n }
   }
-  $got = @()
+  $got = @(); $no = ''
   foreach ($n in $want) {
     $pic = Join-Path $Tmp ("look-{0}-{1}.jpg" -f $w.id, $n)
+    try { Invoke-WebRequest -UseBasicParsing -Uri $frags[$n].url -OutFile $pic } catch {
+      $no = $_.Exception.Message
+      Log ("Sheet {0}: {1}" -f $n, $no)
+      # Refused one, it isn't asked for the others.
+      if ($no -match $Refusal) { break } else { continue }
+    }
     try {
-      Invoke-WebRequest -UseBasicParsing -Uri $frags[$n].url -OutFile $pic
       Invoke-RestMethod -Method Put -Uri ("{0}/fetcher/look/{1}/sheet/{2}" -f $w.site.url, $w.id, $n) -Headers (Head $w.site) -ContentType 'image/jpeg' -InFile $pic | Out-Null
       $got += $n
     } catch { Log ("Sheet {0}: {1}" -f $n, $_.Exception.Message) }
     Remove-Item -Force -ErrorAction SilentlyContinue $pic
   }
-  if ($got.Count -lt 1) { throw 'None of its pictures could be fetched' }
+  if ($got.Count -lt 1) { throw ("None of its pictures could be fetched. {0}" -f $no).Trim() }
+  if (-not (Refused $no 'frames')) { Did 'frames' }
   Call $w.site (Path-Of $w) (@{ title = "$($v.title)"; channel = "$($v.channel)"; secs = $secs; date = "$($v.upload_date)"; w = [int]$v.width; h = [int]$v.height; rows = [int]$v.rows; cols = [int]$v.columns; every = $every; sheets = @($got) } | ConvertTo-Json -Compress) | Out-Null
   $w.done = $true
 }
-function Do-Words($w, [string[]]$load, [string]$base) {
-  $said = Awake { Run-Yt (@($load) + @('--skip-download', '--write-subs', '--write-auto-subs', '--sub-langs', 'en,en-orig,en-US,en-GB,en-CA', '--sub-format', 'json3', '--sleep-requests', '1', '-o', "$base.%(ext)s")) $LookSecs '' }
-  foreach ($lang in 'en', 'en-US', 'en-GB', 'en-CA', 'en-orig') {
-    $try = "$base.$lang.json3"
-    if (Test-Path $try) {
-      Invoke-RestMethod -Method Post -Uri ($w.site.url + (Path-Of $w)) -Headers (Head $w.site) -ContentType 'application/json' -InFile $try | Out-Null
-      $w.done = $true
-      return
+# The English tracks that are the video's own, best first: somebody's captions, and then what YouTube heard. One with tlang in its address is YouTube's translation, which it refuses however slowly it is asked.
+function English-Tracks([string]$info) {
+  Add-Type -AssemblyName System.Web.Extensions
+  $read = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+  $read.MaxJsonLength = [int]::MaxValue
+  $v = $read.DeserializeObject([IO.File]::ReadAllText($info, [Text.Encoding]::UTF8))
+  $out = @()
+  foreach ($kind in 'subtitles', 'automatic_captions') {
+    if (-not $v.ContainsKey($kind) -or $null -eq $v[$kind]) { continue }
+    $has = @($v[$kind].Keys | Where-Object { $_ -match '^en(-|$)' })
+    foreach ($name in @(@('en-orig', 'en', 'en-US', 'en-GB', 'en-CA' | Where-Object { $has -ccontains $_ }) + $has)) {
+      if (@($out | Where-Object { $_.name -ceq $name }).Count -gt 0) { continue }
+      if (@($v[$kind][$name] | Where-Object { $_.ContainsKey('ext') -and $_.ContainsKey('url') -and $_['ext'] -eq 'json3' -and $_['url'] -notmatch '[?&]tlang=' }).Count -gt 0) { $out += @{ name = $name; own = ($kind -eq 'subtitles') } }
     }
   }
-  $why = ($said.err | Where-Object { $_ -cmatch '^ERROR' } | Select-Object -Last 1)
-  if ($why) { throw "$why" }
-  Fail-Want $w 'NO WORDS'
+  return $out
+}
+# What is said in it: one track, asked for once for everybody who wants it. Only if that one is refused is the video's other English track asked for, and then no more.
+function Do-Words($wants, [string[]]$load, [string]$base) {
+  $tracks = @(English-Tracks "$base.info.json")
+  if ($tracks.Count -lt 1) { foreach ($w in $wants) { Fail-Want $w 'NO WORDS' }; return }
+  $file = ''; $why = ''
+  foreach ($track in @($tracks | Select-Object -First 2)) {
+    $said = Awake { Run-Yt (@($load) + @('--skip-download', $(if ($track.own) { '--write-subs' } else { '--write-auto-subs' }), '--sub-langs', $track.name, '--sub-format', 'json3', '-o', "$base.%(ext)s")) $LookSecs '' }
+    if (Test-Path "$base.$($track.name).json3") { $file = "$base.$($track.name).json3"; $from = $track.name; break }
+    # Going on past what fails, yt-dlp only warns of this.
+    $why = "$($said.err | Where-Object { $_ -cmatch '^ERROR|^WARNING: Unable to download' } | Select-Object -Last 1)"
+    Log ("Its captions track {0} didn't come: {1}" -f $track.name, (Said-Only $why))
+  }
+  if (-not $file) {
+    if (-not $why) { $why = 'yt-dlp made no captions file' }
+    throw $why
+  }
+  Did 'words'
+  foreach ($w in $wants) {
+    Invoke-RestMethod -Method Post -Uri ($w.site.url + (Path-Of $w)) -Headers (Head $w.site) -ContentType 'application/json' -InFile $file | Out-Null
+    $w.done = $true
+  }
+  Log ("Sent the captions of {0}, from its track {1}" -f (@($wants | ForEach-Object { $_.id }) -join ' and '), $from)
 }
 function Cut([string]$in, [string]$out, [double]$from, [double]$len) {
   Set-Doing 'working' $null
@@ -643,10 +777,11 @@ function Do-Video($wants, [string]$url) {
   if (-not (Test-Path $info)) {
     $why = Reason $said ''
     if (-not $why) { $why = 'yt-dlp could not open it' }
-    if ($tube) { Refused $why | Out-Null }
+    if ($tube) { Refused $why 'page' $url | Out-Null }
     foreach ($w in $wants) { Fail-Want $w $why }
     return
   }
+  if ($tube) { Did 'page' }
   Send-About $wants $about
   $load = @('--load-info-json', $info, '--ignore-errors', '--ffmpeg-location', $Bin)
   $fast = @(Held-To)
@@ -660,10 +795,10 @@ function Do-Video($wants, [string]$url) {
     $to = "$base.whole.mp4"
     Set-Doing 'getting' $wants[0]
     $r = Awake { Run-Yt (@($load) + $fast + @('--no-part', '-f', $fmt, '--merge-output-format', 'mp4', '-o', $to)) $WholeSecs "$base*" }
-    if (Test-Path $to) { $whole = $to } else {
+    if (Test-Path $to) { $whole = $to; if ($tube) { Did 'video' } } else {
       $why = Reason $r 'yt-dlp made no file'
       foreach ($w in $all) { Fail-Want $w $why }
-      if ($tube -and (Refused $why)) { Give-Back $wants; return }
+      if ($tube -and (Refused $why 'video' $url)) { Give-Back $wants; return }
     }
     if ($whole) { foreach ($w in $all) { Send-Want $w $whole } }
   }
@@ -695,9 +830,10 @@ function Do-Video($wants, [string]$url) {
         if (-not (Test-Path $file)) {
           $why = if ($r) { Reason $r 'yt-dlp made no file' } else { 'It could not be cut out of the video' }
           Fail-Want $w $why
-          if ($tube -and (Refused $why)) { Give-Back $wants; return }
+          if ($tube -and (Refused $why 'video' $url)) { Give-Back $wants; return }
           continue
         }
+        if ($tube) { Did 'video' }
         if ([double]$w.to -lt $g.to - 0.05) {
           $short = "$base." + $w.id + '.short.mp4'
           try { Cut $file $short 0 ([double]$w.to - $g.from) } catch { if (@('SLEPT', 'PAUSED') -contains $_.Exception.Message) { throw } }
@@ -717,23 +853,34 @@ function Do-Video($wants, [string]$url) {
       $to = "$base.raw.mp4"
       Set-Doing 'getting' $wants[0]
       $r = Awake { Run-Yt (@($load) + $fast + @('--no-part', '-f', 'ba/worst', '-o', $to)) $WholeSecs "$base*" }
-      if (Test-Path $to) { $raw = $to } else { $why = Reason $r 'yt-dlp made no file' }
+      if (Test-Path $to) { $raw = $to; if ($tube) { Did 'video' } } else { $why = Reason $r 'yt-dlp made no file' }
     }
     $mp3 = "$base.sound.mp3"
     Set-Doing 'working' $null
     if ($raw) { Awake { Run-Tool (Join-Path $Bin 'ffmpeg.exe') @('-v', 'error', '-y', '-i', $raw, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', '-f', 'mp3', $mp3) $WholeSecs $mp3 } | Out-Null }
     foreach ($w in $sound) { if (Test-Path $mp3) { Send-Want $w $mp3 } else { Fail-Want $w $why } }
-    if (-not $raw -and $tube -and (Refused $why)) { Give-Back $wants; return }
+    if (-not $raw -and $tube -and (Refused $why 'video' $url)) { Give-Back $wants; return }
   }
 
-  # What is said in it, and its small pictures: last, so that being refused one costs nothing that was open already.
-  foreach ($w in @($wants | Where-Object { $_.mode -eq 'frames' -or $_.mode -eq 'words' })) {
-    try { if ($w.mode -eq 'frames') { Do-Frames $w $load } else { Do-Words $w $load $base } } catch {
+  # Its small pictures and what is said in it: last, so that being refused one costs nothing that was open already. Refused, only that kind waits.
+  foreach ($w in @($wants | Where-Object { $_.mode -eq 'frames' })) {
+    if (Is-Less 'frames') { Give-Back @($w); continue }
+    try { Do-Frames $w $load } catch {
       if (@('SLEPT', 'PAUSED') -contains $_.Exception.Message) { throw }
       $why = $_.Exception.Message
-      $no = $tube -and (Refused $why)
+      if ($tube) { Refused $why 'frames' | Out-Null }
       Fail-Want $w $why
-      if ($no) { Give-Back $wants; return }
+    }
+  }
+  $words = @($wants | Where-Object { $_.mode -eq 'words' })
+  if ($words.Count -gt 0) {
+    if (Is-Less 'words') { Give-Back $words } else {
+      try { Do-Words $words $load $base } catch {
+        if (@('SLEPT', 'PAUSED') -contains $_.Exception.Message) { throw }
+        $why = $_.Exception.Message
+        if ($tube) { Refused $why 'words' | Out-Null }
+        foreach ($w in $words) { Fail-Want $w $why }
+      }
     }
   }
   foreach ($w in $wants) { Fail-Want $w ("This program doesn't know how to do that: {0}" -f $w.mode) }
@@ -792,6 +939,7 @@ while ($true) {
       $updated = [DateTime]::UtcNow
       $script:stale = $false
       try { $said = Run-Yt @('-U') 300 ''; foreach ($l in @($said.out)) { Log $l } } catch { Log ("Updating yt-dlp: {0}" -f $_.Exception.Message) }
+      try { $script:Yt = "$((Run-Yt @('--version') 60 '').out | Where-Object { $_ -match '^\d{4}\.' } | Select-Object -First 1)".Trim(); Log ("yt-dlp is {0}" -f $script:Yt) } catch { Log ("yt-dlp didn't say which it is: {0}" -f $_.Exception.Message) }
     }
     $may = (Turn-At) -eq 0
     foreach ($s in $Sites) {
@@ -807,13 +955,18 @@ while ($true) {
     if ($script:Rules.paused) { Start-Sleep -Seconds ([Math]::Min(20, $IdleSecs)); continue }
     Send-Held
     Stop-Old
+    # Once both have said what they had written down.
+    if (@($Sites | Where-Object { $_.key -and $script:State.heard -notcontains $_.name }).Count -lt 1) { Sort-Past }
     # Whoever didn't have the last one is looked at first. What a site had written down may have changed whether YouTube can be asked.
     $may = (Turn-At) -eq 0
     $pick = $null
-    foreach ($s in @(@($Sites | Where-Object { $_.name -ne $script:State.last }) + @($Sites | Where-Object { $_.name -eq $script:State.last }))) {
-      foreach ($j in $s.jobs) {
-        if ($pick -or ((Is-Tube $j.url) -and -not $may) -or (Is-Held $s $j.id)) { continue }
-        $pick = @{ site = $s; job = $j }
+    # One whose page was refused a little while ago only when there is nothing else.
+    foreach ($even in $false, $true) {
+      foreach ($s in @(@($Sites | Where-Object { $_.name -ne $script:State.last }) + @($Sites | Where-Object { $_.name -eq $script:State.last }))) {
+        foreach ($j in $s.jobs) {
+          if ($pick -or ((Is-Tube $j.url) -and -not $may) -or (Is-Less $j.mode) -or (Is-Held $s $j.id) -or (-not $even -and (Lately-Refused $j.url))) { continue }
+          $pick = @{ site = $s; job = $j }
+        }
       }
     }
     if ($pick) {
