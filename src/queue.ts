@@ -62,6 +62,7 @@ import { filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
 import { meter } from "./usage.ts";
 import { nearingCap, underCap } from "./spend.ts";
+import { payFirst } from "./balance.ts";
 import { getSource } from "./sources.ts";
 import { readSource } from "./ingest.ts";
 import { runShortRender } from "./short-render.ts";
@@ -729,7 +730,7 @@ export async function dispatch(
    */
   /* A page that reads ahead (src/read-ahead.ts) hands on the database and not its memory of it: the job is still going when the page is gone. */
   env = { ...env, DB: behind(env.DB) };
-  const cap = await underCap(env.DB, msg.userId);
+  const cap = await underCap(env.DB, msg.userId, Date.now(), payFirst(env));
   if (!cap.allowed) {
     await failJob(env.DB, msg.jobId, cap.says);
     return;

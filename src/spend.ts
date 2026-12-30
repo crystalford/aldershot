@@ -43,6 +43,7 @@
 
 import { callsSpent } from "./call-ledger.ts";
 import { isPlan, PAID } from "./plans.ts";
+import { balanceOf, NOTHING_LEFT, NOTHING_YET } from "./balance.ts";
 
 /**
  * What an account may spend in a month before work stops, in US dollars.
@@ -171,7 +172,7 @@ export async function spentThisMonth(db: D1Database, userId: string, now = Date.
  * the five dollars up before anybody came.
  */
 export async function freeTogether(db: D1Database, now = Date.now()): Promise<number> {
-  const paying: string[] = [...PAID, "pro"], marks = paying.map(() => "?").join(",");
+  const paying: string[] = [...PAID, "pro", "balance"], marks = paying.map(() => "?").join(",");
   const of = (table: string, at: string, ours = ""): D1PreparedStatement => db
     .prepare(`SELECT SUM(e.cost_usd) AS spent FROM ${table} e LEFT JOIN v2_users u ON u.id = e.user_id WHERE e.${at} >= ?${ours} AND COALESCE(u.is_owner, 0) = 0 AND COALESCE(u.plan, '') NOT IN (${marks})`)
     .bind(monthStart(now), ...paying);
@@ -198,6 +199,10 @@ export async function capFor(db: D1Database, userId: string): Promise<number> {
   return brakeFor(s.limitUsd, s.free);
 }
 
+/** An account with a balance runs while there is any of it left (src/balance.ts). */
+const left = (b: { addedUsd: number; usedUsd: number; leftUsd: number }): CapVerdict =>
+  b.leftUsd > 0 ? { allowed: true, spentUsd: b.usedUsd, capUsd: b.addedUsd, says: `${money(b.leftUsd)} left.` } : { allowed: false, spentUsd: b.usedUsd, capUsd: b.addedUsd, says: NOTHING_LEFT };
+
 /**
  * The gate itself.
  *
@@ -207,9 +212,12 @@ export async function capFor(db: D1Database, userId: string): Promise<number> {
  * job. It is logged instead, where the alternative — everybody locked out by
  * a transient — is a worse failure than the one being prevented.
  */
-export async function underCap(db: D1Database, userId: string, now = Date.now()): Promise<CapVerdict> {
+export async function underCap(db: D1Database, userId: string, now = Date.now(), payFirst = false): Promise<CapVerdict> {
   try {
     const [spentUsd, s] = await Promise.all([spentThisMonth(db, userId, now), standingOf(db, userId)]);
+    if (s.balance) return left(await balanceOf(db, userId));
+    /* Where films are paid for first, an account that never has has nothing to run on. */
+    if (s.free && payFirst) return { allowed: false, spentUsd, capUsd: 0, says: NOTHING_YET };
     const mine = capVerdict({ spentUsd, capUsd: brakeFor(s.limitUsd, s.free), free: s.free });
     /* Their own dollar first: it is the nearer reason, and the one they can see in Settings. */
     if (s.free && mine.allowed && (await freeTogether(db, now)) >= FREE_TOGETHER_USD) return { ...mine, allowed: false, says: FREE_FULL };
@@ -264,12 +272,12 @@ export async function chargedThisMonth(db: D1Database, userId: string, now = Dat
 }
 
 /** Where an account stands with money: the limit it set, and whether it is free. One read, for the brake and the limit both. */
-export async function standingOf(db: D1Database, userId: string): Promise<{ limitUsd: number; free: boolean }> {
+export async function standingOf(db: D1Database, userId: string): Promise<{ limitUsd: number; free: boolean; balance?: true }> {
   const row = await db
     .prepare(`SELECT gen_limit_usd AS lim, plan, is_owner AS owner FROM v2_users WHERE id=?`)
     .bind(userId)
     .first<{ lim: number | null; plan: string | null; owner: number | null }>();
-  return { limitUsd: limitOrDefault(row?.lim), free: isFree(row?.plan, row?.owner) };
+  return { limitUsd: limitOrDefault(row?.lim), free: isFree(row?.plan, row?.owner), ...(row?.plan === "balance" && !row.owner ? { balance: true as const } : {}) };
 }
 
 export async function limitFor(db: D1Database, userId: string): Promise<number> {
@@ -311,6 +319,8 @@ export function limitVerdict(o: { chargedUsd: number; limitUsd: number | null | 
 export async function underLimit(db: D1Database, userId: string, now = Date.now()): Promise<CapVerdict> {
   try {
     const [chargedUsd, s] = await Promise.all([chargedThisMonth(db, userId, now), standingOf(db, userId)]);
+    /* What is generated comes out of the balance with everything else: one figure, not two. */
+    if (s.balance) return left(await balanceOf(db, userId));
     return limitVerdict({ chargedUsd, limitUsd: s.limitUsd, free: s.free });
   } catch (err) {
     console.log(`[spend] could not read the limit for ${userId}: ${err instanceof Error ? err.message : err}`);
@@ -324,9 +334,9 @@ export async function underLimit(db: D1Database, userId: string, now = Date.now(
  * front of it for that reason. A free account's limit is nothing, and these
  * calls aren't generation: for them the question is the brake's.
  */
-export async function underAsk(db: D1Database, userId: string, now = Date.now()): Promise<CapVerdict> {
+export async function underAsk(db: D1Database, userId: string, now = Date.now(), payFirst = false): Promise<CapVerdict> {
   const free = await standingOf(db, userId).then((s) => s.free).catch(() => false);
-  return free ? underCap(db, userId, now) : underLimit(db, userId, now);
+  return free ? underCap(db, userId, now, payFirst) : underLimit(db, userId, now);
 }
 
 /**

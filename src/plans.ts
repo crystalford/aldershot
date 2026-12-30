@@ -39,11 +39,15 @@
  *
  * `pro` was the old $29 Studio's key. No paying account ever held it; it is
  * kept as a name for Creator so a row carrying it still reads.
+ *
+ * `balance` is an account that adds money and has it used up (src/balance.ts).
+ * Hours and storage don't stop it, what is left does, so its hours are more
+ * than there are in a month.
  */
-export type Plan = "free" | "starter" | "creator" | "studio" | "byok" | "pro";
+export type Plan = "free" | "starter" | "creator" | "studio" | "byok" | "pro" | "balance";
 
 /** The plans that are sold, in the canvas's order. */
-export const PAID: readonly Exclude<Plan, "free" | "pro">[] = ["starter", "creator", "studio", "byok"];
+export const PAID: readonly Exclude<Plan, "free" | "pro" | "balance">[] = ["starter", "creator", "studio", "byok"];
 
 export interface PlanSpec {
   label: string;
@@ -74,6 +78,7 @@ export const PLANS: Record<Plan, PlanSpec> = {
   creator: plan("Creator", 99, 7, 200, true, ["7 footage-hours a month", "4K"]),
   studio: plan("Studio", 249, 18, 500, true, ["18 footage-hours a month", "4K"]),
   byok: plan("Your own keys", 29, 10, 100, false, ["10 footage-hours of rendering and checks", "Directing and checking on your own key", "Never falls back to our bill"]),
+  balance: plan("Pay as you go", 0, 1000, 2000, true, ["What you use comes out of your balance", "4K"]),
   pro: plan("Creator", 99, 7, 200, true, ["7 footage-hours a month", "4K"]),
 };
 

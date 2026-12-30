@@ -1355,6 +1355,16 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS usage_by_user_month ON usage_events(user_id, created_at)`,
 
   /*
+   * MONEY A PERSON HAS ADDED (src/balance.ts), a row each time. `ref` is the
+   * payment, and the same payment told to us twice is one row. What is left
+   * is worked out from this and the two ledgers, never stored.
+   */
+  `CREATE TABLE IF NOT EXISTS money_in (
+     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES v2_users(id), usd REAL NOT NULL, ref TEXT NOT NULL UNIQUE, at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS money_in_by_user ON money_in(user_id, at)`,
+
+  /*
    * ONE ROW A MODEL CALL (src/call-ledger.ts): what each text call cost and
    * who paid. user_id is null for the platform's own calls (the canary);
    * paid_by is 'user' when the account's own key paid, and those rows are

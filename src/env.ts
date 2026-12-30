@@ -110,6 +110,11 @@ export interface Env {
   STRIPE_PRICE_ID?: string;
   STRIPE_WEBHOOK_SECRET?: string;
 
+  /** "on" once making a film starts with adding money (src/balance.ts). Anything else, and Free is as it was. */
+  PAY_FIRST?: string;
+  /** DEVELOPMENT ONLY. "on" lets money that isn't money be added, to try the balance. Ignored wherever DEV_LOGIN_EMAIL isn't set. */
+  PRETEND_MONEY?: string;
+
   /**
    * Public origin, e.g. https://aldershot.io. Login links are built from it so
    * they point at the real site rather than whatever host served the request —
