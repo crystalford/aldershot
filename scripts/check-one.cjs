@@ -191,7 +191,7 @@ const part = (n, v, from, to) => ({ id: id(n), url: yt(v), mode: "section", from
 const settled = (x) => [...x.a.jobs, ...x.c.jobs].every((j) => j.state === "done" || j.state === "failed"), gaps = (o) => o.slice(1).map((e, k) => e.at - o[k].at);
 /** What was asked of yt-dlp for captions: which video, which track, when. */
 const subsAsked = (x) => x.askedAt().filter((e) => e.q.includes("--sub-langs")).map((e) => ({ at: e.at, lang: e.q[e.q.indexOf("--sub-langs") + 1], own: e.q.includes("--write-subs") }));
-const works = (s) => s.saw.filter((e) => e.p === "/fetcher/work" && e.json), fails = (s) => s.saw.filter((e) => e.p.endsWith("/fail"));
+const works = (s) => s.saw.filter((e) => e.p === "/fetcher/work" && e.json), saidFailed = (s) => s.saw.filter((e) => e.p.endsWith("/fail"));
 /** Captions refused on the first video, with clips, more captions and two who want the same ones behind it. */
 const CAPS = () => ({ aldershot: [all(1, yt("CAPS429XXXX"), "words"), part(2, "CAPS429XXXX", 1, 5), all(3, yt(V(3)), "words"), part(4, V(4), 1, 5), part(5, V(5), 1, 5), all(8, yt(V(8)), "words"), all(9, yt(V(8)), "words")] });
 const ROWS = () => ({ aldershot: [part(1, "ROWXXXXXXX1", 1, 5), part(2, "ROWXXXXXXX2", 1, 5)] });
@@ -245,7 +245,7 @@ const BOTH = () => ({
     await one("a translation is asked for", " -and $_['url'] -notmatch '[?&]tlang='", "", { aldershot: [all(5, yt("NOWORDSXXXX"), "words")] }, (x) => subsAsked(x).length > 0, { secs: 12 });
     await one("captions are asked for once for each who wants them", "try { Do-Words $words $load $base } catch {", "try { foreach ($w1 in $words) { Do-Words @($w1) $load $base } } catch {", { aldershot: [all(8, yt(V(8)), "words"), all(9, yt(V(8)), "words")] }, (x) => subsAsked(x).length > 1, { secs: 12 });
     await one("one refusal rests as long as many in a row", "@(0.5, 1, 2, 4)[[Math]::Min(3, $script:State.row)]", "@(0.5, 1, 2, 4)[0]", ROWS(), (x) => { const o = x.opened(); return o.length < 3 || o[2].at - o[1].at < 39_000; }, { flags: { HourSecs: 40 }, secs: 75, until: (x) => x.opened().length >= 3 });
-    await one("a file whose sending was cut off is thrown away", "if ($x -is [IO.IOException] -or $x -is [Net.Sockets.SocketException]) {", "if ($false) {", BIG(), (x) => fails(x.a).length > 0 || st(x.a, 1) !== "done", { secs: 25, opts: { aldershot: { ...slowly, drops: 1 } }, until: (x) => fails(x.a).length > 0 });
+    await one("a file whose sending was cut off is thrown away", "if ($x -is [IO.IOException] -or $x -is [Net.Sockets.SocketException]) {", "if ($false) {", BIG(), (x) => saidFailed(x.a).length > 0 || st(x.a, 1) !== "done", { secs: 25, opts: { aldershot: { ...slowly, drops: 1 } }, until: (x) => saidFailed(x.a).length > 0 });
     await one("a file a site won't take is sent again and again", "    if ($tries -gt 0 -and (", "    if ($false -and (", BIG(), (x) => x.a.saw.filter((e) => e.p.endsWith("/begin")).length > 5, { secs: 30, flags: { HourSecs: 120 }, during: async (y) => { y.a.noTake = true; } });
     const was = past();
     await one("rests that were only for captions stay on the record", "if ($near.Count -gt 0 -and $page.Count -lt 1) {", "if ($false) {", {}, (x) => (x.state()?.told ?? []).length !== 1, { secs: 12, state: was.state, oldLog: was.oldLog });
@@ -318,7 +318,7 @@ const BOTH = () => ({
 
     /* 4d. The connection is cut while a file is being sent. */
     const cut = await run("cut", exe, onePs1, BIG(), { secs: 60, opts: { aldershot: { ...slowly, drops: 1 } }, until: settled });
-    ok("cut off while it was being sent, the part is sent again: the video isn't opened twice and nothing is said to have failed", cut.done && st(cut.a, 1) === "done" && cut.opened().length === 1 && fails(cut.a).length === 0 && cut.a.files[id(1)]?.length > 400_000 && cut.a.drops === 0, seen(cut));
+    ok("cut off while it was being sent, the part is sent again: the video isn't opened twice and nothing is said to have failed", cut.done && st(cut.a, 1) === "done" && cut.opened().length === 1 && saidFailed(cut.a).length === 0 && cut.a.files[id(1)]?.length > 400_000 && cut.a.drops === 0, seen(cut));
 
     /* 4e. A site that answers and won't take a file. Five minutes is ten seconds. */
     let refusing = 0;
