@@ -601,6 +601,33 @@ async function main() {
       return !/Forty years/.test(await page.locator("#over").innerText()) || "it is still on";
     });
 
+    /* THE WORDS, LISTENED TO (src/film-hear.ts, decision 193). A made-up second of sound is one line's recording; the others are quiet for their length. */
+    await press("the film plays as voice and pauses line after line, a line is moved and one taken out, and saving keeps the recording on the line it is of", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, words", script: "# One\n\nNobody asked.\n\nHe kept every letter.\n\n# Two\n\nShe never knew.", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no film was made: " + made.status();
+      const wav = Buffer.alloc(44 + 32000); wav.write("RIFF", 0); wav.writeUInt32LE(32036, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(32000, 40);
+      for (let i = 0; i < 16000; i++) wav.writeInt16LE(Math.round(4000 * Math.sin(i / 8)), 44 + i * 2);
+      const up = await page.request.post(BASE + "/api/films/" + id + "/takes?line=" + encodeURIComponent("s1:0"), { headers: { "content-type": "audio/wav", "x-duration-ms": "1000" }, data: wav });
+      if (up.status() !== 200) return "the recording wasn't taken: " + up.status();
+      await go(BASE + "/p/" + id + "/film?lens=script");
+      await Promise.all([page.waitForNavigation(), page.locator("a", { hasText: "Listen to the words" }).click()]);
+      const on = () => page.locator(".hear-line.on .hear-text").allInnerTexts();
+      await page.evaluate(() => { const was = HTMLMediaElement.prototype.play; window.heard = []; HTMLMediaElement.prototype.play = function () { window.heard.push(this.src); return was.call(this); }; });
+      await page.locator("#hear-all").click();
+      if ((await until(async () => (await on())[0] === "Nobody asked.", 5000)) !== true) return "it doesn't start at the first line: " + JSON.stringify(await on());
+      if ((await until(async () => page.evaluate(() => window.heard.length === 1), 8000)) !== true) return "the recording isn't played";
+      if ((await until(async () => (await on())[0] === "He kept every letter.", 15000)) !== true) return "it never gets to the next line";
+      await page.locator("#hear-all").click();
+      const line = (t) => page.locator(".hear-line", { hasText: t });
+      if (await page.locator("#hear-save").isEnabled()) return "there is something to save before anything is changed";
+      await line("Nobody asked.").locator("[data-down]").click(); await line("Nobody asked.").locator("[data-down]").click(); await line("Nobody asked.").locator("[data-down]").click();
+      await line("He kept every letter.").locator("[data-out]").click();
+      await Promise.all([page.waitForNavigation(), page.locator("#hear-save").click()]);
+      const now = await page.locator("#hear-list > li").evaluateAll((n) => n.map((x) => [x.querySelector("h2, .hear-text").textContent, Boolean(x.dataset.src)]));
+      return JSON.stringify(now) === JSON.stringify([["Two", false], ["She never knew.", false], ["Nobody asked.", true]]) || "it came out as: " + JSON.stringify(now);
+    });
+
     /* THE FILM CHECKED BEFORE IT IS EXPORTED (src/film-check.ts, decision 154). This server has no render machine, so what a press comes to is the page saying that, with a way to try again. */
     await press("Check it sets a copy of the film being made, and one that can't be made says why", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, checked", script: "# One\n\nNobody had asked them.\n[draw: A door]", told: "asis", asis: "1" }, maxRedirects: 0 });
