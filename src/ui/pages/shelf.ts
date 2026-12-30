@@ -19,7 +19,7 @@ const press = `font-family:inherit;font-size:12.5px;font-weight:600;padding:7px 
 /** What is on a kept thing's first frame. */
 const picture = (k: Kept): string => {
   const f = k.files[0], cut = (f?.wordCut as { in?: number | null } | null)?.in, at = f ? (typeof cut === "number" ? cut : f.startMs / 1000) : 0;
-  return `<span style="display:block;position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#0B0B0E">${f ? `<video src="/media/${esc(f.key)}#t=${(at + 0.2).toFixed(1)}" muted playsinline preload="metadata" style="display:block;width:100%;height:100%;object-fit:cover"></video>` : ""}${k.files.length > 1 ? `<span data-content style="position:absolute;right:7px;bottom:7px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:5px;background:rgba(10,10,12,0.72);color:${C.ink}">${k.files.length} clips</span>` : ""}</span>`;
+  return `<span style="display:block;position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#0B0B0E">${f ? `<video data-thumb="/media/${esc(f.key)}#t=${(at + 0.2).toFixed(1)}" muted playsinline preload="none" style="display:block;width:100%;height:100%;object-fit:cover"></video>` : ""}${k.files.length > 1 ? `<span data-content style="position:absolute;right:7px;bottom:7px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:5px;background:rgba(10,10,12,0.72);color:${C.ink}">${k.files.length} clips</span>` : ""}</span>`;
 };
 
 /** Everything kept, as Footage shows it. */

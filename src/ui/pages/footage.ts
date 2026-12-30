@@ -9,7 +9,8 @@
 
 import type { Kept } from "../../shelf.ts";
 import { shelfCards } from "./shelf.ts";
-import type { FilmFootage } from "../../film-footage.ts";
+import type { FilmVideo } from "../../film-footage.ts";
+import { filmsTab, IN_FILMS, videoWall } from "./footage-films.ts";
 import type { TranscriptState } from "../../sources.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -118,15 +119,6 @@ export const footAll = (n: number): string => `See all ${n}`;
 const back = (tab: FootTab): string => `<a href="/footage" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Footage</a><div style="height:12px"></div>${pageHeading(KINDS[tab] ?? "Footage")}`;
 const uploadPress = (label: string): string => `<label style="flex:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;cursor:pointer;white-space:nowrap">${label}<input type="file" accept="video/*" multiple id="footageUpload" style="display:none"/></label>`;
 
-/** A clip or a photo that is on a film's shot: a press opens that shot. */
-function filmCard(f: FilmFootage): string {
-  const media = `/media/${esc(f.key)}`, face = "display:block;width:100%;height:100%;object-fit:cover";
-  return `<a href="/p/${esc(f.projectId)}/film/shot?at=${encodeURIComponent(f.at)}" style="display:block;min-width:0;color:${C.ink};text-decoration:none">
-    <span style="display:block;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#0B0B0E">${f.mime.startsWith("image/") ? `<img src="${media}" alt="" loading="lazy" decoding="async" style="${face}">` : `<video src="${media}#t=${(f.fromS + 0.5).toFixed(1)}" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" style="${face}"></video>`}</span>
-    ${f.note ? `<span data-content style="display:block;margin-top:8px;font-size:${SIZE.secondary};line-height:1.4;overflow-wrap:anywhere">${esc(f.note)}</span>` : ""}
-    <span data-content style="display:block;margin-top:${f.note ? 3 : 8}px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45}">${esc(f.film)}</span>
-  </a>`;
-}
 const wall = (cards: string[], id = ""): string => `<div${id ? ` id="${id}"` : ""} style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:22px 16px">${cards.join("")}</div>`;
 
 /**
@@ -537,7 +529,9 @@ export interface FootageData {
   shelf?: Kept[];
   shelfSays?: string;
   /** What is on the shots of the person's films (src/film-footage.ts). */
-  films?: FilmFootage[];
+  films?: FilmVideo[];
+  /** On their own page: the one film they are kept to, and how many are shown. */
+  ofFilm?: string | null; shown?: number;
   /** The moments SHOWN — only loaded on the Clips tab. */
   moments: MomentRow[];
   /**
@@ -734,7 +728,7 @@ function firstPage(d: FootageData): string {
   const parts =
     shelfCards(d.shelf ?? [], d.shelfSays) +
     part("sources", d.sources.length, wall(some(d.sources).map(sourceCard), "footage-grid")) +
-    part("films", films.length, wall(some(films).map(filmCard))) +
+    part("films", films.length, videoWall(some(films))) +
     part("moments", d.momentCount, `<div style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:14px">${/* Two rows of three. */ d.moments.slice(0, 6).map(momentCard).join("")}</div>`) +
     part("documents", d.documentCount, list(some(docs).map((x) => `<a href="/api/documents/${esc(x.id)}/file" target="_blank" rel="noreferrer" style="display:block;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span data-content style="font-size:${SIZE.body};font-weight:500">${esc(x.title)}</span>${x.note ? `<span data-content style="display:block;margin-top:3px;font-size:${SIZE.secondary};color:${C.ink70}">${esc(x.note)}</span>` : ""}</a>`))) +
     part("exports", d.exportCount, list(some(d.exports).map(exportRow)));
@@ -752,7 +746,7 @@ export function renderFootageFull(d: FootageData): string {
   /* The search and Upload are over the lists they act on. */
   const head = back(d.tab) + (d.tab === "moments" || d.tab === "sources" ? searchBox(d.tab, d.mode, d.q, d.canMean) : "");
 
-  if (d.tab === "films") return head + (d.films?.length ? wall(d.films.map(filmCard)) : emptyState("No clips or photos in a film yet."));
+  if (d.tab === "films") return head + (d.films?.length ? filmsTab(d.films, d.ofFilm ?? null, d.shown) : emptyState(IN_FILMS.none));
 
   if (d.tab === "find") return head + findPanel();
 

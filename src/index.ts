@@ -141,7 +141,8 @@ import { renderReel } from "./ui/pages/film-reel.ts";
 import { renderVoices } from "./ui/pages/film-voices.ts";
 import { askSearch, askVoice, cutOf, cutVoice, filmVoice, filmVoices, nameVoice, scoutVoices, voiceCredit, voiceLines, voiceSearch, voiceSub, wouldRun, VOICE_Q_MAX } from "./film-voices.ts";
 import { isLocId } from "./voices-loc.ts";
-import { filmFootage } from "./film-footage.ts";
+import { filmVideos } from "./film-footage.ts";
+import { renderUsed, VIDEOS_SHOWN } from "./ui/pages/footage-films.ts";
 import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.ts";
 import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
@@ -1481,12 +1482,24 @@ const roomHandler = async (c: Ctx) => {
  * one surface that no crawl reached and no person could arrive at.
  */
 
+/** One video the films use: it plays, and where it is used is listed (src/ui/pages/footage-films.ts, decision 188). */
+app.get("/footage/used", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), id = c.req.query("v") ?? "", v = (await filmVideos(c.env.DB, user.id)).find((x) => x.id === id);
+  if (!v) return c.redirect("/footage?tab=films", 302);
+  const plans = new Map(await Promise.all(v.films.slice(0, 12).map(async (f) => [f.projectId, await getFilmPlan(c.env.DB, f.projectId).catch(() => null)] as const)));
+  return c.html(surface("archive", "Footage", `${v.title} — Aldershot`, renderUsed(v, (id, at) => {
+    const r = shotRef(at), s = r ? plans.get(id)?.sections.find((x) => x.id === r.section) : null, b = r && s?.blocks[r.i];
+    return s ? { section: s.title, words: (b && b.sound.text) || "" } : null;
+  }), user.email));
+});
+
 app.get("/footage", async (c) => {
   await ensureV2Schema(c.env.DB);
   c.env = { ...c.env, DB: readAhead(c.env.DB) };
   const user = await requireUser(c);
   /* What the page asks for further down, on its way already (src/read-ahead.ts). */
-  ahead(() => listThreads(c.env.DB, user.id), () => countMoments(c.env.DB, user.id), () => listFinished(c.env.DB, user.id, ["cut", "short"]), () => sharedSound(c.env.DB, user.id), () => listDocuments(c.env.DB, user.id), () => filmFootage(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id));
+  ahead(() => listThreads(c.env.DB, user.id), () => countMoments(c.env.DB, user.id), () => listFinished(c.env.DB, user.id, ["cut", "short"]), () => sharedSound(c.env.DB, user.id), () => listDocuments(c.env.DB, user.id), () => filmVideos(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id));
   const t = c.req.query("tab");
   /* Everything there is (decision 88). It opened on Videos, at the owner's word when his footage was videos; then he made films, and it opened on nothing. */
   const tab: FootTab =
@@ -1582,7 +1595,7 @@ app.get("/footage", async (c) => {
   /* Same rule again: the count on whatever tab you are on, the list only
      where it is shown. */
   const docs = await listDocuments(c.env.DB, user.id);
-  const films = tab === "all" || tab === "films" ? await filmFootage(c.env.DB, user.id) : [];
+  const films = tab === "all" || tab === "films" ? await filmVideos(c.env.DB, user.id) : [];
   /* A page of a kind there is none of is a dead end: the first page says what there is, and with nothing, what to do. A search that found nothing keeps its page, and Documents is where one is added. */
   const counts: Partial<Record<FootTab, number>> = { films: films.length, moments: momentCount, threads: threads.length, sources: sources.length, edits: edits.length, exports: finished.length };
   if (counts[tab] === 0 && !query) return c.redirect("/footage", 302);
@@ -1595,6 +1608,7 @@ app.get("/footage", async (c) => {
       renderFootageFull({
         tab,
         films,
+        ofFilm: c.req.query("film") ?? null, shown: Math.min(3000, Math.max(VIDEOS_SHOWN, Number(c.req.query("n")) || 0)),
         ...(tab === "all" ? { shelf: await shelfOf(c.env.DB, user.id), shelfSays: keepSays(c.req.query("shelf")) } : {}),
         documentCount: docs.length,
         /* What the library can back, on the tab that is about the library.

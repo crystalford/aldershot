@@ -26,7 +26,7 @@ export function face(p: Piece, j: FetchJob | undefined): string | null {
   if (p.kind === "photo" && p.r2_key) return `<img src="/media/${esc(p.r2_key)}" alt="" loading="lazy" decoding="async">`;
   if (p.kind !== "clip") return null;
   const file = fileOf(p, j);
-  if (file) return `<video src="/media/${esc(file.key)}#t=${Math.max(0, (p.from_s ?? 0) - file.startsAt + 0.5).toFixed(1)}" preload="metadata" muted playsinline tabindex="-1"></video>`;
+  if (file) return `<video data-thumb="/media/${esc(file.key)}#t=${Math.max(0, (p.from_s ?? 0) - file.startsAt + 0.5).toFixed(1)}" preload="none" muted playsinline tabindex="-1"></video>`;
   const yt = p.url ? youtubeId(p.url) : null;
   return yt ? `<img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.remove()">` : null;
 }
