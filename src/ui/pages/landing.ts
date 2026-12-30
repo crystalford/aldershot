@@ -36,6 +36,7 @@
 
 import { ACCENT } from "../tokens.ts";
 import { esc, noDevNotes } from "../shell.ts";
+import { legalLinks } from "./legal.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import { FONT_CSS } from "../fontfaces.ts";
 import { ART } from "../../landing-art.ts";
@@ -769,7 +770,7 @@ export function renderLanding(d: LandingData): string {
     <h2>What’s your film about?</h2>
     <a href="#start" class="go">Start a film</a>
   </div>
-  <div class="ln-w ln-foot"><span style="font-weight:600;color:rgba(236,236,241,0.85)">aldershot</span><a href="/signin">Sign in</a><a href="/manual">Help</a><span style="flex:1 1 320px;text-align:right">Photographs by Dorothea Lange and Arthur Rothstein, 1936 to 1938, Library of Congress.</span></div>
+  <div class="ln-w ln-foot"><span style="font-weight:600;color:rgba(236,236,241,0.85)">aldershot</span><a href="/signin">Sign in</a><a href="/manual">Help</a>${legalLinks()}<span style="flex:1 1 320px;text-align:right">Photographs by Dorothea Lange and Arthur Rothstein, 1936 to 1938, Library of Congress.</span></div>
 </div>
 ${landingScript()}
 </body></html>`);
