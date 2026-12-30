@@ -23,7 +23,8 @@ import { join } from "node:path";
 import { asksFree, BUDGET_DEFAULT, BUDGET_FREE_SAYS, BUDGET_HEAD, BUDGET_TEXT, BUDGETS, budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type Budget } from "../src/film-budget.ts";
 import { filmFrom, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
 import type { PictureOffer } from "../src/film-drawings.ts";
-import { pictureNeed, planFill } from "../src/film-needs.ts";
+import { hasPicture, planFill } from "../src/film-needs.ts";
+import { scriptToPlan } from "../src/film-script.ts";
 import { planDirection, stillToDo, type GenRoom } from "../src/film-direction.ts";
 import { goDirection } from "../src/film-direction-store.ts";
 import { getLook } from "../src/picture-look.ts";
@@ -46,7 +47,8 @@ const shot = (kind: string, mode: string) => ({ picture: { kind }, sound: { mode
 test("the choices are the canvas's first two, in its words; a film spends nothing until someone says; its third isn't offered", () => {
   assert.ok(studio.includes('BUD = [["free", "Nothing", "Drawn in code, words on screen, sound made visible, archives and free stock. No generating at all."], ["little", "A little", "The same, plus a generated still with a slow push in where a moment needs a mood — 12¢ each."], ["shows", "Where it shows",'));
   assert.deepEqual([...BUDGETS], ["free", "little"]);
-  assert.deepEqual(BUDGET_TEXT.free, { name: "Nothing", line: "Drawn in code, words on screen, sound made visible, archives and free stock. No generating at all." });
+  /* The canvas calls it nothing. A drawing is Claude on the person's own key, so it says what that takes (decision 194). */
+  assert.deepEqual(BUDGET_TEXT.free, { name: "Almost nothing", line: "Drawn in code on your own Claude key for under 1¢ each, words on screen, sound made visible, archives and free stock. No generating at all." });
   /* "A little" stops before the canvas's list price: the page says what one costs for this account. */
   assert.deepEqual(BUDGET_TEXT.little, { name: "A little", line: "The same, plus a generated still with a slow push in where a moment needs a mood" });
   assert.ok(studio.includes(">What the pictures can cost</div>"));
@@ -75,13 +77,13 @@ test("ACCEPTANCE: what Aldershot recommends is the canvas's rule, sentence for s
     assert.deepEqual(recFor(shot("card", "breathe"), b, o), { way: "card", why: "Words on screen do this best, and they’re free." }, "a card under a breath is still a card");
     assert.deepEqual(recFor(shot("hold", "silence"), b, o), { way: "hold", why: "A held frame gives the line room." });
     /* A drawing under words is a diagram at any budget; under a claim, it says so. */
-    assert.deepEqual(recFor(shot("sketch", "vo"), b, o), { way: "sketch", why: "A diagram says this best — drawn in code, free, at any budget." });
-    assert.deepEqual(recFor(shot("sketch", "vo"), b, o, true), { way: "sketch", why: "It carries a claim — a diagram drawn from the facts says it best, and it’s free." });
+    assert.deepEqual(recFor(shot("sketch", "vo"), b, o), { way: "sketch", why: "A diagram says this best — drawn in code, for under a cent, at any budget." });
+    assert.deepEqual(recFor(shot("sketch", "vo"), b, o, true), { way: "sketch", why: "It carries a claim — a diagram drawn from the facts says it best, for under a cent." });
   }
 
   /* A moment made to be felt: a drawing under a breath or a silence. */
   for (const mode of ["breathe", "silence"]) {
-    assert.deepEqual(recFor(shot("sketch", mode), "free", OURS), { way: "sketch", why: "On a free film: drawn in code, moving, costs nothing." });
+    assert.deepEqual(recFor(shot("sketch", mode), "free", OURS), { way: "sketch", why: "On a film with no generated pictures: drawn in code, moving, for under a cent." });
     assert.deepEqual(recFor(shot("sketch", mode), "little", OURS), { way: "gen", why: "A little budget: one generated picture with a slow push in — 7¢, and only because nothing here is claimed." });
     assert.deepEqual(recFor(shot("sketch", mode), "little", THEIRS), { way: "gen", why: "A little budget: one generated picture with a slow push in — on your key, and only because nothing here is claimed." });
   }
@@ -89,20 +91,21 @@ test("ACCEPTANCE: what Aldershot recommends is the canvas's rule, sentence for s
   assert.equal(recFor(shot("sketch", "breathe"), "little", OURS, true).way, "gen");
 
   /* It eases off when a picture can't be had: the drawing again, with the sentence that says why. */
-  assert.deepEqual(recFor(shot("sketch", "breathe"), "little", NONE), { way: "sketch", why: `Drawn in code, which costs nothing. ${NO_MAKER}` });
-  assert.deepEqual(recFor(shot("sketch", "breathe"), "little", OVER), { way: "sketch", why: "Drawn in code, which costs nothing. You’ve reached this month’s limit of $50.00. Raise it in Settings." });
+  assert.deepEqual(recFor(shot("sketch", "breathe"), "little", NONE), { way: "sketch", why: `Drawn in code, for under a cent. ${NO_MAKER}` });
+  assert.deepEqual(recFor(shot("sketch", "breathe"), "little", OVER), { way: "sketch", why: "Drawn in code, for under a cent. You’ve reached this month’s limit of $50.00. Raise it in Settings." });
   assert.equal(recFor(shot("sketch", "breathe"), "little", null).way, "sketch");
 });
 
 test("ACCEPTANCE: the sum under the card — the shots still to make, what Aldershot would make each as, and what that comes to", () => {
-  const todo = film.sections.flatMap((s) => s.blocks).filter((b) => pictureNeed(b) !== "done").length;
+  const todo = film.sections.flatMap((s) => s.blocks).filter((b) => !hasPicture(b)).length;
   const moods = planFill(film, null, new Set()).moods.length;
   assert.ok(todo > 10 && moods >= 2);
 
-  /* Nothing to spend: every one is free. */
+  /* Nothing to spend on generating: what is left is drawings, on the person's own key. */
   let v = budgetView(film, plan, "free", OURS, false);
-  assert.equal(v.sum, `${todo} shots still to make. At this budget they cost nothing.`);
-  assert.ok(studio.includes('" shots still to make. At this budget they cost "'));
+  const drawings = (x: { mix: string[] }) => Number((x.mix.find((m) => m.endsWith(" × motion graphic")) ?? "0").split(" ")[0]);
+  assert.ok(drawings(v) > 2);
+  assert.equal(v.sum, `${todo} shots still to make. The ${drawings(v)} drawings are under ${drawings(v)}¢ in all, on your Claude key.`, "it never says a drawing is free");
   assert.ok(v.mix.every((m) => /^\d+ × [a-z ]+$/.test(m)) && !v.mix.some((m) => m.includes("generated still")));
   assert.equal(v.mix.reduce((n, m) => n + Number(m.split(" ")[0]), 0), todo, "every shot still to make is in the mix once");
   assert.deepEqual(v.mix.map((m) => Number(m.split(" ")[0])), [...v.mix.map((m) => Number(m.split(" ")[0]))].sort((a, b) => b - a), "most first");
@@ -113,14 +116,14 @@ test("ACCEPTANCE: the sum under the card — the shots still to make, what Alder
   /* A little: the moments made to be felt become stills, and nothing else changes. */
   const free = v;
   v = budgetView(film, plan, "little", OURS, false);
-  assert.equal(v.sum, `${todo} shots still to make. At this budget they cost about $${(0.07 * moods).toFixed(2)}.`);
+  assert.equal(v.sum, `${todo} shots still to make. About $${(0.07 * moods).toFixed(2)}; the ${drawings(v)} drawings are under ${drawings(v)}¢ in all, on your Claude key.`);
   assert.ok(v.mix.includes(`${moods} × generated still`));
   const count = (x: typeof v, name: string) => Number((x.mix.find((m) => m.endsWith(` × ${name}`)) ?? "0").split(" ")[0]);
   assert.equal(count(v, "motion graphic"), count(free, "motion graphic") - moods, "and they are no longer drawings");
   for (const name of ["found by scout", "on camera", "title card", "hold the last frame"]) assert.equal(count(v, name), count(free, name), name);
   /* On the person's own key they cost us nothing, and it says whose key. */
   v = budgetView(film, plan, "little", THEIRS, false);
-  assert.equal(v.sum, `${todo} shots still to make. At this budget they cost nothing here: the ${moods} generated stills are on your own key.`);
+  assert.equal(v.sum, `${todo} shots still to make. The ${moods} generated stills are on your own key; the ${drawings(v)} drawings are under ${drawings(v)}¢ in all, on your Claude key.`);
   /* A little, with no picture to be had: the same as nothing. */
   v = budgetView(film, plan, "little", NONE, false);
   assert.deepEqual([v.sum, v.mix], [free.sum, free.mix]);
@@ -130,7 +133,9 @@ test("ACCEPTANCE: the sum under the card — the shots still to make, what Alder
 
   /* One left to make reads as one. */
   const one = filmFrom({ ...plan, sections: plan.sections.slice(0, 1) }, {});
-  assert.match(budgetView(one, { ...plan, sections: plan.sections.slice(0, 1) }, "free", OURS, false).sum, /^1 shot still to make\./);
+  assert.match(budgetView(one, { ...plan, sections: plan.sections.slice(0, 1) }, "free", OURS, false).sum, /^Every shot is made, so there is nothing left to pay for\.$/, "what is waiting for a yes is made, and has been paid for");
+  const line = scriptToPlan({ title: "t", script: "One line." });
+  assert.equal(budgetView(filmFrom(line, {}), line, "free", OURS, false).sum, "1 shot still to make. The drawing is under 1¢, on your Claude key.");
 });
 
 function db() {
@@ -172,7 +177,7 @@ test("ACCEPTANCE: the card at the top of Rules — two choices, the film's marke
   const picks = [...card.matchAll(/<button type="submit" name="budget" value="(\w+)" aria-pressed="(true|false)"/g)].map((m) => [m[1], m[2] === "true"]);
   assert.deepEqual(picks, [["free", false], ["little", true]]);
   assert.ok(card.includes('<form method="post" action="/p/p1/film/budget"'));
-  assert.ok(card.includes(">Nothing</span>") && card.includes(">A little</span>") && !card.includes("Where it shows"));
+  assert.ok(card.includes(">Almost nothing</span>") && card.includes(">A little</span>") && !card.includes("Where it shows"));
   /* What one costs for this account, after the canvas's line. */
   assert.ok(card.includes("The same, plus a generated still with a slow push in where a moment needs a mood <span data-content>— 7¢ each.</span>"));
   assert.ok(card.includes(`>${view.sum}</div>`) && card.includes(`>${view.note}</div>`));
@@ -232,13 +237,13 @@ const NOBODY: ReadonlySet<string> = new Set();
 
 test("ACCEPTANCE: a direction that asks for a free film makes it one — a step in the canvas's words, only when the film is spending, and Go sets it", async () => {
   assert.ok(studio.includes('if (/(free|no budget|cheap|nothing generated|zero cost)/.test(t) && this.rule("budget") !== "free" && !inScene) steps.push({ kind: "rule", label: "Pictures cost nothing — drawn, found and words only"'));
-  assert.equal(BUDGET_FREE_SAYS, "Pictures cost nothing — drawn, found and words only");
+  assert.equal(BUDGET_FREE_SAYS, "Pictures cost next to nothing — drawn, found and words only");
   for (const t of ["make it free", "no budget for this one", "keep it cheap everywhere", "nothing generated in the whole film", "zero cost"]) assert.ok(asksFree(t), t);
   for (const t of ["the freedom of the press", "make act two feel like an old documentary", "cheaply"]) assert.ok(!asksFree(t), t);
 
   /* Spending a little: the step is there. */
   let p = planDirection(film, "keep the whole film free, no budget", null, NOBODY, 2, undefined, room({ budget: "little" }));
-  assert.deepEqual(p.steps.filter((s) => s.kind === "rule").map((s) => [s.label, s.budget]), [["Pictures cost nothing — drawn, found and words only", "free"]]);
+  assert.deepEqual(p.steps.filter((s) => s.kind === "rule").map((s) => [s.label, s.budget]), [["Pictures cost next to nothing — drawn, found and words only", "free"]]);
   /* Already free: nothing to change. In one scene: the film's rule is left alone. */
   assert.ok(!planDirection(film, "keep the whole film free, no budget", null, NOBODY, 2, undefined, room()).steps.some((s) => s.budget));
   assert.ok(!planDirection(film, "make it free", "s3", NOBODY, 2, undefined, room({ budget: "little" })).steps.some((s) => s.budget));

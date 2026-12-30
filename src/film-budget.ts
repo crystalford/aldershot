@@ -29,8 +29,11 @@
  */
 import type { ComputedBlock, ComputedFilm, FilmPlan } from "./film-plan.ts";
 import type { PictureOffer } from "./film-drawings.ts";
-import { pictureNeed } from "./film-needs.ts";
+import { hasPicture } from "./film-needs.ts";
 import { ulid } from "./id.ts";
+
+/** What one of Sketch's drawings takes, said short. It is Claude choosing a design and its words on the person's own key: nine came to four cents (30 Dec 2026, on a real film). Pages said "free". */
+export const DRAW_PRICE = "under 1¢ each, on your Claude key", DRAW_SAYS = "Drawings are chosen by Claude on your own key, for under 1¢ each.";
 
 export const BUDGETS = ["free", "little"] as const;
 export type Budget = (typeof BUDGETS)[number];
@@ -43,12 +46,12 @@ export const isBudget = (v: unknown): v is Budget => typeof v === "string" && (B
 /** The card's head, and each choice in the canvas's words. "A little" ends with what one costs for this account, which the page adds. */
 export const BUDGET_HEAD = "What the pictures can cost";
 export const BUDGET_TEXT: Record<Budget, { name: string; line: string }> = {
-  free: { name: "Nothing", line: "Drawn in code, words on screen, sound made visible, archives and free stock. No generating at all." },
+  free: { name: "Almost nothing", line: "Drawn in code on your own Claude key for under 1¢ each, words on screen, sound made visible, archives and free stock. No generating at all." },
   little: { name: "A little", line: "The same, plus a generated still with a slow push in where a moment needs a mood" },
 };
 
 /** What a direction's step says when it makes the film free: the canvas's label. */
-export const BUDGET_FREE_SAYS = "Pictures cost nothing — drawn, found and words only";
+export const BUDGET_FREE_SAYS = "Pictures cost next to nothing — drawn, found and words only";
 
 /** A direction that asks for a film that spends nothing, in the canvas's own words for it. */
 export const asksFree = (text: string): boolean => /\b(free|no budget|cheap|nothing generated|zero cost)\b/.test(text.toLowerCase());
@@ -75,15 +78,15 @@ export function recFor(planned: Pick<ComputedBlock, "picture" | "sound"> | { pic
   if (kind === "hold") return { way: "hold", why: "A held frame gives the line room." };
   const spoken = mode === "vo" || mode === "sync" || mode === "words";
   const mood = kind === "sketch" && (mode === "breathe" || mode === "silence") && !(claimed && spoken);
-  if (!mood) return { way: "sketch", why: claimed && spoken ? "It carries a claim — a diagram drawn from the facts says it best, and it’s free." : "A diagram says this best — drawn in code, free, at any budget." };
-  if (budget === "free") return { way: "sketch", why: "On a free film: drawn in code, moving, costs nothing." };
+  if (!mood) return { way: "sketch", why: claimed && spoken ? "It carries a claim — a diagram drawn from the facts says it best, for under a cent." : "A diagram says this best — drawn in code, for under a cent, at any budget." };
+  if (budget === "free") return { way: "sketch", why: "On a film with no generated pictures: drawn in code, moving, for under a cent." };
   /* A little to spend, and no picture to be had for this account right now: the drawing, and the sentence that says why. */
-  if (!offer?.can) return { way: "sketch", why: `Drawn in code, which costs nothing. ${offer?.says ?? "Generated pictures aren’t set up here."}` };
+  if (!offer?.can) return { way: "sketch", why: `Drawn in code, for under a cent. ${offer?.says ?? "Generated pictures aren’t set up here."}` };
   return { way: "gen", why: `A little budget: one generated picture with a slow push in — ${stillPrice(offer)}, and only because nothing here is claimed.` };
 }
 
 export interface BudgetView {
-  /** "12 shots still to make. At this budget they cost about $0.14." */
+  /** "12 shots still to make. At this budget: about $0.14, and drawings at under 1¢ each on your Claude key." */
   sum: string;
   /** "9 × motion graphic", most first. */
   mix: string[];
@@ -99,28 +102,29 @@ const WAY_NAME: Record<RecWay, string> = { you: "On camera", wanted: "Found by S
  * THE SUM UNDER THE CARD: the shots still to make, what Aldershot would make
  * each as at this budget, and what that comes to. `film` is the film as it
  * stands; `planned` the plan as first stored, shot for shot. A shot still to
- * make is one whose picture isn't in the film yet — nothing there, or
- * something back and waiting for an eye.
+ * make is one with no picture: something back and waiting for an eye is
+ * made, and has been paid for.
  */
 export function budgetView(film: ComputedFilm, planned: FilmPlan, budget: Budget, offer: PictureOffer | null, strict: boolean, claimed: ReadonlySet<string> = new Set()): BudgetView {
   const mix = new Map<RecWay, number>();
-  let todo = 0, stills = 0, moods = 0;
+  let todo = 0, stills = 0, moods = 0, draws = 0;
   for (const s of film.sections) {
     const orig = planned.sections.find((x) => x.id === s.id);
     s.blocks.forEach((b, i) => {
       const was = orig?.blocks[i] ?? b;
       if (was.picture.kind === "sketch" && (was.sound.mode === "breathe" || was.sound.mode === "silence")) moods += 1;
-      if (pictureNeed(b) === "done") return;
+      if (hasPicture(b)) return;
       todo += 1;
       const r = recFor(was, budget, offer, claimed.has(`${s.id}:${i}`));
       mix.set(r.way, (mix.get(r.way) ?? 0) + 1);
       if (r.way === "gen") stills += 1;
+      if (r.way === "sketch") draws += 1;
     });
   }
   const cost = offer && offer.leftUsd !== null ? stills * offer.eachUsd : 0;
-  const costs = cost ? `about $${cost.toFixed(2)}` : stills && offer?.leftUsd === null ? `nothing here: the ${stills === 1 ? "generated still is" : `${stills} generated stills are`} on your own key` : "nothing";
+  const parts = [cost ? `about $${cost.toFixed(2)}` : stills && offer?.leftUsd === null ? `${stills === 1 ? "the generated still is" : `the ${stills} generated stills are`} on your own key` : "", draws ? `${draws === 1 ? "the drawing is" : `the ${draws} drawings are`} ${draws === 1 ? "under 1¢" : `under ${draws}¢ in all`}, on your Claude key` : ""].filter(Boolean);
   return {
-    sum: `${todo} ${todo === 1 ? "shot" : "shots"} still to make. At this budget they cost ${costs}.`,
+    sum: !todo ? "Every shot is made, so there is nothing left to pay for." : `${todo} ${todo === 1 ? "shot" : "shots"} still to make. ${parts.length ? `${parts.join("; ").replace(/^./, (c) => c.toUpperCase())}.` : "At this budget they cost nothing."}`,
     mix: [...mix.entries()].sort((a, b) => b[1] - a[1]).map(([w, n]) => `${n} × ${WAY_NAME[w].toLowerCase()}`),
     note: `Money only changes the shots made to be felt — ${moods} in this film. ${strict ? "Facts stay drawn or found at any budget — the film is set to Strict." : "Over a claim, a generated picture is labelled a depiction and the claim keeps its receipt."}`,
     moods,

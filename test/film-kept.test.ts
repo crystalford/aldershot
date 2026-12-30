@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import { filmRenders, filmStands, type KeptRender } from "../src/film-render.ts";
-import { pictureNeed } from "../src/film-needs.ts";
+import { hasPicture } from "../src/film-needs.ts";
 import { KEPT_SAYS, keptDay, keptStood, renderFilmExport } from "../src/ui/pages/film-export.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
@@ -59,7 +59,7 @@ test("what the film is, counted: shots that have their picture, and lines of you
   const blocks = now.film.sections.flatMap((s) => s.blocks);
   const stood = filmStands(now.film);
   assert.equal(stood.shots, blocks.length);
-  assert.equal(stood.made, blocks.filter((b) => pictureNeed(b) === "done").length);
+  assert.equal(stood.made, blocks.filter(hasPicture).length);
   assert.equal(stood.lines, blocks.filter((b) => b.sound.mode === "vo").length);
   assert.equal(stood.recorded, blocks.filter((b) => b.sound.mode === "vo" && b.sound.status === "rec").length);
   /* The sample film is part made, so these are four different numbers that could be told apart if swapped. */
@@ -92,5 +92,5 @@ test("the export page: the list once there is more than one, each with its day, 
   assert.equal(keptStood(k("x", 1, 1, { made: 2, shots: 5, recorded: 0, lines: 0 })), "2 of 5 shots made");
   assert.equal(keptDay(Date.UTC(2027, 0, 1)), "1 Jan 2027");
   /* The route gives the page the list. */
-  assert.match(readFileSync("src/index.ts", "utf8"), /render, pieces, picked: c\.req\.query\("section"\) \?\? null, kept: await filmRenders\(c\.env\.DB, x\.project\.id\), keeps: await keepsWeekly\(c\.env\.DB, x\.project\.id\), renderLength:/);
+  assert.match(readFileSync("src/index.ts", "utf8"), /render, lastGood, pieces, picked: c\.req\.query\("section"\) \?\? null, kept: await filmRenders\(c\.env\.DB, x\.project\.id\), keeps: await keepsWeekly\(c\.env\.DB, x\.project\.id\), renderLength:/);
 });

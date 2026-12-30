@@ -140,19 +140,19 @@ test("the Script lens: every line in order, how much is in your voice, and the w
   for (const a of film.acts.map((x, i) => `Act ${i + 1}: ${x.name}`)) assert.equal(html.split(a).length - 1, 1, `${a}, once, over its first scene`);
   for (const x of all) assert.ok(html.includes(`data-play-from="${x.b.startS}"`));
 
-  /* None recorded, some, all: the canvas's three labels and buttons, and the booth opens at the next line. */
+  /* None recorded, some, all: the canvas's three buttons, and the booth opens at the next line. */
   const fresh = filmFrom(scriptToPlan({ title: "t", script: "One line.\n\nAnother line." }), {});
-  assert.deepEqual([scriptRec(fresh).label, scriptRec(fresh).btn, scriptRec(fresh).next], ["0 of 2 lines in your voice", "Record the whole script", { section: "s1", i: 0 }]);
+  assert.deepEqual([scriptRec(fresh).label, scriptRec(fresh).btn, scriptRec(fresh).next], ["0 of 2 lines recorded", "Record the whole script", { section: "s1", i: 0 }]);
   const vo = all.filter((x) => x.b.sound.mode === "vo");
   const left = vo.filter((x) => x.b.sound.status !== "rec");
   const some = scriptRec(film);
   assert.ok(left.length > 0 && left.length < vo.length, "the sample has some lines recorded and some not");
-  assert.deepEqual([some.label, some.btn, some.next], [`${vo.length - left.length} of ${vo.length} lines in your voice`, "Record the rest", { section: left[0].s.id, i: left[0].i }]);
+  assert.deepEqual([some.label, some.btn, some.next], [`${vo.length - left.length} of ${vo.length} lines recorded`, "Record the rest", { section: left[0].s.id, i: left[0].i }]);
   assert.ok(html.includes(`href="/p/p1/film/booth?line=${encodeURIComponent(left[0].at)}"`));
   const every = filmFrom(plan, { takes: left.map((x, k) => take(x.s.id, x.i, 5 + k)) });
-  assert.deepEqual([scriptRec(every).label, scriptRec(every).btn, scriptRec(every).next], ["Every line is in your voice", "Open the booth", null]);
+  assert.deepEqual([scriptRec(every).label, scriptRec(every).btn, scriptRec(every).next], ["Every line is recorded", "Open the booth", null]);
   assert.ok(scriptLens("p1", every).includes('href="/p/p1/film/booth"'));
-  for (const s of ["Every line is in your voice", " lines in your voice", "Open the booth", "Record the rest", "Record the whole script"]) assert.ok(studio.includes(s), s);
+  for (const s of ["Open the booth", "Record the rest", "Record the whole script"]) assert.ok(studio.includes(s), s);
 });
 
 test("on the film page: five lenses on the bar, each with the conversation and the player beside it", () => {

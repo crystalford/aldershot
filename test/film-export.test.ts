@@ -75,13 +75,13 @@ test("captions: split at sentence ends, then at 42 characters, each timed by its
 
 test("before it goes out: each line a sentence, with the fix that matters first; a claim with nothing behind it stops", () => {
   const checks = filmChecks(film, parts());
-  assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["Your voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Generated pictures", "ok"], ["Captions", "ok"], ["Sound", "ok"], ["Receipts", "ok"]]);
+  assert.deepEqual(checks.map((c) => [c.name, c.state]), [["Pictures", "look"], ["The voice", "look"], ["Claims", "stop"], ["Other people’s footage", "ok"], ["Generated pictures", "ok"], ["Captions", "ok"], ["Sound", "ok"], ["Receipts", "ok"]]);
   assert.equal(checks.find((c) => c.name === "Generated pictures")!.line, "Nothing generated, so nothing to label.");
   const by = Object.fromEntries(checks.map((c) => [c.name, c]));
   assert.match(by.Pictures.line, /^\d+ of \d+ shots have no picture yet\. Until they do, the words you say there fill the screen\.$/);
   assert.equal(by.Pictures.fix!.label, "Show me the first");
-  assert.match(by["Your voice"].line, /^\d+ of \d+ lines aren’t in your voice yet\. They’d play as words on screen, without a voice\.$/);
-  assert.deepEqual([by["Your voice"].fix!.label, by["Your voice"].fix!.to], ["Record the next one", "booth"]);
+  assert.match(by["The voice"].line, /^\d+ of \d+ lines aren’t recorded yet\. They’d play as words on screen, without a voice\.$/);
+  assert.deepEqual([by["The voice"].fix!.label, by["The voice"].fix!.to], ["Record the next one", "booth"]);
   assert.equal(by.Claims.line, `1 claim has nothing behind it — “${film.sections[3].blocks[0].sound.text.slice(0, 70)}…”. The receipts file says so.`);
   assert.deepEqual(by.Claims.fix, { label: "Back it", to: "claim", ref: { section: "s4", i: 0 } });
   assert.equal(by["Other people’s footage"].line, "1 shot is someone else’s — each credited on screen. They’re linked, never downloaded.");
@@ -100,7 +100,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   assert.equal(by.Receipts.line, `Every source, and what backs each of the ${n} claims, goes in the manifest and on a receipts page viewers can open.`);
   assert.deepEqual(by.Receipts.fix, { label: "Receipts for viewers", to: "receipts" });
   assert.ok(studio.includes("Every source, and what backs each of the ") && studio.includes(" claims, goes in the manifest and on a receipts page viewers can open."));
-  for (const s of ["Every shot has its picture.", "Every line is in your voice.", " shots are still placeholders. They go out labelled, so nobody mistakes them for the finished film.", " lines aren’t in your voice yet. They’d play as words on screen, without a voice.", "Show me the first", "Record the next one", "A subtitle file goes with it, timed to your lines.", "Credit them at the end instead", "Credit each on screen"]) assert.ok(studio.includes(s), s);
+  for (const s of ["Every shot has its picture.", " shots are still placeholders. They go out labelled, so nobody mistakes them for the finished film.", "Show me the first", "Record the next one", "A subtitle file goes with it, timed to your lines.", "Credit them at the end instead", "Credit each on screen"]) assert.ok(studio.includes(s), s);
   for (const c of checks) assert.doesNotMatch(c.line, /%/);
 
   /* The film doesn't check its facts: nothing asks about sources. Credits at the end: said. */
@@ -115,7 +115,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   const ok = filmChecks(done, { claims: [], wide: { ...WIDE_DEFAULT, facts: true }, shots: playerShots(done, {}) });
   assert.deepEqual(ok.map((c) => [c.state, c.line, c.fix]), [
     ["ok", "Every shot has its picture.", null],
-    ["ok", "Every line is in your voice.", null],
+    ["ok", "Every line is recorded.", null],
     ["ok", "No line is marked as a claim.", null],
     ["ok", "Nothing in it is someone else’s.", null],
     ["ok", "Nothing generated, so nothing to label.", null],

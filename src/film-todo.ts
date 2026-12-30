@@ -168,12 +168,12 @@ export function todoStat(film: ComputedFilm, groups: TodoGroup[], busy: Readonly
 
 // ── the script ───────────────────────────────────────────────────────────
 
-/** The whole film as sound: how much of it is in your voice, and the button for the rest (the canvas's `scriptRec`). */
+/** The whole film as sound: how much of it is recorded, and the button for the rest (the canvas's `scriptRec`). */
 export function scriptRec(film: ComputedFilm): { label: string; btn: string; next: BlockRef | null } {
   const vo = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, ref: { section: s.id, i } }))).filter((x) => x.b.sound.mode === "vo");
   const rec = vo.filter((x) => x.b.sound.status === "rec").length;
   return {
-    label: rec === vo.length ? "Every line is in your voice" : `${rec} of ${vo.length} lines in your voice`,
+    label: rec === vo.length ? "Every line is recorded" : `${rec} of ${vo.length} lines recorded`,
     btn: rec === vo.length ? "Open the booth" : rec ? "Record the rest" : "Record the whole script",
     next: vo.find((x) => x.b.sound.status !== "rec")?.ref ?? null,
   };

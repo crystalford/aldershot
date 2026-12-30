@@ -214,15 +214,17 @@ test("the sheet: the plan and its ceiling before anything is spent", () => {
   assert.match(html, /Sketch draws 17/);
   assert.match(html, /2 moments made to be felt[\s\S]*?Drawn by Sketch, like the rest\./);
   assert.match(html, /<form method="post" action="\/p\/p1\/film\/fill"[\s\S]*?>Fill them<\/button>/);
-  assert.match(html, /9 already back, waiting for your eye/);
+  assert.match(html, /9 new pictures waiting for you to check/);
   assert.doesNotMatch(html, /Not built yet/);
 
-  /* Drawings alone are free, and still pressed: Scout's ceiling isn't said
+  /* Drawings alone are on the person's own key, and say so: Scout's ceiling isn't said
      when Scout isn't going. */
   const drawOnly = { ...plan, scout: [], waiting: [], moods: [], draw: [{ section: "s1", i: 0 }] };
   const d = renderFill({ projectId: "p1", scene: null, plan: drawOnly, busy: 0, total: 40, ceilingUsd: 1.5 });
   assert.match(d, /Sketch draws 1/);
-  assert.match(d, /Nothing here costs anything\./);
+  assert.match(d, /under 1¢ each, on your Claude key/);
+  assert.match(d, /Drawings are chosen by Claude on your own key, for under 1¢ each\./);
+  assert.doesNotMatch(d, /Nothing here costs anything|>free</);
   assert.match(d, />Fill it<\/button>/);
   assert.doesNotMatch(d, /up to \$/);
 

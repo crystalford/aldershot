@@ -35,30 +35,38 @@ function ago(ms: number): string {
  * 20:00", what a render is, where one is up to while it runs, and the video
  * when it's done — to watch here or take away.
  */
-function filmBlock(d: { projectId: string; render?: FilmRender | null; renderLength?: string; now?: number; held?: string | null }): string {
+export const LAST_GOOD = "Here is the last one that finished.";
+function filmBlock(d: { projectId: string; render?: FilmRender | null; /** The newest finished one, where the newest isn't. */ lastGood?: FilmRender | null; renderLength?: string; now?: number; held?: string | null }): string {
   const r = d.render ?? null;
   /* Held by a rule of the film: the reason stands where the button would. */
   const button = (label: string) => d.held ? `<span data-held data-content style="font-size:12.5px;line-height:1.5;color:${C.ink70}">${HELD_SHORT}</span>` : `<form method="post" action="/p/${esc(d.projectId)}/film/render" style="margin:0"><button type="submit" style="font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border:0;border-radius:8px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">${label}</button></form>`;
   /* The length in its own span: the words are the canvas's, the number is the film's. */
   const go = button(`Render the film · <span data-content>${esc(d.renderLength ?? "")}</span>`);
   const what = `<div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each shot as it stands, held for its length, with your recorded lines under it. Drawings move as they do in the player, a shot not made yet says so on screen, and someone else’s footage is a card with its credit: it’s linked, never downloaded.</div>`;
-  let body: string;
-  if (r && (r.state === "queued" || r.state === "running")) {
-    body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.5)">It renders on our machines. This page shows the film when it’s ready, and you can close it until then.</div>`;
-  } else if (r && r.state === "ready" && r.r2Key) {
-    const src = `/media/${esc(r.r2Key)}`;
+  /* A finished file, to watch here or take away. It stays while another is made, and when that one fails (decision 194): a render that stopped used to take the last good film off the page. */
+  const finished = (f: FilmRender, again: string): string => {
+    const src = `/media/${esc(f.r2Key ?? "")}`;
     /* The one player (client.ts, wirePlayer): the bar beside the video in the same wrapper, as on a source's page. */
-    body = `<div style="margin-top:10px">
+    return `<div style="margin-top:10px">
       <video playsinline preload="metadata" src="${src}" style="display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background:#000"></video>
       ${playerBar(d.renderLength ?? "0:00")}
     </div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <a href="${src}?download=1" style="font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;background:${C.ink};color:${C.canvas};text-decoration:none">Download the film (.mp4)</a>
-        ${button(`Render it again · <span data-content>${esc(d.renderLength ?? "")}</span>`)}
+        ${again}
       </div>
-      <div data-content style="margin-top:6px;font-size:12.5px;color:rgba(236,236,241,0.5)">Rendered ${ago((d.now ?? Date.now()) - r.createdAt)}, from the film as it stood then.</div>`;
+      <div data-content style="margin-top:6px;font-size:12.5px;color:rgba(236,236,241,0.5)">Rendered ${ago((d.now ?? Date.now()) - (f.aliveAt ?? f.createdAt))}, from the film as it stood then.</div>`;
+  };
+  const again = button(`Render it again · <span data-content>${esc(d.renderLength ?? "")}</span>`);
+  const good = r?.state === "ready" && r.r2Key ? r : d.lastGood?.r2Key ? d.lastGood : null;
+  let body: string;
+  if (r && (r.state === "queued" || r.state === "running")) {
+    body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.5)">It renders on our machines. This page shows the film when it’s ready, and you can close it until then.</div>${good ? `<div style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink70}">${LAST_GOOD}</div>${finished(good, "")}` : ""}`;
+  } else if (r && r.state === "ready" && good) {
+    body = finished(good, again);
   } else {
-    body = `${r && r.state === "failed" ? `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${ACCENT.red}">The last render didn’t finish: ${esc(r.error ?? "nothing was said about why")}</div>` : ""}${what}<div style="margin-top:10px">${go}</div>`;
+    const failed = r && r.state === "failed" ? `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${ACCENT.red}">The last render didn’t finish: ${esc(r.error ?? "nothing was said about why")}</div>` : "";
+    body = good ? `${failed}<div style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink70}">${LAST_GOOD}</div>${finished(good, again)}` : `${failed}${what}<div style="margin-top:10px">${go}</div>`;
   }
   return `<div id="film" style="margin-top:22px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
       <div style="font-size:15px;font-weight:600">The film</div>${body}
@@ -187,7 +195,7 @@ function youtubeBlock(y: YouTubeWords): string {
     </div>`;
 }
 
-export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean; pieces?: Piece[]; picked?: string | null }): string {
+export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; lastGood?: FilmRender | null; renderLength?: string; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean; pieces?: Piece[]; picked?: string | null }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {

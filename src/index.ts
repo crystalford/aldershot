@@ -193,7 +193,7 @@ import { keepError, pageReport, recentErrors, routeOf } from "./site-errors.ts";
 import { askCheck, checkSeen, filmIs, latestCheck, sectionChecks } from "./film-check.ts";
 import { latestFilmRender, filmRenders, filmStands, SECTION_KIND, sectionRenders } from "./film-render.ts";
 import { letGoParts } from "./film-long.ts";
-import type { Receipt } from "./film-plan.ts";
+import type { ComputedFilm, FilmPlan, Receipt } from "./film-plan.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
 import { looseIn, type PileDoc } from "./pile.ts";
@@ -3389,9 +3389,21 @@ app.post("/p/:id/film/scenes", async (c) => {
   if (sec && b && ["waiting", "coming"].includes(pictureNeed(b)) && (act === "use" || act === "another")) {
     const keep = act === "use";
     await addFilmRule(c.env.DB, project.id, { kind: "picture", section: ref.section, block: ref.i, status: keep ? "approved" : "wanted", text: `${keep ? "Keep the picture" : "Find another picture"} for shot ${ref.i + 1} of “${sec.title}”.` }, plan.acts.length);
+    if (!keep) await drawAgain(c, user.id, project.id, plan, film, ref);
   }
   return c.redirect(`/p/${project.id}/film/scenes?scene=${encodeURIComponent(field("scene") || ref.section)}`, 303);
 });
+
+/**
+ * DRAW ANOTHER, DRAWN (decision 194): Sketch is sent for it as it is pressed.
+ * It used to leave the shot empty until somebody pressed Fill as well, and the
+ * page said "not made yet" of something that had just been asked for. Only a
+ * drawing: a find is Scout's to look for and a generated picture has a price,
+ * and both are sent from Fill, which says what they take.
+ */
+async function drawAgain(c: Context<{ Bindings: Env }>, userId: string, projectId: string, plan: FilmPlan, film: ComputedFilm, ref: BlockRef): Promise<void> {
+  if (film.sections.find((s) => s.id === ref.section)?.blocks[ref.i]?.picture.kind === "sketch") await sendCrew(c.env, c.executionCtx, userId, projectId, plan, film, [], [ref]);
+}
 
 /** What Scene by scene needs to offer a generated picture on a drawing (src/film-scenes.ts, `SceneGen`): the same room a direction is planned in, said the card's way. */
 async function sceneGen(env: Env, user: { id: string; plan?: string | null }, projectId: string, now: Awaited<ReturnType<typeof filmNow>>): Promise<SceneGen> {
@@ -3412,7 +3424,7 @@ app.post("/p/:id/film/scenes/watched", async (c) => {
   const { film } = await filmNow(c.env.DB, project.id, plan);
   const sec = film.sections.find((s) => s.id === sid);
   if (!sec) return c.redirect(`/p/${project.id}/film/scenes`, 303);
-  await markWatched(c.env.DB, project.id, sec.id);
+  for (const s of f.all === "1" ? film.sections : [sec]) await markWatched(c.env.DB, project.id, s.id);
   return c.redirect(`/p/${project.id}/film?scene=${encodeURIComponent(sec.id)}&play=${sec.startS}#now`, 303);
 });
 
@@ -3449,7 +3461,10 @@ app.post("/p/:id/film/look", async (c) => {
         plan.acts.length,
       );
       if (keep) state.kept += 1;
-      else state.again += 1;
+      else {
+        state.again += 1;
+        await drawAgain(c, user.id, project.id, plan, film, ref);
+      }
     }
   }
   return c.redirect(`/p/${project.id}/film/look${lookQuery(state)}`, 303);
@@ -5477,7 +5492,7 @@ app.get("/p/:id/film/export", async (c) => {
   if (!x) return c.notFound();
   const user = await requireUser(c);
   /* The film rendered (src/film-render.ts): the newest, followed live while it runs. */
-  const render = await latestFilmRender(c.env.DB, x.project.id);
+  const render = await latestFilmRender(c.env.DB, x.project.id), lastGood = render && render.state !== "ready" ? await latestFilmRender(c.env.DB, x.project.id, { ready: true }) : null;
   /* The small copy, and what was heard in it (src/film-check.ts): of the film as it is, or from before its last change. */
   const is = await filmIs(c.env.DB, x.project.id, x.now), copySeen = <T extends NonNullable<Awaited<ReturnType<typeof latestCheck>>>>(copy: T) => ({ ...copy, same: copy.of === is, wrong: copy.state === "ready" ? checkSeen(x.now, copy, 1).heard : null });
   const copy = await latestCheck(c.env.DB, x.project.id), check = copy ? copySeen(copy) : null;
@@ -5492,7 +5507,7 @@ app.get("/p/:id/film/export", async (c) => {
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, youtube: x.youtube, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, render, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, youtube: x.youtube, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, render, lastGood, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );

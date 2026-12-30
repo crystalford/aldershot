@@ -55,7 +55,7 @@ import { runRhythm } from "./film-rhythm-store.ts";
 import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
-import { runFilmRender } from "./film-render.ts";
+import { AGAIN_AFTER_S, runFilmRender } from "./film-render.ts";
 import { runFilmShort } from "./film-short-make.ts";
 import { LOOK_EVERY_S, runFilmPart, type LongAsk, type PartAsk } from "./film-long.ts";
 import { runFilmCheck, type CheckAsk } from "./film-check.ts";
@@ -232,7 +232,7 @@ export type JobMessage =
   /* The film, rendered (src/film-render.ts): a render row of kind 'film', made before this is sent. */
   /* One part of a film too long to be made in one go (src/film-long.ts). */
   | PartAsk
-  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string; /** Being made in parts: where that has got to. */ look?: LongAsk; /** Taken on from an earlier job (src/encode.ts, StillEncoding): the encoder's id for the render, and when it began. */ encodeId?: string; since?: number }
+  | { type: "film-render"; jobId: string; userId: string; projectId: string; renderId: string; /** Started again once, its machine having stopped. */ again?: true; /** Being made in parts: where that has got to. */ look?: LongAsk; /** Taken on from an earlier job (src/encode.ts, StillEncoding): the encoder's id for the render, and when it began. */ encodeId?: string; since?: number }
   | { type: "reactions"; jobId: string; userId: string; projectId: string; about: string }
   | { type: "outline"; jobId: string; userId: string; projectId: string; topic: string }
   /*
@@ -489,7 +489,9 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     case "film-render": {
-      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}), ...(msg.look ? { look: msg.look, since: msg.since } : {}) }, (m) => dispatch(env, { waitUntil: () => undefined }, m));
+      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}), ...(msg.look ? { look: msg.look, since: msg.since } : {}), ...(msg.again ? { again: true as const } : {}) }, (m) => dispatch(env, { waitUntil: () => undefined }, m));
+      /* Its machine stopped: from the beginning, once (src/film-render.ts). */
+      if (on && "again" in on) return void (await dispatch(env, { waitUntil: () => undefined }, { type: "film-render", jobId: msg.jobId, userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, again: true }, AGAIN_AFTER_S));
       /* Made in parts (src/film-long.ts): this job looks in again in a few seconds, and holds no place in between. */
       if (on && "look" in on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, look: on.look, since: on.since }, on.look.joining ? 0 : LOOK_EVERY_S));
       /* Still going on the encoder after as long as one job may wait: a new job takes it on, and this one ends (src/encode.ts, StillEncoding). */
