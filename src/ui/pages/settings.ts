@@ -10,7 +10,7 @@
  * with no events shows $0.00 rather than a plausible-looking figure.
  */
 
-import { balanceBlock, type BalanceView } from "./balance.ts";
+import { balanceBlock, tryPayBlock, type TryPay, type BalanceView } from "./balance.ts";
 import { isMaterialJob } from "../../material.ts";
 import { LIBRARIES, LIBRARIES_HEAD, LIBRARIES_SAYS, LIBRARY_IDS, OWN_KEY_HEAD, SCOUT_LOOKS, SCOUT_LOOKS_HEAD, type LibraryId } from "../../libraries.ts";
 import { claudeBlock, type ClaudeData } from "./connect.ts";
@@ -123,6 +123,8 @@ export interface SettingsData {
   billingReady: boolean;
   /** The monthly plans can be bought. Absent: they can't, and aren't offered. */
   plansOnSale?: boolean;
+  /** The owner, trying a payment before anybody else can (src/ui/pages/balance.ts). */
+  tryPay?: TryPay | null;
   /** What is in the bin, so the "deleted pile" the subtitle promises exists. */
   trash: TrashRow[];
   /** Null for anyone but the owner — the panel is not rendered at all. */
@@ -1099,7 +1101,7 @@ export function renderSettings(d: SettingsData): string {
    * the account last. It began with the account and a way to close it.
    */
   const body = `${d.balance ? balanceBlock(d.balance, sectionLabel) : planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner, d.plansOnSale)}
-${d.balance ? "" : limitBlock(d.limit)}
+${d.balance ? "" : limitBlock(d.limit)}${d.tryPay && !d.balance ? tryPayBlock(d.tryPay, sectionLabel) : ""}
 ${d.cost ? costPanel(d.cost) : ""}
 ${d.prefs ? prefsBlock(d.prefs) : ""}
 ${integrationsBlock(d)}

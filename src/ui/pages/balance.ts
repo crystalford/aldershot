@@ -47,3 +47,28 @@ export function balanceBlock(b: BalanceView, label: (t: string) => string): stri
     ${b.went.length ? `<div style="margin-top:20px;padding-top:16px;border-top:1px solid ${C.hairline};display:grid;gap:10px"><div style="font-size:${SIZE.secondary};color:${C.ink45}">This month</div>${b.went.map((w) => `<div style="display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;gap:14px;align-items:center;font-size:${SIZE.secondary}"><span style="color:${C.ink70}">${WENT[w.on]}</span><span style="height:5px;border-radius:99px;background:${C.pill};overflow:hidden"><i style="display:block;height:100%;width:${Math.max(2, Math.round((w.usd / most) * 100))}%;border-radius:99px;background:${C.ink70}"></i></span><span data-content style="font-variant-numeric:tabular-nums">${dollars(w.usd)}</span></div>`).join("")}</div>` : ""}
   </div></div>`;
 }
+
+/**
+ * THE OWNER, TRYING A PAYMENT BEFORE ANYBODY ELSE IS OFFERED ONE (decision
+ * 182). Real money through the real checkout, and what came in and went back
+ * is listed under it, because that is the whole of what is being tried.
+ */
+export interface TryPay { seen: Array<{ usd: number; at: number }>; hears: boolean; added: boolean; shut: boolean }
+export const TRY_PAY = "Try a payment";
+export const TRY_SAYS = {
+  what: "Only you see this, and nobody else can pay yet. It is a real payment on a real card, through the page a customer would see. Refund it in Stripe afterwards, and the refund shows here too.",
+  deaf: "Stripe’s signing secret isn’t in yet, so a payment would go through and never show here. Add it first.",
+  none: "Nothing has come in yet.",
+} as const;
+const day = (at: number): string => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" });
+export function tryPayBlock(t: TryPay, label: (t: string) => string): string {
+  const quiet = `font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}`;
+  const said = t.added ? BALANCE_SAYS.added : t.shut ? BALANCE_SAYS.shut : "";
+  return `<div id="balance" style="margin-top:36px;scroll-margin-top:96px">${label(TRY_PAY)}
+  <div style="margin-top:16px;padding:20px 18px;border-radius:${RADIUS.card};background:${C.surface}">
+    <div style="max-width:560px;${quiet}">${t.hears ? TRY_SAYS.what : TRY_SAYS.deaf}</div>
+    ${said ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};font-weight:600">${said}</div>` : ""}
+    ${t.hears ? `<form method="POST" action="/api/balance/add" style="margin-top:16px"><button name="usd" value="${ADDS[0]}" style="font-family:inherit;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.button};border:none;cursor:pointer;background:${C.ink};color:${C.canvas}">Add $${ADDS[0]}</button></form>` : ""}
+    <div data-content style="margin-top:16px;display:grid;gap:6px;${quiet}">${t.seen.length ? t.seen.map((m) => `<div>${dollars(Math.abs(m.usd))} ${m.usd < 0 ? "went back" : "came in"}, ${day(m.at)}</div>`).join("") : TRY_SAYS.none}</div>
+  </div></div>`;
+}

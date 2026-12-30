@@ -76,7 +76,7 @@ import { ulid } from "./id.ts";
 import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
 import { type Project, blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
-import { addMoney, balanceOf, chargeKeeping, isAdd, payFirst, wentOn } from "./balance.ts";
+import { addMoney, balanceOf, canPay, chargeKeeping, isAdd, moneySeen, payFirst, wentOn } from "./balance.ts";
 import { addMoneyUrl, applyEvent, billingReady, checkoutUrl, PLANS_ON_SALE, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
@@ -11080,7 +11080,7 @@ const pretends = (env: Env): boolean => env.PRETEND_MONEY === "on" && Boolean(en
 app.post("/api/balance/add", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c), usd = Number((await c.req.parseBody()).usd);
-  if (!payFirst(c.env) || !isAdd(usd)) return c.redirect("/settings#balance", 303);
+  if (!canPay(c.env, user) || !isAdd(usd)) return c.redirect("/settings#balance", 303);
   if (pretends(c.env)) {
     await addMoney(c.env.DB, { userId: user.id, usd, ref: `pretend:${ulid()}` });
     return c.redirect("/settings#balance", 303);
@@ -11700,6 +11700,10 @@ app.get("/settings", async (c) => {
         /* And what went wrong, the last week of it (src/site-errors.ts). Owner-only, like the readings. */
         errors: user.is_owner ? await recentErrors(c.env.DB) : null,
         billingReady: billingReady(c.env), plansOnSale: PLANS_ON_SALE,
+        /* The owner's own payment, tried before anybody else is offered one (decision 182). */
+        tryPay: user.is_owner && user.plan !== "balance" && !payFirst(c.env) && billingReady(c.env)
+          ? { seen: await moneySeen(c.env.DB, user.id), hears: Boolean(c.env.STRIPE_WEBHOOK_SECRET), added: c.req.query("added") === "1", shut: c.req.query("added") === "0" }
+          : null,
         trash: await listTrash(c.env.DB, user.id),
       }),
       user.email,

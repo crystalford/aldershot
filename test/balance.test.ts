@@ -10,12 +10,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { ADDS, addMoney, balanceOf, chargeKeeping, CLAUDE_TIMES, isAdd, MACHINE_TIMES, NOTHING_LEFT, NOTHING_YET, payFirst, wentOn } from "../src/balance.ts";
+import { ADDS, addMoney, balanceOf, canPay, chargeKeeping, CLAUDE_TIMES, isAdd, MACHINE_TIMES, moneySeen, NOTHING_LEFT, NOTHING_YET, payFirst, wentOn } from "../src/balance.ts";
 import { addMoneyUrl, applyEvent, STRIPE_VERSION } from "../src/billing.ts";
 import { checkCap, isPaid, PAID } from "../src/plans.ts";
 import { FREE_CAP_USD, freeTogether, underAsk, underCap, underLimit } from "../src/spend.ts";
 import { checkStorage } from "../src/storage.ts";
-import { BALANCE, BALANCE_SAYS, balanceBlock, dollars } from "../src/ui/pages/balance.ts";
+import { BALANCE, BALANCE_SAYS, balanceBlock, dollars, TRY_PAY, TRY_SAYS, tryPayBlock } from "../src/ui/pages/balance.ts";
 import { renderSettings } from "../src/ui/pages/settings.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 
@@ -183,4 +183,27 @@ test("Settings shows what is left, the three amounts and what it went on, in pla
   assert.deepEqual([dollars(0), dollars(0.004), dollars(10.649), dollars(15)], ["$0.00", "under 1¢", "$10.64", "$15.00"], "never rounded up: it can't say there is more than there is");
   const index = src("src/index.ts");
   assert.match(index, /const pretends = \(env: Env\): boolean => env\.PRETEND_MONEY === "on" && Boolean\(env\.DEV_LOGIN_EMAIL\);/, "money that isn't can't be added where people really sign in");
+});
+
+test("ACCEPTANCE: until it is switched on only the owner can try a payment; it shows him what came in and went back, and leaves his plan alone", async () => {
+  const { db, plan, raw } = setup(), owner = { is_owner: 1 }, ann = { is_owner: 0 };
+  /* On no plan that would be left alone anyway: it is being the owner that keeps it. */
+  raw.exec("UPDATE v2_users SET plan = 'free' WHERE id = 'owner'");
+  assert.deepEqual([canPay({}, owner), canPay({}, ann), canPay({}, {}), canPay({ PAY_FIRST: "on" }, ann)], [true, false, false, true]);
+  await addMoney(db, { userId: "owner", usd: 15, ref: "stripe:cs_o", payment: "pi_o", at: 1 });
+  assert.equal(plan("owner"), "free", "a balance would start to stop him");
+  await applyEvent({ DB: db }, { type: "charge.refunded", created: 2, data: { object: { id: "ch_o", payment_intent: "pi_o", amount: 1695, amount_refunded: 1695 } } });
+  const seen = await moneySeen(db, "owner");
+  assert.deepEqual(seen.map((m) => m.usd), [-15, 15]);
+  assert.deepEqual(await moneySeen(db, "ann"), []);
+  const t = { seen, hears: true, added: false, shut: false }, block = (o: object) => tryPayBlock({ ...t, ...o }, (x) => x);
+  assert.match(block({}), /\$15\.00 went back, [\s\S]*\$15\.00 came in, /);
+  assert.equal(block({}).match(/<button/g)!.length, 1);
+  assert.ok(block({ seen: [] }).includes(TRY_SAYS.none) && block({ shut: true }).includes(BALANCE_SAYS.shut));
+  assert.ok(block({ hears: false }).includes(TRY_SAYS.deaf) && !block({ hears: false }).includes("<button"), "nothing to press while a payment would not be heard of");
+  const base = { name: "O", email: "o@example.invalid", plan: "studio", isOwner: true, meters: [], billingReady: true, trash: [], connections: [], ownKey: null, balance: null, limit: { usd: 50, chargedUsd: 0, free: false } };
+  assert.ok(renderSettings({ ...base, tryPay: t } as never).includes(TRY_PAY) && !renderSettings({ ...base, tryPay: null } as never).includes(TRY_PAY));
+  const index = src("src/index.ts");
+  assert.match(index, /if \(!canPay\(c\.env, user\) \|\| !isAdd\(usd\)\) return c\.redirect/);
+  assert.match(index, /tryPay: user\.is_owner && user\.plan !== "balance" && !payFirst\(c\.env\) && billingReady\(c\.env\)/);
 });
