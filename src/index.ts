@@ -1847,7 +1847,7 @@ app.post("/api/sources/:id/poster", async (c) => {
  * part with the whole, which Safari will not play (checked live, 23 Dec: 200
  * and no content-range).
  */
-app.get("/sample/:set{said|moves}/:file{[a-z-]+\\.mp4}", async (c) => {
+app.get("/sample/:set{said|moves|dust-bowl}/:file{[a-z-]+\\.mp4}", async (c) => {
   const type = "video/mp4", got = await c.env.ASSETS?.fetch(new URL(`/assets/${c.req.param("set")}/${c.req.param("file")}`, c.req.url));
   /* A file that isn't there can be answered with a page. */
   if (!got?.ok || !(got.headers.get("content-type") ?? "").startsWith("video/")) return c.notFound();
