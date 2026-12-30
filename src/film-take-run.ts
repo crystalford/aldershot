@@ -18,6 +18,9 @@ import { alignTake } from "./align-source.ts";
 import { readTake, scriptWords, type Take } from "./take.ts";
 import type { Aligned } from "./align.ts";
 import { getFilmPlan } from "./film-store.ts";
+import type { FilmTake } from "./film-takes.ts";
+import { createJob } from "./jobs.ts";
+import type { JobMessage } from "./queue.ts";
 
 /** `align` is the container call, passed in so a test can stand in for the machine. */
 export async function runFilmTake(env: Pick<Env, "DB">, userId: string, takeId: string, align: (key: string, words: string[]) => Promise<Aligned[]> = (k, w) => alignTake(env as Env, k, w, userId)): Promise<Take> {
@@ -50,4 +53,37 @@ export async function runFilmTake(env: Pick<Env, "DB">, userId: string, takeId: 
     )
     .run();
   return take;
+}
+
+/** How long after a try that didn't finish a take is tried again, how long one is given to finish, and how many tries it gets. */
+const AGAIN_MS = 5 * 60_000, STUCK_MS = 25 * 60_000, TRIES = 6;
+
+/**
+ * Ask again for the takes nobody has lined up yet.
+ *
+ * A take was asked for once, as it was recorded. Forty-three came in at once
+ * on 30 Dec 2026, the machines were full, and the ones that were turned away
+ * stayed that way: their shots kept the length they were planned with, and
+ * seven were shorter than what was recorded for them. So the film asks again
+ * as it is opened, for the newest take of each line, and says how many.
+ */
+export async function askTakes(db: D1Database, send: (m: JobMessage) => Promise<unknown>, userId: string, takes: readonly FilmTake[], at = Date.now()): Promise<number> {
+  const newest = new Map<string, FilmTake>();
+  for (const t of takes) newest.set(`${t.ref.section}:${t.ref.i}`, t);
+  const left = [...newest.values()].filter((t) => t.verdict === null && !t.voice);
+  if (!left.length) return 0;
+  const { results } = await db
+    .prepare("SELECT ref_id, state, created_at, finished_at FROM jobs WHERE user_id = ? AND type = 'take' AND ref_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid")
+    .bind(userId, JSON.stringify(left.map((t) => t.id)))
+    .all<{ ref_id: string; state: string; created_at: number; finished_at: number | null }>();
+  let sent = 0;
+  for (const t of left) {
+    const tries = (results ?? []).filter((j) => j.ref_id === t.id), last = tries.at(-1);
+    if (tries.length >= TRIES) continue;
+    if (last && at - (last.state === "queued" || last.state === "running" ? last.created_at : last.finished_at ?? last.created_at) < (last.state === "queued" || last.state === "running" ? STUCK_MS : AGAIN_MS)) continue;
+    const job = await createJob(db, { user_id: userId, type: "take", ref_id: t.id });
+    await send({ type: "film-take", jobId: job.id, userId, takeId: t.id });
+    sent++;
+  }
+  return sent;
 }

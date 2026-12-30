@@ -215,6 +215,7 @@ import type { GenRoom } from "./film-direction.ts";
 import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
+import { askTakes } from "./film-take-run.ts";
 import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesToLook, namesWaiting } from "./film-names-store.ts";
 import { namesWritten } from "./film-names.ts";
 import { renderNames } from "./ui/pages/film-names.ts";
@@ -2675,6 +2676,8 @@ app.get("/p/:id/film", async (c) => {
   if (fetchOn?.put) now = await filmNow(c.env.DB, project.id, plan);
   /* And a clip whose words haven't been found in its sound yet has them looked for (src/film-words.ts). */
   await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
+  /* And a recording nobody lined up with its line, which its shot is as long as (src/film-take-run.ts). */
+  await askTakes(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, now.takes).catch(() => 0);
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   /* And one that hasn't been gone through for a name the film keeps out is (src/film-names-store.ts). */
