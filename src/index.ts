@@ -166,6 +166,8 @@ import { gripsIn, PART_MAX, pullEdge } from "./film-edge-store.ts";
 import { readPull } from "./film-edge.ts";
 import { playTotal, shotsNow, type PlayShot } from "./film-player.ts";
 import { filmRev } from "./film-rev.ts";
+import { HEAR_PROBLEMS, hearLines, inOrder as linesInOrder, type HearProblem } from "./film-hear.ts";
+import { renderHear } from "./ui/pages/film-hear.ts";
 import { filmScript } from "./film-write.ts";
 import { filmsTouched, filmVisits, projectIds } from "./film-touched.ts";
 import { chooseFace, chosenFaces, faceOf, facesOf, type Face } from "./film-face.ts";
@@ -2903,6 +2905,36 @@ app.get("/p/:id/film/script/:version", async (c) => {
   const project = await getProject(c.env.DB, c.req.param("id"), user.id), v = project ? (await versionsOf(c.env.DB, project.id)).find((x) => x.id === c.req.param("version")) : null, then = v ? await filmThen(c.env.DB, project!.id, v.id) : null;
   if (!project || !v || !then) return c.notFound();
   return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email: user.email }, renderVersion({ projectId: project.id, title: project.title, version: v, newest: (await scriptsBefore(c.env.DB, project.id))[0].id, script: filmScript(then) })));
+});
+/** The film as voice and pauses, its lines moved and taken out before there is anything to look at (src/film-hear.ts). */
+app.get("/p/:id/film/hear", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), why = c.req.query("why");
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Words", email: user.email }, renderHear({ projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines: hearLines(now, shotsNow(now)), ...(why && why in HEAR_PROBLEMS ? { problem: why as HearProblem } : {}), saved: c.req.query("saved") === "1" })));
+});
+app.post("/p/:id/film/hear", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  if (!project) return c.notFound();
+  const at = `/p/${project.id}/film/hear`, f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan);
+  if (text("rev") !== filmRev(now)) return c.redirect(`${at}?why=stale`, 303);
+  const script = linesInOrder(now, text("order").split(" ").filter(Boolean));
+  if (script === "stale" || script === "empty" || script === "odd") return c.redirect(`${at}?why=${script}`, 303);
+  try {
+    await swapIn(c.env.DB, project.id, script!, project.title || "Untitled", Date.now(), true);
+  } catch (e) {
+    /* A stopped frame or something run back, moved away from the clip it is of: said, with nothing changed. */
+    if (!(e instanceof ScriptError)) throw e;
+    return c.html(page({ title: project.title, view: "room", screenLabel: "Words", email: user.email }, renderHear({ projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines: hearLines(now, shotsNow(now)), says: e.message })), 422);
+  }
+  return c.redirect(`${at}?saved=1`, 303);
 });
 app.get("/p/:id/film/script", async (c) => {
   await ensureV2Schema(c.env.DB);
