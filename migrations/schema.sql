@@ -873,7 +873,8 @@ CREATE TABLE IF NOT EXISTS home_fetchers (
     doing TEXT,
     doing_at INTEGER,
     speed TEXT,
-    paused INTEGER NOT NULL DEFAULT 0
+    paused INTEGER NOT NULL DEFAULT 0,
+    trouble TEXT
   );
 
 CREATE TABLE IF NOT EXISTS home_fetch_jobs (
@@ -1628,6 +1629,7 @@ ALTER TABLE home_fetchers ADD COLUMN doing_at INTEGER;
 ALTER TABLE home_fetchers ADD COLUMN speed TEXT;
 ALTER TABLE money_in ADD COLUMN payment TEXT;
 ALTER TABLE home_fetchers ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE home_fetchers ADD COLUMN trouble TEXT;
 ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT;
 ALTER TABLE home_looks ADD COLUMN taken_by TEXT;
 ALTER TABLE film_talk ADD COLUMN answer TEXT;

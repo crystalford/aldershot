@@ -794,7 +794,7 @@ export interface FetcherStatus {
 }
 
 export async function fetcherStatus(db: D1Database, userId: string, now = Date.now()): Promise<FetcherStatus> {
-  const a = await db.prepare("SELECT tail, seen_at, version, pause_until, asked, told, one_alone FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null; one_alone: number } & PaceRow>();
+  const a = await db.prepare("SELECT tail, seen_at, version, pause_until, asked, told, trouble, one_alone FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ tail: string; seen_at: number | null; version: string | null; one_alone: number } & PaceRow>();
   const { results: counts } = await db
     .prepare("SELECT status, COUNT(*) AS n FROM home_fetch_jobs WHERE user_id = ? AND created_at >= ? GROUP BY status")
     .bind(userId, now - 7 * 86_400_000)

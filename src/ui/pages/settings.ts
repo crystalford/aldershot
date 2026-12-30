@@ -20,6 +20,7 @@ import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { agoWords, MAX_TRIES, online, type FetcherStatus, waitingSays, whyOf } from "../../home-fetch.ts";
 import { paceSays, restSays } from "../../home-pace.ts";
+import { lessSays, refusals, troubleIn } from "../../home-trouble.ts";
 import type { ComputerNow } from "../../home-now.ts";
 import type { Speed } from "../../home-one.ts";
 import { oneInstallLine } from "../../home-one-agent.ts";
@@ -956,6 +957,19 @@ function netBlock(c: ComputerNow): string {
     </div>`;
 }
 
+/** What YouTube refused, in its own words, and what had just come through (src/home-trouble.ts, decision 183). */
+export const REFUSED_HEAD = "What YouTube refused";
+function refusedBlock(trouble: string | null | undefined, now: number): string {
+  const t = troubleIn(trouble), all = refusals(t, now), less = lessSays(t, now), when = (at: number): string => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" });
+  return `${less.map((l) => `<div data-content style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};max-width:620px">${esc(l)}</div>`).join("")}${
+    all.length
+      ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">${REFUSED_HEAD}</summary><div style="margin-top:8px;display:grid;gap:10px">${all
+          .map((r) => `<div style="font-size:${SIZE.secondary};line-height:1.55;max-width:620px;overflow-wrap:anywhere"><div data-content style="color:${C.ink45}">${when(r.at)}</div><div data-content style="color:${C.ink70}">${esc(r.what)} It said “${esc(r.says)}”.${r.before ? ` ${esc(r.before)}` : ""}</div></div>`)
+          .join("")}</div></details>`
+      : ""
+  }${t?.ytdlp ? `<div data-content style="margin-top:8px;font-size:${SIZE.meta};color:${C.ink45}">It downloads with yt-dlp ${esc(t.ytdlp)}, and looks for a newer one every day.</div>` : ""}`;
+}
+
 const STATE_SAYS: Record<string, string> = { queued: "Waiting", claimed: "Getting it now", done: "On its shot", failed: "Couldn't get it" };
 
 /** "Your computer": whether the program is there and asking, what it did this week, and the last few it was asked for. */
@@ -967,11 +981,12 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
     ? ""
     : `<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:${up ? ACCENT.green : st.seenAt ? ACCENT.red : "rgba(236,236,241,0.3)"}"></span>
-        <span data-content class="fetcher-seen" style="flex:0 1 auto;max-width:calc(100% - 18px);font-size:${SIZE.body};font-weight:600;line-height:1.45">${st.seenAt === null ? "Your computer hasn't asked for work yet." : up ? (f.now?.net.paused ? "Your computer is on, and the downloader is paused." : st.rest ? restSays(st.rest, now) : "Your computer is on and asking for work.") : st.partway ? waitingSays(st.seenAt, now, true) : `Your computer last asked for work ${agoWords(st.seenAt, now)}.`}</span>
+        <span data-content class="fetcher-seen" style="flex:0 1 auto;max-width:calc(100% - 18px);font-size:${SIZE.body};font-weight:600;line-height:1.45">${st.seenAt === null ? "Your computer hasn't asked for work yet." : up ? (f.now?.net.paused ? "Your computer is on, and the downloader is paused." : st.rest ? esc(restSays(st.rest, now)) : "Your computer is on and asking for work.") : st.partway ? waitingSays(st.seenAt, now, true) : `Your computer last asked for work ${agoWords(st.seenAt, now)}.`}</span>
         <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(st.tail ?? "")}${st.version ? ` · ${st.one ? "one downloader, version" : "program version"} ${esc(st.version.replace(/^one-/, ""))}` : ""}</span>
       </div>
       <div data-content class="fetcher-week" style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">This week: ${st.done} fetched, ${st.waiting} waiting, ${st.failed} couldn't be fetched (each is tried ${MAX_TRIES} times).</div>
       <div data-content class="fetcher-pace" style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};max-width:620px">${paceSays(st.pace, (at) => agoWords(at, now), now)}</div>
+      ${refusedBlock(st.pace?.trouble, now)}
       ${
         st.recent.length
           ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:1px;border-radius:${RADIUS.button};overflow:hidden">${st.recent

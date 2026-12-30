@@ -10,6 +10,9 @@
  * sites, each with its own key and its own list, and a stand-in for yt-dlp
  * that is refused, freezes, and is asleep halfway. An hour lasts seconds here
  * (-HourSecs). Nothing is downloaded from anywhere.
+ *
+ * What YouTube refuses is refused at a step (decision 183): its page, a video,
+ * its captions. The stand-in refuses each, and a site drops a file halfway.
  */
 const http = require("http"), fs = require("fs"), os = require("os"), path = require("path");
 const { spawn, spawnSync } = require("child_process");
@@ -36,22 +39,39 @@ public static class Fake {
     Stream o = Console.OpenStandardOutput(), e = Console.OpenStandardError();
     string ask = a[a.Length - 1], to = After(a, "-o"), info = After(a, "--load-info-json");
     if (ask == "-U") { Say(o, "up to date"); return 0; }
+    if (ask == "--version") { Say(o, "2026.12.12"); return 0; }
     if (info == null) {
       File.AppendAllText(Path.Combine(dir, "opened.txt"), Now() + " " + ask + "\\n");
       if (Array.IndexOf(a, "-J") >= 0) { Say(o, "{\\"entries\\":[{\\"id\\":\\"1\\",\\"title\\":\\"Caf\u00e9\\"}]}"); return 0; }
       string once = Path.Combine(dir, "refused.txt");
       if (ask.Contains("REFUSED") || (ask.Contains("ONCE") && !File.Exists(once))) { File.WriteAllText(once, ""); Say(e, "WARNING: noise"); Say(e, "ERROR: [youtube] x: Sign in to confirm you\\u2019re not a bot."); return 1; }
+      string row = Path.Combine(dir, "row.txt");
+      if (ask.Contains("ROW") && (!File.Exists(row) || File.ReadAllLines(row).Length < 2)) { File.AppendAllText(row, "no\\n"); Say(e, "ERROR: [youtube] x: Sign in to confirm you\\u2019re not a bot."); return 1; }
       if (ask.Contains("LIVE")) { Say(o, "[download] It is on now does not pass filter (!is_live), skipping .."); return 0; }
       if (ask.Contains("NAPS")) Thread.Sleep(17000);
-      File.WriteAllText(to.Replace("%(ext)s", "info.json"), ask);
+      /* Its notes, as yt-dlp keeps them: where it is, and which caption tracks it has. One with tlang in its address is YouTube's translation. */
+      string own = "[{\\"ext\\":\\"srv1\\",\\"url\\":\\"https://c.example/t?lang=en&fmt=srv1\\"},{\\"ext\\":\\"json3\\",\\"url\\":\\"https://c.example/t?lang=en&fmt=json3\\"}]", turned = "[{\\"ext\\":\\"json3\\",\\"url\\":\\"https://c.example/t?lang=fr&fmt=json3&tlang=en\\"}]";
+      string subs = ask.Contains("OWNWORDS") ? "{\\"en\\":" + own + "}" : "{}";
+      string caps = ask.Contains("NOWORDS") ? "{\\"en\\":" + turned + ",\\"fr\\":" + own + "}" : ask.Contains("CAPS") ? "{\\"en\\":" + own + ",\\"en-orig\\":" + own + ",\\"en-US\\":" + own + "}" : "{\\"en\\":" + turned + ",\\"en-orig\\":" + own + ",\\"en-en-GB\\":" + turned + "}";
+      File.WriteAllText(to.Replace("%(ext)s", "info.json"), "{\\"webpage_url\\":\\"" + ask + "\\",\\"subtitles\\":" + subs + ",\\"automatic_captions\\":" + caps + "}", new UTF8Encoding(false));
       for (int k = 0; k < a.Length - 2; k++) if (a[k] == "--print-to-file") File.AppendAllText(a[k + 2], "{\\"title\\":\\"T\u2019s\\",\\"channel\\":\\"Caf\u00e9\\",\\"upload_date\\":\\"20190314\\",\\"duration\\":61}\\n", new UTF8Encoding(false));
       return 0;
     }
-    string url = File.ReadAllText(info), id = url.Substring(url.Length - 11);
+    string notes = File.ReadAllText(info); int u = notes.IndexOf("\\"webpage_url\\":\\"") + 15;
+    string url = notes.Substring(u, notes.IndexOf('"', u) - u), id = url.Substring(url.Length - 11);
     if (Array.IndexOf(a, "sb0/sb1/sb2") >= 0) { Say(o, "{\\"title\\":\\"T\\",\\"channel\\":\\"C\\",\\"duration\\":10,\\"upload_date\\":\\"20200101\\",\\"rows\\":5,\\"columns\\":5,\\"fps\\":1,\\"width\\":160,\\"height\\":90,\\"fragments\\":[{\\"url\\":\\"" + Environment.GetEnvironmentVariable("FAKE_SITE") + "/pic.jpg\\"}]}"); return 0; }
-    if (Array.IndexOf(a, "--write-subs") >= 0) { if (!url.Contains("NOWORDS")) File.WriteAllText(to.Replace("%(ext)s", "en.json3"), "{\\"events\\":[]}"); return 0; }
+    if (Array.IndexOf(a, "--write-subs") >= 0 || Array.IndexOf(a, "--write-auto-subs") >= 0) {
+      /* One track, by its name. CAPS429: the first two asked for are refused. CAPSTWO: only the first of its tracks is. */
+      string lang = After(a, "--sub-langs"), no = Path.Combine(dir, "caps.txt");
+      bool refuse = url.Contains("CAPSTWO") && lang == "en-orig";
+      if (url.Contains("CAPS429") && (!File.Exists(no) || File.ReadAllLines(no).Length < 2)) { File.AppendAllText(no, lang + "\\n"); refuse = true; }
+      if (refuse) { Say(e, "WARNING: Unable to download video subtitles for '" + lang + "': HTTP Error 429: Too Many Requests"); return 0; }
+      File.WriteAllText(to.Replace("%(ext)s", lang + ".json3"), "{\\"events\\":[]}"); return 0;
+    }
     if (url.Contains("STUCK")) { File.WriteAllText(to.Replace("%(section_start)s", "1") + ".part", "x"); Thread.Sleep(600000); return 0; }
     bool any = false;
+    /* What ffmpeg says as it goes, hundreds of lines a video, and an address with the connection's own in it. */
+    if (Array.IndexOf(a, "--download-sections") >= 0) { Say(e, "frame=  100 fps= 25 q=28.0 size=     256KiB time=00:00:04.00 bitrate= 524.3kbits/s speed=1.0x elapsed=0:00:04.00"); Say(e, "[https @ 000001583a9f00c0] Opening 'https://rr2---sn-x.googlevideo.com/videoplayback?ip=203.0.113.9&id=o-A' for reading"); Say(e, "  Stream #0:0 -> #0:0 (av1 (libdav1d) -> h264 (libx264))"); Say(e, "[tls @ 000001] Unable to read from socket https://rr2---sn-x.googlevideo.com/videoplayback?ip=203.0.113.9&id=o-A"); }
     for (int k = 0; k < a.Length - 1; k++) if (a[k] == "--download-sections") {
       any = true;
       string[] r = a[k + 1].Substring(1).Split('-');
@@ -79,11 +99,13 @@ function compile() {
 }
 
 const REAL = path.join(__dirname, "..", "test", "fixtures", "page-video.mp4");
-const REFUSED = /not a bot/, tube = (u) => /youtube\.com|youtu\.be|^ytsearch/.test(u), videoOf = (u) => /(?:v=|youtu\.be\/|\/shorts\/)([\w-]{11})/.exec(u)?.[1] ?? u.replace(/[?#].*$/, "");
+const REFUSED = /not a bot|\b429\b/, tube = (u) => /youtube\.com|youtu\.be|^ytsearch/.test(u), videoOf = (u) => /(?:v=|youtu\.be\/|\/shorts\/)([\w-]{11})/.exec(u)?.[1] ?? u.replace(/[?#].*$/, "");
 /** A site, as the real ones answer (src/home-one.ts, and the same on Canopticon). */
-async function site(name, jobs, { pace = null, version = null, newer = null, rules = null } = {}) {
-  const s = { name, rules, saw: [], jobs: jobs.map((j) => ({ ...j, state: "queued", tries: 0 })), pace, down: false, files: {}, url: "", version };
+async function site(name, jobs, { pace = null, version = null, newer = null, rules = null, drops = 0, deaf = false } = {}) {
+  const s = { name, rules, drops, noTake: false, saw: [], jobs: jobs.map((j) => ({ ...j, state: "queued", tries: 0 })), pace, down: false, files: {}, url: "", version };
   const server = http.createServer((req, res) => {
+    /* The connection is cut while a part of a file is on its way. */
+    if (/\/part\//.test(req.url) && s.drops > 0) { s.drops--; return void req.socket.destroy(); }
     const parts = []; req.on("data", (d) => parts.push(d)); req.on("end", () => {
       const body = Buffer.concat(parts), p = new URL(req.url, "http://x").pathname;
       let json = null; try { json = JSON.parse(body.toString("utf8")); } catch { /* A file. */ }
@@ -98,17 +120,19 @@ async function site(name, jobs, { pace = null, version = null, newer = null, rul
         return void res.end(req.method === "HEAD" ? undefined : all.subarray(a, z + 1));
       }
       if (p === "/fetcher/one/agent.ps1") return void res.end(newer ? newer(s) : "sorry");
-      if (s.down) { res.statusCode = 503; return void res.end("no"); }
+      if (s.down || (s.noTake && /\/(begin|finish|part\/\d+)$/.test(p))) { res.statusCode = 503; return void res.end("no"); }
+      /* A site that doesn't know the program can leave its captions alone: the program has to by itself. */
+      const not = deaf ? [] : json?.not ?? [];
       const say = (o) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); }, show = ({ id, url, mode, from, to, frames }) => ({ id, url, mode, from, to, frames });
       if (e.key !== KEYS[name]) { res.statusCode = 401; return void say({ error: "Not this key." }); }
       if (p === "/fetcher/work") {
         const was = s.pace; if (json.pace) s.pace = json.pace;
         if (json.started) for (const j of s.jobs) if (j.state === "claimed") j.state = "queued";
-        return void say({ ok: true, ...(s.version ? { agent: s.version } : {}), jobs: s.jobs.filter((j) => j.state === "queued" && (json.youtube || !tube(j.url))).map(show), pace: was, ...(s.rules ? { rules: s.rules } : {}) });
+        return void say({ ok: true, ...(s.version ? { agent: s.version } : {}), jobs: s.jobs.filter((j) => j.state === "queued" && (json.youtube || !tube(j.url)) && !not.includes(j.mode)).map(show), pace: was, ...(s.rules ? { rules: s.rules } : {}) });
       }
       if (p === "/fetcher/claim") {
         const one = json.id ? s.jobs.find((j) => j.id === json.id && j.state === "queued") : null, v = one ? videoOf(one.url) : json.url ? videoOf(json.url) : null;
-        const got = one && /list|search/.test(one.mode) ? [one] : s.jobs.filter((j) => v && j.state === "queued" && !/list|search/.test(j.mode) && videoOf(j.url) === v).sort((a, b) => Number(b === one) - Number(a === one));
+        const got = one && /list|search/.test(one.mode) ? [one] : s.jobs.filter((j) => v && j.state === "queued" && !/list|search/.test(j.mode) && !not.includes(j.mode) && videoOf(j.url) === v).sort((a, b) => Number(b === one) - Number(a === one));
         for (const j of got) j.state = "claimed";
         return void say({ ok: true, jobs: got.map(show) });
       }
@@ -129,13 +153,14 @@ async function site(name, jobs, { pace = null, version = null, newer = null, rul
 }
 
 /** One run: two lists, and what came of them. */
-async function run(name, exe, make, lists, { secs = 120, until, flags = {}, opts = {}, state = null, old = false, noKey = null, during = null, tools = true } = {}) {
+async function run(name, exe, make, lists, { secs = 120, until, flags = {}, opts = {}, state = null, old = false, noKey = null, during = null, tools = true, oldLog = null } = {}) {
   const home = path.join(tmp, `${name} home`), dir = path.join(home, "HomeDownloader"), bin = path.join(dir, "bin");
   fs.mkdirSync(bin, { recursive: true });
   if (tools) for (const f of ["yt-dlp.exe", "ffprobe.exe", "ffmpeg.exe", "deno.exe"]) fs.copyFileSync(exe, path.join(bin, f));
   /* The keys are where the two older programs keep them. */
   for (const k of Object.keys(KEYS)) { fs.mkdirSync(path.join(home, OLD[k]), { recursive: true }); if (noKey !== k) fs.writeFileSync(path.join(home, OLD[k], "token.txt"), `${KEYS[k]}\r\n`); }
   if (state !== null) fs.writeFileSync(path.join(dir, "state.json"), state);
+  if (oldLog !== null) fs.writeFileSync(path.join(home, OLD.aldershot, "fetcher.log"), `\ufeff${oldLog}`);
   const a = await site("aldershot", lists.aldershot ?? [], opts.aldershot), c = await site("canopticon", lists.canopticon ?? [], opts.canopticon), ps1 = path.join(dir, "agent.ps1");
   a.make = make;
   fs.writeFileSync(ps1, make(a.url));
@@ -150,7 +175,7 @@ async function run(name, exe, make, lists, { secs = 120, until, flags = {}, opts
   const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1, ...Object.entries(args).flatMap(([k, v]) => [`-${k}`, String(v)])], { env: { ...process.env, LOCALAPPDATA: home, FAKE_SITE: a.url }, stdio: ["ignore", "pipe", "pipe"] });
   let said = ""; child.stdout.on("data", (d) => (said += d)); child.stderr.on("data", (d) => (said += d));
   const lines = (f) => { const at = path.join(bin, f); return fs.existsSync(at) ? fs.readFileSync(at, "utf8").trim().split(/\r?\n/).filter(Boolean) : []; };
-  const x = { a, c, home, dir, exe, pid: child.pid, opened: () => lines("opened.txt").map((l) => ({ at: Number(l.split(" ")[0]), url: l.slice(l.indexOf(" ") + 1) })), asked: () => lines("asked.txt").map((l) => l.split("\u001f").slice(1)), state: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")); } catch { return null; } }, oldRuns: () => Object.fromEntries(Object.entries(OLD).map(([k, f]) => [k, ps(`@(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*${name} home*${f}\\agent.ps1*' -and $_.ProcessId -ne $PID }).Count`) === "1"])) };
+  const x = { a, c, home, dir, exe, pid: child.pid, opened: () => lines("opened.txt").map((l) => ({ at: Number(l.split(" ")[0]), url: l.slice(l.indexOf(" ") + 1) })), asked: () => lines("asked.txt").map((l) => l.split("\u001f").slice(1)), askedAt: () => lines("asked.txt").map((l) => ({ at: Number(l.split("\u001f")[0]), q: l.split("\u001f").slice(1) })), state: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")); } catch { return null; } }, oldRuns: () => Object.fromEntries(Object.entries(OLD).map(([k, f]) => [k, ps(`@(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*${name} home*${f}\\agent.ps1*' -and $_.ProcessId -ne $PID }).Count`) === "1"])) };
   const end = Date.now() + secs * 1000;
   while (Date.now() < end && !until(x)) { if (during) await during(x); await wait(200); }
   x.done = until(x); await wait(300);
@@ -164,6 +189,23 @@ async function run(name, exe, make, lists, { secs = 120, until, flags = {}, opts
 const id = (n) => n.toString(16).padStart(16, "0"), yt = (v) => `https://www.youtube.com/watch?v=${v}`, V = (n) => `VIDEO${String(n).padStart(6, "0")}`;
 const part = (n, v, from, to) => ({ id: id(n), url: yt(v), mode: "section", from, to }), all = (n, url, mode) => ({ id: id(n), url, mode }), st = (s, n) => s.jobs.find((j) => j.id === id(n)).state;
 const settled = (x) => [...x.a.jobs, ...x.c.jobs].every((j) => j.state === "done" || j.state === "failed"), gaps = (o) => o.slice(1).map((e, k) => e.at - o[k].at);
+/** What was asked of yt-dlp for captions: which video, which track, when. */
+const subsAsked = (x) => x.askedAt().filter((e) => e.q.includes("--sub-langs")).map((e) => ({ at: e.at, lang: e.q[e.q.indexOf("--sub-langs") + 1], own: e.q.includes("--write-subs") }));
+const works = (s) => s.saw.filter((e) => e.p === "/fetcher/work" && e.json), fails = (s) => s.saw.filter((e) => e.p.endsWith("/fail"));
+/** Captions refused on the first video, with clips, more captions and two who want the same ones behind it. */
+const CAPS = () => ({ aldershot: [all(1, yt("CAPS429XXXX"), "words"), part(2, "CAPS429XXXX", 1, 5), all(3, yt(V(3)), "words"), part(4, V(4), 1, 5), part(5, V(5), 1, 5), all(8, yt(V(8)), "words"), all(9, yt(V(8)), "words")] });
+const ROWS = () => ({ aldershot: [part(1, "ROWXXXXXXX1", 1, 5), part(2, "ROWXXXXXXX2", 1, 5)] });
+const BIG = () => ({ aldershot: [all(1, yt("BIGXXXXXXXX"), "video")] }), slowly = { rules: { down: 500, up: 100, paused: false } };
+/** As the older programs wrote it down, by this computer's own clock. */
+const stamp = (at) => { const d = new Date(at), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+function past() {
+  const now = Date.now(), caps = now - 3 * 3_600_000, page = now - 2 * 3_600_000;
+  return {
+    caps, page,
+    state: JSON.stringify({ pause_until: 0, asked: [], told: [{ at: caps + 400, hour: 1 }, { at: page + 400, hour: 1 }], last: "", heard: ["aldershot", "canopticon"], worked: [], off: false }),
+    oldLog: `${stamp(caps)} Looking up words: https://www.youtube.com/watch?v=K9JiaHPJLuk\r\n${stamp(caps)} Nothing for 2806887575c840d8: ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests\r\n${stamp(page)} Nothing for 71f926058aa7c91c: ERROR: [youtube] 1chiuko3lio: Sign in to confirm you\u2019re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication.\r\n`,
+  };
+}
 const BOTH = () => ({
   aldershot: [part(1, V(1), 1, 5), part(2, V(1), 40, 44), all(3, yt(V(1)), "words"), { ...all(4, yt(V(1)), "frames"), frames: 4 }, part(5, V(2), 7.5, 9), all(6, "ytsearch5:it is \"so\" & 100% ^ done", "search")],
   canopticon: [all(17, `https://youtu.be/${V(1)}?t=5`, "video"), part(18, V(2), 7.5, 12), all(19, "https://kick.com/some/videos/1", "audio"), { ...all(20, "https://kick.com/some/videos/1?x=1", "section"), from: 3, to: 6 }, all(21, "https://kick.com/some/videos", "list")],
@@ -175,9 +217,10 @@ const BOTH = () => ({
   const seen = (x) => JSON.stringify({ opened: x.opened(), a: x.a.jobs.map((j) => [j.id.slice(-2), j.state]), c: x.c.jobs.map((j) => [j.id.slice(-2), j.state]), files: [x.a.files, x.c.files] }).slice(0, 3000) + "\n" + x.log.slice(-5000);
 
   if (process.argv.includes("--broken")) {
+    let nth = 0;
     const one = async (name, from, into, lists, wrong, more = {}) => {
       const make = (s) => { const t = onePs1(s); if (!t.includes(from)) throw new Error(`${name}: not in the program any more: ${from}`); return t.replace(from, into); };
-      const x = await run(`b${fails.length}${name.length}`, exe, make, lists, { secs: 25, until: () => false, ...more });
+      const x = await run(`b${++nth}`, exe, make, lists, { secs: 25, until: () => false, ...more });
       ok(`without it: ${name}`, wrong(x), seen(x));
     };
     const two = () => ({ aldershot: [part(1, V(1), 1, 5)], canopticon: [part(17, V(1), 1, 9)] }), many = () => ({ aldershot: [1, 2, 3, 4].map((n) => part(n, V(n), 1, 5)) });
@@ -194,6 +237,21 @@ const BOTH = () => ({
     await one("a pause waits for the download", "      if ($script:Rules.paused) { $why = 'PAUSED'; break }", "", { aldershot: [part(1, "STUCKXXXXXX", 1, 5)] }, (x) => !x.a.saw.some((e) => e.p === "/fetcher/back"), { ...held(500, 100), flags: { StuckSecs: 60 }, during: async (y) => { if (y.asked().some((q) => q.includes("--download-sections"))) y.a.rules.paused = true; } });
     await one("a pause waits for the sending", "if ($script:Rules.paused) { $q.Abort(); throw 'PAUSED' }", "", big(), (x) => !x.a.saw.some((e) => e.p === "/fetcher/back"), { ...held(500, 20), during: async (y) => { if (y.a.saw.some((e) => e.p.endsWith("/begin"))) y.a.rules.paused = true; } });
     await one("a pause stops nothing new", "    if ($script:Rules.paused) { Start-Sleep -Seconds ([Math]::Min(20, $IdleSecs)); continue }", "", { aldershot: [part(1, V(1), 1, 5)] }, (x) => x.opened().length > 0, held(500, 100, true));
+    /* Decision 183: what is refused is refused at a step. */
+    const lessAt = (x) => subsAsked(x)[1]?.at ?? Infinity;
+    await one("captions refused stop the clips too", "  } else { Save-State; Rest-Now }", "  }; Rest-Now", CAPS(), (x) => (x.state()?.told ?? []).length > 0 || x.opened().filter((e) => /VIDEO00000[45]/.test(e.url)).length < 2, { flags: { HourSecs: 40 } });
+    await one("a video's page is opened for captions while they are resting", "(Is-Less $j.mode) -or ", "", CAPS(), (x) => x.opened().filter((e) => e.url.includes("CAPS429") && e.at < lessAt(x) + 20_000).length > 1, { flags: { HourSecs: 40 }, opts: { aldershot: { deaf: true } } });
+    await one("every English track is asked for", "Select-Object -First 2", "Select-Object -First 9", CAPS(), (x) => subsAsked(x).some((q) => q.lang === "en-US"), { flags: { HourSecs: 40 }, secs: 12 });
+    await one("a translation is asked for", " -and $_['url'] -notmatch '[?&]tlang='", "", { aldershot: [all(5, yt("NOWORDSXXXX"), "words")] }, (x) => subsAsked(x).length > 0, { secs: 12 });
+    await one("captions are asked for once for each who wants them", "try { Do-Words $words $load $base } catch {", "try { foreach ($w1 in $words) { Do-Words @($w1) $load $base } } catch {", { aldershot: [all(8, yt(V(8)), "words"), all(9, yt(V(8)), "words")] }, (x) => subsAsked(x).length > 1, { secs: 12 });
+    await one("one refusal rests as long as many in a row", "@(0.5, 1, 2, 4)[[Math]::Min(3, $script:State.row)]", "@(0.5, 1, 2, 4)[0]", ROWS(), (x) => { const o = x.opened(); return o.length < 3 || o[2].at - o[1].at < 39_000; }, { flags: { HourSecs: 40 }, secs: 75, until: (x) => x.opened().length >= 3 });
+    await one("a file whose sending was cut off is thrown away", "if ($x -is [IO.IOException] -or $x -is [Net.Sockets.SocketException]) {", "if ($false) {", BIG(), (x) => fails(x.a).length > 0 || st(x.a, 1) !== "done", { secs: 25, opts: { aldershot: { ...slowly, drops: 1 } }, until: (x) => fails(x.a).length > 0 });
+    await one("a file a site won't take is sent again and again", "    if ($tries -gt 0 -and (", "    if ($false -and (", BIG(), (x) => x.a.saw.filter((e) => e.p.endsWith("/begin")).length > 5, { secs: 30, flags: { HourSecs: 120 }, during: async (y) => { y.a.noTake = true; } });
+    const was = past();
+    await one("rests that were only for captions stay on the record", "if ($near.Count -gt 0 -and $page.Count -lt 1) {", "if ($false) {", {}, (x) => (x.state()?.told ?? []).length !== 1, { secs: 12, state: was.state, oldLog: was.oldLog });
+    await one("the log fills with what ffmpeg says as it goes", "if ($l -and $l -notmatch $Chatter) { Log $l }", "if ($l) { Log $l }", { aldershot: [part(1, V(1), 1, 5)] }, (x) => /frame=/.test(x.log), { secs: 12 });
+    await one("the log has the connection's own address in it", "    $m = $m -replace 'https?://\\S*googlevideo\\S*', '(the video)'", "", { aldershot: [part(1, V(1), 1, 5)] }, (x) => /203\.0\.113\.9/.test(x.log), { secs: 12 });
+    await one("what was refused is never said", ` + ',"trouble":{' + (Trouble-Json) + ',"ytdlp":' + (Text-Json $script:Yt) + '}'`, "", { aldershot: [part(1, "REFUSEDXXXX", 1, 5)] }, (x) => !works(x.a).some((e) => e.json.trouble?.refused?.length), { secs: 12, flags: { HourSecs: 40 } });
     await one("a rest it was told of is forgotten", "$script:State.pause = [long]$p.pause_until }", "$null = 1 }", { aldershot: [part(1, V(1), 1, 5)] }, (x) => x.opened().length > 0, { flags: { HourSecs: 60 }, opts: { aldershot: { pace: { pause_until: Date.now() + 200_000, asked: [], told: [] } } } });
   } else {
     /* 1. Both sites, everything there is, and the two older programs. */
@@ -231,22 +289,60 @@ const BOTH = () => ({
     /* 4. The pace: an hour is forty seconds, so at 20 an hour one each two seconds. */
     const p = await run("pace", exe, onePs1, { aldershot: [part(1, V(1), 1, 5), part(2, V(2), 1, 5), part(3, "ONCEXXXXXXX", 1, 5), part(4, V(4), 1, 5), part(5, V(5), 1, 5)], canopticon: [17, 18, 19].map((n) => ({ ...all(n, `https://kick.com/k/videos/${n}`, "section"), from: 1, to: 2 })) }, { secs: 110, flags: { HourSecs: 40 }, until: settled }), o = p.opened(), t = o.filter((e) => tube(e.url)), no = t.findIndex((e) => e.url.includes("ONCE")), before = t.slice(0, no + 1), after = t.slice(no + 1);
     ok("YouTube is never asked twice close together", gaps(before).every((g) => g >= 1950), JSON.stringify(gaps(before)));
-    ok("refused, it leaves YouTube alone for an hour", after.length === 3 && after[0].at - t[no].at >= 39_000, JSON.stringify(t));
+    ok("refused once, it leaves YouTube alone for half an hour and not longer", after.length === 3 && after[0].at - t[no].at >= 19_500 && after[0].at - t[no].at < 35_000, JSON.stringify(t));
+    ok("the one that was refused lets the others go first", after.length === 3 && after[2].url.includes("ONCE"), JSON.stringify(after));
+    const said = works(p.a).map((e) => e.json.trouble?.refused ?? []).find((r) => r.length) ?? [];
+    ok("the site is told the step, the exact words and what had just come through", said.length === 1 && said[0].step === "page" && /^\[youtube\] x: Sign in to confirm you.re not a bot\.$/.test(said[0].says) && said[0].after === "video" && said[0].after_at > 0 && said[0].video === "ONCEXXXXXXX", JSON.stringify(said));
+    ok("and so is its log", /YouTube refused at opening a video's page: \[youtube\] x: Sign in to confirm you.re not a bot\. The last thing it gave was getting a video, [\d.]+ minutes before/.test(p.log), p.log.slice(-3000));
+    ok("which yt-dlp it has is said too", works(p.a).some((e) => e.json.trouble?.ytdlp === "2026.12.12"));
+    ok("the log has no running commentary in it, and no address of the connection's own", !/frame=|Stream #|203\.0\.113\.9|googlevideo/.test(p.log) && /\[tls @ 000001\] Unable to read from socket \(the video\)/.test(p.log), p.log.slice(-3000));
     ok("and comes back with one, then the whole gap of a slower pace", gaps(after).every((g) => g >= 3250), JSON.stringify(gaps(after)));
     ok("what isn't on YouTube isn't held up by it", [17, 18, 19].every((n) => st(p.c, n) === "done"), seen(p));
     ok("the refused one is asked for again and comes, with no try used", st(p.a, 3) === "done" && p.a.jobs.every((j) => j.tries === 0), seen(p));
     ok("both sites are told the pace", [p.a, p.c].every((s) => s.pace?.told?.length === 1 && s.pace.told[0].hour >= 1), JSON.stringify([p.a.pace, p.c.pace]));
+
+    /* 4b. Its captions are refused, and nothing else is (decision 183). An hour is forty seconds. */
+    const k = await run("caps", exe, onePs1, CAPS(), { secs: 110, flags: { HourSecs: 40 }, opts: { aldershot: { deaf: true } }, until: settled }), subs = subsAsked(k), refusedAt = subs[1]?.at ?? 0, resumed = subs[2]?.at ?? 0, ko = k.opened();
+    ok("everything asked for came, with no try used", k.done && k.a.jobs.every((j) => j.state === "done" && j.tries === 0), seen(k));
+    ok("refused one track, it asks for the video's other one, and then for no more", subs.length >= 2 && subs[0].lang === "en-orig" && subs[1].lang === "en" && subs[1].at - subs[0].at < 5000 && !subs.some((q) => q.lang === "en-US" || q.lang.includes(",")), JSON.stringify(subs));
+    ok("captions refused rest only captions: the clips behind them come within seconds", [4, 5].every((n) => ko.some((e) => e.url.includes(V(n)) && e.at > refusedAt && e.at < refusedAt + 12_000)) && (k.state()?.told ?? []).length === 0 && !k.state()?.pause_until, JSON.stringify([refusedAt, ko, k.state()]));
+    ok("no captions are asked for until their hour is up, and then they are", resumed - refusedAt >= 39_000 && resumed - refusedAt < 60_000 && !ko.some((e) => /VIDEO00000[38]/.test(e.url) && e.at < refusedAt + 39_000) && ko.filter((e) => e.url.includes("CAPS429")).length === 2, JSON.stringify([refusedAt, subs, ko]));
+    ok("the site is told captions are waiting, and why", works(k.a).some((e) => (e.json.not ?? []).includes("words") && e.json.trouble?.less?.words > e.at && e.json.trouble.refused?.[0]?.step === "words" && /HTTP Error 429: Too Many Requests$/.test(e.json.trouble.refused[0].says)) && works(k.a).at(-1).json.not.length === 0, JSON.stringify(works(k.a).slice(-3).map((e) => e.json)));
+    ok("and the log says captions, and that the clips carry on", /YouTube refused at getting captions: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests\. The last thing it gave was getting a video/.test(k.log) && /Only that waits, for [\d.]+ minutes\. The clips carry on/.test(k.log) && !/asked for a rest/.test(k.log), k.log.slice(-3000));
+    ok("two who want one video's captions are one request", subs.length === 5 && [8, 9].every((n) => k.a.saw.some((e) => e.p === `/fetcher/look/${id(n)}` && Array.isArray(e.json?.events))), JSON.stringify(subs));
+
+    /* 4c. Refused twice in a row. */
+    const rw = await run("row", exe, onePs1, ROWS(), { secs: 120, flags: { HourSecs: 40 }, until: settled }), ro = rw.opened();
+    ok("refused again at the next one, the second rest is twice the first; and what was refused goes last", rw.done && ro.length === 4 && ro[1].url.includes("ROWXXXXXXX2") && ro[1].at - ro[0].at >= 19_500 && ro[1].at - ro[0].at < 35_000 && ro[2].at - ro[1].at >= 39_000, JSON.stringify(ro));
+    ok("and once one comes through, the next refusal is the first again", rw.state()?.row === 0 && rw.state().told.length === 2, JSON.stringify(rw.state()));
+
+    /* 4d. The connection is cut while a file is being sent. */
+    const cut = await run("cut", exe, onePs1, BIG(), { secs: 60, opts: { aldershot: { ...slowly, drops: 1 } }, until: settled });
+    ok("cut off while it was being sent, the part is sent again: the video isn't opened twice and nothing is said to have failed", cut.done && st(cut.a, 1) === "done" && cut.opened().length === 1 && fails(cut.a).length === 0 && cut.a.files[id(1)]?.length > 400_000 && cut.a.drops === 0, seen(cut));
+
+    /* 4e. A site that answers and won't take a file. Five minutes is ten seconds. */
+    let refusing = 0;
+    const hold = await run("hold", exe, onePs1, BIG(), { secs: 90, flags: { HourSecs: 120 }, until: settled, during: async (y) => { if (!refusing) { refusing = Date.now(); y.a.noTake = true; } if (Date.now() - refusing > 28_000) y.a.noTake = false; } }), begins = hold.a.saw.filter((e) => e.p.endsWith("/begin"));
+    ok("a file a site won't take is kept, tried again less and less often, and sent when it will", hold.done && hold.opened().length === 1 && begins.filter((e) => e.at < refusing + 28_000).length <= 4 && hold.a.files[id(1)]?.length > 400_000, JSON.stringify(begins.map((e) => e.at - refusing)) + seen(hold));
+
+    /* 4f. Rests written down before the step was known, and the older programs' own logs. */
+    const was = past(), pr = await run("past", exe, onePs1, {}, { secs: 40, state: was.state, oldLog: was.oldLog, until: (y) => y.state()?.sorted === true && works(y.a).some((e) => e.json.trouble?.refused?.length === 2) && y.c.pace?.told?.length === 1 }), ps2 = pr.state();
+    ok("a rest that was only for captions is taken off the record, and one for a page stays", pr.done && ps2.told.length === 1 && ps2.told[0].at === was.page + 400, JSON.stringify(ps2) + pr.log);
+    ok("and each is kept as what it was, in its words", pr.done && ps2.refused.map((r) => r.step).join() === "words,page" && /HTTP Error 429/.test(ps2.refused[0].says) && /^\[youtube\] 1chiuko3lio: Sign in to confirm you.re not a bot\. This helps protect our community\.$/.test(ps2.refused[1].says), JSON.stringify(ps2));
+    ok("both sites hear the record as it is now", [pr.a, pr.c].every((s2) => s2.pace?.told?.length === 1), JSON.stringify([pr.a.pace, pr.c.pace]));
 
     /* 5. Notes lost, and a rest still on. */
     const until = Date.now() + 25_000, b = await run("notes", exe, onePs1, { aldershot: [part(1, V(1), 1, 5)] }, { secs: 70, state: '{"pause_until": 12, "ask', flags: { HourSecs: 30 }, opts: { canopticon: { pace: { pause_until: until, asked: [], told: [{ at: until - 30_000, hour: 9 }] } } }, until: settled });
     ok("with its notes broken it goes by what a site last heard, and keeps to the rest", b.done && b.opened()[0].at >= until - 100, JSON.stringify([until, b.opened()]) + b.log);
 
     /* 6. What goes wrong with one is its own. */
-    const w = await run("wrong", exe, onePs1, { aldershot: [part(1, "STUCKXXXXXX", 1, 5), part(2, V(2), 1, 5), part(3, V(2), 20.5, 24), part(4, V(2), 30, 34), all(5, yt("NOWORDSXXXX"), "words")], canopticon: [all(17, yt("LIVEXXXXXXX"), "video")] }, { secs: 90, until: settled }), why = (s, n) => s.saw.find((e) => e.p.endsWith(`${id(n)}/fail`))?.json?.error ?? "";
+    const w = await run("wrong", exe, onePs1, { aldershot: [part(1, "STUCKXXXXXX", 1, 5), part(2, V(2), 1, 5), part(3, V(2), 20.5, 24), part(4, V(2), 30, 34), all(5, yt("NOWORDSXXXX"), "words"), all(6, yt("CAPSTWOXXXX"), "words"), all(7, yt("OWNWORDSXXX"), "words")], canopticon: [all(17, yt("LIVEXXXXXXX"), "video")] }, { secs: 90, until: settled }), why = (s, n) => s.saw.find((e) => e.p.endsWith(`${id(n)}/fail`))?.json?.error ?? "";
     ok("a frozen one is stopped and says why, and the next is begun", /got stuck/.test(why(w.a, 1)) && st(w.a, 2) === "done", seen(w));
     ok("a part that fails and one with nothing in it are said to have failed, and the other is kept", /code 8/.test(why(w.a, 3)) && /no file that plays/.test(why(w.a, 4)), why(w.a, 3) + why(w.a, 4));
     ok("one that is still going out says so, as Canopticon reads it", /!is_live/.test(why(w.c, 17)), why(w.c, 17));
+    const ws = subsAsked(w);
     ok("one with no captions says that", why(w.a, 5) === "NO WORDS", why(w.a, 5));
+    ok("a translation by YouTube is never asked for, and somebody's own captions come before what YouTube heard", ws.length === 3 && ws.filter((q) => q.own).map((q) => q.lang).join() === "en" && ws.filter((q) => !q.own).map((q) => q.lang).join() === "en-orig,en" && st(w.a, 6) === "done" && st(w.a, 7) === "done" && !w.state()?.less?.words, JSON.stringify(ws) + seen(w));
 
     /* 7. Asleep, with a video open; and asleep while opening one. */
     let nod = 0;

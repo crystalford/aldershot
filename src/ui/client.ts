@@ -7046,7 +7046,7 @@ const showComputer = (pc) => {
     r.append(el("span", "", x.what), el("span", "", x.of && !bad ? x.says + ", for " + x.of : x.says));
     return r;
   };
-  const out = [el("div", "pc-line", pc.line), el("div", "pc-net", pc.net.says)];
+  const out = [el("div", "pc-line", pc.line), ...pc.less.map((l) => el("div", "pc-net", l)), el("div", "pc-net", pc.net.says)];
   /* Held back or let go from here, as in Settings. */
   const stop = document.createElement("form"), press = el("button", "pc-stop", pc.net.paused ? "Carry on" : "Pause the downloader"), more = el("a", "pc-more", "How fast it may go");
   stop.method = "post"; stop.action = "/settings/computer"; stop.setAttribute("data-computer", "");

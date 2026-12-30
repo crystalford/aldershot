@@ -15,6 +15,8 @@
  * which leaves the pace to the site, it also still decides.
  */
 
+import { stoppedBy, troubleIn } from "./home-trouble.ts";
+
 /** The most in any hour, look-ups counted, a step slower each time. */
 export const PACES = [20, 12, 8, 4];
 /** This long without YouTube asking for a rest, and it goes a step faster. */
@@ -26,9 +28,9 @@ const HOUR = 3_600_000, DAY = 86_400_000, KEPT = 20;
 /** YouTube asked for a rest: when, and how many it had been asked for in the hour before. */
 export interface Told { at: number; hour: number }
 /** What the program's row says. */
-export interface PaceRow { pause_until?: number | null; asked?: string | null; told?: string | null }
+export interface PaceRow { pause_until?: number | null; asked?: string | null; told?: string | null; /** What it was refused, and where (src/home-trouble.ts). */ trouble?: string | null }
 /** Why nothing is being asked of YouTube, until when, and how many an hour it takes after. "pace" is only the time between two. */
-export interface Rest { until: number; why: "asked" | "enough" | "pace"; most: number }
+export interface Rest { until: number; why: "asked" | "enough" | "pace"; most: number; /** What YouTube refused and its words, when that is why. */ said?: string | null }
 
 const list = <T>(s: string | null | undefined): T[] => { try { const v = JSON.parse(s || "[]") as unknown; return Array.isArray(v) ? (v as T[]) : []; } catch { return []; } };
 const askedLately = (row: PaceRow | null | undefined, now: number): number[] => list<number>(row?.asked).filter((t) => typeof t === "number" && t > now - HOUR && t <= now);
@@ -56,7 +58,7 @@ export function readPace(v: unknown): { pause_until: number; asked: number[]; to
 
 export function restOf(row: PaceRow | null | undefined, now = Date.now()): Rest | null {
   const { most, used } = paceNow(row, now);
-  if (row?.pause_until && row.pause_until > now) return { until: row.pause_until, why: "asked", most };
+  if (row?.pause_until && row.pause_until > now) return { until: row.pause_until, why: "asked", most, said: stoppedBy(troubleIn(row.trouble), now) };
   const lately = askedLately(row, now);
   if (used >= most) return { until: lately[used - most] + HOUR, why: "enough", most };
   const last = lately[used - 1], until = used ? last + betweenS(most) * 1000 : 0;
@@ -68,7 +70,7 @@ export const restShown = (row: PaceRow | null | undefined, now = Date.now()): Re
 /** The seconds the next ones wait their turn, beside the `each` it takes to fetch one: a breath, or what is left of the gap from the start of one to the start of the next. */
 export const waitsS = (at: { most: number }, n: number, turnS: number, each: number): number => n * Math.max(turnS, betweenS(at.most) - each);
 
-const rowOf = (db: D1Database, userId: string): Promise<PaceRow | null> => db.prepare("SELECT pause_until, asked, told FROM home_fetchers WHERE user_id = ?").bind(userId).first<PaceRow>();
+const rowOf = (db: D1Database, userId: string): Promise<PaceRow | null> => db.prepare("SELECT pause_until, asked, told, trouble FROM home_fetchers WHERE user_id = ?").bind(userId).first<PaceRow>();
 export const resting = async (db: D1Database, userId: string, now = Date.now()): Promise<Rest | null> => restOf(await rowOf(db, userId), now);
 
 /** One more thing asked of YouTube, counted for an hour. */
@@ -90,7 +92,9 @@ const times = (n: number): string => (n === 1 ? "once" : n === 2 ? "twice" : `${
 export const restSays = (rest: Rest, now = Date.now()): string => {
   const m = Math.max(1, Math.round((rest.until - now) / 60_000)), about = m === 1 ? "a minute" : m > 90 ? `${Math.round(m / 60)} hours` : `${m} minutes`;
   return rest.why === "asked"
-    ? `YouTube asked your computer to slow down, so it’s waiting. It carries on by itself in about ${about}, at up to ${rest.most} videos an hour.`
+    ? rest.said
+      ? `${rest.said} Your computer is waiting, and tries again by itself in about ${about}, at up to ${rest.most} videos an hour.`
+      : `YouTube asked your computer to slow down, so it’s waiting. It carries on by itself in about ${about}, at up to ${rest.most} videos an hour.`
     : `Your computer has asked YouTube for ${rest.most} videos in the last hour, which is as many as it will, so it’s waiting. It carries on by itself in about ${about}.`;
 };
 /** For Settings: how fast it goes, and what YouTube has had to say about that. */

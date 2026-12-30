@@ -667,6 +667,8 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* WHAT YOUTUBE REFUSED (decision 183; the owner, 30 Dec: "Write the exact error and the step in downloader.log and on the downloader's page. Right now it only says YouTube asked for a rest"). */
+  ["What YouTube refused", "Under Your computer in Settings, the owner's alone: what opens the list of refusals, each with its step and YouTube's own words."],
   /* TRYING A PAYMENT BEFORE ANYBODY ELSE IS OFFERED ONE (decision 182). The owner's own Settings, and only where Stripe's key is in. */
   ["Try a payment", "Its heading."],
   ["Only you see this, and nobody else can pay yet. It is a real payment on a real card, through the page a customer would see. Refund it in Stripe afterwards, and the refund shows here too.", "What it is, before the press that takes money."],

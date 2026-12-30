@@ -32,8 +32,8 @@ import { paceIn, type PaceRow, type Told } from "./home-pace.ts";
 import { HUNT } from "./film-hunt.ts";
 import { partOf } from "./see-video.ts";
 
-/** The program's version: it fetches a newer one itself. */
-export const ONE_VERSION = "2";
+/** The program's version: it fetches a newer one itself. 3: what is refused is known by its step (decision 183). */
+export const ONE_VERSION = "3";
 
 /**
  * HOW FAST IT MAY GO, IN THOUSANDS OF BYTES A SECOND, EACH WAY (decision 179;
@@ -102,7 +102,7 @@ const DUE = "status = 'queued' AND (not_before IS NULL OR not_before <= ?2) AND 
 const FREE = "claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL, taken_by = NULL";
 
 /** What is waiting, and the pace this site last heard. Nothing is claimed by asking. */
-export async function workFor(db: D1Database, userId: string, ask: { program: string; started: boolean; youtube: boolean; pace: OnePace | null; off?: boolean }, now = Date.now()): Promise<{ jobs: OneJob[]; pace: OnePace | null }> {
+export async function workFor(db: D1Database, userId: string, ask: { program: string; started: boolean; youtube: boolean; pace: OnePace | null; off?: boolean; not?: ReadonlyArray<"words" | "frames"> }, now = Date.now()): Promise<{ jobs: OneJob[]; pace: OnePace | null }> {
   const had = await db.prepare("SELECT pause_until, asked, told FROM home_fetchers WHERE user_id = ?").bind(userId).first<PaceRow>();
   await db.batch([
     db.prepare("UPDATE home_fetchers SET seen_at = ?1, one_seen_at = ?1, version = ?2, one_alone = ?3 WHERE user_id = ?4").bind(now, `${ONE}-${ask.program}`.slice(0, 20), ask.off ? 1 : 0, userId),
@@ -114,7 +114,7 @@ export async function workFor(db: D1Database, userId: string, ask: { program: st
   ]);
   const [looks, jobs] = await db.batch([
     /* Every look is at YouTube: with that resting there are none. */
-    db.prepare(`SELECT * FROM home_looks WHERE user_id = ?1 AND ?3 AND status = 'queued' AND (not_before IS NULL OR not_before <= ?2) ORDER BY hunt_id LIKE 'said:%', created_at, rowid LIMIT ${SHOWN}`).bind(userId, now, ask.youtube ? 1 : 0),
+    db.prepare(`SELECT * FROM home_looks WHERE user_id = ?1 AND ?3 AND status = 'queued' AND kind NOT IN (SELECT value FROM json_each(?4)) AND (not_before IS NULL OR not_before <= ?2) ORDER BY hunt_id LIKE 'said:%', created_at, rowid LIMIT ${SHOWN}`).bind(userId, now, ask.youtube ? 1 : 0, JSON.stringify(ask.not ?? [])),
     db.prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ?1 AND ${DUE} AND (?3 OR NOT ${ON_YOUTUBE}) ORDER BY section LIKE 'rhythm-%' DESC, tries, created_at, rowid LIMIT ${SHOWN}`).bind(userId, now, ask.youtube ? 1 : 0),
   ]);
   const seen = (looks.results ?? []) as unknown as Look[], first = seen.filter((l) => !l.hunt_id.startsWith("said:")), pile = seen.filter((l) => l.hunt_id.startsWith("said:"));
@@ -127,7 +127,7 @@ export async function workFor(db: D1Database, userId: string, ask: { program: st
  * id with whatever else is due of the same video, or a video the other site
  * wants, by its address. Usually nothing is wanted of that one here.
  */
-export async function claimFor(db: D1Database, userId: string, ask: { id?: string; url?: string }, now = Date.now()): Promise<OneJob[]> {
+export async function claimFor(db: D1Database, userId: string, ask: { id?: string; url?: string; not?: ReadonlyArray<"words" | "frames"> }, now = Date.now()): Promise<OneJob[]> {
   let url = ask.url ?? null, own: Look | null = null;
   if (ask.id) {
     own = await db.prepare("SELECT * FROM home_looks WHERE id = ? AND user_id = ? AND status = 'queued'").bind(ask.id, userId).first<Look>();
@@ -136,7 +136,7 @@ export async function claimFor(db: D1Database, userId: string, ask: { id?: strin
   }
   const video = own ? (own.kind === "search" ? null : own.kind === "frames" ? partOf(own.ask).video : own.ask) : url ? youtubeId(url) : null;
   const looks = own?.kind === "search" ? [own] : video
-    ? ((await db.prepare("SELECT * FROM home_looks WHERE user_id = ?1 AND status = 'queued' AND kind != 'search' AND (not_before IS NULL OR not_before <= ?2 OR id = ?4) AND (ask = ?3 OR substr(ask, 1, 12) = ?3 || ' ') ORDER BY created_at, rowid LIMIT 20").bind(userId, now, video, ask.id ?? "").all<Look>()).results ?? [])
+    ? ((await db.prepare("SELECT * FROM home_looks WHERE user_id = ?1 AND status = 'queued' AND kind != 'search' AND kind NOT IN (SELECT value FROM json_each(?5)) AND (not_before IS NULL OR not_before <= ?2 OR id = ?4) AND (ask = ?3 OR substr(ask, 1, 12) = ?3 || ' ') ORDER BY created_at, rowid LIMIT 20").bind(userId, now, video, ask.id ?? "", JSON.stringify(ask.not ?? [])).all<Look>()).results ?? [])
     : [];
   const jobs = own?.kind === "search" ? [] : ((await db.prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ?1 AND ${DUE} AND ${video ? "instr(url, ?3) > 0" : "url = ?3"} ORDER BY id = ?4 DESC, from_s, to_s DESC, created_at, rowid`).bind(userId, now, video ?? url, ask.id ?? "").all<FetchJob>()).results ?? []).filter((j) => !video || youtubeId(j.url) === video);
   /* Two that start at the same second wait for each other: a stretch is known by where it starts, and the second may not be needed once the first is in (src/home-arriving.ts, tidyList). */
