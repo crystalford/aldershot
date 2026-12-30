@@ -51,11 +51,19 @@ export function filmParts(shots: ReadonlyArray<{ section: string; sceneTitle: st
   return out;
 }
 
+/** The start of a shot, to be seen and not heard. */
+const PEEK_S = 0.5;
+function peekAt(c: FilmCut): FilmCut {
+  const { cross: _c, voiceKey: _v, dissolve: _d, ...seen } = c;
+  return { ...seen, end_s: r3(c.start_s + Math.min(PEEK_S, c.end_s - c.start_s)), ...(c.clip ? { clip: { ...c.clip, sound: false } } : {}), peek: true };
+}
 /** The film's plan from one cut up to another, as a film of its own: everything in it counted from where it starts. */
 export function planOf(p: FilmRenderPlan, from: number, till: number): FilmRenderPlan {
   const len = (a: number, b: number): number => p.cuts.slice(a, b).reduce((n, c) => n + (c.end_s - c.start_s), 0), s0 = len(0, from), secs = r3(len(from, till)), s1 = s0 + secs, all = from === 0 && till === p.cuts.length;
   const inside = (t: number): boolean => t >= s0 - 0.0005 && t < s1 - 0.0005, spans = (xs: Array<[number, number]>): Array<[number, number]> => xs.flatMap(([a, b]): Array<[number, number]> => { const x = Math.max(a, s0), y = Math.min(b, s1); return y - x > 0.0005 ? [[r3(x - s0), r3(y - s0)]] : []; });
-  const cuts = p.cuts.slice(from, till), keys = new Set(cuts.flatMap((c) => (c.scene ? [c.scene.key] : [])));
+  /* Gone out of through an eye, the last one needs the start of what comes after it, which is in another part: half a second of it goes along to be looked at, and the encoder lets it go before anything is joined. */
+  const last = p.cuts[till - 1], after = last?.cross?.next && till < p.cuts.length ? p.cuts[till] : null;
+  const cuts = [...p.cuts.slice(from, till), ...(after ? [peekAt(after)] : [])], keys = new Set(cuts.flatMap((c) => (c.scene ? [c.scene.key] : [])));
   const scenes = Object.fromEntries(Object.entries(p.scenes ?? {}).filter(([k]) => keys.has(k)).map(([k, s]) => [k, s.clips ? { ...s, clips: Object.fromEntries(Object.entries(s.clips).map(([line, c]) => [line, { ...c, cut: c.cut - from }])) } : s]));
   const captions = (p.captions ?? []).filter((c) => inside(c.start_ms / 1000)).map((c) => ({ ...c, start_ms: Math.round(c.start_ms - s0 * 1000), end_ms: Math.round(c.end_ms - s0 * 1000) }));
   const carries = (p.carries ?? []).filter((c) => inside(c.at)).map((c) => { const key = c.key ?? p.cuts[c.cut]?.clipKey; return { ...c, at: r3(c.at - s0), cut: c.cut - from, ...(key && !(c.cut >= from && c.cut < till) ? { key } : {}) }; });

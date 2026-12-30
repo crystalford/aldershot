@@ -51,6 +51,7 @@ import { shotCues } from "./film-captions.ts";
 import { isLong, lookIn, madeIt, startMaking, type LongAsk, type Making, type MakingWho, type PartAsk } from "./film-long.ts";
 import { filmParts, pictureAt } from "./film-parts.ts";
 import { PICKED } from "./film-cutout.ts";
+import { crossFrames, type CrossFrame } from "./film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
@@ -322,6 +323,10 @@ export interface FilmCut {
    */
   /** Its picture runs back at its end, from one second of its file to another (src/film-player.ts, runBack). */
   rewind?: { at: number; from: number; to: number };
+  /** The frames of it that go across a cut, each moved as the page moves it (src/film-cross.ts, container/crosses.py); and whether the start of the next part is behind them. */
+  cross?: { frames: Array<CrossFrame & { n: number }>; next?: true };
+  /** Not in what is made: the start of the shot after the last one, which is seen inside its eye (src/film-parts.ts, planOf). */
+  peek?: true;
   /** Its first frames play over before it goes on (src/film-stutter.ts): how many, and how many times. */
   stutter?: { frames: number; plays: number };
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
@@ -499,6 +504,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.hold ? { hold: true as const } : {}), ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.rewind && clipKey ? { rewind: s.rewind } : {}),
+      ...(s.leave || s.enter ? { cross: { frames: crossFrames(s.dur, s.leave, s.enter), ...(s.leave?.as === "eye" ? { next: true as const } : {}) } } : {}),
       ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
       ...(s.count || s.notes?.some((n) => !n.behind) ? { notes: [...(s.notes ?? []).filter((n) => !n.behind), ...(s.count ?? [])].map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),

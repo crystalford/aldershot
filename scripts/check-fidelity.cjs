@@ -3990,6 +3990,22 @@ const SIGNED_OFF = new Map([
     "The link from a find to the moment in its source, before the time. The " +
       "canvas has the link (\"stays linked where it came from\") and no words on it.",
   ],
+  [
+    "The way into this shot",
+    "A whip pan or going in through an eye, on the shot's page (decision 162). The prototype has no moves between shots.",
+  ],
+  [
+    "The picture itself moves from the shot before to this one. For one change of place, or into somebody's head.",
+    "The same part, saying what it is for.",
+  ],
+  [
+    "Whip across to it",
+    "The press for the whip pan (decision 162).",
+  ],
+  [
+    "Go in through their eye",
+    "The press for going in through an eye (decision 162).",
+  ],
 ]);
 
 const SHORT = 24;

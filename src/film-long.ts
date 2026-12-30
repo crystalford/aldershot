@@ -231,7 +231,7 @@ export async function runFilmPart(env: Env, m: PartAsk, now = Date.now): Promise
     const file = await env.MEDIA.get(`${key}.json`);
     if (!file) return void (await again("what it was to be made from isn't there any more"));
     const text = await file.text(), told = JSON.parse(text) as PartPlan;
-    cuts = told.cuts.length; hear = Boolean(told.hear);
+    cuts = told.cuts.filter((c) => !c.peek).length; hear = Boolean(told.hear);
     if (!m.encodeId) {
       const by = new Map<string, string>();
       for (const p of picturesIn(text)) { const uri = await pictureUri(env, p); if (!uri) return void (await again("one of its pictures couldn’t be read")); by.set(p, uri); }

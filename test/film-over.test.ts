@@ -144,7 +144,7 @@ test("a clip listened to before the words' own times were kept is listened to ag
 
 test("the shot's page puts each on and takes it off, says why it can't, and the script has it either way", async () => {
   const f = await film("\n\nHe did."), was = `${(await f.now()).film.sections[0].id}:0`, here = async () => { const [section, i] = (await whereNow(f.db, f.id, was))!.split(":"); return { section, i: Number(i) }; }, at = await here(), press = async (does: string, text = "", on = "", k = 0) => changeOver(f.db, { id: f.id, title: "Votes" }, (await getFilmPlan(f.db, f.id))!, await here(), { does, text, on, k }), script = async () => filmScript(await f.now());
-  assert.deepEqual(overAt(await f.now(), at), { over: {}, said: true, clip: true, heard: { linger: false } });
+  assert.deepEqual(overAt(await f.now(), at), { over: {}, first: true, said: true, clip: true, heard: { linger: false } });
   assert.equal(await press("words", "He missed eleven.", "never"), null);
   assert.equal(await press("words", "Twice.", "banana"), "words");
   assert.equal(await press("words", "x".repeat(200)), "long");
