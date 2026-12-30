@@ -19,6 +19,7 @@
  * there"): it's there; the place says it isn't; or it couldn't be reached.
  */
 
+import { ownFootage } from "./home-fetch.ts";
 import { fmt } from "./rules.ts";
 
 export interface LinkCheck {
@@ -133,6 +134,8 @@ async function upTo(r: Response, n: number): Promise<string> {
  * which says so, rather than a failure that loses the paste.
  */
 export async function checkLink(url: string, atS: number | null, f: Fetch = fetch, ms = CHECK_MS): Promise<LinkCheck> {
+  /* A page of their own Footage is signed in to, so a check of it from here would find a sign-in page. */
+  if (ownFootage(url)) return { state: "there", where: "your Footage", title: null, who: null, lengthS: null, atS, inside: null, licence: null, says: "A video of yours, on Footage." };
   let u: URL;
   try {
     u = new URL(url);

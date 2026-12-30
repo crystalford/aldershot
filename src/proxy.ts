@@ -23,6 +23,7 @@
  * a 4K render still comes off the master. The proxy is for looking at.
  */
 
+import { presignSource } from "./connections.ts";
 import type { Env } from "./env.ts";
 import { countJobsFor, createJob, latestJobFor } from "./jobs.ts";
 import { dispatch } from "./queue.ts";
@@ -79,6 +80,8 @@ export async function makeProxy(
   env: Env,
   sourceKey: string,
   onProgress?: (label: string) => void,
+  /** Where it is, for one that lives in the person's own archive (src/connections.ts): our storage has never had it. */
+  from: string | null = null,
 ): Promise<ProxyResult> {
   const key = proxyKeyFor(sourceKey);
 
@@ -96,6 +99,7 @@ export async function makeProxy(
   if (!container) throw new Error("the encoder isn't running");
 
   const url =
+    from ??
     (await presignGet(env, sourceKey, 7200)) ??
     (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${sourceKey}` : null);
   if (!url) throw new Error("couldn't give the encoder a way to read the file");
@@ -199,12 +203,21 @@ export async function makeProxy(
  */
 export async function attachProxy(
   env: Env,
-  source: { id: string; r2_key: string },
+  source: { id: string; r2_key: string; user_id?: string; connection_id?: string | null },
   onProgress?: (label: string) => void,
 ): Promise<{ ok: boolean; cpuMs: number; bytes: number }> {
   const t0 = Date.now();
   try {
-    const made = await makeProxy(env, source.r2_key, onProgress);
+    /*
+     * IN THEIR OWN ARCHIVE, AND ITS COPY HERE (decision 184). The machine was
+     * handed our storage's address for a file that has never been in it, so an
+     * imported video never had a copy, and nothing in a film can play from
+     * somebody else's bucket. The copy is kept under the person's own name:
+     * two archives can both have a "video1.mp4" in them.
+     */
+    const away = source.connection_id && source.user_id ? await presignSource(env, source.user_id, source) : null;
+    if (source.connection_id && !away) throw new Error("the archive it is in can't be reached");
+    const made = await makeProxy(env, away ? `u/${source.user_id}/sources/${source.id}/original.mp4` : source.r2_key, onProgress, away);
     await env.DB
       .prepare(
         `UPDATE sources SET proxy_r2_key=?,
@@ -279,12 +292,12 @@ export async function backfillProxies(env: Env, limit = 0): Promise<number> {
   if (limit <= 0) return 0;
   const { results } = await env.DB
     .prepare(
-      `SELECT id, r2_key FROM sources
+      `SELECT id, r2_key, user_id, connection_id FROM sources
         WHERE proxy_r2_key IS NULL AND deleted_at IS NULL AND transcript_state='ready'
         ORDER BY created_at DESC LIMIT ?`,
     )
     .bind(limit)
-    .all<{ id: string; r2_key: string }>();
+    .all<{ id: string; r2_key: string; user_id: string; connection_id: string | null }>();
 
   let made = 0;
   for (const src of results ?? []) {
