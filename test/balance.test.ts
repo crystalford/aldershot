@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { ADDS, addMoney, balanceOf, chargeKeeping, CLAUDE_TIMES, isAdd, MACHINE_TIMES, NOTHING_LEFT, NOTHING_YET, payFirst, wentOn } from "../src/balance.ts";
-import { addMoneyUrl, applyEvent } from "../src/billing.ts";
+import { addMoneyUrl, applyEvent, STRIPE_VERSION } from "../src/billing.ts";
 import { checkCap, isPaid, PAID } from "../src/plans.ts";
 import { FREE_CAP_USD, freeTogether, underAsk, underCap, underLimit } from "../src/spend.ts";
 import { checkStorage } from "../src/storage.ts";
@@ -98,14 +98,41 @@ test("ACCEPTANCE: Stripe's word is what adds it: paid, an amount we sell, once; 
   assert.equal(plan("ann"), "creator");
 });
 
+test("ACCEPTANCE: money that goes back comes off the balance, once, and only as much as went back", async () => {
+  const { db, raw } = setup(), env = { DB: db }, left = async () => cents((await balanceOf(db, "ann")).addedUsd);
+  await applyEvent(env, { type: "checkout.session.completed", created: 1, data: { object: { id: "cs_1", mode: "payment", payment_status: "paid", client_reference_id: "ann", metadata: { balance_usd: "40" }, payment_intent: "pi_1" } } });
+  await addMoney(db, { userId: "ann", usd: 15, ref: "stripe:cs_2", payment: "pi_2", at: NOW });
+  /* In another currency and with tax on it: a quarter of it is a quarter of the forty. */
+  const back = (part: number, pi: string | null = "pi_1") => applyEvent(env, { type: "charge.refunded", created: 2, data: { object: { id: "ch_1", payment_intent: pi, amount: 6780, amount_refunded: part, customer: "cus_x" } } });
+  assert.match(await back(1695), /taken off/);
+  assert.match(await back(1695), /already taken/);
+  assert.equal(await left(), 4500);
+  await back(6780);
+  assert.equal(await left(), 1500, "all of it, less the quarter that had gone");
+  await back(1695);
+  assert.equal(await left(), 1500, "the first one, told again late, gives nothing back and takes nothing more");
+  assert.match(await back(100, "pi_other"), /nothing of ours/);
+  assert.match(await back(100, null), /^ignored/);
+  const row = (type: string) => applyEvent(env, { type, created: 3, data: { object: { id: "dp_1", payment_intent: "pi_2", status: "x" } } });
+  await row("charge.dispute.funds_withdrawn"); await row("charge.dispute.funds_withdrawn");
+  assert.equal(await left(), 0);
+  await row("charge.dispute.funds_reinstated"); await row("charge.dispute.funds_reinstated");
+  assert.equal(await left(), 1500);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM money_in WHERE usd > 0 AND ref LIKE 'stripe:%'").get()!.n, 2, "what came in is still written down");
+});
+
 test("what is sent to Stripe is one payment of the amount pressed, with whose it is on it", async () => {
-  const { db } = setup(), was = globalThis.fetch, sent: Array<[string, URLSearchParams]> = [];
-  globalThis.fetch = (async (u: string, i: RequestInit) => { sent.push([String(u), new URLSearchParams(String(i.body))]); return new Response(JSON.stringify({ id: "cus_1", url: "https://pay.example/1" })); }) as typeof fetch;
+  const { db } = setup(), was = globalThis.fetch, sent: Array<[string, URLSearchParams]> = [], heads: Array<Record<string, string>> = [];
+  globalThis.fetch = (async (u: string, i: RequestInit) => { heads.push(i.headers as Record<string, string>); sent.push([String(u), new URLSearchParams(String(i.body))]); return new Response(JSON.stringify({ id: "cus_1", url: "https://pay.example/1" })); }) as typeof fetch;
   try { assert.equal(await addMoneyUrl({ DB: db, STRIPE_SECRET_KEY: "k" }, { id: "ann", email: "ann@example.invalid" } as never, "https://a.example", 40), "https://pay.example/1"); } finally { globalThis.fetch = was; }
   const [url, p] = sent.at(-1)!;
   assert.match(url, /\/checkout\/sessions$/);
   assert.deepEqual(["mode", "line_items[0][price_data][unit_amount]", "line_items[0][price_data][currency]", "metadata[balance_usd]", "client_reference_id"].map((k) => p.get(k)), ["payment", "4000", "usd", "40", "ann"]);
   assert.ok(![...p.keys()].some((k) => /recurring|subscription/.test(k)));
+  /* Stripe is the seller and does the tax: it refuses a session that says any of that for itself. */
+  assert.deepEqual(["managed_payments[enabled]", "line_items[0][price_data][product_data][tax_code]", "line_items[0][price_data][tax_behavior]"].map((k) => p.get(k)), ["true", "txcd_10103000", "exclusive"]);
+  assert.ok(![...p.keys()].some((k) => /automatic_tax|customer_update|payment_method/.test(k)));
+  assert.equal(heads.at(-1)!["stripe-version"], STRIPE_VERSION);
 });
 
 test("hours of footage and storage don't stop somebody with a balance, and they are not counted among the free", async () => {
@@ -147,7 +174,9 @@ test("Settings shows what is left, the three amounts and what it went on, in pla
   const html = renderSettings({ ...base, balance: view } as never), without = renderSettings({ ...base, plan: "free", balance: null } as never);
   assert.ok(html.includes("$10.64") && html.includes(BALANCE) && html.includes(BALANCE_SAYS.left));
   for (const n of ADDS) assert.ok(html.includes(`<button name="usd" value="${n}"`) && html.includes(`>Add $${n}</button>`));
-  assert.ok(!html.includes("Change plan") && !html.includes("Your monthly limit") && without.includes("Change plan") && !without.includes(BALANCE));
+  assert.ok(html.includes(BALANCE_SAYS.tax) && !html.includes(BALANCE_SAYS.shut));
+  assert.ok(renderSettings({ ...base, balance: { ...view, shut: true } } as never).includes(BALANCE_SAYS.shut), "a press that got nowhere says so");
+  assert.ok(!html.includes("Change plan") && !html.includes("Your monthly limit") && without.includes("Plan &amp; usage") && !without.includes(BALANCE));
   const block = (o: object) => balanceBlock({ ...view, ...o }, (t) => t);
   assert.ok(block({ canAdd: false }).includes(BALANCE_SAYS.off) && !block({ canAdd: false }).includes("<button"));
   assert.ok(block({ addedUsd: 15, leftUsd: 0 }).includes(BALANCE_SAYS.gone) && block({ addedUsd: 0, leftUsd: 0 }).includes(BALANCE_SAYS.new));

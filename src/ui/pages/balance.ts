@@ -13,6 +13,8 @@ export const BALANCE_SAYS = {
   gone: "It’s used up, so nothing new will run. Everything you’ve made is still here.",
   claude: "Connect your own Claude, below, and it lasts far longer: the writing and directing cost the most.",
   added: "Paid. It shows here as soon as the payment is confirmed, usually in a few seconds.",
+  tax: "Stripe takes the payment, and adds sales tax where there is any.",
+  shut: "The payment page couldn’t be opened, and nothing was taken. Try again in a minute.",
   off: "Adding money isn’t switched on yet.",
 } as const;
 export const WENT: Record<Went, string> = { claude: "Claude", reading: "Reading footage", making: "Exports and shorts", keeping: "Keeping your files", rest: "Everything else" };
@@ -27,6 +29,8 @@ export interface BalanceView extends Balance {
   /** The amounts aren't real money: this is somebody trying it on their own machine. */
   pretend: boolean;
   added: boolean;
+  /** The press didn't reach Stripe's page. */
+  shut?: boolean;
 }
 
 export function balanceBlock(b: BalanceView, label: (t: string) => string): string {
@@ -36,8 +40,8 @@ export function balanceBlock(b: BalanceView, label: (t: string) => string): stri
   <div style="margin-top:16px;padding:20px 18px;border-radius:${RADIUS.card};background:${C.surface}">
     <div data-content style="font-size:34px;font-weight:600;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:${b.addedUsd && b.leftUsd <= 0 ? HUE.red : C.ink}">${dollars(b.leftUsd)}</div>
     <div style="margin-top:6px;max-width:560px;${quiet}">${says}</div>
-    ${b.added ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};font-weight:600">${BALANCE_SAYS.added}</div>` : ""}
-    ${b.canAdd ? `<form method="POST" action="/api/balance/add" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">${ADDS.map((n) => `<button name="usd" value="${n}" style="font-family:inherit;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.button};border:none;cursor:pointer;background:${n === ADDS[0] ? C.ink : C.pill};color:${n === ADDS[0] ? C.canvas : C.ink}">Add $${n}</button>`).join("")}</form>` : `<div style="margin-top:14px;${quiet}">${BALANCE_SAYS.off}</div>`}
+    ${b.added ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};font-weight:600">${BALANCE_SAYS.added}</div>` : b.shut ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};font-weight:600">${BALANCE_SAYS.shut}</div>` : ""}
+    ${b.canAdd ? `<form method="POST" action="/api/balance/add" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">${ADDS.map((n) => `<button name="usd" value="${n}" style="font-family:inherit;font-size:${SIZE.body};font-weight:600;padding:10px 18px;border-radius:${RADIUS.button};border:none;cursor:pointer;background:${n === ADDS[0] ? C.ink : C.pill};color:${n === ADDS[0] ? C.canvas : C.ink}">Add $${n}</button>`).join("")}</form><div style="margin-top:8px;font-size:${SIZE.meta};color:${C.ink45}">${BALANCE_SAYS.tax}</div>` : `<div style="margin-top:14px;${quiet}">${BALANCE_SAYS.off}</div>`}
     ${b.pretend ? `<div style="margin-top:10px;font-size:${SIZE.meta};color:${C.ink45}">Pretend money, on this machine only.</div>` : ""}
     <div style="margin-top:14px;max-width:560px;${quiet}">${BALANCE_SAYS.claude}</div>
     ${b.went.length ? `<div style="margin-top:20px;padding-top:16px;border-top:1px solid ${C.hairline};display:grid;gap:10px"><div style="font-size:${SIZE.secondary};color:${C.ink45}">This month</div>${b.went.map((w) => `<div style="display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;gap:14px;align-items:center;font-size:${SIZE.secondary}"><span style="color:${C.ink70}">${WENT[w.on]}</span><span style="height:5px;border-radius:99px;background:${C.pill};overflow:hidden"><i style="display:block;height:100%;width:${Math.max(2, Math.round((w.usd / most) * 100))}%;border-radius:99px;background:${C.ink70}"></i></span><span data-content style="font-variant-numeric:tabular-nums">${dollars(w.usd)}</span></div>`).join("")}</div>` : ""}

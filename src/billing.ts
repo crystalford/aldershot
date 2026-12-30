@@ -25,7 +25,7 @@
 
 import { safeEqual } from "./auth.ts";
 import { isPaid, PLANS, type PAID, type Plan } from "./plans.ts";
-import { addMoney, isAdd, type Add } from "./balance.ts";
+import { addMoney, giveBack, isAdd, takeBack, type Add } from "./balance.ts";
 import type { User } from "./user.ts";
 
 export interface BillingEnv {
@@ -47,6 +47,15 @@ export interface BillingEnv {
 export function billingReady(env: BillingEnv): boolean {
   return Boolean(env.STRIPE_SECRET_KEY);
 }
+
+/**
+ * THE MONTHLY PLANS ARE NOT FOR SALE (decision 180). What is sold is money on
+ * a balance (src/balance.ts), and they were what a key alone switched on:
+ * the day one was added, four plans nobody had agreed to would have been in
+ * Settings with a button under each. An account that has one keeps it, and
+ * can still open Stripe's page to cancel.
+ */
+export const PLANS_ON_SALE: boolean = false;
 
 type PaidPlan = (typeof PAID)[number];
 
@@ -77,6 +86,8 @@ export function priceParams(prefix: string, plan: PaidPlan, product: string): Re
 }
 
 const API = "https://api.stripe.com/v1";
+/** Said with every call, so what Stripe answers is what this was written against and not whatever the account is set to. */
+export const STRIPE_VERSION = "2026-12-16.endive";
 
 /**
  * A form-encoded POST to Stripe.
@@ -95,6 +106,7 @@ async function stripe<T>(
     headers: {
       authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
       "content-type": "application/x-www-form-urlencoded",
+      "stripe-version": STRIPE_VERSION,
     },
     body: new URLSearchParams(params).toString(),
   });
@@ -164,11 +176,16 @@ export async function checkoutUrl(env: BillingEnv, user: User, origin: string, p
   return session.url;
 }
 
+/** "Software as a service, personal use", from Stripe's own list: what a sale of this is taxed as. */
+const TAX_CODE = "txcd_10103000";
 /**
- * WHERE TO SEND SOMEONE WHO IS ADDING MONEY (src/balance.ts): one payment,
- * not a subscription, so there is nothing to cancel and nothing that takes
- * again. The amount is on the session as we set it, and it is the balance's
- * webhook below that believes it.
+ * Where to send someone who is adding money to their balance (decision 178).
+ *
+ * STRIPE IS THE SELLER (its Managed Payments, decision 180). One person can't
+ * register for sales tax in eighty countries, so Stripe works it out, adds it
+ * at its checkout, collects it and pays it over, and answers disputes. It has
+ * to be switched on in the Stripe account first; until it is, Stripe refuses
+ * this, and nobody is sold something with the tax missing.
  */
 export async function addMoneyUrl(env: BillingEnv, user: User, origin: string, usd: Add): Promise<string> {
   const customer = await customerFor(env, user);
@@ -177,13 +194,15 @@ export async function addMoneyUrl(env: BillingEnv, user: User, origin: string, u
     customer,
     "line_items[0][price_data][currency]": "usd",
     "line_items[0][price_data][product_data][name]": "Aldershot balance",
+    "line_items[0][price_data][product_data][tax_code]": TAX_CODE,
+    /* $15 is $15 on the balance, wherever they are. Tax is on top, and shown there. */
+    "line_items[0][price_data][tax_behavior]": "exclusive",
     "line_items[0][price_data][unit_amount]": String(usd * 100),
     "line_items[0][quantity]": "1",
     client_reference_id: user.id,
     "metadata[user_id]": user.id,
     "metadata[balance_usd]": String(usd),
-    "automatic_tax[enabled]": "true",
-    "customer_update[address]": "auto",
+    "managed_payments[enabled]": "true",
     success_url: `${origin}/settings?added=1#balance`,
     cancel_url: `${origin}/settings#balance`,
   });
@@ -192,7 +211,7 @@ export async function addMoneyUrl(env: BillingEnv, user: User, origin: string, u
 
 /** Stripe's GET, for the one list the switch needs. */
 async function stripeGet<T>(env: BillingEnv, path: string): Promise<T> {
-  const res = await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` } });
+  const res = await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": STRIPE_VERSION } });
   const text = await res.text();
   if (!res.ok) {
     console.log(`[billing] stripe GET ${path} failed: ${res.status} ${text.slice(0, 300)}`);
@@ -328,6 +347,24 @@ interface StripeEvent {
 export async function applyEvent(env: BillingEnv, event: StripeEvent): Promise<string> {
   const obj = event.data.object;
 
+  /*
+   * MONEY GOING BACK. A refund is Stripe's to give as well as ours (it can,
+   * for sixty days), and a disputed payment is taken out of our account while
+   * it is looked at. Either way what it put on the balance comes off. Neither
+   * event names the account, so it is found by the payment.
+   */
+  const payment = typeof obj.payment_intent === "string" ? obj.payment_intent : null;
+  if (event.type === "charge.refunded") {
+    /* In shares: the charge has tax in it and may be in another currency, and the balance is in dollars without. */
+    const all = Number(obj.amount), back = Number(obj.amount_refunded);
+    if (!payment || !(all > 0) || !(back > 0)) return `ignored ${event.type}: nothing went back`;
+    return `${event.type}: ${await takeBack(env.DB, payment, Math.min(1, back / all), "refund")}`;
+  }
+  if (event.type === "charge.dispute.funds_withdrawn" || event.type === "charge.dispute.funds_reinstated") {
+    if (!payment) return `ignored ${event.type}: no payment`;
+    return `${event.type}: ${event.type.endsWith("withdrawn") ? await takeBack(env.DB, payment, 1, "dispute") : await giveBack(env.DB, payment)}`;
+  }
+
   const userId =
     (obj.client_reference_id as string | undefined) ??
     ((obj.metadata as Record<string, string> | undefined)?.user_id);
@@ -357,7 +394,7 @@ export async function applyEvent(env: BillingEnv, event: StripeEvent): Promise<s
     const usd = Number((obj.metadata as Record<string, string> | undefined)?.balance_usd);
     if (!isAdd(usd) || typeof obj.id !== "string") return `ignored ${event.type}: not an amount we sell`;
     if (obj.payment_status !== "paid") return `waiting on ${event.type}: not paid yet`;
-    return (await addMoney(env.DB, { userId: user.id, usd, ref: `stripe:${obj.id}` })) ? `${event.type}: ${user.id} added $${usd}` : `ignored ${event.type}: already added`;
+    return (await addMoney(env.DB, { userId: user.id, usd, ref: `stripe:${obj.id}`, payment })) ? `${event.type}: ${user.id} added $${usd}` : `ignored ${event.type}: already added`;
   }
 
   let plan: Plan | null = null;
