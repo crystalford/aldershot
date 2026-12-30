@@ -667,6 +667,9 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* TRYING A PAYMENT BEFORE ANYBODY ELSE IS OFFERED ONE (decision 182). The owner's own Settings, and only where Stripe's key is in. */
+  ["Try a payment", "Its heading."],
+  ["Only you see this, and nobody else can pay yet. It is a real payment on a real card, through the page a customer would see. Refund it in Stripe afterwards, and the refund shows here too.", "What it is, before the press that takes money."],
   /* THE FRONT PAGE, ONE THING AT A TIME (decision 60, after 58; the owner, 22 Dec: "the landing page is actually a mess. There's so much text and small text and then fine print… Let's do better", and "i think the copy needs work too"). The canvas's words for this page were rewritten as sentences a person would say; each is signed off here. */
   ["Say what your film is about. Aldershot builds it with you.", "The page's heading. The canvas's was one long line that had to be read twice."],
   ["For video essays and documentaries. You get the whole film on the first day as a rough version you can play, then replace its sketches with real footage, one scene at a time.", "Under it: who it is for and what happens, in two sentences. It is also the page's description."],

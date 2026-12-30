@@ -28,6 +28,16 @@ import { ulid } from "./id.ts";
 export const MACHINE_TIMES = 3;
 export const CLAUDE_TIMES = 2;
 
+/**
+ * Who can add money: everybody once it is switched on, and until then only the
+ * one who runs this, so a real payment can be tried from end to end before
+ * anybody else is offered one (decision 182).
+ */
+export const canPay = (env: { PAY_FIRST?: string }, user: { is_owner?: number | boolean }): boolean => payFirst(env) || Boolean(user.is_owner);
+/** What has come in and gone back, newest first: what a payment being tried is watched on. */
+export const moneySeen = async (db: D1Database, userId: string): Promise<Array<{ usd: number; at: number }>> =>
+  (await db.prepare("SELECT usd, at FROM money_in WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT 6").bind(userId).all<{ usd: number; at: number }>()).results;
+
 /** What can be added at once. The least is what a card's own fee leaves worth taking. */
 export const ADDS = [15, 40, 100] as const;
 export type Add = (typeof ADDS)[number];
@@ -59,14 +69,15 @@ export async function balanceOf(db: D1Database, userId: string): Promise<Balance
 /**
  * Money that has arrived. `ref` is what paid it, and one payment is one row
  * however many times Stripe tells us about it: a webhook is delivered again
- * whenever our answer was slow. An account on a plan it pays for stays on it.
+ * whenever our answer was slow. An account on a plan it pays for stays on it,
+ * and so does the owner's, which a balance would start to stop.
  */
 export async function addMoney(db: D1Database, m: { userId: string; usd: number; ref: string; payment?: string | null; at?: number }): Promise<boolean> {
   if (!Number.isFinite(m.usd) || m.usd <= 0) return false;
   const put = await db.prepare("INSERT OR IGNORE INTO money_in (id, user_id, usd, ref, payment, at) VALUES (?, ?, ?, ?, ?, ?)").bind(ulid(), m.userId, m.usd, m.ref, m.payment ?? null, m.at ?? Date.now()).run();
   if (!put.meta.changes) return false;
   const keeps: string[] = [...PAID, "pro", "balance"];
-  await db.prepare(`UPDATE v2_users SET plan = 'balance' WHERE id = ? AND plan NOT IN (${keeps.map(() => "?").join(",")})`).bind(m.userId, ...keeps).run();
+  await db.prepare(`UPDATE v2_users SET plan = 'balance' WHERE id = ? AND is_owner = 0 AND plan NOT IN (${keeps.map(() => "?").join(",")})`).bind(m.userId, ...keeps).run();
   return true;
 }
 
