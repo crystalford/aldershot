@@ -148,6 +148,7 @@ import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.t
 import { tellingWords } from "./gdelt-turn.ts";
 import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-see.ts";
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
+import { toUse, usePicks } from "./film-reel-use.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
 import { setClipBest, setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, filmReads, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, sittingNow, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
@@ -4198,7 +4199,7 @@ app.get("/p/:id/film/reel", async (c) => {
     page(
       { title: project.title, view: "room", screenLabel: "Shots", email: user.email },
       renderReel({ projectId: project.id, at: `${ref.section}:${ref.i}`, shotS: b.dur, shotName: stockWords(b.picture.what), reel, step: job.running ? job.step : null, used: new Set(on.filter((x) => x.key === reel.key && x.tillMs).map((x) => x.tillMs as number)), onShot: CLIP_KINDS.includes(b.picture.kind) ? on.length : 0,
-        see: { can: Boolean(key && !key.unreadable), running: looking.running, step: looking.step, stopped: looking.running ? null : looking.failed, cents: seeCents(all.filter((s) => s.still && !sees.seen[String(s.from)]).length, all.length), seen: sees.seen, usd: sees.usd, picks: picksFor(sees, `${ref.section}:${ref.i}`, said), lines, said } }),
+        see: { can: Boolean(key && !key.unreadable), running: looking.running, step: looking.step, stopped: looking.running ? null : looking.failed, cents: seeCents(all.filter((s) => s.still && !sees.seen[String(s.from)]).length, all.length), use: { line: toUse(now, reel, `${ref.section}:${ref.i}`)[0]?.from.length ?? 0, film: toUse(now, reel, null).length }, seen: sees.seen, usd: sees.usd, picks: picksFor(sees, `${ref.section}:${ref.i}`, said), lines, said } }),
     ),
   );
 });
@@ -4259,6 +4260,21 @@ app.post("/p/:id/film/reel/use", async (c) => {
   await addFilmClip(c.env.DB, { projectId: project.id, ref, key: reel.key, mime: "video/mp4", durMs: till, startMs: Math.round(reelStart(shot, b.dur) * 1000), reelId: reel.id, stock: { credit: reel.credit, url: reel.url, licence: reel.licence, note: `Internet Archive · ${reel.title}` } });
   /* Back where they were in the list, not at the top of it. */
   return c.redirect(`${back}#shot-${shot.n}`, 303);
+});
+
+/** "Use these shots", for a line, or for every line with nothing on it yet (src/film-reel-use.ts). Back on the page for a line; on the film's storyboard for all of them. */
+app.post("/p/:id/film/reel/picked", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  const text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const plan = await getFilmPlan(c.env.DB, project.id), reel = await filmReel(c.env.DB, project.id, text("reel")), ref = shotRef(text("at"));
+  if (!plan || !reel || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const at = `${ref.section}:${ref.i}`, all = text("all") === "1";
+  await usePicks(c.env.DB, project.id, plan, await filmNow(c.env.DB, project.id, plan), reel, all ? null : at);
+  return c.redirect(all ? `/p/${project.id}/film` : `/p/${project.id}/film/reel?id=${reel.id}&at=${encodeURIComponent(at)}`, 303);
 });
 
 app.post("/p/:id/film/shot/archive", async (c) => {

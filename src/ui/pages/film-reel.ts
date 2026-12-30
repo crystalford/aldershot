@@ -54,6 +54,8 @@ export interface ReelPageData {
     cents: number;
     seen: Readonly<Record<string, Seen>>;
     usd: number;
+    /** How many of this line's picks aren't on it yet, and how many lines with nothing on them have some. */
+    use?: { line: number; film: number };
     /** For this shot's line: null when nothing has been picked for it as it reads now. */
     picks: Pick[] | null;
     said: string;
@@ -67,6 +69,8 @@ export const SEE_SAYS = "Claude looks at one still from each shot, says what is 
 export const SEE_KEY = "Aldershot can look at every shot and pick some for each line. It runs on your own Claude key.";
 export const SEE_KEY_ADD = "Add your key in Settings";
 export const SEE_PICKED = "Picked for this line";
+export const USE_ONE = "Use it", USE_LINE = "Use these, cut to in this order", USE_FILM = "Put every line’s shots on the film";
+export const USE_FILM_SAYS = "Only on lines with no picture yet. Where a line has two or more, it cuts from one to the next.";
 export const SEE_NONE = "Nothing in this film fits this line.";
 export const SEE_LINES = "Every line";
 export const SEE_FIND = "Find a shot: dust, tractor, close";
@@ -146,7 +150,7 @@ export function renderReel(d: ReelPageData): string {
         see.picks.length
           ? `<div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px">${see.picks.flatMap((p) => { const s = byFrom.get(p.from); return s ? [card(s, p)] : []; }).join("")}</div>`
           : `<div style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink70}">${SEE_NONE}</div>`
-      }
+      }${see.use?.line ? usePress(d, false, see.use.line > 1 ? USE_LINE : USE_ONE, quiet) : ""}${see.use?.film ? `${usePress(d, true, USE_FILM, quiet)}<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}"><span data-content>${count(see.use.film, "line is", "lines are")} waiting.</span> <span>${USE_FILM_SAYS}</span></div>` : ""}
       <details style="margin-top:12px"><summary style="cursor:pointer;font-size:${SIZE.secondary};color:${C.ink70}">${SEE_LINES}</summary><div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;max-width:640px">${see.lines
         .map((l) => `<a data-content href="/p/${esc(d.projectId)}/film/reel?id=${esc(reel.id)}&at=${encodeURIComponent(l.at)}" style="padding:7px 10px;border-radius:8px;background:${l.at === d.at ? C.surface : "transparent"};font-size:${SIZE.secondary};color:${C.ink};text-decoration:none">${esc(l.said)} <span data-content style="color:${C.ink45}">${l.picks === null ? "not picked for yet" : count(l.picks, "shot", "shots")}</span></a>`)
         .join("")}</div></details></section>`;
@@ -164,6 +168,9 @@ export function renderReel(d: ReelPageData): string {
     </div>
     ${picked}${find}${BANDS.map(group).join("")}`);
 }
+
+const usePress = (d: { projectId: string; at: string; reel: Reel }, all: boolean, says: string, style: string): string =>
+  `<form method="post" action="/p/${esc(d.projectId)}/film/reel/picked" style="margin:12px 0 0"><input type="hidden" name="at" value="${esc(d.at)}"><input type="hidden" name="reel" value="${esc(d.reel.id)}">${all ? `<input type="hidden" name="all" value="1">` : ""}<button type="submit" style="${style}">${says}</button></form>`;
 
 /** The films gone through for this one, on a shot's page: a way back to each. */
 export const REELS_HEAD = "Old films you’ve gone through";
