@@ -10,12 +10,13 @@
  * with no events shows $0.00 rather than a plausible-looking figure.
  */
 
-import { balanceBlock, tryPayBlock, type TryPay, type BalanceView } from "./balance.ts";
+import { balanceBlock, creditsSay, TRY_PAY, tryPayBlock, type TryPay, type BalanceView } from "./balance.ts";
 import { isMaterialJob } from "../../material.ts";
 import { LIBRARIES, LIBRARIES_HEAD, LIBRARIES_SAYS, LIBRARY_IDS, OWN_KEY_HEAD, SCOUT_LOOKS, SCOUT_LOOKS_HEAD, type LibraryId } from "../../libraries.ts";
 import { claudeBlock, type ClaudeData } from "./connect.ts";
 import { AGENT_DROP, AGENT_HEAD, AGENT_MAKE, AGENT_ONCE, AGENT_REMAKE, AGENT_SAYS, type AgentKey } from "../../agent.ts";
 import { KEYED, MAKER_TEXT, type KeyedMaker, type Maker } from "../../picture-makers.ts";
+import { iconFold, iconRoom, type ROOM_MARKS } from "../icons.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { agoWords, MAX_TRIES, online, type FetcherStatus, waitingSays, whyOf } from "../../home-fetch.ts";
@@ -165,19 +166,33 @@ export const ONLY_YOU = "Only you see this";
 /** How many of the deleted pile are listed before the rest are behind one press. */
 export const TRASH_SHOWS = 6;
 export const trashRestSays = (n: number): string => `Show the other ${n}`;
-/** The two panels that say how the product itself is running, folded: the owner opens them when something is wrong, and they were two screens of every visit. */
-export const RUNNING_FOLD = "Whether it is working, and what went wrong";
+/** What a part was headed with when the page was one long scroll. Its line names it now (`line`), so a part heads itself with nothing. */
+const sectionLabel = (_text: string): string => "";
 
-function sectionLabel(text: string): string {
-  return `<h2 id="${anchor(text)}" class="set-part" style="margin:40px 0 0;font-size:${SIZE.body};font-weight:600;color:${C.ink45};scroll-margin-top:96px">${text}</h2>`;
-}
-const anchor = (text: string): string => `set-${text.toLowerCase().replace(/&amp;/g, "").replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "")}`;
+/**
+ * FIVE ROWS (decision 195). The page was seven thousand pixels and a hundred
+ * and seven buttons: every key, switch and form, open at once. Now it is five
+ * rows that say how things stand before anything is opened, and in each, a
+ * line for each thing with its own state. A link to a part (`/settings#computer`)
+ * opens the rows it is in: a browser does that for a fold by itself, and the
+ * script at the foot does it in one that doesn't.
+ */
+type Tone = "good" | "bad" | "quiet";
+const TONE: Record<Tone, string> = { good: ACCENT.green, bad: ACCENT.red, quiet: C.ink70 };
+interface Line { name: string; state: string; tone?: Tone; body: string; open?: boolean }
+export type Room = keyof typeof ROOM_MARKS;
+export const ROOMS: Record<Room, string> = { balance: "Balance", storage: "Storage", connections: "Connections", you: "You", developers: "For developers" };
 
-/** What is on the page, as links down it: it is as long as six screens, and nothing said what was on it. Read from the page itself, so it can't name a part that isn't there. */
-function contents(body: string): string {
-  const parts = [...body.matchAll(/<h2 id="(set-[^"]+)" class="set-part"[^>]*>([^<]+)<\/h2>/g)];
-  return `<nav class="set-rail" aria-label="Settings">${parts.map((m) => `<a data-content href="#${m[1]}" style="font-size:${SIZE.secondary};color:${C.ink70}">${m[2]}</a>`).join("")}</nav>`;
+const line = (l: Line): string => `<details class="set-line"${l.open ? " open" : ""}><summary><span class="set-line-name" data-content>${esc(l.name)}</span><span data-content class="set-line-state" style="color:${TONE[l.tone ?? "quiet"]}">${esc(l.state)}</span>${iconFold()}</summary><div class="set-in">${l.body}</div></details>`;
+
+/** Open when it is the first, or when a line in it was opened for something just done there. */
+function room(id: Room, state: string, inside: string, first = false): string {
+  const open = first || inside.includes('<details class="set-line" open>');
+  return `<details class="set-room" id="set-${id}"${open ? " open" : ""}><summary>${iconRoom(id)}<span style="flex:1;min-width:0"><span class="set-room-name">${ROOMS[id]}</span><span data-content class="set-room-state">${esc(state)}</span></span>${iconFold()}</summary><div class="set-room-in">${inside}</div></details>`;
 }
+
+/** Opens what an address points at, where the browser doesn't, and brings it into view. */
+const OPENS = `<script>(() => { const show = () => { let id = ""; try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; } const at = id && document.getElementById(id); if (!at) return; for (let e = at; e; e = e.parentElement) if (e.tagName === "DETAILS") e.open = true; const inside = at.querySelector && at.closest(".set-line"); if (!inside && at.classList.contains("set-room") === false) { const one = at.querySelector("details.set-line"); if (one) one.open = true; } at.scrollIntoView({ block: "start" }); }; addEventListener("hashchange", show); show(); })();</script>`;
 
 function account(name: string | null, email: string): string {
   const initial = (name ?? email ?? "You").trim().charAt(0).toUpperCase() || "Y";
@@ -196,7 +211,7 @@ function account(name: string | null, email: string): string {
     <div style="flex:1 1 160px;min-width:min(160px,100%)">
       <input id="acctName" value="${esc(name ?? "")}" placeholder="Your name" maxlength="60"
         style="width:100%;box-sizing:border-box;background:transparent;border:none;outline:none;font-size:${SIZE.body};font-weight:500;color:${C.ink};padding:0;font-family:${FONT.ui}"/>
-      <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.4);margin-top:3px;font-family:${FONT.mono}">${esc(email)}</div>
+      <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.6);margin-top:3px;font-family:${FONT.mono}">${esc(email)}</div>
     </div>
     <a href="/landing" style="font-size:${SIZE.secondary};font-weight:500;padding:7px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};flex:none;white-space:nowrap">Signed-out site</a>
     <!-- There was no way to sign out. Anywhere. A form post rather than a
@@ -258,23 +273,23 @@ function planBlock(plan: string, meters: Meter[], billingReady: boolean, usedMin
     const tag = here
       ? `<span style="font-size:11.5px;font-weight:600;color:${ACCENT.green}">Your plan</span>`
       : tooFew
-        ? `<span style="font-size:11.5px;font-weight:600;color:rgba(236,236,241,0.4)">Too few hours for this month’s footage</span>`
+        ? `<span style="font-size:11.5px;font-weight:600;color:rgba(236,236,241,0.6)">Too few hours for this month’s footage</span>`
         : billingReady && !owner && (onSale || (p === "free" && paying))
           ? `<button type="button" class="plan-pick" data-plan="${p}" style="font-family:inherit;font-size:11.5px;font-weight:600;color:#B9C6FF;background:none;border:none;padding:0;cursor:pointer">${p === "free" && paying ? "Cancel in billing" : "Switch to this"}</button>`
           : "";
     return `<div style="padding:12px 14px;border-radius:10px;background:${here ? "rgba(94,201,143,0.07)" : "#1A1A1F"};box-shadow:${here ? "inset 0 0 0 1px rgba(94,201,143,0.4)" : "inset 0 0 0 1px rgba(255,255,255,0.06)"}">
-      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:13.5px;font-weight:600">${s.label}</span><span style="font-size:12.5px;color:rgba(236,236,241,0.5)">$${s.price}</span><span style="margin-left:auto">${tag}</span></div>
-      <div data-content style="margin-top:4px;font-size:12px;line-height:1.45;color:rgba(236,236,241,0.55)">${s.what.map(esc).join(" · ")}</div>
+      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:13.5px;font-weight:600">${s.label}</span><span style="font-size:12.5px;color:rgba(236,236,241,0.6)">$${s.price}</span><span style="margin-left:auto">${tag}</span></div>
+      <div data-content style="margin-top:4px;font-size:12px;line-height:1.45;color:rgba(236,236,241,0.6)">${s.what.map(esc).join(" · ")}</div>
     </div>`;
   };
   const choose = `<details class="plan-list" style="margin-top:12px">
       <summary style="list-style:none;cursor:pointer;display:inline-block;font-size:${SIZE.meta};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink}">Change plan</summary>
       <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">${[...PAID, "free" as const].map(card).join("")}</div>
     </details>`;
-  const name = spec.label;
+  const name = owner ? "Everything is on" : spec.label;
   /* Free's name is already its price. */
-  const price = spec.price ? `$${spec.price} a month` : "";
-  const hint = spec.what.join(" · ");
+  const price = spec.price && !owner ? `$${spec.price} a month` : "";
+  const hint = owner ? "You run the site, so there is no plan and no limit on you. What you use is still counted." : spec.what.join(" · ");
   const btn = "Manage billing";
   const meterRow = (m: Meter) => {
     /*
@@ -311,8 +326,8 @@ function planBlock(plan: string, meters: Meter[], billingReady: boolean, usedMin
   <div style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface}">
     <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">
       <div style="flex:1 1 200px;min-width:min(200px,100%)">
-        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span data-content style="font-size:${SIZE.body};font-weight:500">${name}</span>${price ? `<span data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.5)">${price}</span>` : ""}</div>
-        <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.4);margin-top:3px;line-height:1.5">${esc(hint)}</div>
+        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span data-content style="font-size:${SIZE.body};font-weight:500">${name}</span>${price ? `<span data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.6)">${price}</span>` : ""}</div>
+        <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.6);margin-top:3px;line-height:1.5">${esc(hint)}</div>
       </div>
       ${
         /*
@@ -403,19 +418,19 @@ function costPanel(cost: NonNullable<SettingsData["cost"]>): string {
   const line = (l: CostLine) => `<div>
     <div style="display:flex;align-items:baseline;gap:10px">
       <span data-content style="flex:1;font-size:${SIZE.secondary};color:${C.ink70};min-width:0">${l.label}</span>
-      <span data-content style="font-size:${SIZE.secondary};font-family:${FONT.mono};color:rgba(236,236,241,0.55);flex:none;white-space:nowrap">${usd(l.amount)}</span>
+      <span data-content style="font-size:${SIZE.secondary};font-family:${FONT.mono};color:rgba(236,236,241,0.6);flex:none;white-space:nowrap">${usd(l.amount)}</span>
     </div>
     <div style="margin-top:5px;height:4px;border-radius:99px;background:${C.pill};overflow:hidden">
       <div style="height:100%;width:${Math.round((l.amount / max) * 100)}%;background:${l.color};border-radius:99px"></div>
     </div>
-    <div data-content style="font-size:${SIZE.meta};color:rgba(236,236,241,0.3);margin-top:4px;line-height:1.45">${l.note}</div>
+    <div data-content style="font-size:${SIZE.meta};color:rgba(236,236,241,0.5);margin-top:4px;line-height:1.45">${l.note}</div>
   </div>`;
 
   return `<div style="margin-top:40px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
     <span style="font-size:${SIZE.body};font-weight:600;color:${C.ink45};white-space:nowrap">What it costs to run</span>
     <span style="font-size:${SIZE.meta};color:${C.ink32};white-space:nowrap">${ONLY_YOU}</span>
   </div>
-  <div style="margin-top:6px;font-size:${SIZE.secondary};color:rgba(236,236,241,0.4);line-height:1.55;max-width:620px">Every job writes what it burned — machine time, model tokens, storage, delivery. Real spend, not a plan allowance, so pricing gets set from numbers instead of guesses.</div>
+  <div style="margin-top:6px;font-size:${SIZE.secondary};color:rgba(236,236,241,0.6);line-height:1.55;max-width:620px">Every job writes what it burned — machine time, model tokens, storage, delivery. Real spend, not a plan allowance, so pricing gets set from numbers instead of guesses.</div>
   <div style="margin-top:16px;padding:18px;border-radius:${RADIUS.card};background:${C.surface}">
     <div style="display:flex;gap:20px;flex-wrap:wrap">
       ${heads
@@ -434,7 +449,7 @@ function costPanel(cost: NonNullable<SettingsData["cost"]>): string {
     ${wastedNote}
     ${cacheNote}
     <div style="margin-top:18px;padding-top:16px;border-top:1px solid ${C.hairline};display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
-      <span style="flex:1 1 220px;min-width:min(220px,100%);font-size:12px;color:rgba(236,236,241,0.4);line-height:1.5">Priced per source minute — the only unit that moves spend.</span>
+      <span style="flex:1 1 220px;min-width:min(220px,100%);font-size:12px;color:rgba(236,236,241,0.6);line-height:1.5">Priced per source minute — the only unit that moves spend.</span>
       <a href="/api/usage/month" style="font-size:${SIZE.secondary};font-weight:500;padding:7px 14px;border-radius:${RADIUS.button};background:${C.pill};color:rgba(236,236,241,0.8);flex:none;white-space:nowrap">Export the month</a>
     </div>
   </div>`;
@@ -581,16 +596,48 @@ function trashBlock(rows: TrashRow[]): string {
  * time you cut with it. That is why it is instant however large the archive
  * is, and why the copy says "brings them in without reading them".
  */
+export const STORAGE_SAYS = { looking: "Checking it…", silent: "The check didn’t get an answer. Try again in a minute." } as const;
+/* Each connected storage is opened and looked in when its line is, so what it says is how it is now and not how it was the day it was connected. */
+const STORAGE_SCRIPT = `<script type="module">
+const good = "${ACCENT.green}", bad = "${ACCENT.red}";
+const check = async (el) => {
+  const form = document.querySelector('.bucket-rekey[data-conn="' + el.dataset.conn + '"]');
+  el.textContent = ${JSON.stringify("Checking it…")}; el.style.color = "";
+  try {
+    const out = await (await fetch("/api/connections/" + el.dataset.conn + "/check")).json();
+    el.textContent = out.says; el.style.color = out.ok ? good : bad;
+    if (form) form.hidden = out.ok || !out.key, form.style.display = form.hidden ? "none" : "flex";
+  } catch { el.textContent = ${JSON.stringify("The check didn’t get an answer. Try again in a minute.")}; el.style.color = bad; }
+};
+document.querySelectorAll(".bucket-rekey").forEach((f) => {
+  f.style.display = "none";
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const says = document.querySelector('.bucket-says[data-conn="' + f.dataset.conn + '"]'), d = new FormData(f);
+    says.textContent = ${JSON.stringify("Checking it…")}; says.style.color = "";
+    const r = await fetch("/api/connections/" + f.dataset.conn + "/key", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accessKeyId: d.get("id"), secretAccessKey: d.get("secret") }) }).then((x) => x.json()).catch(() => null);
+    says.textContent = r ? r.says : ${JSON.stringify("The check didn’t get an answer. Try again in a minute.")}; says.style.color = r && r.ok ? good : bad;
+    if (r && r.ok) { f.reset(); f.style.display = "none"; }
+  });
+});
+const line = document.querySelector("#storage details.set-line");
+const look = () => { if (line.open && !line.dataset.seen) { line.dataset.seen = "1"; document.querySelectorAll(".bucket-says").forEach(check); } };
+if (line) { line.addEventListener("toggle", look); look(); }
+</script>`;
+
 function connectionsBlock(list: SettingsData["connections"]): string {
   const rows = (list ?? [])
     .map(
       (c) => `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:11px 13px;border-radius:${RADIUS.card};background:${C.pill}">
         <span data-content style="flex:1 1 180px;min-width:0;font-size:${SIZE.secondary};font-weight:500">${esc(c.bucket)}</span>
-        <span data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45}">${
-          c.last_import_at ? "imported" : "never imported"
-        }</span>
+        <span data-content class="bucket-says" role="status" data-conn="${esc(c.id)}" style="flex:1 1 220px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${STORAGE_SAYS.looking}</span>
         <button class="bucket-import" type="button" data-conn="${esc(c.id)}"
           style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:6px 13px;border-radius:${RADIUS.button};background:${C.active};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui}">Bring the footage in</button>
+        <form class="bucket-rekey" data-conn="${esc(c.id)}" hidden style="flex:1 1 100%;margin:0;display:flex;gap:8px;flex-wrap:wrap">
+          <input name="id" autocomplete="off" required placeholder="Access key ID" aria-label="New access key ID" style="flex:1 1 180px;min-width:0;font-size:${SIZE.secondary};font-family:${FONT.mono};padding:7px 10px;border-radius:${RADIUS.button};background:${C.canvas};color:${C.ink};border:none" />
+          <input name="secret" type="password" autocomplete="off" required placeholder="Secret access key" aria-label="New secret access key" style="flex:1 1 180px;min-width:0;font-size:${SIZE.secondary};font-family:${FONT.mono};padding:7px 10px;border-radius:${RADIUS.button};background:${C.canvas};color:${C.ink};border:none" />
+          <button type="submit" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};border:none;cursor:pointer;font-family:${FONT.ui}">Use this key</button>
+        </form>
       </div>`,
     )
     .join("");
@@ -612,7 +659,7 @@ function connectionsBlock(list: SettingsData["connections"]): string {
     </form>
     <div style="margin-top:8px;font-size:${SIZE.meta};color:${C.ink32};text-wrap:pretty">Bucket name. On another account, add a read-only R2 access key in the next step. Nothing is written to your bucket.</div>
     <div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink32};text-wrap:pretty">Connecting brings the footage in without reading it &mdash; a video is read the first time you cut with it.</div>
-  </div>`;
+  </div>${rows ? STORAGE_SCRIPT : ""}`;
 }
 
 /**
@@ -767,19 +814,6 @@ function librariesBlock(off: ReadonlySet<LibraryId> | undefined): string {
   <div style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${OWN_KEY_HEAD}</div>`;
 }
 
-function integrationsBlock(d: SettingsData): string {
-  return `<div id="integrations" style="scroll-margin-top:96px">${sectionLabel("Integrations")}</div>
-  <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45};max-width:620px">${esc(INTEGRATIONS_WHAT)}</div>
-  ${ownKeyBlock(d.ownKey)}
-  ${picturesBlock(d.pictures)}
-  ${librariesBlock(d.librariesOff)}
-  ${pixabayBlock(d.pixabay)}
-  ${laterRow("Epidemic Sound", EPIDEMIC_SAYS)}
-  <div style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">Not yet</div>
-  ${LATER.map(([n, s]) => laterRow(n, s)).join("")}
-  ${TEST_SCRIPT}`;
-}
-
 function ownKeyBlock(k: SettingsData["ownKey"]): string {
   const on = !!k;
   const status = !k
@@ -823,6 +857,8 @@ function ownKeyBlock(k: SettingsData["ownKey"]): string {
  * second setting (the owner's choice, 22 Nov). Its refusal points here.
  */
 export const LIMIT_CHOICES = [0, 25, 50, 100, 250];
+export const LIMIT_LINE = "Your monthly limit on generated pictures and voices";
+const limitSays = (l: SettingsData["limit"]): string => (l.free ? LIMIT_FREE.value : l.usd ? `$${Number.isInteger(l.usd) ? l.usd : l.usd.toFixed(2)} a month` : "Nothing is generated");
 
 /** What the limit's card says on a free account, where there is no limit to set. */
 export const LIMIT_FREE = { value: "Not on Free", line: "Voices and pictures generated on our account come with a paid plan. Pictures can be made on a key of your own, under Generated pictures below. Drawings, archives and your own footage are always there." } as const;
@@ -1108,36 +1144,73 @@ function arrivalsBlock(a: NonNullable<SettingsData["arrivals"]>, email: string):
   </div>`;
 }
 
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+export const SETTINGS_SAYS = "Nothing here changes work you’ve already made.";
+export const DOWNLOADER = "Home downloader";
+export const HOUSE_LINK = "Running the site";
+
 export function renderSettings(d: SettingsData): string {
-  /*
-   * THE DESIGN'S ORDER (design/canvas/Settings.dc.html, rendered): what this
-   * month has come to first, then the limit, how it works with you, what is
-   * connected, where finished work goes, what is waiting to be deleted, and
-   * the account last. It began with the account and a way to close it.
-   */
-  const body = `${d.balance ? balanceBlock(d.balance, sectionLabel) : planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner, d.plansOnSale)}
-${d.balance ? "" : limitBlock(d.limit)}${d.tryPay && !d.balance ? tryPayBlock(d.tryPay, sectionLabel) : ""}
-${d.cost ? costPanel(d.cost) : ""}
-${d.prefs ? prefsBlock(d.prefs) : ""}
-${integrationsBlock(d)}
-${connectionsBlock(d.connections)}
-${d.fetcher ? fetcherBlock(d.fetcher) : ""}
-${d.claude ? claudeBlock(d.claude, sectionLabel) : ""}
-${d.agent ? agentBlock(d.agent) : ""}
-${d.arrivals ? arrivalsBlock(d.arrivals, d.email) : ""}
-${d.webhook ? webhookBlock(d.webhook) : ""}
-${trashBlock(d.trash)}
-${account(d.name, d.email)}`;
-  /* The owner's own page (src/materials.ts, decision 82): the way in is here, with the rest of what only the owner sees. */
-  const house = d.isOwner ? `<a href="/house" style="display:block;margin-top:28px;padding:12px 16px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">Our own materials</span><span style="display:block;margin-top:2px;font-size:${SIZE.secondary};color:${C.ink70}">The logo, the Manual, the design canvas, and what we decided. Only you see this.</span></a>` : "";
-  const running = `${house}${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}`;
-  return `<h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Settings</h1>
-<div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:6px">Defaults, storage, and the deleted pile. Nothing here changes work you've already made.</div>
-<div class="set-wrap">
-${contents(body)}
-<div class="set-body">
-${body}
-${running ? `<details style="margin-top:44px"><summary style="cursor:pointer;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600;color:${C.ink45}">${RUNNING_FOLD}</span><span style="font-size:${SIZE.meta};color:${C.ink32};white-space:nowrap">${ONLY_YOU}</span></summary>${running}</details>` : ""}
-</div>
-</div>`;
+  const meter = (label: string) => d.meters.find((m) => m.label === label), kept = meter("Storage");
+  const mine: Plan = isPlan(d.plan) ? (d.plan === "pro" ? "creator" : d.plan) : "free";
+  /* BALANCE. What is left, or the plan where there isn't one. The payment the owner is trying is here too: Stripe sends a person back to #balance. */
+  const ours = meter(FREE_METER.label);
+  const balance = d.balance
+    ? balanceBlock(d.balance, sectionLabel) + (d.limit.free ? "" : line({ name: LIMIT_LINE, state: limitSays(d.limit), body: limitBlock(d.limit) }))
+    : `${planBlock(d.plan, d.meters.filter((m) => m.label !== "Storage"), d.billingReady, meter("Footage read")?.used ?? 0, d.isOwner, d.plansOnSale)}${line({ name: LIMIT_LINE, state: limitSays(d.limit), body: limitBlock(d.limit) })}${d.tryPay ? line({ name: TRY_PAY, state: ONLY_YOU, body: tryPayBlock(d.tryPay, sectionLabel), open: d.tryPay.added || d.tryPay.shut }) : ""}`;
+  const balanceSays = d.balance ? `${creditsSay(d.balance.leftUsd)} left` : d.isOwner ? "Your own account, so nothing is charged" : `${PLANS[mine].label}${ours?.text ? `, ${ours.text} used` : ""}`;
+
+  /* STORAGE. */
+  const own = d.connections ?? [];
+  const storage = [
+    line({ name: "Kept here", state: kept ? (kept.uncapped ? `${kept.used} GB` : `${kept.used} of ${kept.cap} GB`) : "Nothing yet", body: `<div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${kept?.note ?? ""}</div>` }),
+    `<div id="storage" style="scroll-margin-top:96px">${line({ name: "Your own storage", state: own.length ? `${own.length} connected` : "None connected", body: connectionsBlock(d.connections) })}</div>`,
+    line({ name: "Deleted", state: d.trash.length ? `${plural(d.trash.length, "thing")}, each kept 30 days` : "Nothing", body: trashBlock(d.trash) }),
+  ].join("");
+  const storageSays = [kept ? `${kept.used} GB here` : "", own.length ? `${own.length} connected` : "", d.trash.length ? `${d.trash.length} deleted` : ""].filter(Boolean).join(", ") || "Nothing kept yet";
+
+  /* CONNECTIONS. What pays for the thinking first, because it changes the most. */
+  const keyLine = (k: { tail: string; unreadable: boolean } | null | undefined): Pick<Line, "state" | "tone"> => (!k ? { state: "Off" } : k.unreadable ? { state: "Can’t be read any more. Add it again", tone: "bad" } : { state: `Connected, ends ${k.tail}`, tone: "good" });
+  const makers = (d.pictures?.keys ?? []).filter((k) => !k.unreadable), broken = (d.pictures?.keys ?? []).some((k) => k.unreadable);
+  const libsOn = d.librariesOff ? LIBRARY_IDS.filter((x) => !d.librariesOff!.has(x)).length : 0;
+  const up = d.fetcher ? online(d.fetcher.status.seenAt) : false;
+  const connections = [
+    line({ name: "Your own Claude key", ...keyLine(d.ownKey), body: ownKeyBlock(d.ownKey) }),
+    ...(d.claude ? [line({ name: "Claude chats that can use Aldershot", state: d.claude.connections.length ? plural(d.claude.connections.length, "connected", "connected") : "None", tone: d.claude.connections.length ? "good" : "quiet", body: claudeBlock(d.claude, sectionLabel), open: d.claude.wentOff })] : []),
+    ...(d.pictures ? [line({ name: "Generated pictures", state: broken ? "A key can’t be read any more" : makers.length ? `${plural(makers.length, "key")} on` : d.pictures.maker ? "On" : "Off", tone: broken ? "bad" : makers.length || d.pictures.maker ? "good" : "quiet", body: picturesBlock(d.pictures), open: Boolean(d.pictures.said) })] : []),
+    `<div id="integrations" style="scroll-margin-top:96px">${line({ name: "Footage libraries", state: d.librariesOff ? `${libsOn} of ${LIBRARY_IDS.length} on` : "", body: librariesBlock(d.librariesOff) + pixabayBlock(d.pixabay) + laterRow("Epidemic Sound", EPIDEMIC_SAYS), open: Boolean(d.pixabay?.said) })}</div>`,
+    ...(d.fetcher ? [line({ name: DOWNLOADER, state: !d.fetcher.status.on ? "Not set up" : up ? (d.fetcher.now?.net.paused ? "Paused" : "Your computer is on") : "Your computer is off", tone: up ? "good" : "quiet", body: fetcherBlock(d.fetcher), open: d.fetcher.removed })] : []),
+    line({ name: "Not yet", state: LATER.map(([n]) => n).join(", "), body: LATER.map(([n, x]) => laterRow(n, x)).join("") }),
+  ].join("") + `<div data-content style="padding:14px 0 2px;font-size:${SIZE.meta};line-height:1.55;color:${C.ink70};max-width:620px">${esc(INTEGRATIONS_WHAT)}</div>${TEST_SCRIPT}`;
+  const connectionsSays = [`Claude ${!d.ownKey ? "off" : d.ownKey.unreadable ? "needs its key again" : "on"}`, d.librariesOff ? `${plural(libsOn, "library", "libraries")} on` : "", d.fetcher?.status.on ? `downloader ${up ? "on" : "off"}` : ""].filter(Boolean).join(", ");
+
+  const you = [
+    line({ name: "Your account", state: d.email, body: account(d.name, d.email) }),
+    ...(d.prefs ? [line({ name: PREFS_HEAD, state: "What it decides by itself, and where it looks", body: prefsBlock(d.prefs) })] : []),
+    ...(d.arrivals ? [line({ name: "Email", state: d.arrivals.on ? "On" : "Off", tone: d.arrivals.on ? "good" : "quiet", body: arrivalsBlock(d.arrivals, d.email) })] : []),
+  ].join("");
+  const developers = [
+    ...(d.webhook ? [line({ name: WEBHOOK_NAME, state: d.webhook.row ? (d.webhook.row.on ? (d.webhook.row.lastOk === false ? "The last one didn’t get through" : "On") : "Off") : "Not set up", tone: d.webhook.row?.on ? (d.webhook.row.lastOk === false ? "bad" : "good") : "quiet", body: webhookBlock(d.webhook), open: Boolean(d.webhook.said || d.webhook.secret) })] : []),
+    ...(d.agent ? [line({ name: AGENT_HEAD, state: d.agent.key ? `Key ending ${d.agent.key.tail}` : "No key", tone: d.agent.key ? "good" : "quiet", body: agentBlock(d.agent), open: d.agent.removed })] : []),
+  ].join("");
+  return `<div class="set-page"><h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Settings</h1>
+<div style="font-size:${SIZE.body};color:${C.ink70};margin:6px 0 20px">${SETTINGS_SAYS}</div>
+${room("balance", balanceSays, balance, true)}
+${room("storage", storageSays, storage)}
+${room("connections", connectionsSays, connections)}
+${room("you", d.name || d.email, you)}
+${developers ? room("developers", "Sending work elsewhere, and keys for agents", developers) : ""}
+${d.isOwner ? `<div class="set-site"><a href="/settings/site"><span class="set-room-name">${HOUSE_LINK}</span><span class="set-room-state">${ONLY_YOU}</span></a></div>` : ""}
+</div>${OPENS}`;
+}
+
+/* The owner's own footage and sounds that every film can use (src/materials.ts, decision 82). */
+const HOUSE_CARD = `<a href="/house" style="display:block;margin-top:28px;padding:12px 16px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">Our own materials</span><span style="display:block;margin-top:2px;font-size:${SIZE.secondary};color:${C.ink70}">The logo, the Manual, the design canvas, and what we decided. Only you see this.</span></a>`;
+
+/** WHAT IT COSTS TO RUN AND WHETHER IT IS WORKING, for whoever runs the site and nobody else: it was in the middle of a page everybody has. */
+export function renderSite(d: Pick<SettingsData, "cost" | "slo" | "errors">): string {
+  return `<div class="set-page"><a href="/settings" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Settings</a>
+<h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${HOUSE_LINK}</h1>
+<div style="font-size:${SIZE.body};color:${C.ink70};margin-top:6px">${ONLY_YOU}.</div>
+${HOUSE_CARD}
+${d.cost ? costPanel(d.cost) : ""}${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}</div>`;
 }

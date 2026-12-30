@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { monthUsage } from "../src/usage.ts";
-import { renderSettings, type SettingsData } from "../src/ui/pages/settings.ts";
+import { renderSite, type SettingsData } from "../src/ui/pages/settings.ts";
 
 const USER = "u1";
 const SINCE = 1_000;
@@ -112,7 +112,7 @@ test("rows from before the month are not in it", async () => {
 /* ── The line the owner reads ─────────────────────────────────────────── */
 
 const settings = (wasted: { cost: number; count: number }): string =>
-  renderSettings({
+  renderSite({
     name: "Someone",
     email: "someone@example.com",
     plan: "pro",

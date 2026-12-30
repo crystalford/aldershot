@@ -46,7 +46,7 @@ export function renderGuide(d: { groups: readonly AbilityGroup[]; tools: readonl
   .gd-nav a:hover{background:#18181D;color:${INK}}
   .gd-wrap h1{margin:0;font-weight:700;font-size:clamp(34px,5.4vw,52px);line-height:1.02;letter-spacing:-0.035em}
   .gd-find{width:100%;margin-top:22px;font:inherit;font-size:15px;padding:12px 15px;border-radius:10px;border:none;background:#18181D;color:${INK};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.12)}
-  .gd-find::placeholder{color:rgba(236,236,241,0.4)}
+  .gd-find::placeholder{color:rgba(236,236,241,0.6)}
   .gd-group{margin-top:56px;scroll-margin-top:20px}
   .gd-group h2{margin:0;font-size:26px;font-weight:700;letter-spacing:-0.025em}
   .gd-line{margin:8px 0 0;max-width:620px;font-size:14.5px;line-height:1.6;color:rgba(236,236,241,0.6)}

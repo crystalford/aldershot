@@ -81,8 +81,8 @@ function answerLine(projectId: string, l: FilmLine, backs: boolean): string {
         : link(`/sources/${encodeURIComponent(r.sourceId)}?t=${Math.floor(r.atMs / 1000)}`, `Your footage · <span data-content>${esc(r.sourceTitle)} · ${fmt(Math.floor(r.atMs / 1000))}</span>`);
   return `<div style="padding:9px 11px;border-radius:8px;background:${backs ? "#1A1A1F" : "#141418"}">
     <div data-content style="font-size:${SIZE.meta};line-height:1.5;color:${backs ? "rgba(236,236,241,0.62)" : "rgba(236,236,241,0.45)"}">“${words}”</div>
-    <div style="margin-top:5px;font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.42);font-variant-numeric:tabular-nums">${where}</div>
-    ${l.why ? `<div data-content style="margin-top:3px;font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.42)">${esc(l.why)}</div>` : ""}
+    <div style="margin-top:5px;font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.6);font-variant-numeric:tabular-nums">${where}</div>
+    ${l.why ? `<div data-content style="margin-top:3px;font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.6)">${esc(l.why)}</div>` : ""}
   </div>`;
 }
 
@@ -103,8 +103,8 @@ function line(projectId: string, m: TalkLine): string {
         <div data-content style="font-size:${SIZE.secondary};font-weight:600;line-height:1.5">${esc(o.head)}</div>
         <div style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <form method="post" action="/p/${esc(projectId)}/film/talk/${esc(m.id)}/yes" style="margin:0"><button type="submit" style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:6px 13px;border-radius:6px;border:none;background:${PROPOSE.bg};color:${PROPOSE.ink};box-shadow:inset 0 0 0 1px ${PROPOSE.ring};cursor:pointer;white-space:nowrap">${esc(o.yes)}</button></form>
-          <form method="post" action="/p/${esc(projectId)}/film/talk/${esc(m.id)}/no" style="margin:0"><button type="submit" style="font-family:inherit;font-size:${SIZE.meta};font-weight:500;padding:6px 10px;border-radius:${RADIUS.button};border:none;background:transparent;color:rgba(236,236,241,0.5);cursor:pointer;white-space:nowrap">${esc(o.no)}</button></form>
-          <span style="flex:1"></span><span data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">${esc(o.diff)}</span>
+          <form method="post" action="/p/${esc(projectId)}/film/talk/${esc(m.id)}/no" style="margin:0"><button type="submit" style="font-family:inherit;font-size:${SIZE.meta};font-weight:500;padding:6px 10px;border-radius:${RADIUS.button};border:none;background:transparent;color:rgba(236,236,241,0.6);cursor:pointer;white-space:nowrap">${esc(o.no)}</button></form>
+          <span style="flex:1"></span><span data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">${esc(o.diff)}</span>
         </div>
       </div>`;
   /*
@@ -132,7 +132,7 @@ function line(projectId: string, m: TalkLine): string {
   const a = m.answer;
   const answered = a && (a.lines.length || a.nearby.length)
     ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${a.lines.map((l) => answerLine(projectId, l, true)).join("")}${
-        a.nearby.length ? `${a.lines.length ? `<div style="margin-top:4px;font-size:11.5px;color:rgba(236,236,241,0.42)">Also on the subject</div>` : ""}${a.nearby.map((l) => answerLine(projectId, l, false)).join("")}` : ""
+        a.nearby.length ? `${a.lines.length ? `<div style="margin-top:4px;font-size:11.5px;color:rgba(236,236,241,0.6)">Also on the subject</div>` : ""}${a.nearby.map((l) => answerLine(projectId, l, false)).join("")}` : ""
       }</div>`
     : "";
   return `<div style="display:flex;gap:10px;align-items:flex-start">
@@ -190,7 +190,7 @@ function directionCard(projectId: string, d: DirectionShown, scope: string | nul
       return `<div style="display:flex;gap:9px;align-items:baseline;font-size:${SIZE.meta};line-height:1.4">
         <span style="flex:none;width:7px;height:7px;border-radius:50%;background:${dot};transform:translateY(-1px)${x.state === "done" || d.done ? "" : ";animation:blip 1.1s ease-in-out infinite"}"></span>
         <span data-content style="flex:1;min-width:0;color:${x.state === "done" ? "rgba(236,236,241,0.6)" : C.ink}">${esc(x.label)}</span>
-        <span data-content style="flex:none;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)">${x.finished}/${x.of}</span>
+        <span data-content style="flex:none;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">${x.finished}/${x.of}</span>
       </div>`;
     })
     .join("");
@@ -199,8 +199,8 @@ function directionCard(projectId: string, d: DirectionShown, scope: string | nul
     <div style="display:flex;gap:8px;align-items:center">
       <span style="width:7px;height:7px;border-radius:50%;background:${color}"></span>
       <span style="font-size:${SIZE.meta};font-weight:600;color:${color}">${d.done ? "Done" : "Working on it"}</span>
-      <span data-content style="margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">${doneN} of ${d.progress.steps.length}</span>
-      <form method="post" action="/p/${esc(projectId)}/film/direction/${esc(d.id)}/clear${esc(q)}" style="margin:0"><button type="submit" title="${d.done ? "Clear" : "Hide — it keeps working"}" aria-label="${d.done ? "Clear" : "Hide — it keeps working"}" style="font-family:inherit;font-size:13px;line-height:1;padding:0 2px;border:none;background:transparent;color:rgba(236,236,241,0.45);cursor:pointer">×</button></form>
+      <span data-content style="margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">${doneN} of ${d.progress.steps.length}</span>
+      <form method="post" action="/p/${esc(projectId)}/film/direction/${esc(d.id)}/clear${esc(q)}" style="margin:0"><button type="submit" title="${d.done ? "Clear" : "Hide — it keeps working"}" aria-label="${d.done ? "Clear" : "Hide — it keeps working"}" style="font-family:inherit;font-size:13px;line-height:1;padding:0 2px;border:none;background:transparent;color:rgba(236,236,241,0.6);cursor:pointer">×</button></form>
     </div>
     <div data-content style="margin-top:4px;font-size:${SIZE.meta};line-height:1.45;color:rgba(236,236,241,0.62);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">“${esc(d.text)}”</div>
     <div style="margin-top:9px;display:flex;flex-direction:column;gap:6px">${rows}</div>
@@ -250,7 +250,7 @@ export function renderTalk(d: TalkData): string {
       <form class="film-say" method="post" action="/p/${esc(d.projectId)}/film/talk" style="margin:0;border-radius:10px;background:#1C1C24;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12)">
         <input type="hidden" name="scope" value="${esc(now)}">
         <textarea name="text" rows="2" maxlength="2000" required placeholder="${esc(d.scope ? PLACEHOLDER.scene : PLACEHOLDER.film)}" aria-label="Say something to Aldershot" style="display:block;width:100%;box-sizing:border-box;resize:none;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.55;padding:12px 15px 4px;border-radius:10px;border:none;outline:none;background:transparent;color:${C.ink}"></textarea>
-        <div class="film-mic-at" data-content style="padding:0 15px 8px;font-size:11.5px;line-height:1.4;color:rgba(236,236,241,0.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" hidden></div>
+        <div class="film-mic-at" data-content style="padding:0 15px 8px;font-size:11.5px;line-height:1.4;color:rgba(236,236,241,0.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" hidden></div>
         <div style="display:flex;align-items:center;gap:6px;padding:0 10px 10px">
           ${d.takesLook ? `<label title="${TALK_LOOK}" style="position:relative;flex:none;display:flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer">${iconPlus({ size: 15 })}<span style="margin-left:6px;font-size:11.5px;font-weight:600">Picture</span><input type="file" accept="image/jpeg,image/png,image/webp" data-look-pick="talk" data-look-to="/p/${esc(d.projectId)}/film/style/picture" aria-label="${TALK_LOOK}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>` : ""}
           <button type="button" class="film-mic" title="Say it instead of typing. It lands at the playhead." aria-label="Say it instead of typing" style="flex:none;display:flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:8px;border:none;background:#141418;color:rgba(236,236,241,0.82);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:600">${iconMic({ size: 15 })}<span class="film-mic-label">Speak</span></button>
@@ -618,7 +618,7 @@ if (talk) {
       const list = talk.querySelector(".film-talk-scroll")?.firstElementChild;
       const n = document.createElement("div");
       n.className = "talk-model-note";
-      n.style.cssText = "margin:4px 0 0 30px;font-size:11.5px;line-height:1.5;color:rgba(236,236,241,0.45)";
+      n.style.cssText = "margin:4px 0 0 30px;font-size:11.5px;line-height:1.5;color:rgba(236,236,241,0.6)";
       n.textContent = note;
       list?.appendChild(n);
     }

@@ -77,7 +77,8 @@ import { ulid } from "./id.ts";
 import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
 import { type Project, blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
-import { addMoney, balanceOf, canPay, chargeKeeping, isAdd, moneySeen, payFirst, wentOn } from "./balance.ts";
+import { creditsSay } from "./ui/pages/balance.ts";
+import { addMoney, balanceOf, canPay, chargeKeeping, CREDITS_PER_USD, exportCredits, isAdd, lately, moneySeen, payFirst, wentOn } from "./balance.ts";
 import { addMoneyUrl, applyEvent, billingReady, checkoutUrl, PLANS_ON_SALE, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
@@ -91,7 +92,7 @@ import { nameSourceCut, nameUnnamedSources } from "./naming.ts";
 import { createShortRender } from "./short-render.ts";
 import { cleanTitle, closeAccount, duplicateProject, listTrash, purge, rename, restore, softDelete } from "./library-ops.ts";
 import { renderEditorIntake } from "./ui/pages/editor-intake.ts";
-import { agentKeyPage, fetcherKeyPage, FREE_METER, hoursOf, renderSettings } from "./ui/pages/settings.ts";
+import { agentKeyPage, fetcherKeyPage, FREE_METER, hoursOf, renderSettings, renderSite } from "./ui/pages/settings.ts";
 import { ACCENT, C } from "./ui/tokens.ts";
 
 /* Named here so the cost panel's categories read as colour decisions. */
@@ -101,8 +102,7 @@ const ACCENT_GREEN = ACCENT.green;
 const ACCENT_VIOLET = ACCENT.violet;
 const ACCENT_RED = ACCENT.red;
 import { chooseTake, deleteBeat, getBeats, insertBeat, listTakes, moveBeat, setBeatMedia } from "./projects.ts";
-import { listBucket } from "./bucket.ts";
-import { importFromBucket, listConnections, saveConnection, usableConnection } from "./connections.ts";
+import { lookInStorage, importFromBucket, listConnections, rekeyStorage, saveConnection, usableConnection } from "./connections.ts";
 import { ROLES, draftPlan, findForBeats, needAdvice, type Role } from "./plan.ts";
 import { readIntent } from "./intent.ts";
 import { addBeat, createPlan, getPlan, listPlans, setBeatKept, setFound, setPlanProject } from "./plan-store.ts";
@@ -5507,7 +5507,7 @@ app.get("/p/:id/film/export", async (c) => {
       livePage(
         x.project.id,
         await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, youtube: x.youtube, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, render, lastGood, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
+        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, youtube: x.youtube, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, price: user.plan === "balance" ? `about ${creditsSay(exportCredits(playTotal(x.parts.shots)) / CREDITS_PER_USD)}` : null, render, lastGood, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
       ),
     ),
   );
@@ -11552,12 +11552,9 @@ app.post("/api/connections", async (c) => {
     return c.json({ error: "that needs an endpoint, a bucket and a read-only key" }, 422);
   }
 
-  try {
-    /* One page is enough to know the key works and the bucket is there. */
-    await listBucket(conn, { cap: 1 });
-  } catch {
-    return c.json({ error: "that key could not read that bucket" }, 422);
-  }
+  /* Opened before it is kept, and why not when it doesn't open (src/connections.ts). */
+  const check = await lookInStorage(conn);
+  if (!check.ok) return c.json({ error: check.says }, 422);
 
   const id = await saveConnection(c.env, user.id, { ...conn, foreignDb: b.foreignDb || null });
   return c.json({ ok: true, id });
@@ -11586,6 +11583,23 @@ app.post("/api/connections/:id/import", async (c) => {
   }
 });
 
+/** How a connected storage is now, asked of the storage. */
+app.get("/api/connections/:id/check", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), id = c.req.param("id");
+  if (!(await listConnections(c.env.DB, user.id)).some((x) => x.id === id)) return c.json({ error: "not found" }, 404);
+  return c.json(await lookInStorage(await usableConnection(c.env, id, user.id)));
+});
+/** A new key for it, kept only once it opens. */
+app.post("/api/connections/:id/key", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), b = await body<{ accessKeyId?: string; secretAccessKey?: string }>(c);
+  const key = { accessKeyId: said(b.accessKeyId), secretAccessKey: said(b.secretAccessKey) };
+  if (!key.accessKeyId || !key.secretAccessKey) return c.json({ ok: false, says: "Paste both halves of the key." }, 422);
+  const out = await rekeyStorage(c.env, user.id, c.req.param("id"), key);
+  return out ? c.json(out, out.ok ? 200 : 422) : c.json({ error: "not found" }, 404);
+});
+
 app.get("/api/connections", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -11609,6 +11623,79 @@ app.post("/api/spend-limit", async (c) => {
   return c.json({ ok: true, limit });
 });
 
+/** What the site costs to run this month, for whoever runs it (src/ui/pages/settings.ts, renderSite). */
+async function siteCost(c: Context<{ Bindings: Env }>, userId: string, now: Date) {
+  const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1), roll = await monthUsage(c.env.DB, userId, since);
+  /*
+   * The cost panel is owner-only and reads the same rollup the API does. A job
+   * type with no events this month is simply absent — showing it at $0.00
+   * would imply we ran it and it was free.
+   */
+    const LABEL: Record<string, [string, string, string]> = {
+      transcribe: ["Writing down what is said", ACCENT_CYAN, "per minute of video"],
+      pass: ["Reading it for meaning", ACCENT_GOLD, "one pass per video plus your extra passes"],
+      score: ["Reading it for meaning", ACCENT_GOLD, "one pass per video plus your extra passes"],
+      render: ["Rendering", ACCENT_GREEN, "the machine that makes the finished file"],
+      shorts: ["Rendering", ACCENT_GREEN, "the machine that makes the finished file"],
+      proxy: ["Getting videos ready", ACCENT_CYAN, "making a light copy to edit with"],
+      tempo: ["Finding the beat in music", ACCENT_VIOLET, "once per track"],
+      storage: ["Storage", ACCENT_VIOLET, "originals kept, never auto-deleted. Grows every month."],
+      delivery: ["Delivery", ACCENT_RED, "Stream minutes watched, mostly your own previews"],
+      /* The model calls, by what asked (src/call-ledger.ts): each at what
+         its provider said it cost, and none that an account's own key paid. */
+      judge: ["Checking what backs a claim", ACCENT_GOLD, "the judge, per call"],
+      draw: ["Sketch drawing shots", ACCENT_VIOLET, "one call a drawn shot"],
+      route: ["The film's conversation", ACCENT_CYAN, "reading what was meant, per sentence"],
+      name: ["Naming cuts", ACCENT_CYAN, "one short call a video"],
+      scout: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+      decompose: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+      expand: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+      reduce: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+      scan: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
+    };
+
+    // Several job types roll into one line — render and shorts are both
+    // "Rendering" as far as spend is concerned.
+    const merged = new Map<string, { label: string; amount: number; color: string; note: string }>();
+    for (const l of roll.lines) {
+      const [label, color, note] = LABEL[l.job_type] ?? [l.job_type, ACCENT_CYAN, ""];
+      const at = merged.get(label);
+      if (at) at.amount += l.cost;
+      else merged.set(label, { label, amount: l.cost, color, note });
+    }
+
+    /* What the call cache saved, which is a count rather than a dollar
+       figure: what a reused answer would have cost depends on a token count
+       we never spent. See src/call-cache.ts. */
+    const cacheSaved = await savedCalls(c.env.DB);
+
+    const finished = await c.env.DB
+      .prepare(`SELECT COUNT(*) AS n FROM renders WHERE user_id=? AND state='ready' AND created_at>=?`)
+      .bind(userId, since)
+      .first<{ n: number }>();
+
+    return {
+      lines: [...merged.values()].sort((a, b) => b.amount - a.amount),
+      total: roll.total,
+      finished: finished?.n ?? 0,
+      dayOfMonth: now.getUTCDate(),
+      cache: cacheSaved,
+      /* What the month paid for and got nothing from. Decision 38 absorbs
+         these rather than charging for them, so this is the figure the
+         business eats and the one nothing used to show. */
+      wasted: roll.wasted,
+    };
+}
+
+/** WHAT ONLY THE OWNER NEEDS, off the page everybody has (decision 195). */
+app.get("/settings/site", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  if (!user.is_owner) return c.notFound();
+  const now = new Date(), [cost, slo, errors] = await Promise.all([siteCost(c, user.id, now), sloFor(c.env.DB, now.getTime()), recentErrors(c.env.DB)]);
+  return c.html(surface("settings", "Settings", "Running the site — Aldershot", renderSite({ cost, slo, errors }), user.email));
+});
+
 app.get("/settings", async (c) => {
   await ensureV2Schema(c.env.DB);
   c.env = { ...c.env, DB: readAhead(c.env.DB) };
@@ -11619,7 +11706,7 @@ app.get("/settings", async (c) => {
     () => monthUsage(c.env.DB, user.id, since), () => storedBytes(c.env.DB, user.id), () => underLimit(c.env.DB, user.id), () => readMode(c.env.DB, user.id), () => readPref(c.env.DB, user.id),
     () => agentKeyOf(c.env.DB, user.id), () => connections(c.env.DB, user.id), () => didLately(c.env.DB, user.id), () => listConnections(c.env.DB, user.id), () => ownKey(c.env, user.id), () => librariesOff(c.env.DB, user.id),
     () => serviceKeyShown(c.env, user.id, "pixabay"), () => webhookOf(c.env.DB, user.id), () => mailsArrivals(c.env.DB, user.id), () => pictureMakerSays(c.env, user.id, user.plan), () => makerKeys(c.env, user.id), () => listTrash(c.env.DB, user.id),
-    () => savedCalls(c.env.DB), ...(user.is_owner ? [() => sloFor(c.env.DB, now.getTime()), () => recentErrors(c.env.DB)] : []), ...(mayFetch(user) ? [() => fetcherStatus(c.env.DB, user.id, now.getTime())] : []),
+    ...(mayFetch(user) ? [() => fetcherStatus(c.env.DB, user.id, now.getTime())] : []),
   );
 
   const roll = await monthUsage(c.env.DB, user.id, since);
@@ -11703,69 +11790,6 @@ app.get("/settings", async (c) => {
       : []),
   ];
 
-  /*
-   * The cost panel is owner-only and reads the same rollup the API does. A job
-   * type with no events this month is simply absent — showing it at $0.00
-   * would imply we ran it and it was free.
-   */
-  let cost = null;
-  if (user.is_owner) {
-    const LABEL: Record<string, [string, string, string]> = {
-      transcribe: ["Writing down what is said", ACCENT_CYAN, "per minute of video"],
-      pass: ["Reading it for meaning", ACCENT_GOLD, "one pass per video plus your extra passes"],
-      score: ["Reading it for meaning", ACCENT_GOLD, "one pass per video plus your extra passes"],
-      render: ["Rendering", ACCENT_GREEN, "the machine that makes the finished file"],
-      shorts: ["Rendering", ACCENT_GREEN, "the machine that makes the finished file"],
-      proxy: ["Getting videos ready", ACCENT_CYAN, "making a light copy to edit with"],
-      tempo: ["Finding the beat in music", ACCENT_VIOLET, "once per track"],
-      storage: ["Storage", ACCENT_VIOLET, "originals kept, never auto-deleted. Grows every month."],
-      delivery: ["Delivery", ACCENT_RED, "Stream minutes watched, mostly your own previews"],
-      /* The model calls, by what asked (src/call-ledger.ts): each at what
-         its provider said it cost, and none that an account's own key paid. */
-      judge: ["Checking what backs a claim", ACCENT_GOLD, "the judge, per call"],
-      draw: ["Sketch drawing shots", ACCENT_VIOLET, "one call a drawn shot"],
-      route: ["The film's conversation", ACCENT_CYAN, "reading what was meant, per sentence"],
-      name: ["Naming cuts", ACCENT_CYAN, "one short call a video"],
-      scout: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
-      decompose: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
-      expand: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
-      reduce: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
-      scan: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
-    };
-
-    // Several job types roll into one line — render and shorts are both
-    // "Rendering" as far as spend is concerned.
-    const merged = new Map<string, { label: string; amount: number; color: string; note: string }>();
-    for (const l of roll.lines) {
-      const [label, color, note] = LABEL[l.job_type] ?? [l.job_type, ACCENT_CYAN, ""];
-      const at = merged.get(label);
-      if (at) at.amount += l.cost;
-      else merged.set(label, { label, amount: l.cost, color, note });
-    }
-
-    /* What the call cache saved, which is a count rather than a dollar
-       figure: what a reused answer would have cost depends on a token count
-       we never spent. See src/call-cache.ts. */
-    const cacheSaved = await savedCalls(c.env.DB);
-
-    const finished = await c.env.DB
-      .prepare(`SELECT COUNT(*) AS n FROM renders WHERE user_id=? AND state='ready' AND created_at>=?`)
-      .bind(user.id, since)
-      .first<{ n: number }>();
-
-    cost = {
-      lines: [...merged.values()].sort((a, b) => b.amount - a.amount),
-      total: roll.total,
-      finished: finished?.n ?? 0,
-      dayOfMonth: now.getUTCDate(),
-      cache: cacheSaved,
-      /* What the month paid for and got nothing from. Decision 38 absorbs
-         these rather than charging for them, so this is the figure the
-         business eats and the one nothing used to show. */
-      wasted: roll.wasted,
-    };
-  }
-
   const html = surface(
       "settings",
       "Settings",
@@ -11810,16 +11834,9 @@ app.get("/settings", async (c) => {
         meters,
         limit: { usd: limit.capUsd, chargedUsd: limit.spentUsd, free },
         balance: user.plan === "balance" || (free && payFirst(c.env))
-          ? { ...(await balanceOf(c.env.DB, user.id)), went: await wentOn(c.env.DB, user.id, since), canAdd: payFirst(c.env) && (pretends(c.env) || billingReady(c.env)), pretend: pretends(c.env), added: c.req.query("added") === "1", shut: c.req.query("added") === "0" }
+          ? { ...(await balanceOf(c.env.DB, user.id)), went: await wentOn(c.env.DB, user.id, since), lately: await lately(c.env.DB, user.id), canAdd: payFirst(c.env) && (pretends(c.env) || billingReady(c.env)), pretend: pretends(c.env), added: c.req.query("added") === "1", shut: c.req.query("added") === "0" }
           : null,
-        cost,
-        /*
-         * Owner-only: whether this product is working is a fact about our
-         * providers and our jobs, not about anybody's account.
-         */
-        slo: user.is_owner ? await sloFor(c.env.DB, now.getTime()) : null,
-        /* And what went wrong, the last week of it (src/site-errors.ts). Owner-only, like the readings. */
-        errors: user.is_owner ? await recentErrors(c.env.DB) : null,
+        cost: null,
         billingReady: billingReady(c.env), plansOnSale: PLANS_ON_SALE,
         /* The owner's own payment, tried before anybody else is offered one (decision 182). */
         tryPay: user.is_owner && user.plan !== "balance" && !payFirst(c.env) && billingReady(c.env)

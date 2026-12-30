@@ -20,10 +20,15 @@ export const C = {
   pill: "#232329",
   active: "#2E2E36",
   ink: "#ECECF1",
-  /** Ink at reduced alpha. The prototype uses these exact three steps. */
-  ink70: "rgba(236,236,241,0.7)",
-  ink45: "rgba(236,236,241,0.45)",
-  ink32: "rgba(236,236,241,0.32)",
+  /**
+   * Ink at reduced alpha. The prototype's last two steps were 0.45 and 0.32,
+   * and the owner could barely read them (30 Dec 2026, decision 195): on the
+   * cards they came to 4.0 and 2.6 to 1. These are 6.2 and 4.7, past the 4.5
+   * that small text needs. The names stay, as places in the order.
+   */
+  ink70: "rgba(236,236,241,0.74)",
+  ink45: "rgba(236,236,241,0.6)",
+  ink32: "rgba(236,236,241,0.5)",
   hairline: "rgba(255,255,255,0.06)",
 } as const;
 

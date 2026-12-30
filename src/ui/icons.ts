@@ -77,3 +77,17 @@ export const iconPlay = (size = 14, fill = "#fff") => filled('<path d="M8 5l11 7
 export const iconPause = (size = 14, fill = "#fff") =>
   filled('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', size, fill);
 
+/**
+ * SETTINGS' FIVE ROWS (decision 195). The owner was shown the rows with a mark
+ * beside each and kept them, so these are his exception to the eight: one a
+ * row, on that page and nowhere else, and the arrow that says a row opens.
+ */
+export const ROOM_MARKS = {
+  balance: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M14.5 9.8c-.4-.8-1.3-1.2-2.5-1.2-1.5 0-2.4.7-2.4 1.7 0 2.3 5 1.1 5 3.5 0 1-1 1.7-2.6 1.7-1.3 0-2.2-.5-2.6-1.3"/>',
+  storage: '<ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/>',
+  connections: '<path d="M9 3.5v4M15 3.5v4M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0zM12 16.5v4"/>',
+  you: '<circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.6-3.7 3.5-5.7 7.2-5.7s6.6 2 7.2 5.7"/>',
+  developers: '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/>',
+} as const;
+export const iconRoom = (id: keyof typeof ROOM_MARKS): string => `<svg width="22" height="22" ${VB} fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${ROOM_MARKS[id]}</svg>`;
+export const iconFold = (): string => `<svg class="set-chev" width="16" height="16" ${VB} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;

@@ -92,8 +92,8 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
   const button = (cls: string, title: string, label: string, primary = false) =>
     `<button type="button" class="${cls}" title="${esc(title)}" aria-label="${esc(title)}" style="flex:none;width:${primary ? 34 : 30}px;height:${primary ? 34 : 30}px;border-radius:${primary ? 7 : 6}px;border:none;background:${primary ? C.ink : "#17171B"};color:${primary ? C.canvas : C.ink};display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:12px;cursor:pointer">${label}</button>`;
   return `<aside class="film-now"${id ? ` id="${esc(id)}"` : ""}${o.pair ? ` data-pair="${esc(o.pair)}"` : ""} data-project="${esc(projectId)}">
-    <div style="display:flex;gap:8px;align-items:baseline;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45);white-space:nowrap;overflow:hidden">
-      <span style="font-weight:600;font-size:12px;color:${C.ink}">${esc(o.name ?? "Now")}</span>${o.sub ? `<span data-content style="color:rgba(236,236,241,0.5)">${esc(o.sub)}</span>` : ""}
+    <div style="display:flex;gap:8px;align-items:baseline;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6);white-space:nowrap;overflow:hidden">
+      <span style="font-weight:600;font-size:12px;color:${C.ink}">${esc(o.name ?? "Now")}</span>${o.sub ? `<span data-content style="color:rgba(236,236,241,0.6)">${esc(o.sub)}</span>` : ""}
       <span class="now-where" data-content style="color:rgba(236,236,241,0.62);overflow:hidden;text-overflow:ellipsis">${esc(first.sceneTitle)}</span>
       <span class="now-state">paused</span>
     </div>
@@ -142,15 +142,15 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     </div>
     <div style="margin-top:12px;min-height:64px">
       <div class="now-says" data-content style="font-size:${SIZE.meta};font-weight:600;color:rgba(236,236,241,0.7)">${esc(first.sound.says)}</div>
-      <div style="margin-top:4px;font-size:${first.sound.mode === "vo" ? "17px" : "13.5px"};line-height:1.4" class="now-words"><span class="now-shown" data-content style="color:rgba(236,236,241,0.7)">${esc(words)}</span><span class="now-rest" style="color:rgba(236,236,241,0.25)"></span></div>
+      <div style="margin-top:4px;font-size:${first.sound.mode === "vo" ? "17px" : "13.5px"};line-height:1.4" class="now-words"><span class="now-shown" data-content style="color:rgba(236,236,241,0.7)">${esc(words)}</span><span class="now-rest" style="color:rgba(236,236,241,0.5)"></span></div>
     </div>
     <div style="margin-top:12px;display:flex;align-items:center;gap:8px">
       ${button("now-prev", "Previous shot", "‹")}${button("now-play", "Play (space)", "▶", true)}${button("now-next", "Next shot", "›")}
       <button type="button" class="now-full" style="flex:none;height:30px;padding:0 11px;border-radius:6px;border:none;background:#17171B;color:${C.ink};font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">Full screen</button>
-      <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">0:00 / ${fmt(Math.floor(totalS))}</span>
+      <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
-    <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
+    <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
     </div>
     <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => ({ ...x, ...(x.find ? { find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : {}), ...(x.captions ? { caps: shotCues(x) } : {}) })), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(Object.keys(sounds).length ? { scores: sounds } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>

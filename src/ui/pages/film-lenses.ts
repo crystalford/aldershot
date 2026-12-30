@@ -74,7 +74,7 @@ function milesBlock(projectId: string, ms: Milestone[]): string {
       return `<div style="padding:12px 13px;border-radius:10px;background:${next ? "rgba(111,140,255,0.07)" : "#141418"};box-shadow:${next ? "inset 0 0 0 1px rgba(111,140,255,0.35)" : "none"}">
         <div style="display:flex;gap:8px;align-items:center"><span style="flex:none;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;background:${m.done ? ACCENT.green : "transparent"};color:#0E0E11;box-shadow:${m.done ? "none" : next ? "inset 0 0 0 2px #6F8CFF" : "inset 0 0 0 1.5px rgba(236,236,241,0.25)"}">${m.done ? "✓" : ""}</span><span style="font-size:11px;font-weight:600;color:${m.done ? ACCENT.green : next ? "#6F8CFF" : "rgba(236,236,241,0.4)"}">${m.state}</span></div>
         <div style="margin-top:8px;font-size:13.5px;font-weight:600;line-height:1.3;color:${m.done || next ? C.ink : "rgba(236,236,241,0.6)"}">${m.name}</div>
-        <div data-content style="margin-top:4px;font-size:12px;line-height:1.45;color:rgba(236,236,241,0.5)">${esc(m.count)}</div>
+        <div data-content style="margin-top:4px;font-size:12px;line-height:1.45;color:rgba(236,236,241,0.6)">${esc(m.count)}</div>
         ${m.go ? `<a href="/p/${esc(projectId)}/film/booth" style="margin-top:9px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:6px;background:rgba(239,91,79,0.14);color:#F6A79F;text-decoration:none">${m.go.label}</a>` : ""}
       </div>`;
     })
@@ -87,8 +87,8 @@ function sitBlock(projectId: string, v: SittingView): string {
     .map(
       (it) => `<div style="display:flex;gap:12px;align-items:center;padding:8px 10px;margin:0 -10px;border-radius:9px;background:${it.current ? "rgba(111,140,255,0.08)" : "transparent"};flex-wrap:wrap">
         <span style="flex:none;width:20px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:${it.done ? ACCENT.green : "transparent"};color:#0E0E11;box-shadow:${it.done ? "none" : it.current ? "inset 0 0 0 2px #6F8CFF" : "inset 0 0 0 1.5px rgba(236,236,241,0.2)"}">${it.done ? "✓" : ""}</span>
-        <div style="flex:1 1 220px;min-width:0"><a href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}" data-content style="font-size:13.5px;font-weight:${it.current ? 600 : 400};color:${it.done ? "rgba(236,236,241,0.45)" : it.current ? C.ink : "rgba(236,236,241,0.7)"};text-decoration:none">${esc(it.label)}</a><span data-content style="margin-left:8px;font-size:12px;color:rgba(236,236,241,0.4)">${esc(it.where)}</span></div>
-        <span style="flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">${it.m} min</span>
+        <div style="flex:1 1 220px;min-width:0"><a href="/p/${esc(projectId)}/film/shot?at=${at(it.ref)}" data-content style="font-size:13.5px;font-weight:${it.current ? 600 : 400};color:${it.done ? "rgba(236,236,241,0.45)" : it.current ? C.ink : "rgba(236,236,241,0.7)"};text-decoration:none">${esc(it.label)}</a><span data-content style="margin-left:8px;font-size:12px;color:rgba(236,236,241,0.6)">${esc(it.where)}</span></div>
+        <span style="flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">${it.m} min</span>
         ${
           !it.current
             ? ""
@@ -103,8 +103,8 @@ function sitBlock(projectId: string, v: SittingView): string {
   return `<div style="margin-top:22px;padding:18px 18px 14px;border-radius:14px;background:#17171C">
     <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
       <span style="font-size:16px;font-weight:600;letter-spacing:-0.01em">Today’s sitting</span>
-      ${v.items.length ? `<span data-content style="font-size:12.5px;color:rgba(236,236,241,0.45)">about ${v.minutes} minutes · ${v.doneN} of ${v.items.length} done</span>` : ""}
-      <form method="post" action="/p/${esc(projectId)}/film/sitting" style="margin:0 0 0 auto"><button type="submit" style="font-family:inherit;font-size:12px;color:rgba(236,236,241,0.45);background:none;border:none;padding:0;cursor:pointer">${v.doneLine ? "Plan the next one" : "Plan a different one"}</button></form>
+      ${v.items.length ? `<span data-content style="font-size:12.5px;color:rgba(236,236,241,0.6)">about ${v.minutes} minutes · ${v.doneN} of ${v.items.length} done</span>` : ""}
+      <form method="post" action="/p/${esc(projectId)}/film/sitting" style="margin:0 0 0 auto"><button type="submit" style="font-family:inherit;font-size:12px;color:rgba(236,236,241,0.6);background:none;border:none;padding:0;cursor:pointer">${v.doneLine ? "Plan the next one" : "Plan a different one"}</button></form>
     </div>
     <div data-content style="margin-top:4px;font-size:13px;line-height:1.5;color:rgba(236,236,241,0.6)">${esc(v.plan)}</div>
     ${rows ? `<div style="margin-top:12px;display:flex;flex-direction:column;gap:2px">${rows}</div>` : ""}

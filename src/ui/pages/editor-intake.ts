@@ -48,7 +48,7 @@ function row(opts: { href?: string; posterKey: string | null; title: string; met
   const inner = `${poster(opts.posterKey)}
     <div style="flex:1;min-width:0">
       <div data-content style="font-size:${SIZE.body};font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(opts.title)}</div>
-      <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.4);margin-top:3px">${esc(opts.meta)}</div>
+      <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.6);margin-top:3px">${esc(opts.meta)}</div>
     </div>
     <span style="font-size:${SIZE.secondary};font-weight:500;padding:6px 13px;border-radius:${RADIUS.button};background:${C.raised};color:${C.ink};flex:none">${opts.action}</span>`;
 
@@ -103,8 +103,8 @@ export function renderEditorIntake(d: EditorIntakeData): string {
     <div id="attached" hidden style="display:flex;align-items:center;gap:10px;margin:0 8px 4px 14px;padding:7px 9px;border-radius:${RADIUS.input};background:#111114">
       <div style="flex:none;width:46px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#07070a;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)"></div>
       <span id="attachedName" style="flex:1;min-width:0;font-size:${SIZE.secondary};color:rgba(236,236,241,0.8);font-family:${FONT.mono};overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
-      <span id="attachedMeta" style="flex:none;font-size:${SIZE.meta};color:rgba(236,236,241,0.35);font-family:${FONT.mono}"></span>
-      <div tabindex="0" role="button" id="clearFile" style="flex:none;cursor:pointer;color:rgba(236,236,241,0.4);font-size:15px;line-height:1;padding:2px 5px">×</div>
+      <span id="attachedMeta" style="flex:none;font-size:${SIZE.meta};color:rgba(236,236,241,0.5);font-family:${FONT.mono}"></span>
+      <div tabindex="0" role="button" id="clearFile" style="flex:none;cursor:pointer;color:rgba(236,236,241,0.6);font-size:15px;line-height:1;padding:2px 5px">×</div>
     </div>
     <label style="display:block;padding:13px 14px 6px;cursor:pointer;font-size:${SIZE.body};color:${C.ink45}">Drop a video file or paste a link…
       <input type="file" accept="video/*" multiple id="filePick" style="display:none"/>
@@ -133,7 +133,7 @@ export function renderEditorIntake(d: EditorIntakeData): string {
 
   return `<div>
     <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.02em">Editor</div>
-    <div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:5px;max-width:520px">Give it a video and say what you want out of it — it cuts, you adjust, nothing renders until you say so.</div>
+    <div style="font-size:${SIZE.body};color:rgba(236,236,241,0.6);margin-top:5px;max-width:520px">Give it a video and say what you want out of it — it cuts, you adjust, nothing renders until you say so.</div>
     ${composer}
     <div style="margin-top:32px">${left}</div>
   </div>`;

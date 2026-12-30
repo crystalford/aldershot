@@ -70,7 +70,7 @@ test("a search gives photos then videos; a video with no copy a clip may be is l
   assert.ok(asked.some((u) => u.includes("safesearch=true") && u.includes("q=rocket%20launch")));
   const refused = await pixabaySearch(net([[/./, { status: 400, json: {} }]]).get, "BAD", "x");
   assert.deepEqual(refused, { q: "x", problem: "pkey" });
-  assert.equal(PIXABAY_PROBLEMS.pkey, "Pixabay turned your key down. Test it in Settings, under Integrations.");
+  assert.equal(PIXABAY_PROBLEMS.pkey, "Pixabay turned your key down. Test it in Settings, under Connections.");
 });
 
 test("a photo used is read again by its id and copied from Pixabay's host, under the still's limit", async () => {
@@ -117,5 +117,5 @@ test("the shot page offers Pixabay only on a key, and says where to add one when
   assert.match(route, /stock: pixabayRow\(got\.item\)/);
   const shot = readFileSync("src/ui/pages/film-shot.ts", "utf8");
   assert.match(shot, /if \(found === false\) return `[^`]*\$\{esc\(PIXABAY_NO_KEY\)\} <a href="\/settings#integrations"/);
-  assert.match(PIXABAY_NO_KEY, /your own key, in Settings under Integrations/);
+  assert.match(PIXABAY_NO_KEY, /your own key, in Settings under Connections/);
 });

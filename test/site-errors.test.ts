@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { fingerprint, keepError, MESSAGE_MAX, PAGE_REPORTS_MOST, pageReport, recentErrors, routeOf, scrub, shapeOf } from "../src/site-errors.ts";
 import { failJob } from "../src/jobs.ts";
-import { renderSettings, ERRORS_HEAD, ERRORS_NONE } from "../src/ui/pages/settings.ts";
+import { renderSite, ERRORS_HEAD, ERRORS_NONE } from "../src/ui/pages/settings.ts";
 import { CLIENT_JS } from "../src/ui/client.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -93,12 +93,12 @@ test("a page's report: its words and where, never more than so much, a few an ho
   assert.ok(CLIENT_JS.includes('navigator.sendBeacon("/api/page-error", body)'));
 });
 
-test("the owner sees them in Settings; nobody else does", () => {
+test("the owner sees them on the page for running the site; nobody else does", () => {
   const base = { email: "o@x.y", plan: "free", meters: [], limit: { usd: 0, chargedUsd: 0 }, billingReady: false, trash: [] } as never;
-  const owner = renderSettings({ ...(base as object), errors: [{ fingerprint: "f", where: "job film-render", message: "The encoder stopped answering.", stack: "at x", path: null, count: 3, firstAt: Date.now() - 7_200_000, lastAt: Date.now() - 120_000 }] } as never);
+  const owner = renderSite({ ...(base as object), errors: [{ fingerprint: "f", where: "job film-render", message: "The encoder stopped answering.", stack: "at x", path: null, count: 3, firstAt: Date.now() - 7_200_000, lastAt: Date.now() - 120_000 }] } as never);
   assert.ok(owner.includes(ERRORS_HEAD));
   assert.match(owner, /<summary[^>]*>[\s\S]*job film-render[\s\S]*The encoder stopped answering\.[\s\S]*3 times, 2 min ago/);
-  assert.ok(renderSettings({ ...(base as object), errors: [] } as never).includes(ERRORS_NONE));
-  assert.ok(!renderSettings({ ...(base as object), errors: null } as never).includes(ERRORS_HEAD));
-  assert.match(src("src/index.ts"), /errors: user\.is_owner \? await recentErrors\(c\.env\.DB\) : null,/);
+  assert.ok(renderSite({ ...(base as object), errors: [] } as never).includes(ERRORS_NONE));
+  assert.ok(!renderSite({ ...(base as object), errors: null } as never).includes(ERRORS_HEAD));
+  assert.equal(src("src/index.ts").split("recentErrors(c.env.DB)").length - 1, 1, "read for one page, which answers not found to anybody else (test/settings-cut-pass.test.ts)");
 });

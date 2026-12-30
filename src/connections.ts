@@ -238,3 +238,32 @@ export async function importFromBucket(
 
   return { added, already, truncated };
 }
+
+/**
+ * HOW A CONNECTED STORAGE IS NOW (decision 195), asked of the storage itself:
+ * opened, with how many videos are in it, or why not, in words that say what
+ * to do. `key` when a new key is what would mend it.
+ */
+export interface StorageCheck { ok: boolean; says: string; key?: true }
+export async function lookInStorage(conn: BucketConn | null, opts: { fetcher?: typeof fetch } = {}): Promise<StorageCheck> {
+  if (!conn) return { ok: false, says: "The key kept for it can’t be opened any more. Paste a new one.", key: true };
+  try {
+    const { objects, truncated } = await listBucket(conn, opts), n = objects.filter((o) => isFootage(o.key)).length;
+    return { ok: true, says: n ? `Connected. ${truncated ? "More than " : ""}${n.toLocaleString("en-US")} ${n === 1 ? "video" : "videos"} in it.` : `Connected, with no videos in it that Aldershot can read.` };
+  } catch (e) {
+    const status = Number(/answered (\d{3})/.exec(e instanceof Error ? e.message : "")?.[1] ?? 0);
+    if (status === 401 || status === 403) return { ok: false, says: "It’s there, but it refused the key. Paste a new one that is allowed to read it.", key: true };
+    if (status === 404) return { ok: false, says: `There is no storage called “${conn.bucket}” at that address. Check the name and the address.` };
+    if (status >= 500) return { ok: false, says: "The storage is having trouble of its own. Try again in a few minutes." };
+    return { ok: false, says: "Nothing answered at that address. Check it is the storage’s own address, starting https://." };
+  }
+}
+
+/** A new key for a storage already connected, kept only once it opens: what is in the library from it stays where it is. */
+export async function rekeyStorage(env: Env, userId: string, id: string, key: { accessKeyId: string; secretAccessKey: string }, opts: { fetcher?: typeof fetch } = {}): Promise<StorageCheck | null> {
+  const row = (await listConnections(env.DB, userId)).find((c) => c.id === id);
+  if (!row) return null;
+  const check = await lookInStorage({ endpoint: row.endpoint, bucket: row.bucket, region: row.region ?? undefined, ...key }, opts);
+  if (check.ok) await env.DB.prepare("UPDATE connections SET access_key_id = ?, secret_sealed = ? WHERE id = ? AND user_id = ?").bind(key.accessKeyId, await seal(env, key.secretAccessKey), id, userId).run();
+  return check;
+}

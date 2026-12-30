@@ -170,7 +170,7 @@ export function askAnswer(q: string): { line: string; hits: Array<{ when: string
 }
 
 const hitRow = (h: { when: string; pre: string; mid: string; post: string }) =>
-  `<div class="mn-row" style="display:flex;gap:14px;align-items:baseline;padding:8px 10px;border-radius:8px;animation:mnIn .2s ease both"><span data-content style="flex:none;width:96px;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">${esc(h.when)}</span><span style="flex:1;min-width:0;font-size:15px;line-height:1.45;color:rgba(236,236,241,0.75)"><span data-content>${esc(h.pre)}</span><span data-content style="color:${INK};background:rgba(111,140,255,0.2);border-radius:3px;padding:0 2px">${esc(h.mid)}</span><span data-content>${esc(h.post)}</span></span></div>`;
+  `<div class="mn-row" style="display:flex;gap:14px;align-items:baseline;padding:8px 10px;border-radius:8px;animation:mnIn .2s ease both"><span data-content style="flex:none;width:96px;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">${esc(h.when)}</span><span style="flex:1;min-width:0;font-size:15px;line-height:1.45;color:rgba(236,236,241,0.75)"><span data-content>${esc(h.pre)}</span><span data-content style="color:${INK};background:rgba(111,140,255,0.2);border-radius:3px;padding:0 2px">${esc(h.mid)}</span><span data-content>${esc(h.post)}</span></span></div>`;
 
 const stripCell = (b: RulesState["strip"][number]) =>
   `<div title="${esc(b.title)}" style="flex:${b.flex};min-width:3px;border-radius:2px;background:${b.bg};box-shadow:${b.ring};transition:flex .35s ease"></div>`;
@@ -214,7 +214,7 @@ const ask = () => {
   line.textContent = !v.trim() ? "Type anything you might have said." : found.length ? (found.length === 1 ? "Once" : found.length + " times") + " across the three vlogs:" : "Nothing close to that in the three vlogs.";
   hits.innerHTML = found.slice(0, 6).map((h) => {
     const pre = h.pre.length > 60 ? "…" + h.pre.slice(-60) : h.pre, post = h.post.length > 80 ? h.post.slice(0, 80) + "…" : h.post;
-    return '<div class="mn-row" style="display:flex;gap:14px;align-items:baseline;padding:8px 10px;border-radius:8px;animation:mnIn .2s ease both"><span style="flex:none;width:96px;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">' + esc(D.day[h.src] + " " + h.line.t) + '</span><span style="flex:1;min-width:0;font-size:15px;line-height:1.45;color:rgba(236,236,241,0.75)">' + esc(pre) + '<span style="color:#ECECF1;background:rgba(111,140,255,0.2);border-radius:3px;padding:0 2px">' + esc(h.mid) + "</span>" + esc(post) + "</span></div>";
+    return '<div class="mn-row" style="display:flex;gap:14px;align-items:baseline;padding:8px 10px;border-radius:8px;animation:mnIn .2s ease both"><span style="flex:none;width:96px;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">' + esc(D.day[h.src] + " " + h.line.t) + '</span><span style="flex:1;min-width:0;font-size:15px;line-height:1.45;color:rgba(236,236,241,0.75)">' + esc(pre) + '<span style="color:#ECECF1;background:rgba(111,140,255,0.2);border-radius:3px;padding:0 2px">' + esc(h.mid) + "</span>" + esc(post) + "</span></div>";
   }).join("");
 };
 input.addEventListener("input", ask);
@@ -229,14 +229,14 @@ export function renderManual(d: ManualData): string {
   const ch = (id: string, n: number, h: string, body: string, state = "") =>
     `<section id="${id}" class="mn-ch"><div class="mn-n">${n}</div><h2 class="mn-h">${h}</h2>${state ? `<div style="margin-top:8px;font-size:12.5px;font-weight:600;color:#B9C6FF">${state}</div>` : ""}${body}</section>`;
   const p = (t: string, style = "") => `<p class="mn-p"${style ? ` style="${style}"` : ""}>${t}</p>`;
-  const quiet = "font-size:13.5px;color:rgba(236,236,241,0.55)";
+  const quiet = "font-size:13.5px;color:rgba(236,236,241,0.6)";
   const button = (href: string, label: string, primary: boolean) =>
     `<a href="${href}" style="font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;${primary ? `background:${INK};color:#101013` : "box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)"}">${label}</a>`;
 
   const css = `  html{scroll-behavior:smooth}
   .mn-wrap a{color:${INK};text-decoration:none}
   a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid ${INK};outline-offset:2px}
-  input::placeholder{color:rgba(236,236,241,0.38)}
+  input::placeholder{color:rgba(236,236,241,0.5)}
   @keyframes mnIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
   .mn-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:56px}
@@ -244,7 +244,7 @@ export function renderManual(d: ManualData): string {
   .mn-wrap .mn-nav a{display:flex;gap:8px;font-size:13px;padding:5px 10px;border-radius:6px;color:rgba(236,236,241,0.62)}
   .mn-nav a:hover{background:#18181D;color:${INK}}
   .mn-ch{margin-top:72px;scroll-margin-top:24px}
-  .mn-n{font-size:12.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)}
+  .mn-n{font-size:12.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)}
   .mn-h{margin:6px 0 0;font-weight:700;font-size:clamp(26px,3.4vw,34px);line-height:1.1;letter-spacing:-0.03em}
   .mn-p{margin:14px 0 0;max-width:620px;font-size:15px;line-height:1.65;color:rgba(236,236,241,0.72)}
   .mn-try{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:99px;background:rgba(111,140,255,0.14);color:#B9C6FF}
@@ -257,14 +257,14 @@ export function renderManual(d: ManualData): string {
   const main = `  <div style="${d.signedIn ? "" : "max-width:1440px;margin:0 auto;padding:clamp(32px,6vw,72px) clamp(16px,4vw,28px) 100px"}">
     <div class="mn-wrap">
       <nav class="mn-nav" aria-label="Chapters">
-        <div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.45);padding:0 10px 8px">The manual</div>
-        ${CHAPTERS.map(([id, name], i) => `<a href="#${id}"><span style="width:18px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.35)">${i + 1}</span>${name}</a>`).join("")}
+        <div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.6);padding:0 10px 8px">The manual</div>
+        ${CHAPTERS.map(([id, name], i) => `<a href="#${id}"><span style="width:18px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">${i + 1}</span>${name}</a>`).join("")}
       </nav>
       <div style="min-width:0">
-        <div style="font-size:13px;color:rgba(236,236,241,0.5)">The manual</div>
+        <div style="font-size:13px;color:rgba(236,236,241,0.6)">The manual</div>
         <h1 style="margin:8px 0 0;font-weight:700;font-size:clamp(38px,6vw,60px);line-height:1;letter-spacing:-0.04em">How Aldershot works</h1>
         ${p("You say what you’re making. Aldershot plans the film, goes through the footage you have, finds what’s missing, and puts it together. You decide; it shows you why it did each thing. If it can check a fact, it checks it — and if it can’t find a source, it tells you.", "font-size:17px;max-width:640px;color:rgba(236,236,241,0.78)")}
-        ${p("Two of the examples below are live — the same engine as the Studio, running on the sample vlogs.", "font-size:13.5px;color:rgba(236,236,241,0.5)")}
+        ${p("Two of the examples below are live — the same engine as the Studio, running on the sample vlogs.", "font-size:13.5px;color:rgba(236,236,241,0.6)")}
 
         <p style="margin:18px 0 0"><a href="/manual/all" style="display:inline-block;font-size:13.5px;font-weight:600;padding:9px 15px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)">${GUIDE_TITLE}</a></p>
 
@@ -277,10 +277,10 @@ export function renderManual(d: ManualData): string {
         ${ch("room", 2, "One room, three columns", `
           ${p("A project opens in the Studio. Whatever you’re making, the room is the same: on the left you talk to it; in the middle is the work, top to bottom; on the right is what’s playing now — or a take, when you’re recording.")}
           <div class="mn-cols" style="margin-top:20px">
-            <div style="${card};padding:14px"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.5)">Left</div><div style="margin-top:6px;font-size:14px;font-weight:600">The conversation</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Say a change or ask a question — typed, or held-mic. Aldershot proposes things here too, one at a time, with the one it recommends marked.</div></div>
-            <div style="border-radius:12px;background:#141418;padding:14px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.18)"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.5)">Middle</div><div style="margin-top:6px;font-size:14px;font-weight:600">The work</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">The film or the cut, top to bottom, with its tabs across the top. Click any picture to change that shot; click any moment to play from it.</div>
-              <div style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><div style="font-size:12px;line-height:1.5"><span style="font-weight:600">An essay:</span> <span style="color:rgba(236,236,241,0.55)">Film · To do · Script · Argument · Rules</span></div><div style="font-size:12px;line-height:1.5"><span style="font-weight:600">A cut:</span> <span style="color:rgba(236,236,241,0.55)">Cut · Words · Footage · Shorts · Rules</span></div></div></div>
-            <div style="${card};padding:14px"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.5)">Right</div><div style="margin-top:6px;font-size:14px;font-weight:600">Now</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">The player, with the words as they’re said. When you record, it becomes the take — the line to say, a countdown, and whether it fit.</div></div>
+            <div style="${card};padding:14px"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.6)">Left</div><div style="margin-top:6px;font-size:14px;font-weight:600">The conversation</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Say a change or ask a question — typed, or held-mic. Aldershot proposes things here too, one at a time, with the one it recommends marked.</div></div>
+            <div style="border-radius:12px;background:#141418;padding:14px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.18)"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.6)">Middle</div><div style="margin-top:6px;font-size:14px;font-weight:600">The work</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">The film or the cut, top to bottom, with its tabs across the top. Click any picture to change that shot; click any moment to play from it.</div>
+              <div style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><div style="font-size:12px;line-height:1.5"><span style="font-weight:600">An essay:</span> <span style="color:rgba(236,236,241,0.6)">Film · To do · Script · Argument · Rules</span></div><div style="font-size:12px;line-height:1.5"><span style="font-weight:600">A cut:</span> <span style="color:rgba(236,236,241,0.6)">Cut · Words · Footage · Shorts · Rules</span></div></div></div>
+            <div style="${card};padding:14px"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.6)">Right</div><div style="margin-top:6px;font-size:14px;font-weight:600">Now</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">The player, with the words as they’re said. When you record, it becomes the take — the line to say, a countdown, and whether it fit.</div></div>
           </div>
           ${p("There is no timeline. Every shot is a picture and a sentence; cutting a word cuts the video.", quiet)}`)}
 
@@ -296,16 +296,16 @@ export function renderManual(d: ManualData): string {
         ${ch("rules", 4, "Rules make the cut", `
           ${p("A cut from your footage isn’t stored. It’s made fresh from a few plain sentences every time one changes. Switch one off and everything it did comes back; say a new one and it joins the list. When two disagree, the later one wins — and every moment says which rule put it there.")}
           <div style="${card};margin-top:20px;padding:18px">
-            <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="mn-try">Try it · switch a rule</span><span id="mn-len" data-content style="margin-left:auto;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums">${demo.len}</span><span id="mn-what" data-content style="font-size:13px;color:rgba(236,236,241,0.55)">${demo.what}</span></div>
+            <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="mn-try">Try it · switch a rule</span><span id="mn-len" data-content style="margin-left:auto;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums">${demo.len}</span><span id="mn-what" data-content style="font-size:13px;color:rgba(236,236,241,0.6)">${demo.what}</span></div>
             <div id="mn-strip" style="margin-top:12px;display:flex;gap:2px;height:12px">${demo.strip.map(stripCell).join("")}</div>
             <div style="margin-top:14px;display:flex;flex-direction:column;gap:6px">
               ${SAMPLE_SEED.map((r, i) => `<div data-rule="${i}" style="display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:9px;background:#1A1A1F;opacity:1">
-                <span style="flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.4)">0${i + 1}</span>
-                <div style="flex:1;min-width:0"><div data-content style="font-size:14px;line-height:1.4">${esc(r.text ?? "")}</div><div data-effect data-content style="margin-top:2px;font-size:12px;color:rgba(236,236,241,0.5)">${demo.rules[i].effect}</div></div>
+                <span style="flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">0${i + 1}</span>
+                <div style="flex:1;min-width:0"><div data-content style="font-size:14px;line-height:1.4">${esc(r.text ?? "")}</div><div data-effect data-content style="margin-top:2px;font-size:12px;color:rgba(236,236,241,0.6)">${demo.rules[i].effect}</div></div>
                 <button type="button" data-switch role="switch" aria-checked="true" aria-label="Switch it" title="Switch it" style="flex:none;width:38px;height:22px;border-radius:11px;border:none;padding:0;background:${GREEN};position:relative;cursor:pointer;transition:background .2s"><span style="position:absolute;top:3px;left:19px;width:16px;height:16px;border-radius:50%;background:#FFFFFF;transition:left .2s"></span></button>
               </div>`).join("")}
             </div>
-            <div id="mn-note" data-content style="margin-top:12px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.55)">${demo.note}</div>
+            <div id="mn-note" data-content style="margin-top:12px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">${demo.note}</div>
           </div>`)}
 
         ${ch("ask", 5, "Ask what you said", `
@@ -314,7 +314,7 @@ export function renderManual(d: ManualData): string {
             <span class="mn-try">Try it · ask the three sample vlogs</span>
             <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><input id="mn-q" value="money" aria-label="Ask the three sample vlogs" placeholder="money, the house, Tuesday nights…" style="flex:1 1 260px;min-width:0;font-family:inherit;font-size:14px;padding:10px 13px;border-radius:9px;border:none;outline:none;background:#0E0E11;color:${INK};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.14)"/></div>
             <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${["money", "the house", "Tuesday nights", "mum"].map((t) => `<button type="button" data-chip="${t}" style="font:inherit;font-size:12px;padding:4px 9px;border-radius:5px;border:none;background:rgba(236,236,241,0.08);color:rgba(236,236,241,0.75);cursor:pointer">${t}</button>`).join("")}</div>
-            <div id="mn-line" data-content style="margin-top:12px;font-size:12.5px;color:rgba(236,236,241,0.55)">${answer.line}</div>
+            <div id="mn-line" data-content style="margin-top:12px;font-size:12.5px;color:rgba(236,236,241,0.6)">${answer.line}</div>
             <div id="mn-hits" style="margin-top:6px;display:flex;flex-direction:column;gap:2px">${answer.hits.map(hitRow).join("")}</div>
           </div>`)}
 
@@ -386,7 +386,7 @@ ${css}</style>
 <div style="min-height:100vh;background:#101013;color:${INK};font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased">
   <div style="display:flex;align-items:center;gap:22px;height:52px;padding:0 24px;border-bottom:1px solid rgba(255,255,255,0.06)">
     <a href="/" aria-label="Aldershot home" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:15.5px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:${INK};border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.22;border-radius:2px"></span></span></a>
-    ${d.signedIn ? `<div style="display:flex;gap:18px;font-size:13px;color:rgba(236,236,241,0.55)"><a href="/">Projects</a><a href="/footage">Footage</a><a href="/make">New</a></div>` : ""}
+    ${d.signedIn ? `<div style="display:flex;gap:18px;font-size:13px;color:rgba(236,236,241,0.6)"><a href="/">Projects</a><a href="/footage">Footage</a><a href="/make">New</a></div>` : ""}
     <div style="flex:1"></div>
     ${d.signedIn ? "" : `<a href="/signin" style="font-size:13px;color:rgba(236,236,241,0.7)">Sign in</a><a href="/#start" style="font-size:13px;font-weight:600;padding:7px 13px;border-radius:7px;background:${INK};color:#101013">Start a film</a>`}
   </div>

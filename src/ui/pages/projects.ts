@@ -81,7 +81,7 @@ function hero(p: ProjectRow): string {
   const cta = p.needs > 0 ? "Record" : "Render";
 
   return `<div style="margin-top:32px">
-    <div style="font-size:${SIZE.body};font-weight:600;color:rgba(236,236,241,0.5);padding-left:2px">Pick up where you left off</div>
+    <div style="font-size:${SIZE.body};font-weight:600;color:rgba(236,236,241,0.6);padding-left:2px">Pick up where you left off</div>
     <div data-item-row style="position:relative">
     <div style="position:absolute;right:10px;top:22px;z-index:5">${itemMenu("projects", p.id, p.title, "edit")}</div>
     <a href="/p/${esc(p.id)}/cut" style="margin-top:16px;display:flex;gap:18px;padding:16px;border-radius:11px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(143,180,255,0.22);flex-wrap:wrap;align-items:center">
@@ -130,8 +130,8 @@ function card(p: ProjectRow): string {
         <span data-content style="font-size:14px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${esc(p.title)}</span>
         <span data-content style="font-size:${SIZE.pill};padding:2px 6px;border-radius:4px;background:${kindBg};color:${kindColor};flex:none;white-space:nowrap">${kindLabel(p.kind)}</span>
       </div>
-      <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.55);line-height:1.5">${esc(p.next_action ?? "")}</div>
-      <div data-content style="font-size:${SIZE.meta};color:rgba(236,236,241,0.28);margin-top:auto">${touched(p.updated_at)}</div>
+      <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.6);line-height:1.5">${esc(p.next_action ?? "")}</div>
+      <div data-content style="font-size:${SIZE.meta};color:rgba(236,236,241,0.5);margin-top:auto">${touched(p.updated_at)}</div>
     </div>
   </a>
   </div>`;
@@ -174,7 +174,7 @@ export function editList(projects: ProjectRow[]): string {
   ${
     rest.length
       ? `<div style="margin-top:32px">
-          <div style="font-size:${SIZE.body};font-weight:600;color:rgba(236,236,241,0.5);padding-left:2px">Everything else</div>
+          <div style="font-size:${SIZE.body};font-weight:600;color:rgba(236,236,241,0.6);padding-left:2px">Everything else</div>
           <div style="margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:8px">${rest.map(card).join("")}</div>
           ${every.length > rest.length ? `<div style="margin-top:18px"><a href="/?all=1" data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink70};text-underline-offset:3px">${allProjectsSays(projects.length)}</a></div>` : ""}
           ${selectBar("edit")}

@@ -27,7 +27,7 @@ function act(projectId: string, sid: string, card: ShotCard, a: ShotAct): string
   }
   /* Can't be had here: the canvas dims the button and says why under the pointer. This build shows no control that can't be pressed (the `conventions` check), so it is the sentence alone, where the button would be. */
   if (a.kind === "off") {
-    return `<span class="scene-off" style="align-self:center;font-size:12px;color:rgba(236,236,241,0.5)">${esc(a.title)}.</span>`;
+    return `<span class="scene-off" style="align-self:center;font-size:12px;color:rgba(236,236,241,0.6)">${esc(a.title)}.</span>`;
   }
   const p = `/p/${esc(projectId)}/film`;
   const href = a.href === "fill" ? `${p}/fill?scene=${encodeURIComponent(card.ref.section)}` : a.href === "booth" ? `${p}/booth?line=${at(card.ref)}` : a.href === "claim" ? `${p}/shot?at=${at(card.ref)}#claim` : `${p}/shot?at=${at(card.ref)}#link`;
@@ -39,9 +39,9 @@ function card(projectId: string, sid: string, c: ShotCard): string {
   return `<div style="padding:12px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05)">
     <div style="display:flex;gap:10px;align-items:center">
       <span style="flex:none;width:8px;height:8px;border-radius:50%;${dot}"></span>
-      <span data-content style="flex:none;font-size:12px;color:rgba(236,236,241,0.45);font-variant-numeric:tabular-nums">${c.at}</span>
+      <span data-content style="flex:none;font-size:12px;color:rgba(236,236,241,0.6);font-variant-numeric:tabular-nums">${c.at}</span>
       <span data-content style="flex:1;min-width:0;font-size:12.5px;color:rgba(236,236,241,0.6)">${esc(c.state)}</span>
-      <span data-content style="flex:none;font-size:12px;color:rgba(236,236,241,0.45);font-variant-numeric:tabular-nums">${c.dur}</span>
+      <span data-content style="flex:none;font-size:12px;color:rgba(236,236,241,0.6);font-variant-numeric:tabular-nums">${c.dur}</span>
     </div>
     <a href="/p/${esc(projectId)}/film/shot?at=${at(c.ref)}" data-content style="display:block;margin-top:6px;font-size:14px;line-height:1.5;color:${C.ink};text-decoration:none;text-wrap:pretty">${esc(c.pic)}</a>
     ${
@@ -52,7 +52,7 @@ function card(projectId: string, sid: string, c: ShotCard): string {
     ${c.busy ? `<div data-content style="margin-top:8px;font-size:12px;color:#B9C6FF">${c.busy}</div>` : ""}
     ${
       c.acts.length || c.why
-        ? `<div style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${c.acts.map((a) => act(projectId, sid, c, a)).join("")}${c.why ? `<span data-content style="font-size:12px;color:rgba(236,236,241,0.45)">${esc(c.why)}</span>` : ""}</div>`
+        ? `<div style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${c.acts.map((a) => act(projectId, sid, c, a)).join("")}${c.why ? `<span data-content style="font-size:12px;color:rgba(236,236,241,0.6)">${esc(c.why)}</span>` : ""}</div>`
         : ""
     }
   </div>`;
@@ -85,13 +85,13 @@ function waysBlock(projectId: string, sid: string, ways: Pitch[]): string {
   const btn = `font-family:inherit;font-size:12.5px;font-weight:600;padding:6px 13px;border-radius:7px;border:none;cursor:pointer;white-space:nowrap`;
   return `<div id="ways" style="margin-top:28px;scroll-margin-top:96px">
     <div style="font-size:18px;font-weight:600">Ways to tell it</div>
-    <div style="margin-top:4px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.5)">Each one changes how a single shot is told. It is a rule like any other, so you can take it back.</div>
+    <div style="margin-top:4px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each one changes how a single shot is told. It is a rule like any other, so you can take it back.</div>
     <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">${ways
       .map((w) => {
         const at = `${sid}:${w.i}`;
         return `<div data-way="${w.way}"${w.on ? " data-on" : ""} style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:13px 15px;border-radius:${RADIUS.card};background:${C.surface}${w.on ? `;box-shadow:inset 0 0 0 1px ${ACCENT.green}` : ""}">
           <span style="flex:1 1 280px;min-width:0">
-            <span style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">${w.name}</span><a data-content href="${p}/shot?at=${encodeURIComponent(at)}" style="font-size:${SIZE.meta};color:rgba(236,236,241,0.5);text-decoration:none">Shot ${w.i + 1}</a>${w.on ? `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.green}">Told this way</span>` : ""}</span>
+            <span style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">${w.name}</span><a data-content href="${p}/shot?at=${encodeURIComponent(at)}" style="font-size:${SIZE.meta};color:rgba(236,236,241,0.6);text-decoration:none">Shot ${w.i + 1}</a>${w.on ? `<span style="font-size:${SIZE.meta};font-weight:600;color:${ACCENT.green}">Told this way</span>` : ""}</span>
             <span data-content style="display:block;margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};text-wrap:pretty">${esc(w.why)}</span>
             ${w.on && w.way !== "kinetic" && w.way !== "ramp" && w.way !== "montage" ? `<a data-aim href="${p}/shot?at=${encodeURIComponent(at)}#camera" style="display:block;margin-top:6px;font-size:${SIZE.meta};color:${C.ink};text-decoration:underline">${AIM_SAYS[w.way]}</a>` : ""}
           </span>
@@ -111,7 +111,7 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
   const arrow = (sid: string | null, label: string, title: string) =>
     sid
       ? `<a href="${go(sid)}" title="${title}" style="display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:rgba(236,236,241,0.07);color:${C.ink};text-decoration:none;font-size:16px">${label}</a>`
-      : `<span style="display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:rgba(236,236,241,0.03);color:rgba(236,236,241,0.25);font-size:16px">${label}</span>`;
+      : `<span style="display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:rgba(236,236,241,0.03);color:rgba(236,236,241,0.5);font-size:16px">${label}</span>`;
   /*
    * THE STRIP IS THE FILM'S TIMELINE: a rail of frames, a scene each, as wide
    * as the scene is long. A frame carries its number; how far the scene has
@@ -144,25 +144,25 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
       const ink = x.done || cur ? "#0E0E11" : "rgba(236,236,241,0.45)";
       return `<div style="display:flex;gap:10px;align-items:flex-start">
         <span style="flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:${bg};box-shadow:${x.done || cur ? "none" : "inset 0 0 0 1.5px rgba(236,236,241,0.22)"};color:${ink};font-size:11px;font-weight:700">${mark}</span>
-        <div style="min-width:0"><div style="font-size:13.5px;font-weight:600;color:${x.done ? "rgba(236,236,241,0.7)" : cur ? C.ink : "rgba(236,236,241,0.5)"}">${x.name}</div><div data-content style="font-size:12.5px;color:rgba(236,236,241,0.5)">${esc(x.detail)}</div></div>
+        <div style="min-width:0"><div style="font-size:13.5px;font-weight:600;color:${x.done ? "rgba(236,236,241,0.7)" : cur ? C.ink : "rgba(236,236,241,0.5)"}">${x.name}</div><div data-content style="font-size:12.5px;color:rgba(236,236,241,0.6)">${esc(x.detail)}</div></div>
       </div>`;
     })
     .join("");
   return `<div>
     <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:15px;font-weight:600">${esc(d.title)}</span>
-      <span style="font-size:12.5px;color:rgba(236,236,241,0.45)">Scene by scene</span>
+      <span style="font-size:12.5px;color:rgba(236,236,241,0.6)">Scene by scene</span>
       <span data-content style="margin-left:auto;font-size:12.5px;color:rgba(236,236,241,0.6)">${esc(v.tally)}</span>
       <a href="${p}?scene=${encodeURIComponent(s.id)}" style="font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);color:${C.ink};text-decoration:none">The whole film</a>
     </div>
 
     <div style="margin-top:22px;padding:5px;border-radius:10px;background:rgba(236,236,241,0.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05)"><div style="display:flex;gap:3px;height:46px">${strip}</div></div>
-    <div style="margin-top:9px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:12px;color:rgba(236,236,241,0.5)">${legend}<span data-content style="margin-left:auto;font-variant-numeric:tabular-nums">${fmt(filmS)}</span></div>
+    <div style="margin-top:9px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:12px;color:rgba(236,236,241,0.6)">${legend}<span data-content style="margin-left:auto;font-variant-numeric:tabular-nums">${fmt(filmS)}</span></div>
 
     <div style="margin-top:30px;display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">
       <div style="flex:1 1 360px;min-width:0">
         <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap">
-          <span data-content style="font-size:13px;color:rgba(236,236,241,0.5);font-variant-numeric:tabular-nums">${esc(s.where)}</span>
+          <span data-content style="font-size:13px;color:rgba(236,236,241,0.6);font-variant-numeric:tabular-nums">${esc(s.where)}</span>
           <span data-content style="font-size:30px;font-weight:600;letter-spacing:-0.025em;line-height:1.15">${esc(s.title)}</span>
         </div>
         ${s.question ? `<div style="margin-top:10px;font-size:15px;line-height:1.5"><span style="font-weight:600;color:${s.question.kind === "Raises" ? "#B9C6FF" : ACCENT.green}">${s.question.kind}</span> <span data-content style="color:rgba(236,236,241,0.75)">${esc(s.question.text)}</span></div>` : ""}
@@ -173,12 +173,12 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
     ${d.shots ? pair(d.projectId, v, d.shots) : ""}
     <div style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       ${d.shots ? `<button type="button" data-play-from="0" style="font:inherit;font-size:13px;font-weight:600;padding:8px 14px;border:0;border-radius:8px;background:${C.ink};color:${C.canvas};cursor:pointer">Play the scene</button>` : ""}
-      <span data-content style="font-size:12.5px;color:rgba(236,236,241,0.5);font-variant-numeric:tabular-nums">${fmt(Math.round(s.durS))}</span>
+      <span data-content style="font-size:12.5px;color:rgba(236,236,241,0.6);font-variant-numeric:tabular-nums">${fmt(Math.round(s.durS))}</span>
     </div>
 
     <div style="margin-top:34px;display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap">
       <div style="flex:1 1 480px;min-width:0">
-        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:18px;font-weight:600">From rough to finished</span><span data-content style="font-size:12.5px;color:rgba(236,236,241,0.5)">${esc(v.shotsLine)}</span></div>
+        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:18px;font-weight:600">From rough to finished</span><span data-content style="font-size:12.5px;color:rgba(236,236,241,0.6)">${esc(v.shotsLine)}</span></div>
         <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">${v.shots.map((c) => card(d.projectId, s.id, c)).join("")}</div>
         ${waysBlock(d.projectId, s.id, d.ways ?? [])}
       </div>

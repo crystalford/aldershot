@@ -149,7 +149,7 @@ test("the composer is the room's, not a copy of it", () => {
  */
 /* The Scout row and the dial are on Settings since 22 Dec: they are defaults, and they were two more controls on the screen for starting something. */
 const settings = (pref: "always" | "ask" | "never", mode: "ask" | "rec" | "auto" = "rec"): string => prefsOnly(renderSettings({ name: null, email: "a@example.com", plan: "free", isOwner: false, meters: [], billingReady: false, limit: { usd: 0, spent: 0 }, connections: [], trash: [], prefs: { askMode: mode, outsidePref: pref } } as never));
-const prefsOnly = (html: string): string => { const at = html.indexOf(`id="set-how-it-works-with-you"`); assert.ok(at > 0, "Settings has the block"); return html.slice(at, html.indexOf("<h2", at + 10)); };
+const prefsOnly = (html: string): string => { const at = html.indexOf(`data-content>${PREFS_HEAD}</span>`); assert.ok(at > 0, "Settings has the block"); const end = html.indexOf("</details>", at); return html.slice(at, end); };
 
 test("the Scout row says what is true right now, in all three states", () => {
   for (const [pref, pill, line] of [

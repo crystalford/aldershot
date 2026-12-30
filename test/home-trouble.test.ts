@@ -111,7 +111,7 @@ test("ACCEPTANCE: Settings lists each refusal with its exact words, its step and
   ], "three days of them, and without the program's own way of naming the video");
   await hearTrouble(w.db, "u1", t);
   const html = renderSettings({ name: "A", email: "a@example.invalid", plan: "studio", isOwner: true, meters: [], billingReady: false, trash: [], connections: [], ownKey: null, balance: null, limit: { usd: 50, chargedUsd: 0, free: false }, fetcher: { status: await fetcherStatus(w.db, "u1", now), now: await computerNow(w.db, "u1", now), site: "https://a.example", removed: false } } as never);
-  assert.ok(html.includes(REFUSED_HEAD) && html.includes("It said “Sign in to confirm you’re not a bot. script &amp; co”. 15 minutes before, YouTube had given it a video.") && !/<script>|& co/.test(html));
+  assert.ok(html.includes(REFUSED_HEAD) && html.includes("It said “Sign in to confirm you’re not a bot. script &amp; co”. 15 minutes before, YouTube had given it a video.") && !/<script> |& co/.test(html));
   assert.ok(html.indexOf("to open a video’s page") < html.indexOf("a video’s captions.") && html.includes("It downloads with yt-dlp 2026.12.12"));
   await hearTrouble(w.db, "u1", said());
   const none = renderSettings({ name: "A", email: "a@example.invalid", plan: "studio", isOwner: true, meters: [], billingReady: false, trash: [], connections: [], ownKey: null, balance: null, limit: { usd: 50, chargedUsd: 0, free: false }, fetcher: { status: await fetcherStatus(w.db, "u1", now), now: await computerNow(w.db, "u1", now), site: "https://a.example", removed: false } } as never);

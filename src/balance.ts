@@ -12,6 +12,10 @@
  * balance. A stored running total is a second answer to "how much is left",
  * and the day the two differ nobody can say which is right.
  *
+ * WHAT DIDN'T FINISH ISN'T IN IT (decision 195). A job of ours that failed is
+ * ours to pay for (decision 38), so its row is still in the ledger, and is
+ * never counted against anybody's balance.
+ *
  * A CALL ON THE PERSON'S OWN CLAUDE IS NOT IN IT. That is the whole of the
  * cheaper way to use this: same balance, no Claude taken from it.
  *
@@ -38,6 +42,18 @@ export const canPay = (env: { PAY_FIRST?: string }, user: { is_owner?: number | 
 export const moneySeen = async (db: D1Database, userId: string): Promise<Array<{ usd: number; at: number }>> =>
   (await db.prepare("SELECT usd, at FROM money_in WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT 6").bind(userId).all<{ usd: number; at: number }>()).results;
 
+/** One credit is one cent (decision 195), so a price can be said on a button and added up in the head. */
+export const CREDITS_PER_USD = 100;
+
+/**
+ * WHAT AN EXPORT TAKES, said before it is pressed. A minute of finished film
+ * is a cent of our machine's time at the most seen (a five-minute film came
+ * to 4.7 cents, 30 Dec 2026, and to half that another time), so what is
+ * said is the dearer of the two and what is taken is what it came to.
+ */
+export const EXPORT_USD_A_MINUTE = 0.0095;
+export const exportCredits = (seconds: number): number => Math.max(1, Math.ceil((seconds / 60) * EXPORT_USD_A_MINUTE * MACHINE_TIMES * CREDITS_PER_USD));
+
 /** What can be added at once. The least is what a card's own fee leaves worth taking. */
 export const ADDS = [15, 40, 100] as const;
 export type Add = (typeof ADDS)[number];
@@ -59,7 +75,7 @@ export async function balanceOf(db: D1Database, userId: string): Promise<Balance
   const added = await db.prepare("SELECT SUM(usd) AS usd, MIN(at) AS since FROM money_in WHERE user_id = ?").bind(userId).first<{ usd: number | null; since: number | null }>();
   if (!added?.since) return { addedUsd: 0, usedUsd: 0, leftUsd: 0 };
   const [jobs, calls] = await Promise.all([
-    db.prepare("SELECT SUM(cost_usd) AS usd FROM usage_events WHERE user_id = ? AND created_at >= ?").bind(userId, added.since).first<{ usd: number | null }>(),
+    db.prepare("SELECT SUM(cost_usd) AS usd FROM usage_events WHERE user_id = ? AND created_at >= ? AND outcome IS NOT 'failed'").bind(userId, added.since).first<{ usd: number | null }>(),
     db.prepare("SELECT SUM(cost_usd * CASE provider WHEN 'anthropic' THEN ? ELSE ? END) AS usd FROM model_calls WHERE user_id = ? AND at >= ? AND paid_by = 'us'").bind(CLAUDE_TIMES, MACHINE_TIMES, userId, added.since).first<{ usd: number | null }>(),
   ]);
   const addedUsd = added.usd ?? 0, usedUsd = (jobs?.usd ?? 0) * MACHINE_TIMES + (calls?.usd ?? 0);
@@ -138,9 +154,34 @@ export async function wentOn(db: D1Database, userId: string, since: number): Pro
   const first = (await db.prepare("SELECT MIN(at) AS at FROM money_in WHERE user_id = ?").bind(userId).first<{ at: number | null }>())?.at;
   if (!first) return [];
   const from = Math.max(first, since), sums = new Map<Went, number>(), put = (on: Went, usd: number): void => void sums.set(on, (sums.get(on) ?? 0) + usd);
-  const jobs = await db.prepare("SELECT job_type AS t, SUM(cost_usd) AS usd FROM usage_events WHERE user_id = ? AND created_at >= ? GROUP BY job_type").bind(userId, from).all<{ t: string; usd: number | null }>();
+  const jobs = await db.prepare("SELECT job_type AS t, SUM(cost_usd) AS usd FROM usage_events WHERE user_id = ? AND created_at >= ? AND outcome IS NOT 'failed' GROUP BY job_type").bind(userId, from).all<{ t: string; usd: number | null }>();
   for (const r of jobs.results) put(["transcribe", "align", "probe", "frames", "proxy"].includes(r.t) ? "reading" : ["render", "shorts", "film-check"].includes(r.t) ? "making" : r.t === "keeping" ? "keeping" : "rest", (r.usd ?? 0) * MACHINE_TIMES);
   const calls = await db.prepare("SELECT provider AS p, SUM(cost_usd) AS usd FROM model_calls WHERE user_id = ? AND at >= ? AND paid_by = 'us' GROUP BY provider").bind(userId, from).all<{ p: string; usd: number | null }>();
   for (const r of calls.results) put(r.p === "anthropic" ? "claude" : "rest", (r.usd ?? 0) * (r.p === "anthropic" ? CLAUDE_TIMES : MACHINE_TIMES));
   return [...sums].map(([on, usd]) => ({ on, usd })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd);
+}
+
+/** One thing that ran, as the balance lists it: what it was, of what, and what it took, or that it was given back. */
+export interface Lately { what: string; of: string | null; usd: number; back: boolean; at: number }
+const DID: Record<string, string> = { render: "Exported", shorts: "Made a short from", "film-check": "Checked", transcribe: "Listened to", proxy: "Got ready to edit", align: "Timed the words in", keeping: "A day of keeping your files", shots: "Looked through", tempo: "Found the beat in", scan: "Looked through" };
+/**
+ * The last few, newest first, each job once however many rows it wrote. Named
+ * by the film or the video it was for where the ledger can say, and by what
+ * it did where it can't.
+ */
+export async function lately(db: D1Database, userId: string, most = 8): Promise<Lately[]> {
+  const first = (await db.prepare("SELECT MIN(at) AS at FROM money_in WHERE user_id = ?").bind(userId).first<{ at: number | null }>())?.at;
+  if (!first) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT u.job_type AS t, SUM(CASE WHEN u.outcome IS 'failed' THEN 0 ELSE u.cost_usd END) AS usd, MIN(CASE WHEN u.outcome IS 'failed' THEN 1 ELSE 0 END) AS back, MAX(u.created_at) AS at,
+              MAX(COALESCE(p.title, s.title)) AS of_
+       FROM usage_events u LEFT JOIN jobs j ON j.id = u.job_id LEFT JOIN renders r ON r.id = j.ref_id
+         LEFT JOIN v2_projects p ON p.id = COALESCE(r.project_id, j.ref_id) LEFT JOIN sources s ON s.id = j.ref_id
+       WHERE u.user_id = ? AND u.created_at >= ? AND u.cost_usd > 0
+       GROUP BY COALESCE(u.job_id, u.id) ORDER BY at DESC LIMIT ?`,
+    )
+    .bind(userId, first, most)
+    .all<{ t: string; usd: number; back: number; at: number; of_: string | null }>();
+  return results.map((r) => ({ what: DID[r.t] ?? "Worked on your film", of: DID[r.t] && r.t !== "keeping" ? r.of_ : null, usd: r.usd * MACHINE_TIMES, back: Boolean(r.back), at: r.at }));
 }

@@ -1715,7 +1715,7 @@ if (blocksEl) {
         }
         /* The sources with nothing behind them, named. An empty list and an
            unbuilt source look identical and are not. */
-        if (d.note) html += '<div style="margin-top:8px;color:rgba(236,236,241,0.42)">' + escapeHtml(d.note) + "</div>";
+        if (d.note) html += '<div style="margin-top:8px;color:rgba(236,236,241,0.6)">' + escapeHtml(d.note) + "</div>";
         panel.innerHTML = html;
       } catch {
         panel.textContent = "Could not read that line.";
@@ -2058,7 +2058,7 @@ if (blocksEl) {
 
     const rowStyle =
       "display:block;width:100%;text-align:left;border:none;background:transparent;cursor:pointer;" +
-      "padding:7px 9px;border-radius:5px;font-family:inherit;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.55)";
+      "padding:7px 9px;border-radius:5px;font-family:inherit;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.6)";
 
     const paint = (savedMs) => {
       countEl.textContent = hits.length ? hits.length + " found" : "";
@@ -2066,7 +2066,7 @@ if (blocksEl) {
         .map(
           (h, i) =>
             '<button class="find-hit" data-hit="' + i + '" style="' + rowStyle + '">' +
-            '<span style="font-family:ui-monospace,monospace;color:rgba(236,236,241,0.32);margin-right:8px">' +
+            '<span style="font-family:ui-monospace,monospace;color:rgba(236,236,241,0.5);margin-right:8px">' +
             clock(h.start_ms) + "</span>" +
             escapeHtml(h.before) + ' <span style="color:#ECECF1;background:rgba(143,180,255,0.22)">' +
             escapeHtml(h.hit) + "</span> " + escapeHtml(h.after) + "</button>",
@@ -2333,7 +2333,7 @@ if (assist) {
             /* Which model answered, when it wasn't Claude: under the reply, not kept with it. */
             const n = document.createElement("div");
             n.className = "talk-model-note";
-            n.style.cssText = "max-width:92%;margin-top:-4px;font-size:11.5px;line-height:1.5;color:rgba(236,236,241,0.45)";
+            n.style.cssText = "max-width:92%;margin-top:-4px;font-size:11.5px;line-height:1.5;color:rgba(236,236,241,0.6)";
             n.textContent = m.note;
             reply.after(n);
           }
@@ -3034,7 +3034,7 @@ function showUpload({ sourceId, name, pct, state, href, error, sent, totalBytes,
     '<span style="flex:1;min-width:0">' +
     '<span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(line) + "</span>" +
     (detail
-      ? '<span style="display:block;margin-top:3px;font-size:11px;color:rgba(236,236,241,0.45);font-family:\'IBM Plex Mono\',monospace">' + detail + "</span>"
+      ? '<span style="display:block;margin-top:3px;font-size:11px;color:rgba(236,236,241,0.6);font-family:\'IBM Plex Mono\',monospace">' + detail + "</span>"
       : "") +
     "</span>" +
     (state === "done" && href
@@ -3047,7 +3047,7 @@ function showUpload({ sourceId, name, pct, state, href, error, sent, totalBytes,
        cancel-upload since it was written and NOTHING ever sent one, so the
        only way out was to close the tab and leave the parts in R2. */
     (!state
-      ? '<button data-act="cancel" aria-label="Stop this upload" style="flex:none;padding:2px 6px;border:none;background:none;color:rgba(236,236,241,0.4);cursor:pointer;font-family:inherit;font-size:14px;line-height:1">×</button>'
+      ? '<button data-act="cancel" aria-label="Stop this upload" style="flex:none;padding:2px 6px;border:none;background:none;color:rgba(236,236,241,0.6);cursor:pointer;font-family:inherit;font-size:14px;line-height:1">×</button>'
       : "") +
     (!state
       ? '<div style="position:absolute;left:0;right:0;bottom:0;height:2px;background:#232329;border-radius:0 0 9px 9px;overflow:hidden">' +
@@ -3249,7 +3249,7 @@ if ("serviceWorker" in navigator) {
       (p.filename || "A video") + " stopped at " + Math.min(99, done) + "%</span>" +
       '<label style="flex:none;font-weight:600;padding:5px 11px;border-radius:5px;background:#1A1A1F;cursor:pointer">Finish it' +
       '<input type="file" accept="video/*" id="resumePick" style="display:none"/></label>' +
-      '<button id="resumeDrop" style="flex:none;background:none;border:none;color:rgba(236,236,241,0.4);cursor:pointer;font-family:inherit">Discard</button>';
+      '<button id="resumeDrop" style="flex:none;background:none;border:none;color:rgba(236,236,241,0.6);cursor:pointer;font-family:inherit">Discard</button>';
     document.body.appendChild(el);
 
     el.querySelector("#resumeDrop").addEventListener("click", async () => {
@@ -4153,7 +4153,7 @@ document.querySelectorAll(".short-line").forEach((btn) => {
       '<div style="font-size:14px;line-height:1.5;color:' +
       (backs ? "#ECECF1" : "rgba(236,236,241,0.62)") + '">“' +
       escapeHtml(said) + '”</div>' +
-      '<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:12px;color:rgba(236,236,241,0.42)">' +
+      '<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline;font-size:12px;color:rgba(236,236,241,0.6)">' +
       '<a href="' + href + '" style="flex:none;color:rgba(236,236,241,0.62);text-decoration:none;font-variant-numeric:tabular-nums">' +
       escapeHtml(l.sourceTitle || "Untitled") + " · " + escapeHtml(l.atLabel) + "</a>" +
       (l.why ? '<span style="flex:1;min-width:0">' + escapeHtml(l.why) + "</span>" : "") +
@@ -4407,7 +4407,7 @@ document.querySelectorAll(".scout-revise").forEach((btn) => {
       if (!body.revision) {
         const held = document.createElement("div");
         held.setAttribute("data-content", "");
-        held.style.cssText = "font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.55)";
+        held.style.cssText = "font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)";
         held.textContent = body.says;
         out.appendChild(held);
       } else {
@@ -4422,7 +4422,7 @@ document.querySelectorAll(".scout-revise").forEach((btn) => {
 
         const why = document.createElement("div");
         why.setAttribute("data-content", "");
-        why.style.cssText = "font-size:12px;line-height:1.5;color:rgba(236,236,241,0.55)";
+        why.style.cssText = "font-size:12px;line-height:1.5;color:rgba(236,236,241,0.6)";
         why.textContent = body.revision.why;
 
         card.append(claim, why);
@@ -4431,7 +4431,7 @@ document.querySelectorAll(".scout-revise").forEach((btn) => {
           const q = document.createElement("div");
           q.setAttribute("data-content", "");
           q.style.cssText =
-            "font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.4)";
+            "font-size:11.5px;line-height:1.45;color:rgba(236,236,241,0.6)";
           q.textContent = d.source ? d.quote + " — " + d.source : d.quote;
           card.appendChild(q);
         }
@@ -4517,12 +4517,12 @@ document.querySelectorAll(".plan-angles").forEach((btn) => {
 
         const take = document.createElement("div");
         take.setAttribute("data-content", "");
-        take.style.cssText = "font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.55)";
+        take.style.cssText = "font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.6)";
         take.textContent = a.take;
 
         const why = document.createElement("div");
         why.setAttribute("data-content", "");
-        why.style.cssText = "font-size:11.5px;color:rgba(236,236,241,0.4);font-family:'IBM Plex Mono',monospace";
+        why.style.cssText = "font-size:11.5px;color:rgba(236,236,241,0.6);font-family:'IBM Plex Mono',monospace";
         why.textContent = a.why;
 
         const pick = document.createElement("button");
@@ -7137,7 +7137,7 @@ if (barWork) {
         row.textContent = d.says;
         if (d.of) {
           const of = document.createElement("div");
-          of.style.cssText = "margin-top:2px;font-size:12px;color:rgba(236,236,241,0.5);overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+          of.style.cssText = "margin-top:2px;font-size:12px;color:rgba(236,236,241,0.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
           of.textContent = d.of;
           row.append(of);
         }

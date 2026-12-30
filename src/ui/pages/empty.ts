@@ -26,6 +26,6 @@ export function emptyState(line: string): string {
 
 export function pageHeading(title: string, sub?: string): string {
   return `<div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;line-height:1.2">${esc(title)}</div>${
-    sub ? `<div style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:8px">${esc(sub)}</div>` : ""
+    sub ? `<div style="font-size:${SIZE.body};color:rgba(236,236,241,0.6);margin-top:8px">${esc(sub)}</div>` : ""
   }`;
 }
