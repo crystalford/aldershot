@@ -33,7 +33,7 @@ export async function runTake(env: Env, userId: string, beatId: string): Promise
   if (!beat.media_r2_key) throw new Error("there is no recording on that beat");
 
   const words = scriptWords(beat.text ?? "");
-  const take = readTake(await alignTake(env, beat.media_r2_key, words), words.length);
+  const take = readTake(await alignTake(env, beat.media_r2_key, words, userId), words.length);
 
   /*
    * THE VERDICT BELONGS TO THE TAKE, and the beat mirrors the chosen one.

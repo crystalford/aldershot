@@ -20,7 +20,7 @@ import type { Aligned } from "./align.ts";
 import { getFilmPlan } from "./film-store.ts";
 
 /** `align` is the container call, passed in so a test can stand in for the machine. */
-export async function runFilmTake(env: Pick<Env, "DB">, userId: string, takeId: string, align: (key: string, words: string[]) => Promise<Aligned[]> = (k, w) => alignTake(env as Env, k, w)): Promise<Take> {
+export async function runFilmTake(env: Pick<Env, "DB">, userId: string, takeId: string, align: (key: string, words: string[]) => Promise<Aligned[]> = (k, w) => alignTake(env as Env, k, w, userId)): Promise<Take> {
   const row = await env.DB.prepare(
     `SELECT t.id, t.project_id, t.section, t.block, t.r2_key FROM film_takes t
        JOIN v2_projects p ON p.id = t.project_id
