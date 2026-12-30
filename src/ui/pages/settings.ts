@@ -121,6 +121,8 @@ export interface SettingsData {
   balance?: BalanceView | null;
   /** Whether Stripe is configured. A button that cannot charge is not shown. */
   billingReady: boolean;
+  /** The monthly plans can be bought. Absent: they can't, and aren't offered. */
+  plansOnSale?: boolean;
   /** What is in the bin, so the "deleted pile" the subtitle promises exists. */
   trash: TrashRow[];
   /** Null for anyone but the owner — the panel is not rendered at all. */
@@ -230,7 +232,7 @@ function account(name: string | null, email: string): string {
  * landing page had been cleaned up and this surface was making the same
  * promise to people who had already paid.
  */
-function planBlock(plan: string, meters: Meter[], billingReady: boolean, usedMinutes = 0, owner = false): string {
+function planBlock(plan: string, meters: Meter[], billingReady: boolean, usedMinutes = 0, owner = false, onSale = false): string {
   const mine: Plan = isPlan(plan) ? (plan === "pro" ? "creator" : plan) : "free";
   const spec = PLANS[mine];
   const paying = mine !== "free";
@@ -254,7 +256,7 @@ function planBlock(plan: string, meters: Meter[], billingReady: boolean, usedMin
       ? `<span style="font-size:11.5px;font-weight:600;color:${ACCENT.green}">Your plan</span>`
       : tooFew
         ? `<span style="font-size:11.5px;font-weight:600;color:rgba(236,236,241,0.4)">Too few hours for this month’s footage</span>`
-        : billingReady && !owner
+        : billingReady && !owner && (onSale || (p === "free" && paying))
           ? `<button type="button" class="plan-pick" data-plan="${p}" style="font-family:inherit;font-size:11.5px;font-weight:600;color:#B9C6FF;background:none;border:none;padding:0;cursor:pointer">${p === "free" && paying ? "Cancel in billing" : "Switch to this"}</button>`
           : "";
     return `<div style="padding:12px 14px;border-radius:10px;background:${here ? "rgba(94,201,143,0.07)" : "#1A1A1F"};box-shadow:${here ? "inset 0 0 0 1px rgba(94,201,143,0.4)" : "inset 0 0 0 1px rgba(255,255,255,0.06)"}">
@@ -319,7 +321,7 @@ function planBlock(plan: string, meters: Meter[], billingReady: boolean, usedMin
           : ""
       }
     </div>
-    ${owner ? "" : choose}
+    ${owner || !onSale ? "" : choose}
     <div style="margin-top:16px;display:flex;flex-direction:column;gap:14px">${meters.map(meterRow).join("")}</div>
   </div>`;
 }
@@ -1096,7 +1098,7 @@ export function renderSettings(d: SettingsData): string {
    * connected, where finished work goes, what is waiting to be deleted, and
    * the account last. It began with the account and a way to close it.
    */
-  const body = `${d.balance ? balanceBlock(d.balance, sectionLabel) : planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner)}
+  const body = `${d.balance ? balanceBlock(d.balance, sectionLabel) : planBlock(d.plan, d.meters, d.billingReady, d.meters.find((m) => m.label === "Footage read")?.used ?? 0, d.isOwner, d.plansOnSale)}
 ${d.balance ? "" : limitBlock(d.limit)}
 ${d.cost ? costPanel(d.cost) : ""}
 ${d.prefs ? prefsBlock(d.prefs) : ""}

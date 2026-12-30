@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { billingReady, checkoutUrl, priceParams, switchPlan } from "../src/billing.ts";
+import { billingReady, checkoutUrl, PLANS_ON_SALE, priceParams, switchPlan } from "../src/billing.ts";
 import { renderSettings } from "../src/ui/pages/settings.ts";
 import { renderLanding } from "../src/ui/pages/landing.ts";
 import { PAID, PLANS } from "../src/plans.ts";
@@ -105,7 +105,7 @@ test("a subscriber is moved in place, prorated, the plan in its metadata; with n
 
 test("Settings: your plan, then the canvas's Change plan — each tagged, and only a sellable plan offered", () => {
   const meters = [{ label: "Footage read", used: 200, cap: 180, unit: "", note: "", color: "#fff", text: "3 h 20 min of 3 hours" }];
-  const base = { name: null, email: "a@b.c", isOwner: false, meters, limit: { usd: 50, chargedUsd: 0 }, trash: [], cost: null };
+  const base = { name: null, email: "a@b.c", isOwner: false, meters, limit: { usd: 50, chargedUsd: 0 }, trash: [], cost: null, plansOnSale: true };
   const html = renderSettings({ ...base, plan: "starter", billingReady: true });
   assert.ok(html.includes(">Starter<") && html.includes("$39 a month"));
   assert.ok(html.includes("3 h 20 min of 3 hours"));
@@ -122,6 +122,11 @@ test("Settings: your plan, then the canvas's Change plan — each tagged, and on
   assert.doesNotMatch(off, /plan-pick|planAction/);
   assert.ok(off.includes("Change plan"), "the plans are still there to read");
   assert.doesNotMatch(off, />Free<\/span><span[^>]*>Free</, "Free's name is its price, said once");
+  /* And as it is now, with none of them for sale (decision 180): a key by itself sells nobody a plan. */
+  assert.equal(PLANS_ON_SALE, false);
+  const none = renderSettings({ ...base, plansOnSale: PLANS_ON_SALE, plan: "free", billingReady: true });
+  assert.doesNotMatch(none, /plan-pick|planAction|Change plan|Switch to this|\$39/);
+  assert.match(renderSettings({ ...base, plansOnSale: PLANS_ON_SALE, plan: "creator", billingReady: true }), /id="planAction" data-mode="portal"/, "somebody who has one can still cancel it");
   /* A subscriber can go back to Free: that is cancelling, in billing. */
   const back = renderSettings({ ...base, plan: "creator", billingReady: true, meters: [{ ...meters[0], used: 10 }] });
   assert.match(back, /data-plan="free"[^>]*>Cancel in billing</);

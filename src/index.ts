@@ -76,7 +76,7 @@ import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
 import { type Project, blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
 import { addMoney, balanceOf, chargeKeeping, isAdd, payFirst, wentOn } from "./balance.ts";
-import { addMoneyUrl, applyEvent, billingReady, checkoutUrl, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
+import { addMoneyUrl, applyEvent, billingReady, checkoutUrl, PLANS_ON_SALE, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
 import { beatId, moveBlock, parseOrder, runtimeMs, serialiseOrder, type Block } from "./blocks.ts";
@@ -11035,7 +11035,7 @@ app.get("/api/documents/:id/file", async (c) => {
 app.post("/api/billing/checkout", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
-  if (!billingReady(c.env)) return c.json({ error: "billing isn't switched on yet" }, 503);
+  if (!PLANS_ON_SALE || !billingReady(c.env)) return c.json({ error: "there are no monthly plans to buy" }, 503);
   const want = new URL(c.req.url).searchParams.get("plan");
 
   try {
@@ -11063,6 +11063,7 @@ app.post("/api/billing/plan", async (c) => {
   try {
     if (want === "free") return c.json(user.stripe_customer_id && user.plan !== "free" ? { url: await portalUrl(c.env, user, origin) } : { ok: true });
     if (!isPaid(want)) return c.json({ error: "that isn't a plan" }, 400);
+    if (!PLANS_ON_SALE) return c.json({ error: "there are no monthly plans to buy" }, 503);
     if (want === user.plan) return c.json({ ok: true });
     if (user.plan !== "free" && (await switchPlan(c.env, user, want))) return c.json({ switched: true, says: `Moving you to ${PLANS[want].label}. It shows here as soon as Stripe confirms it.` });
     return c.json({ url: await checkoutUrl(c.env, user, origin, want) });
@@ -11084,7 +11085,9 @@ app.post("/api/balance/add", async (c) => {
     return c.redirect("/settings#balance", 303);
   }
   if (!billingReady(c.env)) return c.redirect("/settings#balance", 303);
-  return c.redirect(await addMoneyUrl(c.env, user, c.env.APP_ORIGIN || new URL(c.req.url).origin, usd), 303);
+  /* Stripe's own reason is logged where it was asked (src/billing.ts). */
+  const to = await addMoneyUrl(c.env, user, c.env.APP_ORIGIN || new URL(c.req.url).origin, usd).catch(() => "/settings?added=0#balance");
+  return c.redirect(to, 303);
 });
 
 /** Manage or cancel an existing subscription, on Stripe's own portal. */
@@ -11682,7 +11685,7 @@ app.get("/settings", async (c) => {
         meters,
         limit: { usd: limit.capUsd, chargedUsd: limit.spentUsd, free },
         balance: user.plan === "balance" || (free && payFirst(c.env))
-          ? { ...(await balanceOf(c.env.DB, user.id)), went: await wentOn(c.env.DB, user.id, since), canAdd: payFirst(c.env) && (pretends(c.env) || billingReady(c.env)), pretend: pretends(c.env), added: c.req.query("added") === "1" }
+          ? { ...(await balanceOf(c.env.DB, user.id)), went: await wentOn(c.env.DB, user.id, since), canAdd: payFirst(c.env) && (pretends(c.env) || billingReady(c.env)), pretend: pretends(c.env), added: c.req.query("added") === "1", shut: c.req.query("added") === "0" }
           : null,
         cost,
         /*
@@ -11692,7 +11695,7 @@ app.get("/settings", async (c) => {
         slo: user.is_owner ? await sloFor(c.env.DB, now.getTime()) : null,
         /* And what went wrong, the last week of it (src/site-errors.ts). Owner-only, like the readings. */
         errors: user.is_owner ? await recentErrors(c.env.DB) : null,
-        billingReady: billingReady(c.env),
+        billingReady: billingReady(c.env), plansOnSale: PLANS_ON_SALE,
         trash: await listTrash(c.env.DB, user.id),
       }),
       user.email,

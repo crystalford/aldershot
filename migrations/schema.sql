@@ -1145,7 +1145,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
 CREATE INDEX IF NOT EXISTS usage_by_user_month ON usage_events(user_id, created_at);
 
 CREATE TABLE IF NOT EXISTS money_in (
-    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES v2_users(id), usd REAL NOT NULL, ref TEXT NOT NULL UNIQUE, at INTEGER NOT NULL
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES v2_users(id), usd REAL NOT NULL, ref TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, payment TEXT
   );
 
 CREATE INDEX IF NOT EXISTS money_in_by_user ON money_in(user_id, at);
@@ -1626,6 +1626,7 @@ ALTER TABLE home_fetchers ADD COLUMN one_alone INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE home_fetchers ADD COLUMN doing TEXT;
 ALTER TABLE home_fetchers ADD COLUMN doing_at INTEGER;
 ALTER TABLE home_fetchers ADD COLUMN speed TEXT;
+ALTER TABLE money_in ADD COLUMN payment TEXT;
 ALTER TABLE home_fetchers ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT;
 ALTER TABLE home_looks ADD COLUMN taken_by TEXT;

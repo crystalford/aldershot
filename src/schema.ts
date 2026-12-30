@@ -1364,7 +1364,7 @@ const STATEMENTS: string[] = [
    * is worked out from this and the two ledgers, never stored.
    */
   `CREATE TABLE IF NOT EXISTS money_in (
-     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES v2_users(id), usd REAL NOT NULL, ref TEXT NOT NULL UNIQUE, at INTEGER NOT NULL
+     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES v2_users(id), usd REAL NOT NULL, ref TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, payment TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS money_in_by_user ON money_in(user_id, at)`,
 
@@ -2516,6 +2516,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "home_fetchers", column: "doing", ddl: "ALTER TABLE home_fetchers ADD COLUMN doing TEXT" },
   { table: "home_fetchers", column: "doing_at", ddl: "ALTER TABLE home_fetchers ADD COLUMN doing_at INTEGER" },
   { table: "home_fetchers", column: "speed", ddl: "ALTER TABLE home_fetchers ADD COLUMN speed TEXT" },
+  /* The payment money came in by, which is all a refund says about whose it was (src/balance.ts, decision 180). */
+  { table: "money_in", column: "payment", ddl: "ALTER TABLE money_in ADD COLUMN payment TEXT" },
   { table: "home_fetchers", column: "paused", ddl: "ALTER TABLE home_fetchers ADD COLUMN paused INTEGER NOT NULL DEFAULT 0" },
   { table: "home_fetch_jobs", column: "taken_by", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT" },
   { table: "home_looks", column: "taken_by", ddl: "ALTER TABLE home_looks ADD COLUMN taken_by TEXT" },

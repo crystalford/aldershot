@@ -61,13 +61,38 @@ export async function balanceOf(db: D1Database, userId: string): Promise<Balance
  * however many times Stripe tells us about it: a webhook is delivered again
  * whenever our answer was slow. An account on a plan it pays for stays on it.
  */
-export async function addMoney(db: D1Database, m: { userId: string; usd: number; ref: string; at?: number }): Promise<boolean> {
+export async function addMoney(db: D1Database, m: { userId: string; usd: number; ref: string; payment?: string | null; at?: number }): Promise<boolean> {
   if (!Number.isFinite(m.usd) || m.usd <= 0) return false;
-  const put = await db.prepare("INSERT OR IGNORE INTO money_in (id, user_id, usd, ref, at) VALUES (?, ?, ?, ?, ?)").bind(ulid(), m.userId, m.usd, m.ref, m.at ?? Date.now()).run();
+  const put = await db.prepare("INSERT OR IGNORE INTO money_in (id, user_id, usd, ref, payment, at) VALUES (?, ?, ?, ?, ?, ?)").bind(ulid(), m.userId, m.usd, m.ref, m.payment ?? null, m.at ?? Date.now()).run();
   if (!put.meta.changes) return false;
   const keeps: string[] = [...PAID, "pro", "balance"];
   await db.prepare(`UPDATE v2_users SET plan = 'balance' WHERE id = ? AND plan NOT IN (${keeps.map(() => "?").join(",")})`).bind(m.userId, ...keeps).run();
   return true;
+}
+
+/**
+ * MONEY THAT WENT BACK (decision 180): a row that takes away, so the row it
+ * came in on is still there to be read. `share` is how much of the payment has
+ * gone back altogether, and Stripe says it again with every part refund and
+ * every delivery, so what is written is only what isn't already down. One
+ * statement, because two deliveries can land at once.
+ */
+export async function takeBack(db: D1Database, payment: string, share: number, why: "refund" | "dispute", at = Date.now()): Promise<string> {
+  const put = await db
+    .prepare(
+      `INSERT INTO money_in (id, user_id, usd, ref, payment, at)
+       SELECT ?1, user_id, -(MAX(usd) * ?3 + SUM(CASE WHEN usd < 0 OR ref LIKE 'back:%' THEN usd ELSE 0 END)), ?4 || ?1, payment, ?5
+       FROM money_in WHERE payment = ?2 GROUP BY user_id, payment
+       HAVING MAX(usd) * ?3 + SUM(CASE WHEN usd < 0 OR ref LIKE 'back:%' THEN usd ELSE 0 END) > 0.004`,
+    )
+    .bind(ulid(), payment, share, `${why}:`, at)
+    .run();
+  return put.meta.changes ? "taken off the balance" : "nothing of ours to take, or already taken";
+}
+/** A dispute that was won: what it took comes back, once. */
+export async function giveBack(db: D1Database, payment: string, at = Date.now()): Promise<string> {
+  const put = await db.prepare("INSERT OR IGNORE INTO money_in (id, user_id, usd, ref, payment, at) SELECT ?1, user_id, -SUM(usd), 'back:' || payment, payment, ?3 FROM money_in WHERE payment = ?2 AND ref LIKE 'dispute:%' GROUP BY user_id, payment").bind(ulid(), payment, at).run();
+  return put.meta.changes ? "put back on the balance" : "nothing to put back, or already back";
 }
 
 const MONTH = 30 * 86_400_000;
