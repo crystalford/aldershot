@@ -47,6 +47,15 @@ export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
   return "done";
 }
 
+/**
+ * WHETHER A SHOT HAS A PICTURE, for every place that counts them (decision
+ * 194). Something back and waiting for a yes is one: it is there, it plays,
+ * and it goes out in the file. What it still needs is an eye, which is
+ * counted by itself. Fill said "Every shot has its picture" of a film the
+ * page beside it said had two shots with none.
+ */
+export const hasPicture = (b: Pick<ComputedBlock, "picture">): boolean => ["done", "waiting"].includes(pictureNeed(b));
+
 /** Who would fill an empty picture. */
 export type Filler = "scout" | "sketch" | "mood" | "you" | "gen";
 

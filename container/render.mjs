@@ -479,9 +479,11 @@ function render(plan, res) {
 
   /* Held so a stop can kill them. A part that is already encoding would
      otherwise run to completion after the user gave up on it. */
-  const runFfmpeg = (args) =>
+  /* `on`: told how many seconds of the file are done, as it goes. */
+  const runFfmpeg = (args, on) =>
     new Promise((resolve, reject) => {
-      const ff = spawn("ffmpeg", args);
+      const ff = spawn("ffmpeg", on ? ["-progress", "pipe:1", "-nostats", ...args] : args);
+      if (on) ff.stdout.on("data", (d) => { const t = [...String(d).matchAll(/out_time_us=(\d+)/g)].pop(); if (t) on(Number(t[1]) / 1e6); });
       job.running.add(ff);
       let err = "";
       ff.stderr.on("data", (d) => (err += d));
@@ -1957,6 +1959,8 @@ function render(plan, res) {
 
         if (under) g.push(...under.graph);
 
+        /* It goes over every frame of the film, which on a five-minute one is minutes: said as it goes, where it sat at one number and looked stopped. */
+        const wholeS = Math.max(1, cuts.reduce((n, c) => n + Math.max(0, (Number(c.end_s) || 0) - (Number(c.start_s) || 0)), 0)), fromPct = job.pct;
         const finished = `${dir}/out-house.mp4`;
         await runFfmpeg([
           ...args,
@@ -1965,7 +1969,7 @@ function render(plan, res) {
           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...held(w, h), "-pix_fmt", "yuv420p",
           ...(under ? ["-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"] : []),
           "-movflags", "+faststart", "-y", finished,
-        ]);
+        ], (s) => { job.pct = Math.max(job.pct, fromPct + Math.round(Math.min(1, s / wholeS) * (99 - fromPct))); });
         await unlink(outPath).catch(() => {});
         await rename(finished, outPath);
       }
@@ -2099,7 +2103,8 @@ async function closeOut({ id, job, outPath, said, ends, t0, what, /** For one jo
    */
   const loudness = known ? known.loudness : await new Promise((resolve) => {
     const ff = spawn("ffmpeg", [
-      "-hide_banner", "-nostdin", "-i", voice || outPath,
+      /* Its sound alone: with the picture left in, every frame of the film was read again to measure what is heard. */
+      "-hide_banner", "-nostdin", "-i", voice || outPath, "-vn",
       "-af", "loudnorm=print_format=json", "-f", "null", "-",
     ]);
     let err = "";

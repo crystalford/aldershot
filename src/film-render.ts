@@ -43,7 +43,7 @@ import { CHAPTER_S, housePlan, type HousePlan } from "./house.ts";
 import { filmSounds } from "./film-underscore.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { ComputedFilm } from "./film-plan.ts";
-import { pictureNeed } from "./film-needs.ts";
+import { hasPicture } from "./film-needs.ts";
 import { filmMusic, MUSIC_OUT_S, MUSIC_RAMP_S, musicSpans } from "./film-music.ts";
 import type { Env } from "./env.ts";
 import { designName, FH, FW, drawingEngine, drawingMarks, stillAt, wrap, type Shown } from "./sketch.ts";
@@ -598,7 +598,7 @@ export interface FilmRender {
 export function filmStands(film: ComputedFilm): { made: number; shots: number; recorded: number; lines: number } {
   const blocks = film.sections.flatMap((s) => s.blocks);
   const vo = blocks.filter((b) => b.sound.mode === "vo");
-  return { made: blocks.filter((b) => pictureNeed(b) === "done").length, shots: blocks.length, recorded: vo.filter((b) => b.sound.status === "rec").length, lines: vo.length };
+  return { made: blocks.filter(hasPicture).length, shots: blocks.length, recorded: vo.filter((b) => b.sound.status === "rec").length, lines: vo.length };
 }
 
 /** One finished render of a film, as the list of them shows it. */
@@ -764,12 +764,15 @@ export async function startLong(env: Env, who: MakingWho, now: FilmNow, shots: P
   return await startMaking(env, who, plan, parts, over);
 }
 
+/** What a render says while it waits to be started again, and how long that is: the machine that stopped has to be gone first. */
+export const AGAIN_STAGE = "the machine making it stopped, so it is starting again", AGAIN_AFTER_S = 45;
+
 /**
  * The job: the film as it stands when the job runs, drawn and sent to the
  * encoder, the file kept in storage beside the cut's renders. Every failure
  * says what failed and is metered, as a cut's render is.
  */
-export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string; encodeId?: string; since?: number; /** Being made in parts: where that has got to. */ look?: LongAsk }, send: (m: PartAsk) => Promise<unknown> = async () => undefined): Promise<{ encodeId: string; since: number } | { look: LongAsk; since: number } | void> {
+export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string; encodeId?: string; since?: number; /** Being made in parts: where that has got to. */ look?: LongAsk; /** It has been started again once already. */ again?: true }, send: (m: PartAsk) => Promise<unknown> = async () => undefined): Promise<{ encodeId: string; since: number } | { look: LongAsk; since: number } | { again: true } | void> {
   const { jobId, renderId } = opts;
   const t0 = Date.now();
   /* When the render began, across every job that has waited on it. */
@@ -845,6 +848,19 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
   } catch (err) {
     if (err instanceof StillEncoding) return { encodeId: err.id, since };
     if (err instanceof Cancelled) return;
+    /*
+     * ONCE MORE, BY ITSELF (decision 194). A machine is taken away under a
+     * render now and then: an update goes live, or it is moved. That was the
+     * person's to notice and press again, twenty minutes later. Everything the
+     * film is made of is where it was, so it is started again, once, on a
+     * machine of its own; a second failure is said.
+     */
+    if (!opts.again && Date.now() - since < FILM_RENDER_DEADLINE_MS && !(await cancelled())) {
+      console.log(`[why] film render ${renderId} starts again: ${err instanceof Error ? err.message : String(err)}`);
+      await advance(env.DB, jobId, 2, AGAIN_STAGE);
+      await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - since, outcome: "failed" }).catch(() => undefined);
+      return { again: true };
+    }
     if (err instanceof EncodeError) return void (await fail(plainWhy(err, RENDER_FAILED, `film render ${renderId}`)));
     const timedOut = err instanceof Error && /timeout|abort/i.test(err.name + err.message);
     await fail(timedOut ? "The encoder didn't finish in time. It may be busy — try again." : plainWhy(err, RENDER_FAILED, `film render ${renderId}`));

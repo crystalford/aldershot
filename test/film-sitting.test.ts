@@ -26,9 +26,9 @@ const all = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i })));
 
 test("milestones: what the film can do so far, counted in things, the first not done is next", () => {
   const ms = milestones(film);
-  assert.deepEqual(ms.map((m) => m.name), ["The whole film plays", "Every line in your voice", "Every shot has a picture", "Safe to publish"]);
+  assert.deepEqual(ms.map((m) => m.name), ["The whole film plays", "Every line is recorded", "Every shot has a picture", "Safe to publish"]);
   const lines = all.filter((x) => x.b.sound.mode === "vo"), rec = lines.filter((x) => x.b.sound.status === "rec").length;
-  const pic = all.filter((x) => pictureNeed(x.b) === "done").length, waiting = all.filter((x) => pictureNeed(x.b) === "waiting").length;
+  const pic = all.filter((x) => ["done", "waiting"].includes(pictureNeed(x.b))).length, waiting = all.filter((x) => pictureNeed(x.b) === "waiting").length;
   assert.deepEqual(ms.map((m) => m.count), ["From start to finish, with your words where a picture is missing.", `${rec} of ${lines.length} lines`, `${pic} of ${all.length} shots`, `${waiting} finds and drawings to check`]);
   assert.deepEqual(ms.map((m) => m.state), ["Done", "Next", "Later", "Later"]);
   assert.deepEqual(ms[1].go, { label: "Record the rest", to: "booth" });
@@ -40,7 +40,7 @@ test("milestones: what the film can do so far, counted in things, the first not 
   const done = filmFrom(one, { rules: [{ id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 }, { id: "r", on: true, kind: "sound", section: "s1", block: 0, sound: "rec", at: 9 }] as SectionRule[] });
   const finished = milestones(done);
   assert.deepEqual([finished.map((m) => m.state), finished[3].count, finished.every((m) => !m.go)], [["Done", "Done", "Done", "Done"], "Every claim backed, every find checked", true]);
-  for (const s of ["The whole film plays", "Every line in your voice", "Every shot has a picture", "Safe to publish", "Every claim backed, every find checked", " finds and drawings to check", "Record the rest", "Record the script"]) assert.ok(studio.includes(s), s);
+  for (const s of ["The whole film plays", "Every shot has a picture", "Safe to publish", "Every claim backed, every find checked", " finds and drawings to check", "Record the rest", "Record the script"]) assert.ok(studio.includes(s), s);
 });
 
 test("a sitting: about twenty minutes, eight things at most, whole scenes, nearest done first — and a line to record", () => {
@@ -78,6 +78,15 @@ test("a sitting: about twenty minutes, eight things at most, whole scenes, neare
   const one = scriptToPlan({ title: "t", script: "A line." });
   const done = filmFrom(one, { rules: [{ id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 }, { id: "r", on: true, kind: "sound", section: "s1", block: 0, sound: "rec", at: 9 }] as SectionRule[] });
   assert.deepEqual(planSitting(done).map((x) => x.kind), ["watch"], "everything in: watching it is what's left");
+  /* Several sections with everything in: watched once, from the start, and done when all of it has been (decision 194). */
+  const three = scriptToPlan({ title: "t", script: "# A\n\nOne.\n\n# B\n\nTwo.\n\n# C\n\nThree." });
+  const whole = filmFrom(three, { rules: three.sections.flatMap((x, k) => [{ id: `k${k}`, on: true, kind: "picture", section: x.id, block: 0, status: "approved", at: 9 }, { id: `r${k}`, on: true, kind: "sound", section: x.id, block: 0, sound: "rec", at: 9 }]) as SectionRule[] });
+  const once = planSitting(whole);
+  assert.deepEqual(once.map((x) => [x.kind, x.label, x.all, x.ref.section]), [["watch", "Watch the whole film", true, "s1"]]);
+  assert.equal(sitDone(once[0], whole, NONE, NONE, new Set(["s1"])), false);
+  assert.equal(sitDone(once[0], whole, NONE, NONE, new Set(["s1", "s2", "s3"])), true);
+  assert.deepEqual(readSitting(JSON.stringify(once)), once, "and it is still that when it is read back");
+  assert.deepEqual(planSitting(whole, NONE, NONE, false, new Set(["s1"])).map((x) => x.ref.section), ["s2", "s3"], "one watched already: the others, by themselves");
   const seen = new Set(["s1"]);
   assert.deepEqual(planSitting(done, NONE, NONE, false, seen), []);
   assert.equal(sittingView([], done).plan, "Nothing left that a sitting can do — the rest of the film is done.");

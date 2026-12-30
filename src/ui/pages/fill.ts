@@ -10,7 +10,7 @@
  * (src/film-drawings.ts); the shots only you can film are listed and left.
  *
  * THE MOMENTS MADE TO BE FELT are the one choice on the sheet, as in the
- * canvas: "Draw them", free, which is what happens unless the person picks
+ * canvas: "Draw them", which is what happens unless the person picks
  * otherwise; or "Generated stills", at the price of that many pictures for
  * this account. The canvas's third, generated clips, isn't made here, and a
  * choice for something the product cannot do would be a promise it can't
@@ -30,7 +30,7 @@
  * spending budget (src/scout-stop.ts, spec 18 section 1: "shown before Run"),
  * so the number on the button is the most the press can cost.
  */
-import type { Budget } from "../../film-budget.ts";
+import { DRAW_PRICE, DRAW_SAYS, type Budget } from "../../film-budget.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import type { FillPlan } from "../../film-needs.ts";
@@ -105,7 +105,7 @@ export function renderFill(d: FillPageData): string {
   const pick = P.moods.length
     ? `<div style="margin-top:14px;font-size:13px;font-weight:600">The moments made to be felt</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">
-        ${way("draw", "Draw them", "free", true, "")}
+        ${way("draw", "Draw them", "under 1¢ each", true, "")}
         ${way("still", "Generated stills", stillsPrice, fits, o ? o.says : "")}
       </div>`
     : "";
@@ -118,13 +118,13 @@ export function renderFill(d: FillPageData): string {
       : "",
     /* The canvas adds "so they can change later". Changing a drawing's words
        isn't built, so the line stops where it is true. */
-    P.draw.length ? row(C.ink70, `Sketch draws ${P.draw.length}`, "Diagrams, maps and words on screen, in code.", "free") : "",
-    P.moods.length ? row(ACCENT.violet, `${P.moods.length} ${plural(P.moods.length, "moment", "moments")} made to be felt`, "Drawn by Sketch, like the rest.", "free") : "",
+    P.draw.length ? row(C.ink70, `Sketch draws ${P.draw.length}`, "Diagrams, maps and words on screen, in code.", DRAW_PRICE) : "",
+    P.moods.length ? row(ACCENT.violet, `${P.moods.length} ${plural(P.moods.length, "moment", "moments")} made to be felt`, "Drawn by Sketch, like the rest.", P.draw.length ? "" : DRAW_PRICE) : "",
     /* The canvas's name for them (its fill sheet's "Generated stills"). Who makes them and the price are the account's. */
     P.gen.length ? row("#6F8CFF", P.gen.length === 1 ? "1 generated still" : `${P.gen.length} generated stills`, d.gen?.says ?? "", d.gen?.price ?? "", true) : "",
     P.yours.length ? row(ACCENT.red, `${P.yours.length} ${plural(P.yours.length, "shot only you can film", "shots only you can film")}`, "Left for you.", "") : "",
     d.busy ? row(C.ink45, d.busy === 1 ? "The crew is on one shot." : `The crew is on ${d.busy} shots.`, "", "") : "",
-    P.waiting.length ? row(ACCENT.green, `${P.waiting.length} already back, waiting for your eye`, "They’ll be first when we look through.", "") : "",
+    P.waiting.length ? row(ACCENT.green, `${P.waiting.length} new ${plural(P.waiting.length, "picture", "pictures")} waiting for you to check`, "They’ll be first when we look through.", "") : "",
   ].join("");
 
   const buttons = `margin-top:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap`;
@@ -146,7 +146,7 @@ export function renderFill(d: FillPageData): string {
       P.scout.length
         ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing is spent until you press it. ${d.youtube ? `It runs on your own Claude key. He stops by himself at <span data-content>${huntMost(1)}</span> a clip` : `Scout stops by himself at <span data-content>${usd(d.ceilingUsd)}</span>`} and says what he couldn’t find.</div>`
         : sendN && !genUsd && !(P.moods.length && fits && o?.eachUsd)
-          ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">Nothing here costs anything.</div>`
+          ? `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45}">${P.draw.length + P.moods.length ? DRAW_SAYS : "Nothing here costs anything."}</div>`
           : ""
     }
     ${go}

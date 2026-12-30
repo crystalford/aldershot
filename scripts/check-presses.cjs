@@ -601,6 +601,23 @@ async function main() {
       return !/Forty years/.test(await page.locator("#over").innerText()) || "it is still on";
     });
 
+    /* DRAW ANOTHER (decision 194): it used to leave the shot empty until Fill was pressed as well. */
+    await press("Draw another sends for another drawing as it is pressed", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, again", script: "# One\n\nThe grass held the soil.\n[draw: The word grass, large]", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2], dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+      if (!id) return "no film was made: " + made.status();
+      const { DatabaseSync } = require("node:sqlite");
+      const ask = (sql, ...v) => { for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); try { if (d.prepare("SELECT 1 FROM v2_projects WHERE id = ?").get(id)) return /^SELECT/.test(sql) ? d.prepare(sql).all(...v) : d.prepare(sql).run(...v); } catch (e) { if (!/no such table/.test(String(e))) throw e; } finally { d.close(); } } };
+      const now = Date.now();
+      ask("INSERT INTO film_drawings (id, project_id, section, block, state, drawing, created_at) VALUES (?, ?, 's1', 0, 'done', ?, ?)", "press-again-" + id, id, JSON.stringify({ design: "path", words: { from: "Here", to: "There" } }), now);
+      await go(BASE + "/p/" + id + "/film/look");
+      const again = page.locator("button", { hasText: "Draw another" });
+      if (!(await again.count())) return "there is nothing to look at: " + (await page.locator("main, body").first().innerText()).slice(0, 200);
+      await Promise.all([page.waitForNavigation(), again.click()]);
+      const n = ask("SELECT id FROM film_drawings WHERE project_id = ?", id).length;
+      return n === 2 || "another drawing wasn't asked for: there are " + n;
+    });
+
     /* THE WORDS, LISTENED TO (src/film-hear.ts, decision 193). A made-up second of sound is one line's recording; the others are quiet for their length. */
     await press("the film plays as voice and pauses line after line, a line is moved and one taken out, and saving keeps the recording on the line it is of", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, words", script: "# One\n\nNobody asked.\n\nHe kept every letter.\n\n# Two\n\nShe never knew.", told: "asis", asis: "1" }, maxRedirects: 0 });

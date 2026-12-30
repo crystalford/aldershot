@@ -476,7 +476,7 @@ test("Fill: generated stills are a row of their own with who makes them and the 
   /* On the person's own key: said, and nothing of ours on the button. */
   html = renderFill({ ...base, gen: { can: true, says: "OpenAI GPT Image 2.6, on your key.", price: "on your key", eachUsd: 0, leftUsd: null } });
   assert.match(html, />Fill them<\/button>/);
-  assert.ok(html.includes("on your key") && html.includes("Nothing here costs anything."));
+  assert.ok(html.includes("on your key") && html.includes("Drawings are chosen by Claude on your own key"));
   /* None can be made: the sentence in its row, and the button counts only what will be sent. */
   const only = { ...P, draw: [], moods: [], scout: [] };
   html = renderFill({ ...base, plan: only, gen: { can: false, says: NO_MAKER, price: "", eachUsd: 0, leftUsd: 0 } });

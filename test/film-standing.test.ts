@@ -36,6 +36,8 @@ test("why it is there is the thing holding it there, counted", () => {
   assert.equal(whyOf(c({ shots: 1, pictured: 0, lines: 0, recorded: 0 })), "1 of its 1 shot has no picture yet.");
   assert.equal(whyOf(c({ recorded: 2 })), "4 of its 6 lines aren’t recorded yet.");
   assert.equal(whyOf(c({ pictured: 11 })), "1 shot still has no picture.");
+  assert.equal(whyOf(c({ waiting: 2, own: 6 })), "Every shot has a picture and every line is recorded. 2 new pictures are waiting for you to check.", "waiting for a yes is not the same as having none (decision 194)");
+  assert.equal(levelOf(c({ waiting: 2, own: 6 })), "Watchable");
   assert.equal(whyOf(c({ recorded: 4 })), "2 lines aren’t recorded yet.");
   assert.equal(whyOf(c({ own: 2 })), "Only 2 of its 12 shots are real footage. The rest are drawn.");
   assert.equal(whyOf(c({})), "None of its shots is real footage. All of it is drawn.");
@@ -49,9 +51,9 @@ test("the next move is the one that leaves the film strongest, said with what it
   assert.deepEqual(rough.map((m) => m.kind), ["fill", "record", "footage"]);
   assert.deepEqual([rough[0].says, rough[0].worth, rough[0].label], ["Find pictures for the 10 shots that have none.", "That takes it from Rough to Watchable.", "Find pictures"]);
   assert.equal(rough[1].worth, "It stays Rough until the rest is done too.");
-  /* Shots that came back count once looked at, and looking is the quickest thing there is. */
-  const back = movesOf(c({ pictured: 4, waiting: 8 }));
-  assert.deepEqual([back[0].kind, back[0].says, back[0].worth], ["look", "Check the 8 new pictures that came back.", "That takes it from Rough to Watchable."]);
+  /* Shots that came back have a picture. What they want is a look, which is the quickest thing there is and all that is between this one and Strong. */
+  const back = movesOf(c({ waiting: 8, own: 4 }));
+  assert.deepEqual([back[0].kind, back[0].says, back[0].worth], ["look", "Check the 8 new pictures that came back.", "That takes it from Watchable to Strong."]);
   assert.ok(!back.some((m) => m.kind === "fill"), "nothing is left to fill when everything missing is waiting to be looked at");
   /* Whole and drawn: only footage moves it. */
   const drawn = movesOf(c({}));
@@ -71,7 +73,7 @@ test("the next move is the one that leaves the film strongest, said with what it
   assert.deepEqual([movesOf(c({ pictured: 9, clips: 3 }))[0].says, movesOf(c({ pictured: 9, clips: 3 }))[0].label], ["Add the 3 clips the film is missing.", "Add the clips"]);
   /* One of several is a clip: the rest can be found, so finding is the move. */
   assert.deepEqual(movesOf(c({ pictured: 9, clips: 1 })).map((m) => m.kind), ["fill", "footage"]);
-  assert.equal(movesOf(c({ pictured: 10, waiting: 1, clips: 1 })).filter((m) => m.kind === "fill").length, 0, "one waiting to be looked at is not one to find");
+  assert.equal(movesOf(c({ pictured: 11, waiting: 1, clips: 1 })).filter((m) => m.kind === "fill").length, 0, "one waiting to be looked at is not one to find");
 });
 
 async function film() {

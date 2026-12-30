@@ -31,7 +31,7 @@
 import { heldSays } from "./film-review.ts";
 import { loudnessVerdict } from "./loudness.ts";
 import type { ComputedFilm } from "./film-plan.ts";
-import { pictureNeed, type BlockRef } from "./film-needs.ts";
+import { hasPicture, type BlockRef } from "./film-needs.ts";
 import { cues, type Cue } from "./film-captions.ts";
 import { onScreenS } from "./film-pace.ts";
 import { claimStat, receiptSays, STANDING_SAYS, type Claim } from "./film-claims.ts";
@@ -100,7 +100,7 @@ const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t
 
 export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
   const all = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ b, ref: { section: s.id, i } })));
-  const ghosts = all.filter((x) => pictureNeed(x.b) !== "done");
+  const ghosts = all.filter((x) => !hasPicture(x.b));
   const vo = all.filter((x) => x.b.sound.mode === "vo");
   const unrec = vo.filter((x) => x.b.sound.status !== "rec");
   const unsrc = p.claims.filter((c) => !c.receipt);
@@ -127,9 +127,9 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
       fix: ghosts.length ? { label: "Show me the first", to: "shot", ref: ghosts[0].ref } : null,
     },
     {
-      name: "Your voice",
+      name: "The voice",
       state: unrec.length ? "look" : "ok",
-      line: unrec.length ? `${unrec.length} of ${vo.length} lines aren’t in your voice yet. They’d play as words on screen, without a voice.` : "Every line is in your voice.",
+      line: unrec.length ? `${unrec.length} of ${vo.length} lines aren’t recorded yet. They’d play as words on screen, without a voice.` : "Every line is recorded.",
       fix: unrec.length ? { label: "Record the next one", to: "booth", ref: unrec[0].ref } : null,
     },
   ];

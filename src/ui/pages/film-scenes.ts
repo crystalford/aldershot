@@ -69,7 +69,7 @@ function pair(projectId: string, v: SceneView, shots: PlayShot[]): string {
   const fin = !!v.finished;
   return `<div class="film-pair" style="margin-top:20px">
       ${renderNow(projectId, roughShots(now), v.scene.durS, { id: null, name: "Rough", sub: "day one — every gap a sketch", pair: "scene", scenes: v.scene.of })}
-      ${renderNow(projectId, now, v.scene.durS, { scenes: v.scene.of, name: fin ? "Finished" : "Now", sub: fin ? "every shot real, every line in your voice" : `${v.made} of ${now.length} shots made`, pair: "scene", ring: fin ? "rgba(94,201,143,0.5)" : "rgba(111,140,255,0.3)" })}
+      ${renderNow(projectId, now, v.scene.durS, { scenes: v.scene.of, name: fin ? "Finished" : "Now", sub: fin ? "every shot made, every line recorded" : `${v.made} of ${now.length} shots made`, pair: "scene", ring: fin ? "rgba(94,201,143,0.5)" : "rgba(111,140,255,0.3)" })}
     </div>
     ${playerScript()}`;
 }

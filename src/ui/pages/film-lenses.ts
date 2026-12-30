@@ -94,7 +94,7 @@ function sitBlock(projectId: string, v: SittingView): string {
             ? ""
             : it.kind === "watch"
               ? /* Watching it through is kept as it's pressed (film_watched), then the scene plays in the film's player. */
-                `<form method="post" action="/p/${esc(projectId)}/film/scenes/watched" style="margin:0;flex:none"><input type="hidden" name="scene" value="${esc(it.ref.section)}"><button type="submit" style="font:inherit;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:7px;border:0;background:#6F8CFF;color:#FFFFFF;cursor:pointer;white-space:nowrap">${SIT_ACT.watch}</button></form>`
+                `<form method="post" action="/p/${esc(projectId)}/film/scenes/watched" style="margin:0;flex:none"><input type="hidden" name="scene" value="${esc(it.ref.section)}">${it.all ? `<input type="hidden" name="all" value="1">` : ""}<button type="submit" style="font:inherit;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:7px;border:0;background:#6F8CFF;color:#FFFFFF;cursor:pointer;white-space:nowrap">${SIT_ACT.watch}</button></form>`
               : `<a href="${sitHref(projectId, it)}" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:7px;background:${it.kind === "record" ? ACCENT.red : "#6F8CFF"};color:#FFFFFF;text-decoration:none;white-space:nowrap">${SIT_ACT[it.kind]}</a>`
         }
       </div>`,

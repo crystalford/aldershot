@@ -174,7 +174,7 @@ test("the two players: the scene from its own start, and the rough beside it —
   const r2 = roughShots(sceneShots(withTake, "s2"));
   const vo = r2.find((x) => x.sound.mode === "vo")!;
   assert.deepEqual([vo.sound.take, vo.sound.says], [null, "Your voice, not recorded yet"]);
-  for (const t of ["A sketch of what goes here", "Drawn in code", "day one — every gap a sketch", "every shot real, every line in your voice", " shots made", "Rough", "Finished"]) assert.ok(canvas.includes(t), t);
+  for (const t of ["A sketch of what goes here", "Drawn in code", "day one — every gap a sketch", " shots made", "Rough", "Finished"]) assert.ok(canvas.includes(t), t);
   /* On the page: both, paired, the rough first, the film's own player script once. */
   const v = sceneView(f, "s3", opts())!;
   const html = renderScenes({ projectId: "p1", title: "t", v, shots: all });
@@ -185,7 +185,7 @@ test("the two players: the scene from its own start, and the rough beside it —
   assert.match(html, /<button type="button" data-play-from="0"[^>]*>Play the scene<\/button>/);
   assert.equal((html.match(/id="now"/g) ?? []).length, 1, "one player answers to #now");
   const two = renderScenes({ projectId: "p1", title: "t", v: sceneView(f, "s1", opts())!, shots: all });
-  assert.match(two, /<span style="font-weight:600;font-size:12px;color:[^"]+">Finished<\/span><span data-content[^>]*>every shot real, every line in your voice<\/span>/, "a finished scene's player says so");
+  assert.match(two, /<span style="font-weight:600;font-size:12px;color:[^"]+">Finished<\/span><span data-content[^>]*>every shot made, every line recorded<\/span>/, "a finished scene's player says so");
   assert.match(html, /<span style="font-weight:600;font-size:12px;color:[^"]+">Now<\/span>/);
 });
 

@@ -65,7 +65,7 @@ test("ACCEPTANCE: Fill offers the two ways in the canvas's words, drawn unless p
   /* Drawn is what happens unless they pick; generated stills can be picked, at the price of that many. */
   assert.deepEqual(choices(html), [["draw", true, false], ["still", false, false]]);
   assert.ok(html.includes(`>$${(0.07 * P.moods.length).toFixed(2)}</span>`), "the price of all of them");
-  assert.ok(html.includes(">free</span>"));
+  assert.ok(html.includes(">under 1¢ each</span>") && !html.includes(">free</span>"));
   assert.ok(html.includes(OURS.says));
   /* The choice is inside the form the button posts. */
   const form = /<form method="post" action="\/p\/[^"]+\/film\/fill"[^>]*>([\s\S]*?)<\/form>/.exec(html)![1];
@@ -73,9 +73,9 @@ test("ACCEPTANCE: Fill offers the two ways in the canvas's words, drawn unless p
   /* With a paid choice on the sheet it doesn't say nothing costs anything — which it does say when nothing on it can cost. */
   const quiet = (gen: PictureOffer | null) => renderFill({ projectId: f.id, scene: null, plan: { ...P, scout: [] }, busy: 0, total: 60, ceilingUsd: 2, gen });
   assert.ok(!quiet(OURS).includes("Nothing here costs anything."));
-  assert.ok(quiet(THEIRS).includes("Nothing here costs anything."), "on your own key nothing here costs us or the limit");
-  assert.ok(quiet(NONE).includes("Nothing here costs anything."));
-  assert.ok(quiet({ ...OURS, leftUsd: 0.05 }).includes("Nothing here costs anything."), "and when the stills can't be picked");
+  assert.ok(quiet(THEIRS).includes("Drawings are chosen by Claude on your own key"), "on your own key nothing here costs us or the limit");
+  assert.ok(quiet(NONE).includes("Drawings are chosen by Claude on your own key"));
+  assert.ok(quiet({ ...OURS, leftUsd: 0.05 }).includes("Drawings are chosen by Claude on your own key"), "and when the stills can't be picked");
 
   /* On the person's own key: said, and nothing of ours to price. */
   html = page(THEIRS);

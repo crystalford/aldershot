@@ -27,7 +27,7 @@
  */
 
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "./film-plan.ts";
-import { pictureNeed, whoFills, type BlockRef } from "./film-needs.ts";
+import { hasPicture, pictureNeed, whoFills, type BlockRef } from "./film-needs.ts";
 
 export interface Milestone {
   name: string;
@@ -47,18 +47,18 @@ const recorded = (b: ComputedBlock) => b.sound.status === "rec";
 export function milestones(film: ComputedFilm, unbacked: ReadonlySet<string> = new Set()): Milestone[] {
   const blocks = film.sections.flatMap((s) => s.blocks);
   const lines = blocks.filter(isLine), voN = lines.filter(recorded).length;
-  const picN = blocks.filter((b) => pictureNeed(b) === "done").length;
+  const picN = blocks.filter(hasPicture).length;
   const unchecked = blocks.filter((b) => pictureNeed(b) === "waiting").length;
   const unsourced = unbacked.size;
   const ms: Array<Omit<Milestone, "state">> = [
     { name: "The whole film plays", count: "From start to finish, with your words where a picture is missing.", done: true, go: null },
-    { name: "Every line in your voice", count: `${voN} of ${lines.length} lines`, done: voN === lines.length, go: { label: voN ? "Record the rest" : "Record the script", to: "booth" } },
+    { name: "Every line is recorded", count: `${voN} of ${lines.length} lines`, done: voN === lines.length, go: { label: voN ? "Record the rest" : "Record the script", to: "booth" } },
     { name: "Every shot has a picture", count: `${picN} of ${blocks.length} shots`, done: picN === blocks.length, go: null },
     {
       name: "Safe to publish",
       count:
         unsourced || unchecked
-          ? [unsourced ? `${unsourced} ${unsourced === 1 ? "claim" : "claims"} with nothing behind ${unsourced === 1 ? "it" : "them"}` : "", unchecked ? `${unchecked} finds and drawings to check` : ""].filter(Boolean).join(" · ")
+          ? [unsourced ? `${unsourced} ${unsourced === 1 ? "claim" : "claims"} with nothing behind ${unsourced === 1 ? "it" : "them"}` : "", unchecked ? `${unchecked} ${unchecked === 1 ? "find or drawing" : "finds and drawings"} to check` : ""].filter(Boolean).join(" · ")
           : "Every claim backed, every find checked",
       done: !unsourced && !unchecked && picN === blocks.length,
       go: null,
@@ -78,6 +78,8 @@ export interface SitItem {
   /** Minutes, as the canvas reckons them. */
   m: number;
   label: string;
+  /** Watching the whole film, and not one section of it. */
+  all?: true;
 }
 
 /** About twenty minutes; never more than eight things. The canvas's. */
@@ -153,6 +155,8 @@ export function planSitting(film: ComputedFilm, busy: ReadonlySet<string> = new 
     }
   }
   if (!items.length && order.length) items.push(...sceneTodo(order[0].s, busy, unbacked, facts, watched).slice(0, SIT_MAX));
+  /* Nothing left anywhere but watching it: once, from the start, and not a section at a time (decision 194). */
+  if (order.length > 1 && order.length === film.sections.length && order.every(({ s, st }) => !st.watched && st.pictured && st.voiced && st.proven && s.blocks.length)) return [{ kind: "watch", ref: { section: film.sections[0].id, i: 0 }, m: Math.max(1, Math.ceil(film.totalS / 60)), label: "Watch the whole film", all: true }];
   /* One line to say out loud, if any are left. */
   if (!items.some((it) => it.kind === "record")) {
     for (const { s } of order) {
@@ -169,6 +173,7 @@ export function planSitting(film: ComputedFilm, busy: ReadonlySet<string> = new 
 
 /** Whether a sitting's item is done, from the film as it stands now (the canvas's `sitDone`). */
 export function sitDone(it: SitItem, film: ComputedFilm, busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set(), watched: ReadonlySet<string> = new Set()): boolean {
+  if (it.kind === "watch" && it.all) return film.sections.every((s) => watched.has(s.id));
   if (it.kind === "watch") return watched.has(it.ref.section) || !film.sections.some((s) => s.id === it.ref.section);
   const b = film.sections.find((s) => s.id === it.ref.section)?.blocks[it.ref.i];
   /* A shot the film no longer has can't be done, and can't be left hanging either. */

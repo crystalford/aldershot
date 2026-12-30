@@ -76,7 +76,7 @@ const DIRECT_STEPS: Array<[string, string, string]> = [
 const WAYS: Array<[string, string, string, string]> = [
   ["Yours", "Free", "You on camera, from your phone, your own files and documents. Always first when you have it.", "rgba(236,236,241,0.6)"],
   ["Found", "Free", "Scout’s finds from archives and libraries — linked, credited, checked for use.", "rgba(236,236,241,0.6)"],
-  ["Drawn", "Free", "Diagrams, counters, timelines and words on screen, drawn in code from real numbers.", "rgba(236,236,241,0.6)"],
+  ["Drawn", "On your Claude key", "Diagrams, counters, timelines and words on screen, drawn in code from real numbers.", "rgba(236,236,241,0.6)"],
   ["Generated", "Planned", "For moments made to be felt, or to depict what’s being said. Never photoreal, always labelled — over a claim, labelled a depiction.", "#B9C6FF"],
 ];
 
