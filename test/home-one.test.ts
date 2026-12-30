@@ -5,7 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 import { claimNext, failFetch, fetcherStatus, MAX_TRIES, newFetcherKey, QUIET_MIN, upcomingWait } from "../src/home-fetch.ts";
 import { onePs1, oneInstallLine, oneInstallPs1, OTHER_SITE } from "../src/home-one-agent.ts";
-import { aliveFor, backFor, claimFor, idsIn, ONE_QUIET_MS, ONE_VERSION, oneRuns, workFor } from "../src/home-one.ts";
+import { computerNow } from "../src/home-now.ts";
+import { aliveFor, backFor, claimFor, doingOf, heard, idsIn, ONE_QUIET_MS, ONE_VERSION, oneRuns, rulesOf, setRules, workFor } from "../src/home-one.ts";
 import { answerLook, askLook, failLook, looksOf } from "../src/home-look.ts";
 import { PACES, paceIn, readPace, restOf } from "../src/home-pace.ts";
 import { fetcherKeyPage } from "../src/ui/pages/settings.ts";
@@ -165,4 +166,42 @@ test("one gap for everything, after a rest or any other time", () => {
   assert.equal(at([]), 0);
   assert.equal(at([T0 - 1000]), T0 - 1000 + 3_600_000 / PACES[0]);
   assert.equal(at([T0 - 1000], [T0 - 8_000_000]), T0 - 1000 + 3_600_000 / PACES[1]);
+});
+
+/* ---- leaving room for everybody else (decision 179) ---- */
+
+const keyed = () => { const w = world(); w.raw.prepare("INSERT OR IGNORE INTO home_fetchers (user_id, token_hash, tail, made_at, version, seen_at) VALUES ('u1', 'h', 'abcd', 1, 'one-1', ?)").run(T0); return w; };
+const doing = (o: object) => ({ what: "getting", for: "aldershot", id: id(1), bytes: 4_000_000, of: 0, rate: 900_000, day: "2026-12-29", down: 1_240_000_000, up: 90_000_000, ...o });
+test("ACCEPTANCE: a program that has been told nothing goes gently, and what the person sets reaches it", async () => {
+  const { raw, db } = keyed();
+  assert.deepEqual(await heard(db, "u1", null, T0), { down: 1000, up: 250, paused: false });
+  assert.equal(raw.prepare("SELECT doing FROM home_fetchers WHERE user_id = 'u1'").get()!.doing, null, "nothing said is nothing kept");
+  await setRules(db, "u1", { speed: "full" });
+  assert.deepEqual(await heard(db, "u1", null, T0), { down: 0, up: 0, paused: false });
+  await setRules(db, "u1", { paused: true });
+  assert.deepEqual(await heard(db, "u1", null, T0), { down: 0, up: 0, paused: true }, "one is set without the other");
+  assert.deepEqual(rulesOf({ speed: "constructor", paused: 0 }), { down: 1000, up: 250, paused: false });
+  const ps = onePs1("https://x.example");
+  assert.match(ps, /\$script:Rules = @\{ down = 1000; up = 250; paused = \$false \}/);
+  assert.doesNotMatch(ps, /__[A-Z]+__/);
+});
+test("what it says it is doing is read as a stranger's", () => {
+  assert.deepEqual(doingOf(doing({ extra: "x", rate: -5, up: "lots", id: "../x", for: "elsewhere", day: "<b>" })), { what: "getting", for: "", id: "", bytes: 4_000_000, of: 0, rate: 0, day: "", down: 1_240_000_000, up: 0 });
+  for (const no of [null, "getting", { what: "mining" }, {}]) assert.equal(doingOf(no), null);
+});
+test("ACCEPTANCE: the page says what it is doing to the internet connection, and never makes it up", async () => {
+  const { db } = keyed(), net = async (o: object | null, at = T0) => { if (o) await heard(db, "u1", o, T0); return (await computerNow(db, "u1", at))!; };
+  await workFor(db, "u1", { program: ONE_VERSION, started: true, youtube: true, pace: null }, T0);
+  assert.match((await net(null)).net.says, /no speed limit/, "one that has never said is an older one");
+  assert.equal((await net(doing({}))).net.says, "Downloading at 7.2 megabits a second, 4 MB so far.");
+  assert.equal((await net(null)).net.today, "On 29 December: 1.2 GB downloaded, 90 MB sent.");
+  assert.equal((await net(doing({ what: "sending", of: 20_000_000 }))).net.says, "Sending a clip here at 7.2 megabits a second, 4 MB of 20 MB.");
+  const c = await net(doing({ for: "canopticon" }));
+  assert.deepEqual([c.state, c.says, c.net.says], ["working", "Downloading for Canopticon", "Downloading for Canopticon at 7.2 megabits a second, 4 MB so far."]);
+  assert.equal((await net(null, T0 + 90_000)).net.says, "It isn’t using your internet right now.", "what it said a minute and a half ago isn't now");
+  assert.equal((await net(null, T0 + 3_600_000)).net.says, "It isn’t running, so it isn’t using your internet.");
+  await setRules(db, "u1", { paused: true });
+  assert.match((await net(null)).net.says, /^Pausing/, "it hasn't heard yet");
+  const p = await net(doing({ what: "paused" }));
+  assert.deepEqual([p.state, p.says, p.net.says], ["paused", "Downloader paused", "Paused. It isn’t using your internet."]);
 });

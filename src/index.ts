@@ -25,7 +25,7 @@ import { renderOriginals } from "./ui/pages/film-originals.ts";
 import { renderShorts, shortGoing } from "./ui/pages/film-shorts.ts";
 import { SHORT_KIND, saidOn, stretchAt, suggestShorts } from "./film-shorts.ts";
 import { madeShorts, SHORT_PICK_S, spanOf } from "./film-short-make.ts";
-import { aliveFor, backFor, claimFor, idsIn, ONE_VERSION, oneRuns, workFor } from "./home-one.ts";
+import { aliveFor, backFor, claimFor, heard as downloaderSaid, idsIn, isSpeed, setRules, ONE_VERSION, oneRuns, workFor } from "./home-one.ts";
 import { ONE_UNINSTALL_PS1, oneInstallLine, oneInstallPs1, onePs1 } from "./home-one-agent.ts";
 import { readPace } from "./home-pace.ts";
 import { answerLook, askLook, claimLook, failLook, LOOK_MAX_BYTES, lookForAgent, looksDone, watchUrl, WHOLE_PILE } from "./home-look.ts";
@@ -4285,7 +4285,9 @@ app.post("/fetcher/:ask{work|claim|back|alive}", async (c, next) => {
     case "work": {
       const program = typeof b.program === "string" ? b.program : "", got = await workFor(db, user.id, { program, started: b.started === true, youtube: b.youtube !== false, pace: readPace(b.pace), off: b.off === true });
       /* An older one of itself updates first, and is shown nothing to start on. */
-      return c.json({ ok: true, agent: ONE_VERSION, jobs: program === ONE_VERSION ? got.jobs : [], pace: got.pace });
+      const rules = await downloaderSaid(db, user.id, b.now);
+      /* Paused, it is shown nothing to start on, whatever it makes of being told. */
+      return c.json({ ok: true, agent: ONE_VERSION, jobs: program === ONE_VERSION && !rules.paused ? got.jobs : [], pace: got.pace, rules });
     }
     case "claim": {
       const id = typeof b.id === "string" && JOB_ID.test(b.id) ? b.id : undefined, url = typeof b.url === "string" ? b.url.slice(0, 2000) : undefined;
@@ -4298,7 +4300,7 @@ app.post("/fetcher/:ask{work|claim|back|alive}", async (c, next) => {
       /* The older program says it another way, with the one clip it has. */
       if (!Array.isArray(b.ids)) return next();
       await aliveFor(db, user.id, idsIn(b.ids));
-      return c.json({ ok: true });
+      return c.json({ ok: true, rules: await downloaderSaid(db, user.id, b.now) });
   }
 });
 app.get("/fetcher/next", async (c) => {
@@ -4547,6 +4549,15 @@ app.post("/settings/fetcher", async (c) => {
   const one = Boolean((await fetcherStatus(c.env.DB, user.id)).one), key = await newFetcherKey(c.env.DB, user.id), site = new URL(c.req.url).origin;
   /* The line is shown on the page this answers, once, and never stored: the page after a reload doesn't have it. */
   return c.html(surface("settings", "Settings", "Your computer — Aldershot", fetcherKeyPage(one ? oneInstallLine(site, key) : installLine(site, key), one), user.email));
+});
+
+/** The downloader held back, or let go: how fast it may be, and whether it may at all (src/home-one.ts, decision 179). */
+app.post("/settings/computer", async (c) => {
+  const user = await requireUser(c);
+  if (!mayFetch(user)) return c.redirect("/settings", 303);
+  const f = await c.req.parseBody();
+  await setRules(c.env.DB, user.id, { ...(isSpeed(f.speed) ? { speed: f.speed } : {}), ...(f.do === "pause" || f.do === "go" ? { paused: f.do === "pause" } : {}) });
+  return c.redirect("/settings#computer", 303);
 });
 
 /**
@@ -11640,7 +11651,7 @@ app.get("/settings", async (c) => {
         /* The home downloader, the owner's alone for now (src/home-fetch.ts). */
         agent: { key: await agentKeyOf(c.env.DB, user.id), removed: c.req.query("agent") === "removed" },
         claude: { site: siteOf(c), connections: await connections(c.env.DB, user.id), did: await didLately(c.env.DB, user.id), wentOff: c.req.query("claude") === "off" },
-        fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id, now.getTime()), site: new URL(c.req.url).origin, removed: c.req.query("fetcher") === "removed" } : undefined,
+        fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id, now.getTime()), now: await computerNow(c.env.DB, user.id, now.getTime()), site: new URL(c.req.url).origin, removed: c.req.query("fetcher") === "removed" } : undefined,
         connections: (await listConnections(c.env.DB, user.id)).map((x) => ({
           id: x.id,
           bucket: x.bucket,

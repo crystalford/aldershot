@@ -1011,7 +1011,11 @@ const STATEMENTS: string[] = [
      asked TEXT,
      told TEXT,
      one_seen_at INTEGER,
-     one_alone INTEGER NOT NULL DEFAULT 0
+     one_alone INTEGER NOT NULL DEFAULT 0,
+     doing TEXT,
+     doing_at INTEGER,
+     speed TEXT,
+     paused INTEGER NOT NULL DEFAULT 0
    )`,
   `CREATE TABLE IF NOT EXISTS home_fetch_jobs (
      id TEXT PRIMARY KEY,
@@ -2508,6 +2512,11 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* The one program for both sites (src/home-one.ts): when it last asked, whether it is the only one left on the computer, and what it has in hand. */
   { table: "home_fetchers", column: "one_seen_at", ddl: "ALTER TABLE home_fetchers ADD COLUMN one_seen_at INTEGER" },
   { table: "home_fetchers", column: "one_alone", ddl: "ALTER TABLE home_fetchers ADD COLUMN one_alone INTEGER NOT NULL DEFAULT 0" },
+  /* What it last said it was doing and when, how fast it may go, and whether it has been told to stop (src/home-one.ts, decision 179). */
+  { table: "home_fetchers", column: "doing", ddl: "ALTER TABLE home_fetchers ADD COLUMN doing TEXT" },
+  { table: "home_fetchers", column: "doing_at", ddl: "ALTER TABLE home_fetchers ADD COLUMN doing_at INTEGER" },
+  { table: "home_fetchers", column: "speed", ddl: "ALTER TABLE home_fetchers ADD COLUMN speed TEXT" },
+  { table: "home_fetchers", column: "paused", ddl: "ALTER TABLE home_fetchers ADD COLUMN paused INTEGER NOT NULL DEFAULT 0" },
   { table: "home_fetch_jobs", column: "taken_by", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN taken_by TEXT" },
   { table: "home_looks", column: "taken_by", ddl: "ALTER TABLE home_looks ADD COLUMN taken_by TEXT" },
   /* What a question to the film was answered with (src/film-ask.ts): the

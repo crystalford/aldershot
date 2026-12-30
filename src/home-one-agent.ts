@@ -23,12 +23,17 @@
  *   - The two older programs are stopped, and left where they are, once a file
  *     has reached both sites (`Stop-Old`). Never before.
  *
+ *   - It leaves room for everybody else (decision 179): what it gets and what
+ *     it sends are each held to a speed, both sites' alike, and it stops when
+ *     it is told to pause. Aldershot says which, whenever it is asked for work
+ *     or told it is still here, and is told what it is doing and how much.
+ *
  * All of it is tried on a real Windows machine by scripts/check-one.cjs.
  */
 import { siteOf } from "./home-fetch-agent.ts";
 import { PART_BYTES } from "./home-fetch.ts";
 import { PACES } from "./home-pace.ts";
-import { ONE_VERSION } from "./home-one.ts";
+import { GENTLE, ONE_VERSION } from "./home-one.ts";
 
 export const OTHER_SITE = "https://canopticon.com";
 
@@ -41,7 +46,7 @@ param(
   [string]$Dir = (Join-Path $env:LOCALAPPDATA 'HomeDownloader'),
   [string]$Other = '__OTHER__',
   # In seconds: nothing new written for this long is stuck; the most a stretch, a whole video and opening a page may take; how often it says it is there.
-  [int]$StuckSecs = 300, [int]$MostSecs = 900, [int]$WholeSecs = 5400, [int]$LookSecs = 180, [int]$BeatSecs = 30,
+  [int]$StuckSecs = 300, [int]$MostSecs = 900, [int]$WholeSecs = 21600, [int]$LookSecs = 180, [int]$BeatSecs = 10,
   # Asleep: a second's wait that took this long. The waits between asking, and after each one.
   [int]$SleptSecs = 90, [int]$IdleSecs = 60, [int]$RestSecs = 10, [int]$RestMost = 20,
   # How long an hour is, for the pace, and how many of them a file is kept for a site that is down. A check makes it short.
@@ -115,6 +120,46 @@ function Load-State {
     if ($new.pause -gt (Now-Ms) + 5 * $Hour) { $new.pause = [long]0 }
     $script:State = $new
   } catch { Log ("Its notes couldn't be read, so they are begun again: {0}" -f $_.Exception.Message) }
+}
+# ---- leaving room for everybody else on this connection ----
+
+# Thousands of bytes a second, each way; 0 is no limit. Aldershot says what they are, and until it has, the gentle ones.
+$script:Rules = @{ down = __DOWN__; up = __UP__; paused = $false }
+function Hear-Rules($r) {
+  if ($null -eq $r) { return }
+  $was = $script:Rules.paused
+  $script:Rules = @{ down = [int]$r.down; up = [int]$r.up; paused = [bool]$r.paused }
+  if ($was -ne $script:Rules.paused) { Log $(if ($script:Rules.paused) { 'Paused from the site' } else { 'Carrying on' }) }
+}
+# What it is at, for the page that shows it: getting, sending, working here, or nothing. The bytes are of this file.
+$script:Doing = @{ what = 'nothing'; site = ''; id = ''; bytes = [long]0; of = [long]0; at = [DateTime]::UtcNow; rate = [long]0; was = [long]0 }
+$script:Sum = @{ day = ''; down = [long]0; up = [long]0 }
+function Today {
+  $day = Get-Date -Format 'yyyy-MM-dd'
+  if ($script:Sum.day -ne $day) { $script:Sum = @{ day = $day; down = [long]0; up = [long]0 } }
+}
+function Set-Doing([string]$what, $w, [long]$of = 0) {
+  $script:Doing = @{ what = $what; site = $(if ($w) { $w.site.name } else { '' }); id = $(if ($w -and $w.site.name -eq 'aldershot') { [string]$w.id } else { '' }); bytes = [long]0; of = $of; at = [DateTime]::UtcNow; rate = [long]0; was = [long]0 }
+}
+# So many bytes have moved so far. The speed is over the time since this was last said to a site.
+function Moved([long]$bytes, [string]$way) {
+  Today
+  $new = $bytes - $script:Doing.bytes
+  if ($new -gt 0) { $script:Sum[$way] = [long]$script:Sum[$way] + $new }
+  $script:Doing.bytes = $bytes
+}
+function Doing-Json {
+  Today
+  $d = $script:Doing
+  $secs = ([DateTime]::UtcNow - $d.at).TotalSeconds
+  if ($secs -ge 1) { $d.rate = [long][Math]::Max(0, ($d.bytes - $d.was) / $secs); $d.was = $d.bytes; $d.at = [DateTime]::UtcNow }
+  $what = if ($script:Rules.paused) { 'paused' } else { $d.what }
+  return '{"what":"' + $what + '","for":"' + $d.site + '","id":"' + $d.id + '","bytes":' + $d.bytes + ',"of":' + $d.of + ',"rate":' + $d.rate + ',"day":"' + $script:Sum.day + '","down":' + $script:Sum.down + ',"up":' + $script:Sum.up + '}'
+}
+# What yt-dlp and its ffmpeg are told, so that neither takes all there is. ffmpeg has no speed of its own: it reads the video at so many times the pace it plays at.
+function Held-To {
+  if ($script:Rules.down -le 0) { return @() }
+  return @('--limit-rate', ('{0}K' -f $script:Rules.down), '--downloader-args', ('ffmpeg_i:-readrate {0}' -f [Math]::Max(1, [Math]::Round($script:Rules.down / 250))))
 }
 function Lately { $now = Now-Ms; return @($script:State.asked | Where-Object { $_ -gt ($now - $Hour) -and $_ -le $now } | Sort-Object) }
 function Most-Now {
@@ -198,12 +243,15 @@ function Ask-Site($s, [bool]$youtube) {
   if (-not $s.key) { $s.up = $false; return $null }
   $body = '{"program":"' + $Version + '","started":' + ([string]$s.fresh).ToLower() + ',"youtube":' + ([string]$youtube).ToLower() + ',"off":' + ([string]$script:State.off).ToLower()
   if ($script:State.heard -contains $s.name) { $body += ',"pace":{' + (Pace-Json) + '}' }
+  # Only Aldershot has the page that shows it. What is for the other site is said to be for it, and nothing more.
+  if ($s.name -eq 'aldershot') { $body += ',"now":' + (Doing-Json) }
   try {
     $r = Call $s '/fetcher/work' ($body + '}') 30
     if (-not $s.up) { Log ("{0} answers" -f $s.name) }
     $s.up = $true; $s.fresh = $false; $s.beats = $true
     $s.jobs = @($r.jobs | Where-Object { $_ })
     Hear-Pace $s $r.pace
+    if ($s.name -eq 'aldershot') { Hear-Rules $r.rules }
     return $r
   } catch {
     # Once, and not every minute it is away.
@@ -224,7 +272,12 @@ function Beat {
   foreach ($s in $Sites) {
     if (-not $s.key -or -not $s.up -or -not $s.beats) { continue }
     $ids = @($script:Hand | Where-Object { -not $_.done -and $_.site.name -eq $s.name })
-    try { Call $s '/fetcher/alive' (Ids-Json $ids) 15 | Out-Null } catch { $s.beats = $false }
+    $said = Ids-Json $ids
+    if ($s.name -eq 'aldershot') { $said = $said.Substring(0, $said.Length - 1) + ',"now":' + (Doing-Json) + '}' }
+    try {
+      $r = Call $s '/fetcher/alive' $said 15
+      if ($s.name -eq 'aldershot') { Hear-Rules $r.rules }
+    } catch { $s.beats = $false }
   }
 }
 function Path-Of($w) { if (@('words', 'frames', 'search') -contains $w.mode) { return "/fetcher/look/$($w.id)" } else { return "/fetcher/$($w.id)" } }
@@ -333,7 +386,11 @@ function Run-Tool([string]$exe, [string[]]$with, [int]$most, [string]$grows) {
       elseif (($now - $moved).TotalSeconds -gt $StuckSecs) { $why = 'The download got stuck and was stopped' }
     }
     if ($why) { break }
-    if (($now - $said).TotalSeconds -ge $BeatSecs) { Beat; $said = $now }
+    if (($now - $said).TotalSeconds -ge $BeatSecs) {
+      if ($grows -and $script:Doing.what -eq 'getting') { Moved ([Math]::Max($script:Doing.bytes, (Written $grows))) 'down' }
+      Beat; $said = $now
+      if ($script:Rules.paused) { $why = 'PAUSED'; break }
+    }
     $last = [DateTime]::UtcNow
   }
   if ($why) {
@@ -345,6 +402,7 @@ function Run-Tool([string]$exe, [string[]]$with, [int]$most, [string]$grows) {
     throw $why
   }
   $p.WaitForExit()
+  if ($grows -and $script:Doing.what -eq 'getting') { Moved ([Math]::Max($script:Doing.bytes, (Written $grows))) 'down' }
   return @{ out = @(Get-Content -Path $o -Encoding UTF8 -ErrorAction SilentlyContinue); err = @(Get-Content -Path $e -Encoding UTF8 -ErrorAction SilentlyContinue) }
 }
 # yt-dlp, its words as UTF-8, and not waiting long on a dead connection.
@@ -392,19 +450,48 @@ function Read-Full($fs, [int]$n) {
   [Array]::Copy($buf, $out, $got)
   return ,$out
 }
+# A part, no faster than it may go: a little at a time, waiting between. Told to pause, it stops where it is.
+function Put-Part($s, [string]$url, [byte[]]$bytes, [long]$before) {
+  $q = [Net.HttpWebRequest]::Create($url)
+  $q.Method = 'PUT'; $q.ContentType = 'application/octet-stream'; $q.ContentLength = $bytes.Length
+  $q.AllowWriteStreamBuffering = $false; $q.Timeout = 540000; $q.ReadWriteTimeout = 120000
+  $q.Headers.Add('Authorization', "Bearer $($s.key)")
+  try {
+    $to = $q.GetRequestStream()
+    $began = [DateTime]::UtcNow; $beat = $began; $n = 0
+    while ($n -lt $bytes.Length) {
+      $k = [Math]::Min(16384, $bytes.Length - $n)
+      $to.Write($bytes, $n, $k); $n += $k
+      Moved ($before + $n) 'up'
+      if ($script:Rules.up -gt 0) {
+        $early = $n / ($script:Rules.up * 1000.0) - ([DateTime]::UtcNow - $began).TotalSeconds
+        if ($early -gt 0.01) { Start-Sleep -Milliseconds ([int]($early * 1000)) }
+      }
+      if (([DateTime]::UtcNow - $beat).TotalSeconds -ge $BeatSecs) { Beat; $beat = [DateTime]::UtcNow; if ($script:Rules.paused) { $q.Abort(); throw 'PAUSED' } }
+    }
+    $to.Close()
+    $q.GetResponse().Close()
+  } catch {
+    # The reason as the web gave it, and not wrapped in PowerShell's own.
+    if ($_.Exception.InnerException -is [Net.WebException]) { throw $_.Exception.InnerException }
+    throw
+  }
+}
 # One file, in parts, to the site it is for.
 function Send-File($s, [string]$id, [string]$file, [double]$seconds) {
   $b = Call $s "/fetcher/$id/begin" '{}'
   if ($b.ok -eq $false) { throw ("NOT WAITING: {0}" -f $b.line) }
   $fs = [IO.File]::OpenRead($file)
   $n = 0
+  Set-Doing 'sending' @{ site = $s; id = $id } $fs.Length
   try {
     while ($fs.Position -lt $fs.Length) {
+      $before = $fs.Position
       $bytes = Read-Full $fs $PartBytes
       $n++
       for ($t = 0; $t -lt 4; $t++) {
         try {
-          Invoke-RestMethod -Method Put -Uri ("{0}/fetcher/{1}/part/{2}" -f $s.url, $id, $n) -Headers (Head $s) -ContentType 'application/octet-stream' -Body $bytes -TimeoutSec 540 | Out-Null
+          Put-Part $s ("{0}/fetcher/{1}/part/{2}" -f $s.url, $id, $n) $bytes $before
           break
         } catch {
           if ($t -eq 3 -or -not (Is-Down $_)) { throw }
@@ -420,7 +507,7 @@ function Send-File($s, [string]$id, [string]$file, [double]$seconds) {
 }
 function Seconds-Of([string]$file) {
   $secs = 0.0
-  try { $said = (Run-Tool (Join-Path $Bin 'ffprobe.exe') @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $file) 60 '').out | Select-Object -First 1 } catch { if ($_.Exception.Message -eq 'SLEPT') { throw }; return 0.0 }
+  try { $said = (Run-Tool (Join-Path $Bin 'ffprobe.exe') @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $file) 60 '').out | Select-Object -First 1 } catch { if (@('SLEPT', 'PAUSED') -contains $_.Exception.Message) { throw }; return 0.0 }
   [void][double]::TryParse("$said".Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$secs)
   return $secs
 }
@@ -435,7 +522,7 @@ function Send-Want($w, [string]$file) {
       [IO.File]::WriteAllText((Join-Path $Held ("{0}~{1}.txt" -f $w.site.name, $w.id)), (Num $secs '0.###'))
       Log ("{0} is down, so {1} is kept for it" -f $w.site.name, $w.id)
       $w.site.up = $false; $w.done = $true
-    } else { Fail-Want $w ("{0}" -f $_.Exception.Message) }
+    } elseif ($_.Exception.Message -eq 'PAUSED') { throw } else { Fail-Want $w ("{0}" -f $_.Exception.Message) }
   }
 }
 function Is-Held($s, [string]$id) { return Test-Path (Join-Path $Held ("{0}~{1}.mp4" -f $s.name, $id)) }
@@ -459,7 +546,7 @@ function Send-Held {
       }
       Clear-Files $f.FullName; Clear-Files $txt
     } catch {
-      if (Is-Down $_) { $s.up = $false } else { Log ("Kept {0}: {1}" -f $id, $_.Exception.Message); Clear-Files $f.FullName; Clear-Files $txt }
+      if (Is-Down $_) { $s.up = $false } elseif ($_.Exception.Message -eq 'PAUSED') { return } else { Log ("Kept {0}: {1}" -f $id, $_.Exception.Message); Clear-Files $f.FullName; Clear-Files $txt }
     }
   }
 }
@@ -541,6 +628,7 @@ function Do-Words($w, [string[]]$load, [string]$base) {
   Fail-Want $w 'NO WORDS'
 }
 function Cut([string]$in, [string]$out, [double]$from, [double]$len) {
+  Set-Doing 'working' $null
   Run-Tool (Join-Path $Bin 'ffmpeg.exe') @('-v', 'error', '-y', '-ss', (Num $from '0.###'), '-i', $in, '-t', (Num $len '0.###'), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', $out) $MostSecs $out | Out-Null
 }
 # Everything both sites want of one video. Its page is opened once, here, and nowhere below.
@@ -561,7 +649,8 @@ function Do-Video($wants, [string]$url) {
   }
   Send-About $wants $about
   $load = @('--load-info-json', $info, '--ignore-errors', '--ffmpeg-location', $Bin)
-  $fast = if ($tube) { @('--sleep-requests', '1') } else { @('-N', '8') }
+  $fast = @(Held-To)
+  if ($tube) { $fast += @('--sleep-requests', '1') } elseif ($script:Rules.down -le 0) { $fast += @('-N', '8') }
   $fmt = 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b[height<=720]/b'
 
   # Whole, if anybody wants it whole: every stretch and the sound are then cut from it here.
@@ -569,6 +658,7 @@ function Do-Video($wants, [string]$url) {
   $all = @($wants | Where-Object { $_.mode -eq 'video' })
   if ($all.Count -gt 0) {
     $to = "$base.whole.mp4"
+    Set-Doing 'getting' $wants[0]
     $r = Awake { Run-Yt (@($load) + $fast + @('--no-part', '-f', $fmt, '--merge-output-format', 'mp4', '-o', $to)) $WholeSecs "$base*" }
     if (Test-Path $to) { $whole = $to } else {
       $why = Reason $r 'yt-dlp made no file'
@@ -594,12 +684,13 @@ function Do-Video($wants, [string]$url) {
       foreach ($k in $by.Keys) { $ranges += @('--download-sections', ('*{0}-{1}' -f $k, (Num $by[$k].to '0.0'))) }
       $most = [Math]::Min($WholeSecs, $MostSecs + ($by.Count - 1) * [Math]::Ceiling($MostSecs / 3))
       # Each file is named by the second it starts at: yt-dlp numbers chapters and not these.
+      Set-Doing 'getting' $wants[0]
       $r = Awake { Run-Yt (@($load) + $fast + @('--no-part', '-f', $fmt) + $ranges + @('--force-keyframes-at-cuts', '--merge-output-format', 'mp4', '-o', "$base.%(section_start)s.mp4")) $most "$base*" }
     }
     foreach ($k in $by.Keys) {
       $g = $by[$k]
       $file = "$base." + (Num $g.from '0.###') + '.mp4'
-      if ($whole) { try { Cut $whole $file $g.from ($g.to - $g.from) } catch { if ($_.Exception.Message -eq 'SLEPT') { throw } } }
+      if ($whole) { try { Cut $whole $file $g.from ($g.to - $g.from) } catch { if (@('SLEPT', 'PAUSED') -contains $_.Exception.Message) { throw } } }
       foreach ($w in $g.wants) {
         if (-not (Test-Path $file)) {
           $why = if ($r) { Reason $r 'yt-dlp made no file' } else { 'It could not be cut out of the video' }
@@ -609,7 +700,7 @@ function Do-Video($wants, [string]$url) {
         }
         if ([double]$w.to -lt $g.to - 0.05) {
           $short = "$base." + $w.id + '.short.mp4'
-          try { Cut $file $short 0 ([double]$w.to - $g.from) } catch { if ($_.Exception.Message -eq 'SLEPT') { throw } }
+          try { Cut $file $short 0 ([double]$w.to - $g.from) } catch { if (@('SLEPT', 'PAUSED') -contains $_.Exception.Message) { throw } }
           if (Test-Path $short) { Send-Want $w $short } else { Fail-Want $w 'It could not be cut to its length' }
         } else { Send-Want $w $file }
       }
@@ -624,10 +715,12 @@ function Do-Video($wants, [string]$url) {
     $why = 'ffmpeg could not take the sound out'
     if (-not $raw) {
       $to = "$base.raw.mp4"
+      Set-Doing 'getting' $wants[0]
       $r = Awake { Run-Yt (@($load) + $fast + @('--no-part', '-f', 'ba/worst', '-o', $to)) $WholeSecs "$base*" }
       if (Test-Path $to) { $raw = $to } else { $why = Reason $r 'yt-dlp made no file' }
     }
     $mp3 = "$base.sound.mp3"
+    Set-Doing 'working' $null
     if ($raw) { Awake { Run-Tool (Join-Path $Bin 'ffmpeg.exe') @('-v', 'error', '-y', '-i', $raw, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', '-f', 'mp3', $mp3) $WholeSecs $mp3 } | Out-Null }
     foreach ($w in $sound) { if (Test-Path $mp3) { Send-Want $w $mp3 } else { Fail-Want $w $why } }
     if (-not $raw -and $tube -and (Refused $why)) { Give-Back $wants; return }
@@ -636,7 +729,7 @@ function Do-Video($wants, [string]$url) {
   # What is said in it, and its small pictures: last, so that being refused one costs nothing that was open already.
   foreach ($w in @($wants | Where-Object { $_.mode -eq 'frames' -or $_.mode -eq 'words' })) {
     try { if ($w.mode -eq 'frames') { Do-Frames $w $load } else { Do-Words $w $load $base } } catch {
-      if ($_.Exception.Message -eq 'SLEPT') { throw }
+      if (@('SLEPT', 'PAUSED') -contains $_.Exception.Message) { throw }
       $why = $_.Exception.Message
       $no = $tube -and (Refused $why)
       Fail-Want $w $why
@@ -711,6 +804,7 @@ while ($true) {
         exit 0
       }
     }
+    if ($script:Rules.paused) { Start-Sleep -Seconds ([Math]::Min(20, $IdleSecs)); continue }
     Send-Held
     Stop-Old
     # Whoever didn't have the last one is looked at first. What a site had written down may have changed whether YouTube can be asked.
@@ -738,9 +832,12 @@ while ($true) {
         try { if ($alone) { Do-List $wants[0] } else { Do-Video $wants $pick.job.url } } catch {
           $why = $_.Exception.Message
           if ($why -eq 'SLEPT') { Log 'The computer was asleep: it goes back on the list'; Give-Back $wants }
+          elseif ($why -eq 'PAUSED') { Log 'Paused: it goes back on the list'; Give-Back $wants }
           else { $script:stale = $true; foreach ($w in $wants) { Fail-Want $w $why } }
         }
         Clear-Files (Join-Path $Tmp 'v-*')
+        Set-Doing 'nothing' $null
+        Beat
         Rest
       } else { Start-Sleep -Seconds ([Math]::Min(5, $IdleSecs)) }
     } else {
@@ -752,12 +849,13 @@ while ($true) {
     }
   } catch {
     Log ("Error: {0}" -f $_.Exception.Message)
+    Set-Doing 'nothing' $null
     Give-Back $script:Hand
     Start-Sleep -Seconds ([Math]::Min(30, $IdleSecs))
   }
 }
 # The end.
-`.replaceAll("__VERSION__", ONE_VERSION).replaceAll("__OTHER__", OTHER_SITE).replaceAll("__SITE__", siteOf(origin)).replaceAll("__PART__", String(PART_BYTES)).replaceAll("__PACES__", PACES.join(", "));
+`.replaceAll("__VERSION__", ONE_VERSION).replaceAll("__OTHER__", OTHER_SITE).replaceAll("__SITE__", siteOf(origin)).replaceAll("__PART__", String(PART_BYTES)).replaceAll("__PACES__", PACES.join(", ")).replaceAll("__DOWN__", String(GENTLE.down)).replaceAll("__UP__", String(GENTLE.up));
 }
 
 /** The installer. With no key it uses the ones the two older programs keep on the computer; a key made in Settings is written in when there is one. */

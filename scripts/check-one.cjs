@@ -60,6 +60,7 @@ public static class Fake {
       if (url.Contains("SLEEP") && from == "40") using (FileStream g = new FileStream(f + ".part", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) for (int n = 0; n < 12; n++) { g.Write(new byte[1000], 0, 1000); g.Flush(); Thread.Sleep(1000); }
       File.WriteAllText(f, from == "30" ? "broken" : id + " " + a[k + 1]);
     }
+    if (!any && url.Contains("BIG")) { File.WriteAllText(to, "big " + new String('x', 400000)); return 0; }
     if (!any) File.WriteAllText(to, (Array.IndexOf(a, "ba/worst") >= 0 ? "raw " : "whole ") + id);
     return 0;
   }
@@ -80,8 +81,8 @@ function compile() {
 const REAL = path.join(__dirname, "..", "test", "fixtures", "page-video.mp4");
 const REFUSED = /not a bot/, tube = (u) => /youtube\.com|youtu\.be|^ytsearch/.test(u), videoOf = (u) => /(?:v=|youtu\.be\/|\/shorts\/)([\w-]{11})/.exec(u)?.[1] ?? u.replace(/[?#].*$/, "");
 /** A site, as the real ones answer (src/home-one.ts, and the same on Canopticon). */
-async function site(name, jobs, { pace = null, version = null, newer = null } = {}) {
-  const s = { name, saw: [], jobs: jobs.map((j) => ({ ...j, state: "queued", tries: 0 })), pace, down: false, files: {}, url: "", version };
+async function site(name, jobs, { pace = null, version = null, newer = null, rules = null } = {}) {
+  const s = { name, rules, saw: [], jobs: jobs.map((j) => ({ ...j, state: "queued", tries: 0 })), pace, down: false, files: {}, url: "", version };
   const server = http.createServer((req, res) => {
     const parts = []; req.on("data", (d) => parts.push(d)); req.on("end", () => {
       const body = Buffer.concat(parts), p = new URL(req.url, "http://x").pathname;
@@ -103,7 +104,7 @@ async function site(name, jobs, { pace = null, version = null, newer = null } = 
       if (p === "/fetcher/work") {
         const was = s.pace; if (json.pace) s.pace = json.pace;
         if (json.started) for (const j of s.jobs) if (j.state === "claimed") j.state = "queued";
-        return void say({ ok: true, ...(s.version ? { agent: s.version } : {}), jobs: s.jobs.filter((j) => j.state === "queued" && (json.youtube || !tube(j.url))).map(show), pace: was });
+        return void say({ ok: true, ...(s.version ? { agent: s.version } : {}), jobs: s.jobs.filter((j) => j.state === "queued" && (json.youtube || !tube(j.url))).map(show), pace: was, ...(s.rules ? { rules: s.rules } : {}) });
       }
       if (p === "/fetcher/claim") {
         const one = json.id ? s.jobs.find((j) => j.id === json.id && j.state === "queued") : null, v = one ? videoOf(one.url) : json.url ? videoOf(json.url) : null;
@@ -112,7 +113,7 @@ async function site(name, jobs, { pace = null, version = null, newer = null } = 
         return void say({ ok: true, jobs: got.map(show) });
       }
       if (p === "/fetcher/back") { for (const j of s.jobs) if (json.ids.includes(j.id) && j.state === "claimed") j.state = "queued"; return void say({ ok: true }); }
-      if (p === "/fetcher/alive") return void say({ ok: true });
+      if (p === "/fetcher/alive") return void say({ ok: true, ...(s.rules ? { rules: s.rules } : {}) });
       const m = /^\/fetcher\/(?:look\/)?([a-f0-9]{16})(?:\/(\w+))?/.exec(p), j = m && s.jobs.find((x) => x.id === m[1]);
       if (!j) { res.statusCode = 404; return void say({ ok: false }); }
       if (m[2] === "begin") { if (j.state !== "claimed") return void say({ ok: false, line: "No such job waiting." }); s.files[j.id] = ""; }
@@ -187,6 +188,12 @@ const BOTH = () => ({
     await one("a frozen download holds everything up", "-gt $StuckSecs)", "-gt 99999)", { aldershot: [part(1, "STUCKXXXXXX", 1, 5), part(2, V(2), 1, 5)] }, (x) => st(x.a, 2) !== "done");
     await one("a file for a site that is down is lost", "      Copy-Item -Force $file (Join-Path $Held", "      if ($false) { $file }; $null = (Join-Path $Held", { canopticon: [part(17, V(1), 1, 5)] }, (x) => x.c.files[id(17)] !== `${V(1)} *1.0-5.0`, { during: downAtBegin() });
     await one("the older programs are stopped too soon", "if (-not $s.key -or $script:State.worked -notcontains $s.name) { return }", "", { aldershot: [part(1, V(1), 1, 5)] }, (x) => !x.after.aldershot || !x.after.canopticon, { old: true });
+    const big = () => ({ aldershot: [all(1, yt("BIGXXXXXXXX"), "video")] }), held = (down, up, paused = false) => ({ secs: 20, opts: { aldershot: { rules: { down, up, paused } } } });
+    await one("sending takes all there is", "if ($early -gt 0.01)", "if ($false)", big(), (x) => { const at = (e) => x.a.saw.find((q) => q.p.endsWith(e))?.at; return at("finish") - at("begin") < 2000; }, held(500, 100));
+    await one("downloading takes all there is", "  $fast = @(Held-To)", "  $fast = @()", big(), (x) => x.asked().every((q) => !q.includes("--limit-rate")), held(500, 100));
+    await one("a pause waits for the download", "      if ($script:Rules.paused) { $why = 'PAUSED'; break }", "", { aldershot: [part(1, "STUCKXXXXXX", 1, 5)] }, (x) => !x.a.saw.some((e) => e.p === "/fetcher/back"), { ...held(500, 100), flags: { StuckSecs: 60 }, during: async (y) => { if (y.asked().some((q) => q.includes("--download-sections"))) y.a.rules.paused = true; } });
+    await one("a pause waits for the sending", "if ($script:Rules.paused) { $q.Abort(); throw 'PAUSED' }", "", big(), (x) => !x.a.saw.some((e) => e.p === "/fetcher/back"), { ...held(500, 20), during: async (y) => { if (y.a.saw.some((e) => e.p.endsWith("/begin"))) y.a.rules.paused = true; } });
+    await one("a pause stops nothing new", "    if ($script:Rules.paused) { Start-Sleep -Seconds ([Math]::Min(20, $IdleSecs)); continue }", "", { aldershot: [part(1, V(1), 1, 5)] }, (x) => x.opened().length > 0, held(500, 100, true));
     await one("a rest it was told of is forgotten", "$script:State.pause = [long]$p.pause_until }", "$null = 1 }", { aldershot: [part(1, V(1), 1, 5)] }, (x) => x.opened().length > 0, { flags: { HourSecs: 60 }, opts: { aldershot: { pace: { pause_until: Date.now() + 200_000, asked: [], told: [] } } } });
   } else {
     /* 1. Both sites, everything there is, and the two older programs. */
@@ -255,6 +262,28 @@ const BOTH = () => ({
     ok("each page opened once by them", ["/page-a", "/page-b"].every((q) => rr.a.saw.filter((e) => e.p === q).length === 1), JSON.stringify(rr.a.saw.filter((e) => e.p.startsWith("/page")).map((e) => e.p)));
     ok("and each part is as long as it was asked for", [[rr.a, 1, 2], [rr.a, 2, 1.5], [rr.a, 3, 1], [rr.c, 19, 3]].every(([s, n, want]) => Math.abs(took(s, n) - want) < 0.25), JSON.stringify([took(rr.a, 1), took(rr.a, 2), took(rr.a, 3), took(rr.c, 19), took(rr.c, 17), took(rr.c, 18)]));
     ok("the sound is an MP3 of all of it", Math.abs(took(rr.c, 18) - took(rr.c, 17)) < 0.5 && size(rr.c, 18) > 1000 && size(rr.c, 18) < size(rr.c, 17) && Math.abs(took(rr.c, 20) - took(rr.c, 17)) < 0.5, JSON.stringify([took(rr.c, 18), took(rr.c, 20), size(rr.c, 18)]));
+
+    /* Leaving room for everybody else on the connection (decision 179). */
+    const RULES = (down, up, paused = false) => ({ opts: { aldershot: { rules: { down, up, paused } } } }), big = (n) => all(n, yt("BIGXXXXXXXX"), "video"), took2 = (y) => { const at = (e) => y.a.saw.find((q) => q.p === `/fetcher/${id(1)}/${e}`)?.at; return at("finish") - at("begin"); };
+    const slow = await run("held back", exe, onePs1, { aldershot: [big(1)], canopticon: [part(17, V(2), 1, 5)] }, { secs: 60, until: settled, ...RULES(500, 100) });
+    ok("sending is no faster than it may be, and all of it arrives", slow.done && took2(slow) >= 3500 && slow.a.files[id(1)].length === 400004, `${took2(slow)} ms ${slow.log.slice(-3000)}`);
+    const says = slow.a.saw.map((e) => e.json?.now).filter(Boolean), sending = says.filter((q) => q.what === "sending");
+    ok("it says what it is doing while it does it, and how fast", sending.some((q) => q.for === "aldershot" && q.id === id(1) && q.of === 400004 && q.rate > 60_000 && q.rate < 160_000), JSON.stringify(says));
+    ok("and how much it has moved today", says.at(-1).up >= 400_000 && says.at(-1).what === "nothing", JSON.stringify(says.at(-1)));
+    ok("the other site is told none of it", slow.c.saw.every((e) => !e.json?.now) && says.every((q) => q.for !== "canopticon" || q.id === ""));
+    const told = slow.asked().filter((q) => q.includes("--load-info-json"));
+    ok("yt-dlp and its ffmpeg are held to it too", told.length > 0 && told.every((q) => q[q.indexOf("--limit-rate") + 1] === "500K" && q[q.indexOf("--downloader-args") + 1] === "ffmpeg_i:-readrate 2" && !q.includes("-N")), JSON.stringify(told));
+    const quick = await run("let go", exe, onePs1, { aldershot: [big(1), all(2, "https://kick.com/some/videos/9", "video")] }, { secs: 60, until: settled, ...RULES(0, 0) });
+    ok("with no limit it is as fast as it goes", quick.done && took2(quick) < 2000 && quick.asked().every((q) => !q.includes("--limit-rate")) && quick.asked().some((q) => q.includes("-N")), `${took2(quick)} ms`);
+
+    let went = 0;
+    const off = await run("paused", exe, onePs1, { aldershot: [part(1, V(1), 1, 5)] }, { secs: 60, until: settled, ...RULES(500, 100, true), during: async (y) => { if (!went) { await wait(6000); went = y.opened().length + 1; y.a.rules = { ...y.a.rules, paused: false }; } } });
+    ok("paused, it opens nothing, and carries on when it is let", went === 1 && off.done && st(off.a, 1) === "done", seen(off));
+    const stopIn = (when) => async (y) => { if (!y.a.rules.paused && when(y)) { y.a.rules = { ...y.a.rules, paused: true }; y.at = Date.now(); } }, back = (y) => y.a.saw.find((e) => e.p === "/fetcher/back" && e.json.ids.includes(id(1)));
+    const mid = await run("paused downloading", exe, onePs1, { aldershot: [part(1, "STUCKXXXXXX", 1, 5)] }, { secs: 40, flags: { StuckSecs: 60 }, until: (y) => back(y) && y.a.saw.some((e) => e.json?.now?.what === "paused"), ...RULES(500, 100), during: stopIn((y) => y.asked().some((q) => q.includes("--download-sections"))) });
+    ok("paused halfway through a download, it stops at once and the clip is back on the list with no try used", mid.done && back(mid).at - mid.at < 8000 && st(mid.a, 1) === "queued" && mid.a.jobs[0].tries === 0, seen(mid));
+    const half = await run("paused sending", exe, onePs1, { aldershot: [big(1)] }, { secs: 40, until: back, ...RULES(500, 20), during: stopIn((y) => y.a.saw.some((e) => e.p.endsWith("/begin"))) });
+    ok("and halfway through sending one", half.done && back(half).at - half.at < 8000 && st(half.a, 1) === "queued" && !half.a.saw.some((e) => /finish|fail/.test(e.p)), seen(half));
 
     /* 8. No key for one of them, and a new version of itself. */
     let n = 0;

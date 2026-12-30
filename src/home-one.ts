@@ -33,7 +33,40 @@ import { HUNT } from "./film-hunt.ts";
 import { partOf } from "./see-video.ts";
 
 /** The program's version: it fetches a newer one itself. */
-export const ONE_VERSION = "1";
+export const ONE_VERSION = "2";
+
+/**
+ * HOW FAST IT MAY GO, IN THOUSANDS OF BYTES A SECOND, EACH WAY (decision 179;
+ * the owner, 29 Dec: "i have been getting network issues as well and it is a
+ * shared network so we need to make sure it's not causing issues"). It had no
+ * limit at all, and sending is what a home connection has least of: filled,
+ * everything on it waits. So the gentle one is what it starts on.
+ */
+export interface Rules { down: number; up: number; paused: boolean }
+export const SPEEDS = { gentle: { down: 1000, up: 250 }, medium: { down: 3000, up: 750 }, full: { down: 0, up: 0 } } as const;
+export type Speed = keyof typeof SPEEDS;
+export const GENTLE = SPEEDS.gentle;
+export const isSpeed = (v: unknown): v is Speed => typeof v === "string" && Object.hasOwn(SPEEDS, v);
+export const rulesOf = (row: { speed?: string | null; paused?: number | null } | null | undefined): Rules => ({ ...SPEEDS[isSpeed(row?.speed) ? row.speed : "gentle"], paused: Boolean(row?.paused) });
+
+/** What it says it is doing (src/home-one-agent.ts, Doing-Json), read as what a stranger sent. */
+export interface Doing { what: "getting" | "sending" | "working" | "nothing" | "paused"; for: "aldershot" | "canopticon" | ""; id: string; bytes: number; of: number; rate: number; day: string; down: number; up: number }
+export function doingOf(v: unknown): Doing | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>, n = (k: string): number => (typeof o[k] === "number" && Number.isFinite(o[k]) && (o[k] as number) >= 0 ? Math.round(o[k] as number) : 0);
+  const what = (["getting", "sending", "working", "nothing", "paused"] as const).find((w) => w === o.what);
+  return what ? { what, for: o.for === "aldershot" || o.for === "canopticon" ? o.for : "", id: typeof o.id === "string" && hex.test(o.id) ? o.id : "", bytes: n("bytes"), of: n("of"), rate: n("rate"), day: typeof o.day === "string" && /^\d{4}-\d\d-\d\d$/.test(o.day) ? o.day : "", down: n("down"), up: n("up") } : null;
+}
+/** Kept, and what it may do told back. */
+export async function heard(db: D1Database, userId: string, now: unknown, at = Date.now()): Promise<Rules> {
+  const d = doingOf(now);
+  if (d) await db.prepare("UPDATE home_fetchers SET doing = ?, doing_at = ? WHERE user_id = ?").bind(JSON.stringify(d), at, userId).run();
+  return rulesOf(await db.prepare("SELECT speed, paused FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ speed: string | null; paused: number }>());
+}
+export const setRules = async (db: D1Database, userId: string, r: { speed?: Speed; paused?: boolean }): Promise<void> => {
+  if (r.speed) await db.prepare("UPDATE home_fetchers SET speed = ? WHERE user_id = ?").bind(r.speed, userId).run();
+  if (r.paused !== undefined) await db.prepare("UPDATE home_fetchers SET paused = ? WHERE user_id = ?").bind(r.paused ? 1 : 0, userId).run();
+};
 /** This long without a word from it, and the older program is given work again. */
 export const ONE_QUIET_MS = 10 * 60_000;
 /** The most of the list sent at once, and the most ids in one question. */
