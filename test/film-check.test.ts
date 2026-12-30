@@ -226,3 +226,13 @@ test("the machine's ear: a tone is as loud as it is, silence is nothing, and a c
   assert.equal((await endIn(file, 0.5, 2)).after, NOTHING_DB);
   await assert.rejects(heardIn("/tmp/nothing-here.wav"));
 });
+
+test("ACCEPTANCE: a voice that comes in much louder or quieter than the one before it is said, by its shot", () => {
+  const two = [shot(0, him()), shot(1, him({ src: "/media/other.mp4" }))];
+  assert.deepEqual(kinds(two, film([-20, -30], [-20, -30])), ["s1:1 jump"]);
+  assert.match(heardFindings(two, film([-20, -30], [-20, -30]))[0].text, /at 0:05 is much quieter than the one before it\.$/);
+  assert.match(heardFindings(two, film([-30, -20], [-30, -20]))[0].text, /much louder/);
+  assert.deepEqual(kinds(two, film([-20, -26], [-20, -26])), [], "a little is what people sound like");
+  const apart = [shot(0, him()), shot(1), shot(2, him({ src: "/media/other.mp4" }))];
+  assert.deepEqual(kinds(apart, film([-20, -90, -30], [-20, -25, -30])), [], "with something between them nobody hears the step");
+});

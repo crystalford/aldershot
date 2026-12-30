@@ -238,7 +238,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
         /* The newest few are worked out; past those a film is its name and its link. */
         const plan = i < 10 ? await getFilmPlan(db, f.id).catch(() => null) : null, now = plan ? await filmNow(db, f.id, plan) : null;
         if (!now) return `- ${f.title || "Untitled"} (id ${f.id})\n  ${link(f.id)}`;
-        const st = standing(now.film, shotsNow(now));
+        const st = standing(now.film, shotsNow(now), now.abouts);
         return `- ${f.title || "Untitled"} (id ${f.id}), ${fmt(now.film.totalS)}. ${st.level}: ${st.why}\n  ${link(f.id)}`;
       }));
       return say(`${[...collecting, ...rows].join("\n")}${films.length > 30 ? `\nAnd ${films.length - 30} older ones.` : ""}`);
@@ -246,7 +246,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     async get_film(a) {
       const f = await film(a);
       if (!f) return no(NO_FILM);
-      const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now)), text = filmScript(now);
+      const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now), now.abouts), text = filmScript(now);
       return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
     },
     async look_at_film(a) {
@@ -266,7 +266,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const { check: c, is } = got;
       if (c.state === "making") return say(`${got.missed ? `The last copy didn't finish: ${got.missed} Another is being tried; if it stops too, tell them that and leave it. ` : ""}A small copy of the film is being made${c.pct ? `, ${c.pct}% done` : ""}${c.of !== is && c.pct ? ". It is of the film before the last change; the next one will have it" : ""}. It takes about ${count(Math.max(1, Math.round(now.film.totalS / 150)), "minute")}. Call this again then.`);
       const s = checkSeen(now, c, Number(a.from_shot) || 1), wrong = s.heard;
-      return shown([`Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, and no clip has somebody else's cuts in it.", (() => { const left = standing(now.film, shotsNow(now)).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is and when the picture changes. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
+      return shown([`Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, and no clip has somebody else's cuts in it.", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is and when the picture changes. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
     },
     async look_at_shot(a) {
       const f = await film(a);

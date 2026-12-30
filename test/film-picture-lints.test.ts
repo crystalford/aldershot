@@ -20,7 +20,7 @@ import { fakeD1, schema } from "./helpers/fake-d1.ts";
 function film(...parts: Array<Partial<PlayShot>>): PlayShot[] {
   let t = 0;
   return parts.map((p, i) => {
-    const s = { section: "s1", sceneTitle: "One", sceneN: 1, shot: i + 1, shots: parts.length, startS: t, dur: 6, look: "clip", what: `shot ${i + 1}`, label: "", faint: false, drawing: null, image: null, made: null, camera: null, find: null, ...p } as PlayShot;
+    const s = { section: "s1", sceneTitle: "One", sceneN: 1, shot: i + 1, shots: parts.length, startS: t, dur: 6, look: "clip", what: `shot ${i + 1}`, label: "", faint: false, drawing: null, image: null, made: null, camera: null, find: null, sound: { mode: "breathe", text: "" }, ...p } as PlayShot;
     t += s.dur;
     return s;
   });
@@ -176,7 +176,7 @@ test("a card among drawings is left out by where it is in the film: the three af
 
 /* THE PACE (decision 111): a film that goes back and forth between somebody and the narrator. */
 const them = (o: Partial<PlayShot> = {}): Partial<PlayShot> => clip({ clip: { src: "/media/them.mp4", fromS: 0, durS: 60, sound: true }, sound: { mode: "sync" } as never, ...o });
-const over = (o: Partial<PlayShot> = {}): Partial<PlayShot> => clip({ clip: { src: "/media/q.mp4", fromS: 0, durS: 60, sound: false }, sound: { mode: "vo", take: null } as never, ...o });
+const over = (o: Partial<PlayShot> = {}): Partial<PlayShot> => clip({ clip: { src: "/media/q.mp4", fromS: 0, durS: 60, sound: false }, sound: { mode: "vo", take: null, text: "What I say." } as never, ...o });
 
 test("the narrator talks for a long time before anybody else is heard: said with where it starts, and only in a film where people are heard", () => {
   const talk = [over(), over(), over(), over(), over(), over(), over()];
@@ -220,4 +220,40 @@ test("a clip is named by what is said on it, and a drawing by what it shows", ()
   const clip = (i: number, text: string) => ({ section: "s1", sceneTitle: "", sceneN: 1, shot: i, shots: 1, startS: 0, dur: 10, look: "clip", what: "From the film", clip: { src: "a.mp4", durS: 60, fromS: 0, sound: false, view: { box: [0, 0, 1, 1], closer: [0.2, 0.4, 0.6, 0.8] } }, sound: { mode: "vo", says: "", text, take: null } } as never);
   const items = pictureLints([clip(1, "They were too sad, or too late.")]).flatMap((f) => f.items);
   assert.ok(items.length && items.every((x) => x.label === "“They were too sad, or too late.”"), JSON.stringify(items));
+});
+
+/* A FILM MADE ONLY OF CLIPS (decision 185). */
+const upped = (...ups: Array<string | null>) => new Map(ups.map((up, i) => [`video${String(i).padStart(6, "0")}`, { title: "t", channel: "c", page: null, up, secs: 100 } as never]));
+const theirClip = (i: number, o: Partial<PlayShot> = {}): Partial<PlayShot> => clip({ find: { url: `https://www.youtube.com/watch?v=video${String(i).padStart(6, "0")}` } as never, sound: { mode: "sync", text: "What he said." } as never, credit: "A channel, 2013", ...o });
+const lint = (shots: PlayShot[], ups: ReturnType<typeof upped>) => pictureLints(shots, new Set(), ups).map((f) => f.kind);
+
+test("ACCEPTANCE: a film of somebody else talking is never told that you talk too long", () => {
+  const long = film(...Array.from({ length: 12 }, (_, i) => theirClip(i, { dur: 40 })));
+  assert.deepEqual(kinds(long).filter((k) => ["talk", "uncut", "closer", "cutins"].includes(k)), []);
+  /* Clips that aren't in yet, with one shot of nobody talking between them. */
+  const some = film(...Array.from({ length: 6 }, (_, i) => theirClip(i)), still({ dur: 15 }), still({ dur: 15 }), still({ dur: 15 }), still({ dur: 15 }), still({ dur: 15 }), ...Array.from({ length: 6 }, (_, i) => theirClip(i + 6)));
+  assert.ok(!kinds(some).includes("talk"));
+  /* The same film with a line of the person's own in it is one they narrate. */
+  const mine = [...some]; mine[6] = { ...mine[6]!, sound: { mode: "vo", text: "Here is what I think." } as never };
+  assert.ok(kinds(mine).includes("talk"), "and then the check is made");
+});
+
+test("ACCEPTANCE: one clip out of order in a film told by date is named, with both dates", () => {
+  const seven = film(...Array.from({ length: 7 }, (_, i) => theirClip(i))), ups = upped("2013-01-05", "2013-06-01", "2015-02-02", "2014-03-14", "2016-01-01", "2017-01-01", "2018-01-01");
+  const f = pictureLints(seven, new Set(), ups).find((x) => x.kind === "order")!;
+  assert.match(f.text, /^The film goes by date, and 1 clip is earlier than the one before\./);
+  assert.deepEqual(f.items.map((x) => [x.ref, x.note]), [["s1:3", "14 Mar 2014, after 2 Feb 2015"]]);
+  assert.ok(!lint(seven, upped("2013-01-05", "2013-06-01", "2015-02-02", "2015-03-14", "2016-01-01", "2017-01-01", "2018-01-01")).includes("order"), "in order");
+  assert.ok(!lint(seven, upped("2013-01-05", "2018-06-01", "2014-02-02", "2017-03-14", "2015-01-01", "2016-01-01", "2013-01-01")).includes("order"), "back and forth is on purpose");
+  assert.ok(!pictureLints(seven).some((x) => x.kind === "order"), "and with no dates known there is nothing to say");
+  assert.ok(!lint(film(...Array.from({ length: 5 }, (_, i) => theirClip(i))), upped("2013-01-05", "2013-06-01", "2015-02-02", "2014-03-14", "2016-01-01")).includes("order"), "too few to be an order");
+});
+
+test("ACCEPTANCE: a clip with no year on the screen is named when the rest have one", () => {
+  const f = (gone: number[]) => film(...Array.from({ length: 8 }, (_, i) => theirClip(i, gone.includes(i) ? { credit: "A channel" } : {}))), ups = upped("2013-01-05", "2013-06-01");
+  const one = pictureLints(f([1]), new Set(), ups).find((x) => x.kind === "undated")!;
+  assert.match(one.text, /^1 clip has no year on the screen, and the rest do\./);
+  assert.deepEqual(one.items.map((x) => [x.ref, x.note]), [["s1:1", "put up 1 Jun 2013"]]);
+  assert.ok(!lint(f([]), ups).includes("undated"));
+  assert.ok(!lint(f([0, 1, 2, 3, 4]), ups).includes("undated"), "a film that doesn't say years isn't missing one");
 });

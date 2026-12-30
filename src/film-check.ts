@@ -56,8 +56,10 @@ export const QUIET_S = 2;
 export const STILL_DB = 7;
 /** How much louder the film is than its words alone while somebody talks, before what is under them is said to cover them: at a decibel it is six under them, where it is worked at to be followed. */
 export const COVER_DB = 1;
+/** How far apart two people heard one after the other are, before the second makes somebody reach for the volume. */
+export const JUMP_DB = 7;
 
-export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "covered" | "edited"; text: string }
+export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "covered" | "edited" | "jump"; text: string }
 const db = (l: number[]): number => (l.length ? 10 * Math.log10(l.reduce((k, x) => k + 10 ** (x / 10), 0) / l.length) : -Infinity);
 const loud = (l: number[]): number => [...l].sort((a, b) => b - a)[Math.floor(l.length * 0.3)] ?? -Infinity;
 /** Whoever is heard on it: somebody in its clip, or the person's own recording. */
@@ -95,6 +97,17 @@ export function heardFindings(shots: ReadonlyArray<PlayShot>, h: Heard, placed: 
     if (top < QUIET_DB) return;
     const words = said.map((x, i) => i).filter((i) => said[i] > top - 6), more = db(words.map((i) => both[i])) - db(words.map((i) => said[i]));
     if (more > COVER_DB) out.push({ ref: ref(s), startS: s.startS, kind: "covered", text: `What is under ${whose(s)} at ${fmt(s.startS)} is nearly as loud as the voice.` });
+  });
+  /*
+   * FROM ONE VOICE TO THE NEXT (decision 185). A film made only of clips is
+   * thirty recordings by thirty microphones, and what is wrong with it is
+   * between them: each is fine by itself.
+   */
+  const heard = shots.filter((s) => talks(s)).map((s) => { const said = h.said.slice(at(s.startS), at(s.startS + s.dur)); return { s, top: said.length >= h.hz / 2 ? loud(said) : -Infinity }; }).filter((x) => x.top >= QUIET_DB);
+  heard.forEach((x, k) => {
+    const was = heard[k - 1], by = was ? x.top - was.top : 0;
+    /* Only from one straight into the other: with something between them nobody hears the step. */
+    if (was && x.s.startS - (was.s.startS + was.s.dur) < 2 && Math.abs(by) > JUMP_DB) out.push({ ref: ref(x.s), startS: x.s.startS, kind: "jump", text: `${whose(x.s)} at ${fmt(x.s.startS)} is much ${by > 0 ? "louder" : "quieter"} than the one before it.` });
   });
   return out.sort((x, y) => x.startS - y.startS);
 }
