@@ -196,6 +196,8 @@ export type JobType =
   | "take"
   /* Finding the quoted words in a film's clips (src/film-words.ts): the same machine, a few seconds a clip. */
   | "words"
+  /* A line's voice taken out of one of their videos (src/film-lift.ts): the same machine, a few seconds a line. */
+  | "lift"
   /* Finding the faces in a film's clips (src/film-faces.ts): the same machine, a few seconds a clip. */
   | "faces"
   /* Listening and looking for a name in a film's clips (src/film-names-store.ts): the same machine, a minute a clip at most. */

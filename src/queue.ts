@@ -41,6 +41,7 @@ import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
 import { runFilmTake } from "./film-take-run.ts";
 import { runFilmWords } from "./film-words.ts";
+import { runLifts } from "./film-lift.ts";
 import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runFilmFaces } from "./film-faces.ts";
@@ -187,6 +188,8 @@ export type JobMessage =
   | { type: "film-take"; jobId: string; userId: string; takeId: string }
   /* Finding the words of a film's clips in their sound, a dozen at a time (src/film-words.ts). */
   | { type: "film-words"; jobId: string; userId: string; projectId: string }
+  /* Taking lines' voices out of the person's own videos (src/film-lift.ts). */
+  | { type: "film-lift"; jobId: string; userId: string; projectId: string }
   /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
   | { type: "film-faces"; jobId: string; userId: string; projectId: string }
   /* Going through a film's clips for a name that is to be kept out of it (src/film-names-store.ts). */
@@ -549,6 +552,12 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
          page; the job that tried is still a finished job. */
       await finishJob(env.DB, msg.jobId);
       if (out.failed) console.log(`[film-draw] ${msg.projectId}: ${out.drawn} drawn, ${out.failed} not`);
+      return;
+    }
+    case "film-lift": {
+      await startJob(env.DB, msg.jobId, "taking your voice out of your videos");
+      await runLifts(env, msg.userId, msg.projectId, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `took your voice out for ${n} of ${of} ${of === 1 ? "line" : "lines"}`));
+      await finishJob(env.DB, msg.jobId);
       return;
     }
     case "film-words": {

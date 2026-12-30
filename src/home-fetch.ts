@@ -43,6 +43,7 @@
  * program calls are open only to the key.
  */
 
+import { ownFootage } from "./own-footage-link.ts";
 import { sha256 } from "./auth.ts";
 import { noteAsked, resting, restFromYouTube, restSays, restShown, type PaceRow, type Rest } from "./home-pace.ts";
 import { addFilmClip, CLIP_KINDS, clipOf, type FilmClip } from "./film-clips.ts";
@@ -189,7 +190,7 @@ export function fetchable(url: string): boolean {
 }
 
 /** The video on Footage a link is to (src/film-own-footage.ts): the page of one, here. Never fetched: it is here already. */
-export const ownFootage = (url: string): string | null => /^https?:\/\/(?:www\.)?(?:aldershot\.io|localhost(?::\d+)?|127\.0\.0\.1(?::\d+)?)\/sources\/([\w-]{6,64})\/?(?:[?#].*)?$/i.exec(url)?.[1] ?? null;
+export { ownFootage } from "./own-footage-link.ts";
 
 /** A shot that is waiting for a find's footage: one Scout found or a link pasted, on a shot a clip can be the picture of, with no file yet. */
 export interface Wanted {

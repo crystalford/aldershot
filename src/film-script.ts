@@ -275,7 +275,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
   const still = (c: Cue): void => { const b = quietShot(c); put(guide ? guide.quiet(b, c) : b, c); };
   for (const { words: said, cues, quiet, music, over, told } of read.parts) {
     const from = out.length;
-    settle(said, cues, quiet);
+    settle(said, cues, quiet, Boolean(over?.voice));
     const mine = out.slice(from), first = mine[0];
     /* Straight under a heading there is no shot yet: it is the next one's. */
     if (first && before.next) { mark(first, before.next); delete before.next; }
@@ -288,6 +288,12 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       if (over.them) { const w = over.them, b = at(w.on); if (b) by.set(b, { ...by.get(b), them: w }); else problems.push(`“${w.on}” isn’t in the words above [${w.as}: them].`); }
       if (over.note && first) by.set(first, { ...by.get(first), note: over.note });
       if (over.count) { const w = over.count, b = at(w.on); if (b) by.set(b, { ...by.get(b), count: w }); else problems.push(`“${w.on}” isn’t in the words above ${countSaid(w)}.`); }
+      if (over.voice) {
+        if (!first || !said) problems.push("[voice: …] has no words above it. Write what is said, then the voice under it.");
+        else if (!ownLine(first)) problems.push("[voice: …] is under a clip that is heard. Take own sound off the clip, or take the voice out.");
+        else if (cues.length > 1) problems.push("[voice: …] is under words with two clips of their own. Write the second as [then: …].");
+        else by.set(first, { ...by.get(first), voice: over.voice });
+      }
       if (over.sweep && first) by.set(first, { ...by.get(first), sweep: true });
       if (over.cross && first) by.set(first, { ...by.get(first), cross: over.cross });
       if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }
@@ -306,11 +312,11 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
   }
   return out;
   function mark(b: PlanBlock, m: MusicHere): void { before.music?.set(b, m); guide?.music?.(b, m); }
-  function settle(said: string, cues: Cue[], quiet: Cue[]): void {
+  function settle(said: string, cues: Cue[], quiet: Cue[], /** Said in one go, in a video: one shot however long it is, and its marks are not part of it. */ whole = false): void {
     /* A quotation marked as one is still the words. */
-    const line = said.replace(/^(?:>\s*)+/, "").trim();
+    const line = whole ? unquoted(said.replace(/^(?:>\s*)+/, "").trim()) : said.replace(/^(?:>\s*)+/, "").trim();
     if (!line) { [...cues, ...quiet].forEach(still); return; }
-    if (!cues.length) out.push(...(guide ? guide.shots(line) : shots(line)));
+    if (!cues.length) out.push(...(whole ? [oneShot(line)] : guide ? guide.shots(line) : shots(line)));
     else {
       /* What somebody says in a clip is that clip's, whole: a clip after it is a shot of its own. */
       const all = cues[0].own ? [line] : sentences(line), n = Math.min(cues.length, all.length);

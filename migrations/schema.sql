@@ -412,6 +412,18 @@ CREATE TABLE IF NOT EXISTS film_cutouts (
     PRIMARY KEY (project_id, r2_key, from_s)
   );
 
+CREATE TABLE IF NOT EXISTS film_lifts (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    key TEXT NOT NULL,
+    r2_key TEXT,
+    dur_ms INTEGER,
+    words TEXT,
+    why TEXT,
+    at INTEGER NOT NULL,
+    UNIQUE (project_id, key)
+  );
+
 CREATE TABLE IF NOT EXISTS library_off (
     user_id TEXT NOT NULL,
     library TEXT NOT NULL,

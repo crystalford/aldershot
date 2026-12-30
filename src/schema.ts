@@ -509,6 +509,19 @@ const STATEMENTS: string[] = [
      PRIMARY KEY (project_id, r2_key, from_s)
    )`,
 
+  /* A line's voice, taken out of a video of the person's own (src/film-lift.ts): by the words and where they were said, so it is done once; the file of it, or why there is none. */
+  `CREATE TABLE IF NOT EXISTS film_lifts (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     key TEXT NOT NULL,
+     r2_key TEXT,
+     dur_ms INTEGER,
+     words TEXT,
+     why TEXT,
+     at INTEGER NOT NULL,
+     UNIQUE (project_id, key)
+   )`,
+
   /* A library a person has switched off (src/libraries.ts): a row is off, no row is on. */
   `CREATE TABLE IF NOT EXISTS library_off (
      user_id TEXT NOT NULL,
