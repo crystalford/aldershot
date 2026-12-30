@@ -77,6 +77,9 @@ export async function liftsWrong(db: D1Database, projectId: string, film: Comput
   return all.flatMap((l) => { const why = kept.get(l.key)?.why; return why ? [{ ref: l.ref, why }] : []; });
 }
 
+/** What a shot's page says of the voice its line has. */
+export const liftOn = (v: OverVoice | undefined, why: string | undefined): { href: string; says: string; why?: string } | undefined => (v ? { href: `/sources/${ownFootage(v.url) ?? ""}`, says: `${v.what ? `${v.what}, ` : ""}${voiceTime(v.atS)} to ${voiceTime(v.tillS)}`, ...(why ? { why } : {}) } : undefined);
+
 /** The lines still to be lifted. One that is on its line, or that somebody has recorded over since, is done; one that failed is not tried again until it is changed. */
 function left(all: ToLift[], now: Pick<FilmNow, "takes">, kept: Map<string, Kept>): ToLift[] {
   return all.filter((l) => !now.takes.some((t) => t.ref.section === l.ref.section && t.ref.i === l.ref.i && t.r2Key.includes(`/lift-${l.key}.`)) && !kept.get(l.key)?.why);

@@ -217,6 +217,7 @@ import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, se
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
 import { askTakes } from "./film-take-run.ts";
+import { askLifts, liftOn, liftsWrong } from "./film-lift.ts";
 import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesToLook, namesWaiting } from "./film-names-store.ts";
 import { namesWritten } from "./film-names.ts";
 import { renderNames } from "./ui/pages/film-names.ts";
@@ -2677,6 +2678,8 @@ app.get("/p/:id/film", async (c) => {
   if (fetchOn?.put) now = await filmNow(c.env.DB, project.id, plan);
   /* And a clip whose words haven't been found in its sound yet has them looked for (src/film-words.ts). */
   await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
+  /* And a line said in one of their videos has its voice taken out of it (src/film-lift.ts). */
+  if ((await askLifts(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch((e) => { console.error("[film] the voices weren't asked for", e); return { put: 0 }; })).put) now = await filmNow(c.env.DB, project.id, plan);
   /* And a recording nobody lined up with its line, which its shot is as long as (src/film-take-run.ts). */
   await askTakes(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, now.takes).catch(() => 0);
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
@@ -5239,6 +5242,7 @@ app.get("/p/:id/film/shot", async (c) => {
         })(),
         shelf: { list: await shelfOf(c.env.DB, user.id), ...(c.req.query("shelf") === "kept" ? { kept: true } : keepSays(c.req.query("shelf")) ? { problem: keepSays(c.req.query("shelf")) } : {}) },
         outs: { can: now.film.sections.reduce((n, x) => n + x.blocks.length, 0) > 1, ...(c.req.query("out") ? { why: c.req.query("out") } : {}), ...(c.req.query("gone") ? { was: c.req.query("gone") } : {}) },
+        lift: liftOn(section.blocks[ref.i].own?.over?.voice, (await liftsWrong(c.env.DB, project.id, now.film)).find((w) => w.ref.section === ref.section && w.ref.i === ref.i)?.why),
         over: overAt(now, ref, c.req.query("over"), shotsNow(now).find((x) => x.section === ref.section && x.shot === ref.i + 1)),
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: cutsOn(now.clips, ref, now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)) ?? piecesOn(now.clips, ref),
