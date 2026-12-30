@@ -162,6 +162,7 @@ COPY hold.mjs .
 COPY mix.mjs .
 COPY names.mjs .
 COPY parts.mjs .
+COPY leave.mjs .
 COPY facemap.py .
 COPY crosses.py .
 COPY pointmap.py .
