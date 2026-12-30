@@ -10,7 +10,8 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error the container is plain JavaScript
 import { busy, FORGOTTEN_MS } from "../container/leave.mjs";
@@ -62,4 +63,29 @@ test("every file the machine's program is made of is in the machine", () => {
   const walk = (f: string) => { if (seen.has(f)) return; seen.add(f); for (const m of readFileSync(join(box, f), "utf8").matchAll(/from "\.\/([\w-]+\.mjs)"/g)) walk(m[1]); };
   walk("render.mjs");
   for (const f of seen) assert.match(docker, new RegExp(`^COPY ${f.replace(".", "\\.")} \\.$`, "m"), f);
+});
+
+test("the program making a film doesn't hear the ask, finishes, and can still be stopped on purpose", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "steady-")), name = join(dir, "ffmpeg");
+  symlinkSync(join(box, "steady.sh"), name);
+  const run = (signal: NodeJS.Signals) => new Promise((ok) => {
+    const p = spawn(name, ["1"], { env: { ...process.env, STEADY_REAL: "/bin/sleep" }, stdio: "ignore" });
+    setTimeout(() => p.kill(signal), 300);
+    p.on("exit", (code, how) => ok(code ?? how));
+  });
+  assert.equal(await run("SIGTERM"), 0, "it went on to its own end");
+  assert.equal(await run("SIGKILL"), "SIGKILL");
+});
+
+test("every program the machine runs is behind it", () => {
+  const docker = readFileSync(join(box, "Dockerfile"), "utf8"), steady = /for b in ([^;]+);/.exec(docker)![1].split(" ");
+  const asked = new Set<string>(), pythons = new Set<string>();
+  for (const f of readdirSync(box).filter((x) => x.endsWith(".mjs"))) {
+    const code = readFileSync(join(box, f), "utf8");
+    for (const m of code.matchAll(/(?:spawn|run)\("([\w-]+)"/g)) asked.add(m[1]);
+    for (const m of code.matchAll(/process\.env\.(\w+_PYTHON) \|\|/g)) pythons.add(m[1]);
+  }
+  assert.ok(asked.size >= 3 && pythons.size >= 3, "the matcher has drifted");
+  for (const x of asked) assert.ok(steady.includes(x), x);
+  for (const x of pythons) assert.match(docker, new RegExp(`${x}=/opt/steady/python`), x);
 });
