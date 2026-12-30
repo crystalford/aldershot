@@ -41,7 +41,7 @@ import type { Keyed, Layer, SceneLine, TimedScene, View, Words } from "./scene.t
 import { linesOf, shotOfLine } from "./film-staged.ts";
 import { shotsNow } from "./film-player.ts";
 import { clipOf, isPhoto, PHOTO_MAX_BYTES } from "./film-clips.ts";
-import { COMMONS_AGENT, COMMONS_FILES, commonsSearch } from "./stock-commons.ts";
+import { COMMONS_AGENT, commonsSearch, FILE_HOSTS } from "./stock-commons.ts";
 import { filmNow, getFilmPlan, saveFilmScene } from "./film-store.ts";
 import { nasaFetch, nasaSearch, type StockPicture } from "./stock-nasa.ts";
 import { getRef, getStyle, REF_BYTES, REF_MIMES } from "./film-style.ts";
@@ -542,7 +542,7 @@ export async function runScene(env: Env, userId: string, projectId: string, sect
 }
 /** A free photograph, copied: a JPEG or PNG a film's photo may be, or null. */
 async function copyOf(get: typeof fetch, file: string): Promise<{ bytes: ArrayBuffer; mime: "image/jpeg" | "image/png" } | null> {
-  if (new URL(file).hostname !== COMMONS_FILES) return null;
+  if (!FILE_HOSTS.includes(new URL(file).hostname)) return null;
   const r = await get(file, { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(25_000) }).catch(() => null), mime = (r?.headers.get("content-type") ?? "").split(";")[0].trim();
   if (!r?.ok || (mime !== "image/jpeg" && mime !== "image/png")) return null;
   const bytes = await r.arrayBuffer();
