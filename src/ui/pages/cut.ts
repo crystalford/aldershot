@@ -674,7 +674,7 @@ function blockRow(
                already-struck words, and without this it would count them again
                and quote a saving the video cannot give. */
             return `<span class="w" data-content data-block="${esc(b.id)}" data-word="${wi}"${gone ? ' data-cut="1"' : ""} data-s="${wordStartMs(w)}" data-e="${wordEndMs(w)}" style="cursor:pointer;${
-              gone ? "color:rgba(236,236,241,0.28);text-decoration:line-through;" : ""
+              gone ? "color:rgba(236,236,241,0.5);text-decoration:line-through;" : ""
             }">${esc(w.w)}</span>`;
           })
           .join(" ")
@@ -2315,7 +2315,7 @@ function conflictPanel(
       };color:${C.ink};border:none;cursor:pointer;font-family:inherit;white-space:nowrap"><span data-content>Let ${esc(
         first.k,
       )} win</span></button>
-      <button class="show-contested" type="button" style="font-size:11.5px;font-weight:500;padding:5px 12px;border-radius:5px;background:transparent;color:rgba(236,236,241,0.5);border:none;cursor:pointer;font-family:inherit;white-space:nowrap">Show which moments</button>
+      <button class="show-contested" type="button" style="font-size:11.5px;font-weight:500;padding:5px 12px;border-radius:5px;background:transparent;color:rgba(236,236,241,0.6);border:none;cursor:pointer;font-family:inherit;white-space:nowrap">Show which moments</button>
     </div>
   </div>`;
 }
@@ -2919,7 +2919,7 @@ export function outsideFootage(d: Pick<CutData, "projectId" | "finds" | "needs" 
         .map((t, i) => `<div data-content style="font-size:${SIZE.secondary};line-height:1.5;color:${i === 0 ? C.ink : C.ink70}">${esc(t)}</div>`)
         .join("")}</div>`
     : "";
-  const head = `<div id="outside" style="margin-top:34px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:17px;font-weight:600;color:${C.ink}">From outside your footage</span><span style="font-size:12.5px;color:rgba(236,236,241,0.5)">Scout finds other people making the same point. Linked, never downloaded.</span></div>`;
+  const head = `<div id="outside" style="margin-top:34px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:17px;font-weight:600;color:${C.ink}">From outside your footage</span><span style="font-size:12.5px;color:rgba(236,236,241,0.6)">Scout finds other people making the same point. Linked, never downloaded.</span></div>`;
   if (!finds.length) {
     return head + needs + `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing yet. Send Scout from the conversation and what it finds will be here.</div>`;
   }
@@ -2963,7 +2963,7 @@ export function outsideFootage(d: Pick<CutData, "projectId" | "finds" | "needs" 
         ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" ${btn(C.pill, C.ink70)}>Open at ${clock(f.inS)}</a>`
         : "";
       return `<div class="find" id="f-${esc(f.id)}" data-state="${f.state}" style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:10px;background:#141418;box-shadow:${f.state === "in hand" ? "inset 0 0 0 1px rgba(236,236,241,0.35)" : "inset 0 0 0 1.5px rgba(227,162,155,0.8)"}">
-          <div data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(f.where)}</div>
+          <div data-content style="font-size:11.5px;color:rgba(236,236,241,0.6)">${esc(f.where)}</div>
           <div data-content style="font-size:16px;line-height:1.4;color:${C.ink}">“${esc(f.quote)}”</div>
           <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
             <span style="flex:1 1 200px;font-size:12px;line-height:1.45;color:${color}">${status}</span>
@@ -3281,7 +3281,7 @@ export function renderCut(d: CutData): string {
     ? `<div id="scoring" data-project="${esc(d.projectId)}" style="margin-top:18px;padding:12px 16px;border-radius:${RADIUS.card};background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.04)">
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
           <span style="width:6px;height:6px;border-radius:50%;background:${ACCENT.gold};animation:blip 1.6s ease-in-out infinite;flex:none"></span>
-          <span id="scoring-label" data-content style="flex:1 1 200px;font-size:${SIZE.secondary};color:rgba(236,236,241,0.55)">${esc(d.job!.stage_label ?? "reading it for meaning")}</span>
+          <span id="scoring-label" data-content style="flex:1 1 200px;font-size:${SIZE.secondary};color:rgba(236,236,241,0.6)">${esc(d.job!.stage_label ?? "reading it for meaning")}</span>
           <span id="scoring-pct" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};font-variant-numeric:tabular-nums">${shownPct(d.job!.pct)}</span>
           <span id="scoring-clock" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink32};font-variant-numeric:tabular-nums">0:00</span>
           <button class="pass-stop" data-project="${esc(d.projectId)}" style="flex:none;font-size:${SIZE.meta};color:${C.ink45};background:none;border:0;padding:4px 8px;border-radius:${RADIUS.button};cursor:pointer">Stop</button>

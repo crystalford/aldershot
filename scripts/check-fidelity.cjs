@@ -162,7 +162,14 @@ const UI_FILES = walk(path.join(ROOT, 'src/ui'));
   // Each icon's geometry must appear verbatim in the prototype.
   const icons = fs.readFileSync(path.join(ROOT, 'src/ui/icons.ts'), 'utf8');
   const paths = [...icons.matchAll(/<(?:path|circle|rect|line)\b[^>]*\/?>/g)].map((m) => m[0]);
+  /* Settings' five rows (decision 195): marks the owner was shown beside each row and kept. In none of the designs, so pinned here as they were shown. */
+  const KEPT = [
+    '<circle cx="12" cy="12" r="8.5"/>', '<path d="M12 7.5v9M14.5 9.8c-.4-.8-1.3-1.2-2.5-1.2-1.5 0-2.4.7-2.4 1.7 0 2.3 5 1.1 5 3.5 0 1-1 1.7-2.6 1.7-1.3 0-2.2-.5-2.6-1.3"/>',
+    '<path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/>', '<path d="M9 3.5v4M15 3.5v4M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0zM12 16.5v4"/>',
+    '<circle cx="12" cy="8" r="3.8"/>', '<path d="M4.8 20c.6-3.7 3.5-5.7 7.2-5.7s6.6 2 7.2 5.7"/>', '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/>', '<path d="m6 9 6 6 6-6"/>',
+  ];
   const missing = paths.filter((p) => {
+    if (KEPT.includes(p)) return false;
     const d = p.match(/\sd="([^"]+)"/);
     if (d) return !PROTO.includes(d[1]);
     const cx = p.match(/cx="([^"]+)"[^>]*cy="([^"]+)"[^>]*r="([^"]+)"/);
@@ -3005,10 +3012,13 @@ const SIGNED_OFF = new Map([
   ["A clip's own sound comes in a moment before its picture and runs on a moment after it, fading, and a still drifts the way the shot before it was moving. Each shot's page says what crosses its cuts. Off, every cut is clean.", "The joins rule's line on the Rules lens: what it does (a J-cut, an L-cut, motion carried), where it is said, and what off means."],
   ["From a rule: smooth the cuts. It switches off under Rules.", "Under a shot's joins on its page (src/ui/pages/film-shot.ts, JOINS_FROM): where they come from, as the credit and captions lines say theirs."],
   ["Its own sound comes in 1.5 seconds early, under the shot before.", "A J-cut said on the shot's page (src/film-joins.ts, joinSays)."],
-  ["Pixabay's photos and videos come with your own key, in Settings under Integrations.", "On a shot's page under the Archive's films, with no Pixabay key (src/ui/pages/film-shot.ts, pixabayBlock): bring your own key, said where the library would be, with the way to Settings."],
+  ["Pixabay's photos and videos come with your own key, in Settings under Connections.", "On a shot's page under the Archive's films, with no Pixabay key (src/ui/pages/film-shot.ts, pixabayBlock): bring your own key, said where the library would be, with the way to Settings."],
   ["Photos and video from Pixabay", "The heading over Pixabay's results on a shot's page (src/stock-pixabay.ts), on the person's own key."],
   ["On your own Pixabay key. Free to use in a film, credit or not; the credit is kept beside it anyway. Only what you use is copied.", "Under Pixabay's heading: whose key, the Pixabay Content License in a sentence, and that only what is used is copied (Pixabay's terms ask that files aren't linked from elsewhere)."],
   ["Pixabay has nothing for that. Try fewer words.", "Pixabay's empty result on a shot's page."],
+  ["Connections", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
+  ["Running the site", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
+  ["Use this key", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
   ["Integrations", "Settings' Integrations section (src/ui/pages/settings.ts, integrationsBlock): the upgrade list's tenth swing and the owner's 21 Dec call that every outside service is connected per person, on their own account. The section's heading, in place of the canvas's Connected: it holds the Claude key, the picture makers and the libraries."],
   ["Libraries", "Settings' Integrations section (src/ui/pages/settings.ts, integrationsBlock): the upgrade list's tenth swing and the owner's 21 Dec call that every outside service is connected per person, on their own account. The sub-heading over Pixabay and Epidemic Sound."],
   ["Free photos and videos for your shots, beside NASA's and the Internet Archive's, under Pixabay's own licence. Your key is used for searching only.", "Settings' Integrations section (src/ui/pages/settings.ts, integrationsBlock): the upgrade list's tenth swing and the owner's 21 Dec call that every outside service is connected per person, on their own account. What Pixabay's row connects (src/service-keys.ts)."],

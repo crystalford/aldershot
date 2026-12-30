@@ -183,8 +183,8 @@ function theBox(attached: string[], ghosts: string[], noFootage: boolean): strin
     <div id="attached" hidden style="display:flex;align-items:center;gap:10px;margin:0 8px 4px 12px;padding:7px 9px;border-radius:${RADIUS.input};background:#111114">
       <div style="flex:none;width:46px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#07070a;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)"></div>
       <span id="attachedName" style="flex:1;min-width:0;font-size:${SIZE.secondary};color:rgba(236,236,241,0.8);font-family:${FONT.mono};overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
-      <span id="attachedMeta" style="flex:none;font-size:${SIZE.meta};color:rgba(236,236,241,0.35);font-family:${FONT.mono}"></span>
-      <div tabindex="0" role="button" id="clearFile" aria-label="Take the video off" style="flex:none;cursor:pointer;color:rgba(236,236,241,0.4);font-size:15px;line-height:1;padding:2px 5px">×</div>
+      <span id="attachedMeta" style="flex:none;font-size:${SIZE.meta};color:rgba(236,236,241,0.5);font-family:${FONT.mono}"></span>
+      <div tabindex="0" role="button" id="clearFile" aria-label="Take the video off" style="flex:none;cursor:pointer;color:rgba(236,236,241,0.6);font-size:15px;line-height:1;padding:2px 5px">×</div>
     </div>
     ${/* A subject becomes a film only where there is no footage to plan it from (POST /api/begin); with footage it becomes a plan, which this choice says nothing about. A pasted script is always a film. */ ""}<div id="toldRow" hidden data-subject="${noFootage && !attached.length ? 1 : 0}" style="margin:2px 12px 6px">${toldChoice()}</div>
     <div style="display:flex;gap:4px;align-items:center;padding:4px 4px 4px 6px">
@@ -253,8 +253,8 @@ export function composer(
     <div id="attached" hidden style="display:flex;align-items:center;gap:10px;margin:0 8px 4px 14px;padding:7px 9px;border-radius:${RADIUS.input};background:#111114">
       <div style="flex:none;width:46px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#07070a;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)"></div>
       <span id="attachedName" style="flex:1;min-width:0;font-size:${SIZE.secondary};color:rgba(236,236,241,0.8);font-family:${FONT.mono};overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
-      <span id="attachedMeta" style="flex:none;font-size:${SIZE.meta};color:rgba(236,236,241,0.35);font-family:${FONT.mono}"></span>
-      <div tabindex="0" role="button" id="clearFile" style="flex:none;cursor:pointer;color:rgba(236,236,241,0.4);font-size:15px;line-height:1;padding:2px 5px">×</div>
+      <span id="attachedMeta" style="flex:none;font-size:${SIZE.meta};color:rgba(236,236,241,0.5);font-family:${FONT.mono}"></span>
+      <div tabindex="0" role="button" id="clearFile" style="flex:none;cursor:pointer;color:rgba(236,236,241,0.6);font-size:15px;line-height:1;padding:2px 5px">×</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;padding:10px 8px 6px 14px;border-top:1px solid rgba(255,255,255,0.05);margin-top:2px;flex-wrap:wrap">
       <label style="flex:none;display:flex;align-items:center;gap:6px;font-size:${SIZE.secondary};padding:5px 11px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};cursor:pointer">
@@ -358,7 +358,7 @@ function howThisGoes(): string {
   const rows = HOW_THIS_GOES.map(
     ([title, body], i) =>
       `<div style="display:flex;gap:14px;align-items:baseline;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface}">
-        <span style="flex:none;width:16px;font-size:${SIZE.secondary};font-family:${FONT.mono};color:rgba(236,236,241,0.3)">${i + 1}</span>
+        <span style="flex:none;width:16px;font-size:${SIZE.secondary};font-family:${FONT.mono};color:rgba(236,236,241,0.5)">${i + 1}</span>
         <div style="flex:1"><div style="font-size:${SIZE.body};font-weight:500">${esc(title)}</div><div style="font-size:${SIZE.secondary};color:${C.ink45};margin-top:3px">${esc(body)}</div></div>
       </div>`,
   ).join("");
@@ -436,7 +436,7 @@ function workingLine(jobs: WorkingJob[]): string {
 function sectionHead(title: string, count: string): string {
   return `<div style="margin-top:48px;display:flex;align-items:baseline;justify-content:space-between;padding-left:4px">
     <div style="font-size:${SIZE.body};font-weight:600;color:${C.ink45};white-space:nowrap;flex:none">${title}</div>
-    <span data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.3);white-space:nowrap;flex:none">${esc(count)}</span>
+    <span data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.5);white-space:nowrap;flex:none">${esc(count)}</span>
   </div>`;
 }
 
@@ -512,7 +512,7 @@ export function workingRow(jobs: WorkingJob[], done: FinishedJob[] = []): string
          titles, so it can never match the prototype's fixed wording. It was
          only passing the check while every title happened to be a filename
          the crawler skipped; auto-naming put real words in it. -->
-    <span id="workingLine" data-content style="flex:1 1 240px;min-width:min(220px,100%);font-size:${SIZE.secondary};color:rgba(236,236,241,0.55)">${esc(line)}</span>
+    <span id="workingLine" data-content style="flex:1 1 240px;min-width:min(220px,100%);font-size:${SIZE.secondary};color:rgba(236,236,241,0.6)">${esc(line)}</span>
     <!-- Into the room's own Videos tab, not the retired Footage page it used
          to point at. Watching something read is a thing you do in the room. -->
     <a href="/?tab=videos" style="flex:none;font-size:${SIZE.secondary};font-weight:500;padding:6px 13px;border-radius:${RADIUS.button};background:${C.raised};color:${C.ink};cursor:pointer">Watch</a>
@@ -578,10 +578,10 @@ function feedRow(f: FeedItem & { times?: number }): string {
          useful part: one failure is a mishap, six is a thing that will keep
          happening until you change something. */
       f.times && f.times > 1
-        ? ` <span style="color:rgba(236,236,241,0.35);font-family:${FONT.mono};font-size:${SIZE.meta}">×${f.times}</span>`
+        ? ` <span style="color:rgba(236,236,241,0.5);font-family:${FONT.mono};font-size:${SIZE.meta}">×${f.times}</span>`
         : ""
     }</span>
-    <span data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.28);font-family:${FONT.mono};flex:none">${ago(f.at)}</span>
+    <span data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.5);font-family:${FONT.mono};flex:none">${ago(f.at)}</span>
     ${f.href ? `<a href="${esc(f.href)}" style="font-size:${SIZE.secondary};font-weight:500;padding:6px 14px;border-radius:${RADIUS.button};background:${C.raised};color:${C.ink};flex:none;white-space:nowrap">${esc(f.link ?? "Open")}</a>` : ""}
   </div>`;
 }
@@ -604,7 +604,7 @@ function motionRow(p: MotionItem): string {
     }</div>
     <div style="flex:1;min-width:0">
       <div data-content style="font-size:${SIZE.body};font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.title)}</div>
-      <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.4);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.needs)}</div>
+      <div data-content style="font-size:${SIZE.secondary};color:rgba(236,236,241,0.6);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.needs)}</div>
     </div>
     <span data-content style="flex:none;font-size:${SIZE.secondary};color:${colour};white-space:nowrap">${label}</span>
   </a>`;
@@ -685,9 +685,9 @@ export interface HomeData {
 
 export function renderHome(d: HomeData): string {
   return `<div style="font-size:clamp(24px,6vw,32px);font-weight:600;letter-spacing:-0.025em;line-height:1.2">What are we making today?</div>
-<div data-content style="font-size:${SIZE.body};color:rgba(236,236,241,0.42);margin-top:8px">${esc(greeting(d.name, d.isFresh, d.landedOvernight))}</div>
+<div data-content style="font-size:${SIZE.body};color:rgba(236,236,241,0.6);margin-top:8px">${esc(greeting(d.name, d.isFresh, d.landedOvernight))}</div>
 ${composer()}
-<div style="margin-top:16px;font-size:${SIZE.secondary};color:rgba(236,236,241,0.3);padding-left:4px">A full cut, a few shorts, a cleanup — it works out the job and checks with you first.</div>
+<div style="margin-top:16px;font-size:${SIZE.secondary};color:rgba(236,236,241,0.5);padding-left:4px">A full cut, a few shorts, a cleanup — it works out the job and checks with you first.</div>
 ${
   /*
    * YOUR WORK LEADS.

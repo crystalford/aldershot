@@ -350,7 +350,7 @@ function budgetCard(projectId: string, m: BudgetCard): string {
       <form method="post" action="/p/${esc(projectId)}/film/budget" style="margin:10px 0 0;display:flex;flex-direction:column;gap:6px">${BUDGETS.map(pick).join("")}</form>
       <div data-content style="margin-top:14px;font-size:13px;line-height:1.6;color:rgba(236,236,241,0.8)">${esc(m.view.sum)}</div>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${m.view.mix.map((x) => `<span data-content style="font-size:12px;padding:4px 10px;border-radius:99px;background:#1C1C22;color:rgba(236,236,241,0.8)">${esc(x)}</span>`).join("")}</div>
-      <div data-content style="margin-top:10px;font-size:12px;line-height:1.5;color:rgba(236,236,241,0.45)">${esc(m.view.note)}</div>
+      <div data-content style="margin-top:10px;font-size:12px;line-height:1.5;color:rgba(236,236,241,0.6)">${esc(m.view.note)}</div>
     </div>`;
 }
 

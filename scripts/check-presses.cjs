@@ -1076,7 +1076,7 @@ async function main() {
       if ((await page.request.get(BASE + "/mcp", { headers: auth })).status() !== 405) return "GET /mcp isn't refused";
       await go(BASE + "/");
       if (!/Presses, from a chat/.test(await page.locator("body").innerText())) return "Projects doesn't show the film";
-      await go(BASE + "/settings");
+      await go(BASE + "/settings#claude");
       const set = await page.locator("#claude").innerText();
       if (!/Presses app/.test(set) || !/Started .Presses, from a chat./.test(set) || !new RegExp(BASE.replace(/[/.]/g, "\\$&") + "/mcp").test(set)) return "Settings doesn't show the connection and what it did: " + set.slice(0, 300);
       await Promise.all([page.waitForNavigation(), page.locator("#claude button", { hasText: "Disconnect" }).click()]);
@@ -2317,10 +2317,22 @@ async function main() {
     return true;
   });
 
-  await press("Pixabay's key box in Integrations says what is wrong with a key that isn't one, and saves nothing", async () => {
+  await press("Settings opens with one row open, a row opens when it is pressed, and a link to a part opens the rows it is in", async () => {
     await go(BASE + "/settings");
+    const open = () => page.locator(".set-room[open]").evaluateAll((x) => x.map((e) => e.id).join(","));
+    if ((await open()) !== "set-balance") return "it opened with " + (await open());
+    if (await page.locator("#claude-key").isVisible()) return "a key box is showing before anything is opened";
+    await page.locator("#set-storage > summary").click();
+    if (!(await page.getByText("Your own storage", { exact: true }).isVisible())) return "Storage was pressed and shows nothing";
+    await go(BASE + "/");
+    await go(BASE + "/settings#claude-key");
+    return (await page.locator("#claude-key").isVisible()) || "the link to the Claude key shows a closed row";
+  });
+
+  await press("Pixabay's key box in Settings says what is wrong with a key that isn't one, and saves nothing", async () => {
+    await go(BASE + "/settings#integrations");
     const box = page.locator('#sk-pixabay input[name="key"]');
-    if (!(await box.count())) return "there's no Pixabay box in Integrations";
+    if (!(await box.count())) return "there's no Pixabay box in Settings";
     await box.fill("not-a-pixabay-key");
     await page.locator('#sk-pixabay button[type="submit"]').click();
     const said = await until(async () => /doesn.t look like a Pixabay key/.test(await page.locator("#sk-pixabay").innerText().catch(() => "")) || "nothing was said", 10000);

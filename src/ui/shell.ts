@@ -513,7 +513,7 @@ p,div{text-wrap:pretty}
 .sb::before{content:"";position:absolute;left:21px;top:14px;bottom:14px;width:1px;background:rgba(236,236,241,0.12)}
 .sb-card{position:relative;display:grid;grid-template-columns:44px minmax(0,min(44%,440px)) minmax(0,1fr);padding:14px 14px 14px 0;border-radius:16px;scroll-margin:120px 0}
 .sb-card+.sb-card{margin-top:4px}
-.sb-at{position:relative;padding-top:24px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)}
+.sb-at{position:relative;padding-top:24px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)}
 .sb-at::before{content:"";position:absolute;left:17px;top:5px;width:9px;height:9px;border-radius:50%;background:#101013;box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.32)}
 .sb-pic{min-width:0;padding-right:22px}
 .sb-frame{position:relative;display:block;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:rgba(0,0,0,0.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07);cursor:pointer}
@@ -546,7 +546,7 @@ p,div{text-wrap:pretty}
 .shot-drawer.talk-on>.film-talk{display:flex}
 .shot-drawer.talk-on>iframe{display:none}
 .shot-tabs{display:flex;gap:4px;margin-right:auto}
-.shot-tabs>button{font-family:inherit;font-size:12px;font-weight:600;padding:5px 10px;border:none;border-radius:7px;background:transparent;color:rgba(236,236,241,0.5);cursor:pointer}
+.shot-tabs>button{font-family:inherit;font-size:12px;font-weight:600;padding:5px 10px;border:none;border-radius:7px;background:transparent;color:rgba(236,236,241,0.6);cursor:pointer}
 .shot-tabs>button[aria-pressed=true]{background:rgba(236,236,241,0.1);color:#ECECF1}
 .shot-drawer{min-height:0;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#101013;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1),0 18px 50px rgba(0,0,0,0.35)}
 /* Under the player, where the window has room for two columns: the player keeps its picture and its buttons, and what the shot says and where it is are in the panel and on the storyboard. */
@@ -561,7 +561,7 @@ p,div{text-wrap:pretty}
 .film-room.shot-wide>.shot-drawer{grid-area:shot;position:sticky;top:88px;height:calc(100vh - 104px);min-height:420px}
 .shot-drawer-bar{flex:none;display:flex;gap:14px;align-items:center;justify-content:flex-end;padding:7px 10px 7px 16px;background:#17171B;border-bottom:1px solid rgba(255,255,255,0.06)}
 .shot-drawer-bar>span{margin-right:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7)}
-.shot-drawer-bar>a{font-size:12px;color:rgba(236,236,241,0.45);text-decoration:none}
+.shot-drawer-bar>a{font-size:12px;color:rgba(236,236,241,0.6);text-decoration:none}
 .shot-drawer-bar>a:hover{color:#ECECF1}
 .shot-drawer-bar>button{font-family:inherit;font-size:12px;font-weight:600;padding:5px 12px;border-radius:8px;border:none;cursor:pointer;color:#ECECF1;background:transparent;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)}
 .shot-drawer-bar>button:hover{box-shadow:inset 0 0 0 1px rgba(236,236,241,0.5)}
@@ -580,7 +580,7 @@ p,div{text-wrap:pretty}
 .shot-film{position:sticky;top:84px;max-height:calc(100vh - 108px);overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent}
 .shot-film>a[data-back]{padding:0 8px 12px;font-size:13px;color:rgba(236,236,241,0.7);text-decoration:none}
 .shot-film>a[data-back]:hover{color:#ECECF1}
-.shot-act{padding:12px 8px 6px;font-size:12px;color:rgba(236,236,241,0.45)}
+.shot-act{padding:12px 8px 6px;font-size:12px;color:rgba(236,236,241,0.6)}
 .shot-film>a[data-shot]{display:grid;grid-template-columns:72px minmax(0,1fr);gap:11px;align-items:center;padding:7px 8px;border-radius:10px;color:#ECECF1;text-decoration:none}
 .shot-film>a[data-shot]:hover{background:rgba(255,255,255,0.04)}
 .shot-film>a[data-shot][aria-current]{background:rgba(255,255,255,0.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.09)}
@@ -595,7 +595,7 @@ p,div{text-wrap:pretty}
 .shot-li{min-width:0;display:block}
 .shot-li>span:first-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;line-height:1.35;color:rgba(236,236,241,0.7)}
 .shot-film>a[aria-current] .shot-li>span:first-child{color:#ECECF1}
-.shot-li>span:last-child{display:flex;gap:6px;align-items:center;margin-top:3px;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)}
+.shot-li>span:last-child{display:flex;gap:6px;align-items:center;margin-top:3px;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)}
 .shot-li i{width:6px;height:6px;border-radius:50%;background:#E06A6A}
 .shot-panel{min-width:0}
 .shot-hop{margin-left:auto;display:flex;gap:8px}
@@ -610,23 +610,23 @@ p,div{text-wrap:pretty}
 .shot-ways>a{display:block;padding:10px 13px;border-radius:11px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);color:#ECECF1;text-decoration:none;transition:box-shadow .12s,background .12s}
 .shot-ways>a:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,0.18)}
 .shot-ways>a>span:first-child{display:block;font-size:14px;font-weight:600}
-.shot-ways>a>span:last-child{display:block;margin-top:1px;font-size:12px;line-height:1.4;color:rgba(236,236,241,0.45)}
+.shot-ways>a>span:last-child{display:block;margin-top:1px;font-size:12px;line-height:1.4;color:rgba(236,236,241,0.6)}
 .shot-ways>a[aria-current]{background:#ECECF1;color:#0E0E11;box-shadow:none}
 .shot-ways[data-second]>a[aria-current]{background:#17171B;color:#ECECF1;box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.6)}
-.shot-ways[data-second]>a[aria-current]>span:last-child{color:rgba(236,236,241,0.45)}
+.shot-ways[data-second]>a[aria-current]>span:last-child{color:rgba(236,236,241,0.6)}
 .shot-bring:not(:has([data-bring-body]:not([hidden]))):not(:has(>:not([data-bring-body]))){display:none}
 .shot-ways>a[aria-current]>span:last-child{color:rgba(14,14,17,0.62)}
 .shot-bring{margin-top:20px;padding:2px 18px 18px;border-radius:14px;background:rgba(255,255,255,0.025);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)}
 .shot-bring [data-bring-body]>:first-child,.shot-bring[data-on-shot]>:first-child{border-top:none!important;margin-top:0!important;padding-top:16px!important}
 .shot-see[data-gap]{background:transparent!important;box-shadow:none!important;border:1.5px dashed rgba(236,236,241,0.28);box-sizing:border-box}
 .shot-bring [data-bring-body][hidden]{display:none}
-.shot-made-head{margin-top:30px;font-size:12px;color:rgba(236,236,241,0.45)}
+.shot-made-head{margin-top:30px;font-size:12px;color:rgba(236,236,241,0.6)}
 .shot-rows{margin-top:8px;border-radius:14px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);overflow:hidden}
 .shot-rows>details+details{border-top:1px solid rgba(255,255,255,0.06)}
 .shot-rows>details>summary{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:14px;align-items:start;padding:13px 16px;cursor:pointer;list-style:none}
 .shot-rows>details>summary::-webkit-details-marker{display:none}
 .shot-rows>details>summary:hover{background:rgba(255,255,255,0.025)}
-.shot-k{font-size:13px;line-height:1.5;color:rgba(236,236,241,0.45)}
+.shot-k{font-size:13px;line-height:1.5;color:rgba(236,236,241,0.6)}
 .shot-v{min-width:0;font-size:14px;line-height:1.5}
 .shot-val{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}
 .shot-sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:1px;font-size:12.5px;color:rgba(236,236,241,0.7)}
@@ -641,7 +641,7 @@ p,div{text-wrap:pretty}
 .shot-panel>details:is([data-other],[data-over]){margin-top:22px}
 .shot-panel>details:is([data-other],[data-over])>summary{display:inline-block;list-style:none;cursor:pointer;font-size:13px;font-weight:600;padding:9px 16px;border-radius:10px;color:#ECECF1;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.32)}
 .shot-panel>details:is([data-other],[data-over])>summary::-webkit-details-marker{display:none}
-.shot-panel>details:is([data-other],[data-over])[open]>summary{box-shadow:none;padding-left:0;color:rgba(236,236,241,0.45)}
+.shot-panel>details:is([data-other],[data-over])[open]>summary{box-shadow:none;padding-left:0;color:rgba(236,236,241,0.6)}
 @media (max-width:1080px){
   .shot-room{grid-template-columns:minmax(0,1fr)}
   .shot-film{position:static;max-height:none;flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden;gap:6px;padding:0 0 12px;margin-bottom:8px}
@@ -664,7 +664,7 @@ p,div{text-wrap:pretty}
 .sb-stands{margin-top:18px;padding:16px;border-radius:14px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07)}
 .sb-ladder{position:relative;display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:14px}
 .sb-ladder::before{content:"";position:absolute;left:16.66%;right:16.66%;top:6px;height:2px;border-radius:1px;background:rgba(236,236,241,0.12)}
-.sb-ladder span{position:relative;padding-top:22px;text-align:center;font-size:12.5px;color:rgba(236,236,241,0.32)}
+.sb-ladder span{position:relative;padding-top:22px;text-align:center;font-size:12.5px;color:rgba(236,236,241,0.5)}
 .sb-ladder span::before{content:"";position:absolute;left:50%;top:0;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#17171B;box-shadow:inset 0 0 0 2px rgba(236,236,241,0.32)}
 .sb-ladder span.past{color:rgba(236,236,241,0.7)}
 .sb-ladder span.past::before{background:rgba(236,236,241,0.7);box-shadow:none}
@@ -701,11 +701,11 @@ p,div{text-wrap:pretty}
 .tl-big{margin:8px 0 12px;font-size:28px;line-height:1.24;letter-spacing:-0.02em;font-weight:500;text-wrap:pretty}
 .tl-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;margin:0 -12px;padding:0 12px 6px}
 .tl-in{position:relative;cursor:pointer}
-.tl-ruler{position:relative;height:22px;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.45)}
+.tl-ruler{position:relative;height:22px;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)}
 .tl-ruler span{position:absolute;top:0;padding-left:5px}
 .tl-ruler i{position:absolute;bottom:0;width:1px;height:5px;background:rgba(236,236,241,0.32)}
 .tl-ruler i:has(+span){height:14px}
-.tl-lab{position:sticky;left:0;display:inline-block;margin:8px 0 5px;font-size:12px;color:rgba(236,236,241,0.45)}
+.tl-lab{position:sticky;left:0;display:inline-block;margin:8px 0 5px;font-size:12px;color:rgba(236,236,241,0.6)}
 .tl-film{position:relative;height:78px}
 .tl-tile{position:absolute;top:0;bottom:0;box-sizing:border-box;border-radius:7px;overflow:hidden;background:#1C1C21;border-left:1.5px solid #101013;border-right:1.5px solid #101013;container-type:inline-size}
 .tl-under{position:absolute;inset:0}
@@ -816,7 +816,7 @@ p,div{text-wrap:pretty}
 .mat-box textarea{display:block;width:100%;box-sizing:border-box;border:none;outline:none;background:transparent;resize:none;line-height:1.5;padding:11px 12px 6px;min-height:42px}
 .mat-box-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 6px 6px 12px}
 .mat-box-foot input[type=text]{flex:1 1 150px;min-width:0;border:none;outline:none;background:transparent;padding:6px 0}
-.mat-box ::placeholder{color:rgba(236,236,241,0.45);opacity:1}
+.mat-box ::placeholder{color:rgba(236,236,241,0.6);opacity:1}
 .mat-file{position:relative}.mat-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:0}
 .mat-file:focus-within{outline:2px solid rgba(236,236,241,0.45);outline-offset:2px}
 .mat-said:not(:empty){margin-top:10px}
@@ -866,23 +866,38 @@ p,div{text-wrap:pretty}
 .film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
 /* The lines take the room they need and no more, so the box is right under the last of them: at the top while the conversation is short, at the foot of the window once it is long, when the lines scroll. It used to be held at the foot always, and a conversation of one line was a tall empty column with a box under it. */
 /*
- * SETTINGS: its contents beside it (src/ui/pages/settings.ts). The design has
- * them as a rail that stays while the page scrolls (design/canvas/
- * Settings.dc.html, rendered); they were a wrapped row of links at the top,
- * gone as soon as the page moved. Where there isn't room for a rail they are
- * that row.
+ * SETTINGS: five rows, and in each a line for each thing (src/ui/pages/
+ * settings.ts, decision 195). A name and how it stands are at full strength
+ * before anything is opened; what is inside is as it was.
  */
-.scn-f{container-type:inline-size;transition:background .15s ease}.scn-f:hover{background:rgba(236,236,241,0.16)!important}@container (max-width:20px){.scn-n{display:none}}
-.set-wrap{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 44px;align-items:start}
-.set-rail{position:sticky;top:96px;display:flex;flex-direction:column;gap:11px;margin-top:42px}
-.set-rail a{text-decoration:none}
-.set-rail a:hover{color:${C.ink}}
-.set-body{min-width:0}
-@media (max-width: 900px){
-  .set-wrap{display:block}
-  .set-rail{position:static;flex-direction:row;flex-wrap:wrap;gap:8px 18px;margin-top:18px}
-  .set-rail a{text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(236,236,241,0.25)}
+.set-page{max-width:860px}
+.set-room,.set-site{display:block;margin-top:10px;border-radius:14px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.09);scroll-margin-top:84px}
+.set-room>summary,.set-line>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:16px}
+.set-room>summary::-webkit-details-marker,.set-line>summary::-webkit-details-marker{display:none}
+.set-room>summary{padding:18px 20px;border-radius:14px}
+.set-room>summary:hover,.set-site:hover{background:rgba(255,255,255,0.03)}
+.set-room-name{display:block;font-size:16px;font-weight:600;color:${C.ink}}
+.set-room-state{display:block;margin-top:2px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};overflow-wrap:anywhere}
+.set-site{margin-top:28px}.set-site>a{display:block;padding:16px 20px;text-decoration:none}
+.set-chev{flex:none;color:${C.ink70};transition:transform .15s ease}
+details[open]>summary>.set-chev{transform:rotate(180deg)}
+.set-room-in{padding:0 20px 16px 58px}
+.set-line{border-top:1px solid rgba(255,255,255,0.09)}
+.set-line>summary{padding:14px 0;gap:12px}
+.set-line-name{flex:1 1 200px;min-width:0;font-size:${SIZE.body};font-weight:500;color:${C.ink}}
+.set-line-state{flex:0 1 auto;min-width:0;text-align:right;font-size:${SIZE.secondary};line-height:1.45;overflow-wrap:anywhere}
+.set-in{padding:0 0 18px}
+/* What a line opens onto was a card on a page of cards: inside one, it lines up with the line. */
+.set-in>div,.set-room-in>div,.set-room-in>#balance>div{padding-left:0!important;padding-right:0!important;background:transparent!important}
+.set-in>div:first-of-type,.set-room-in>#balance>div:first-of-type{margin-top:0!important;padding-top:0!important}
+@media (max-width: 640px){
+  .set-room-in{padding:0 16px 14px}
+  .set-room>summary{padding:16px}
+  .set-line>summary{flex-wrap:wrap;row-gap:2px}
+  .set-line-name{flex:1 1 calc(100% - 40px)}
+  .set-line-state{order:3;flex:1 1 100%;text-align:left}
 }
+.scn-f{container-type:inline-size;transition:background .15s ease}.scn-f:hover{background:rgba(236,236,241,0.16)!important}@container (max-width:20px){.scn-n{display:none}}
 .film-talk-scroll{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column}
 /* Scene by scene's two players, the rough beside the film as it stands (src/ui/pages/film-scenes.ts): side by side, stacked on a phone, never pinned. */
 .film-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start}
@@ -1068,10 +1083,10 @@ img{opacity:1;animation:imgIn .22s ease}
 .acct-menu .pc-more{display:inline;padding:0;font-size:13px;color:rgba(236,236,241,0.7);text-decoration:underline;text-underline-offset:3px}
 .pc-speed{background:rgba(236,236,241,0.08);color:rgba(236,236,241,0.7)}
 .pc-speed[aria-pressed=true]{background:#ECECF1;color:#0B0B0D}
-.pc-head{margin:14px 0 2px;font-size:12px;font-weight:600;color:rgba(236,236,241,0.5)}
+.pc-head{margin:14px 0 2px;font-size:12px;font-weight:600;color:rgba(236,236,241,0.6)}
 .acct-menu .pc-row{display:block;padding:7px 8px;margin:0 -8px;border-radius:7px;color:#ECECF1;text-decoration:none}
 .pc-row span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pc-row span+span{font-size:12px;color:rgba(236,236,241,0.5)}
+.pc-row span+span{font-size:12px;color:rgba(236,236,241,0.6)}
 .pc-row.pc-bad span+span{color:#E06A6A;white-space:normal}
 .pc-bar{margin-top:8px;height:4px;border-radius:2px;background:rgba(236,236,241,0.1);overflow:hidden}
 .pc-bar i{display:block;height:100%;width:calc(var(--p,0.04)*100%);border-radius:2px;background:#6F8CFF;transition:width 1s linear}
@@ -1103,8 +1118,8 @@ img{opacity:1;animation:imgIn .22s ease}
 .fw-step.on{opacity:1;transform:none;pointer-events:auto}
 .fw-step.here{background:rgba(111,140,255,0.13)}
 .fw-say{flex:1 1 auto;min-width:0;padding:5px 0;border:none;background:none;color:#ECECF1;font:inherit;font-size:14px;line-height:1.4;text-align:left;cursor:pointer;overflow-wrap:anywhere}
-.fw-more{display:block;margin-top:2px;font-size:12.5px;line-height:1.45;color:rgba(236,236,241,0.5)}
-.fw-step.off .fw-say>span:first-child{color:rgba(236,236,241,0.42);text-decoration:line-through}
+.fw-more{display:block;margin-top:2px;font-size:12.5px;line-height:1.45;color:rgba(236,236,241,0.6)}
+.fw-step.off .fw-say>span:first-child{color:rgba(236,236,241,0.6);text-decoration:line-through}
 .fw-undo,.fw-end button{flex:none;border:none;border-radius:7px;padding:7px 12px;background:rgba(236,236,241,0.1);color:#ECECF1;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .fw-undo{margin-top:2px;padding:5px 10px;font-size:12.5px}
 .fw-undo:hover,.fw-end button:hover{background:rgba(236,236,241,0.18)}
@@ -1112,7 +1127,7 @@ img{opacity:1;animation:imgIn .22s ease}
 .fw-end{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .fw-end button[hidden]{display:none}
 .fw-end .fw-keep{background:#ECECF1;color:#101013}.fw-end .fw-keep:hover{background:#fff}
-.fw-auto{display:flex;gap:8px;align-items:center;margin-top:18px;font-size:12.5px;color:rgba(236,236,241,0.5);cursor:pointer}
+.fw-auto{display:flex;gap:8px;align-items:center;margin-top:18px;font-size:12.5px;color:rgba(236,236,241,0.6);cursor:pointer}
 .fw-auto input{margin:0;accent-color:#6F8CFF}
 .fw-pic{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
 .fw-face{position:absolute;inset:0;transform-origin:50% 28%;transition:transform .3s cubic-bezier(.2,.8,.2,1)}

@@ -105,7 +105,7 @@ export function switcher(label: string, items: SwitchItem[], openId: string | nu
   return `<span style="position:relative;display:inline-flex;align-items:baseline;gap:6px;min-width:0">
     <span id="switcher" role="button" tabindex="0" title="Switch project" style="display:inline-flex;align-items:baseline;gap:6px;min-width:0;cursor:pointer;padding:3px 7px;margin:-3px -7px;border-radius:${RADIUS.button}">
       <span data-content style="min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:${SIZE.body};font-weight:600;white-space:nowrap">${esc(label)}</span>
-      <span style="flex:none;font-size:9px;color:rgba(236,236,241,0.5);transform:translateY(-1px)">&#9662;</span>
+      <span style="flex:none;font-size:9px;color:rgba(236,236,241,0.6);transform:translateY(-1px)">&#9662;</span>
     </span>
     <div id="switcherPanel" hidden style="position:absolute;top:28px;left:-7px;z-index:41;width:min(340px,calc(100vw - 36px));padding:6px;border-radius:${RADIUS.composer};background:#16161B;box-shadow:0 18px 50px rgba(0,0,0,0.6),inset 0 0 0 1px rgba(255,255,255,0.09)">
       <div style="padding:8px 10px 6px;font-size:${SIZE.pill};font-weight:600;letter-spacing:.09em;color:${C.ink45}">PROJECTS</div>

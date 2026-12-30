@@ -10,12 +10,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { ADDS, addMoney, balanceOf, canPay, chargeKeeping, CLAUDE_TIMES, isAdd, MACHINE_TIMES, moneySeen, NOTHING_LEFT, NOTHING_YET, payFirst, wentOn } from "../src/balance.ts";
+import { ADDS, addMoney, balanceOf, canPay, chargeKeeping, CLAUDE_TIMES, EXPORT_USD_A_MINUTE, exportCredits, isAdd, lately, MACHINE_TIMES, moneySeen, NOTHING_LEFT, NOTHING_YET, payFirst, wentOn } from "../src/balance.ts";
 import { addMoneyUrl, applyEvent, STRIPE_VERSION } from "../src/billing.ts";
 import { checkCap, isPaid, PAID } from "../src/plans.ts";
 import { FREE_CAP_USD, freeTogether, underAsk, underCap, underLimit } from "../src/spend.ts";
 import { checkStorage } from "../src/storage.ts";
-import { BALANCE, BALANCE_SAYS, balanceBlock, dollars, TRY_PAY, TRY_SAYS, tryPayBlock } from "../src/ui/pages/balance.ts";
+import { BALANCE_SAYS, balanceBlock, creditsSay, dollars, GIVEN_BACK, LATELY_HEAD, usedSay, TRY_PAY, TRY_SAYS, tryPayBlock } from "../src/ui/pages/balance.ts";
 import { renderSettings } from "../src/ui/pages/settings.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 
@@ -172,11 +172,11 @@ test("Settings shows what is left, the three amounts and what it went on, in pla
   assert.deepEqual(went.map((w) => [w.on, cents(w.usd)]), [["claude", 400], ["reading", 30], ["making", 6]]);
   const view = { ...(await balanceOf(db, "ann")), went, canAdd: true, pretend: false, added: false }, base = { name: "A", email: "ann@example.invalid", plan: "balance", isOwner: false, meters: [], billingReady: true, trash: [], connections: [], ownKey: null, limit: { usd: 0, chargedUsd: 0, free: true } };
   const html = renderSettings({ ...base, balance: view } as never), without = renderSettings({ ...base, plan: "free", balance: null } as never);
-  assert.ok(html.includes("$10.64") && html.includes(BALANCE) && html.includes(BALANCE_SAYS.left));
-  for (const n of ADDS) assert.ok(html.includes(`<button name="usd" value="${n}"`) && html.includes(`>Add $${n}</button>`));
+  assert.ok(html.includes("1,064 credits left") && html.includes(BALANCE_SAYS.left));
+  for (const n of ADDS) assert.ok(html.includes(`<button name="usd" value="${n}"`) && html.includes(`>Add ${(n * 100).toLocaleString("en-US")} for $${n}</button>`));
   assert.ok(html.includes(BALANCE_SAYS.tax) && !html.includes(BALANCE_SAYS.shut));
   assert.ok(renderSettings({ ...base, balance: { ...view, shut: true } } as never).includes(BALANCE_SAYS.shut), "a press that got nowhere says so");
-  assert.ok(!html.includes("Change plan") && !html.includes("Your monthly limit") && without.includes("Plan &amp; usage") && !without.includes(BALANCE));
+  assert.ok(!html.includes("Change plan") && !html.includes("Your monthly limit") && !without.includes('id="balance"'));
   const block = (o: object) => balanceBlock({ ...view, ...o }, (t) => t);
   assert.ok(block({ canAdd: false }).includes(BALANCE_SAYS.off) && !block({ canAdd: false }).includes("<button"));
   assert.ok(block({ addedUsd: 15, leftUsd: 0 }).includes(BALANCE_SAYS.gone) && block({ addedUsd: 0, leftUsd: 0 }).includes(BALANCE_SAYS.new));
@@ -206,4 +206,27 @@ test("ACCEPTANCE: until it is switched on only the owner can try a payment; it s
   const index = src("src/index.ts");
   assert.match(index, /if \(!canPay\(c\.env, user\) \|\| !isAdd\(usd\)\) return c\.redirect/);
   assert.match(index, /tryPay: user\.is_owner && user\.plan !== "balance" && !payFirst\(c\.env\) && billingReady\(c\.env\)/);
+});
+
+test("ACCEPTANCE: work that didn't finish is given back, and the list says so; what did finish is said in credits", async () => {
+  const { db, raw, ran } = setup();
+  await addMoney(db, { userId: "ann", usd: 15, ref: "s", at: NOW - 10 });
+  ran("ann", "render", 0.05);
+  const before = await balanceOf(db, "ann");
+  raw.prepare("INSERT INTO usage_events (id, user_id, job_type, unit_prices, cost_usd, outcome, created_at) VALUES ('f1', 'ann', 'render', '{}', 2, 'failed', ?)").run(NOW + 1);
+  assert.deepEqual(await balanceOf(db, "ann"), before, "nothing is taken for it");
+  assert.deepEqual((await wentOn(db, "ann", NOW - DAY)).map((w) => cents(w.usd)), [cents(0.05 * MACHINE_TIMES)], "nor is it in the month");
+  const list = await lately(db, "ann");
+  assert.deepEqual(list.map((l) => [l.what, l.back, cents(l.usd)]), [["Exported", true, 0], ["Exported", false, cents(0.05 * MACHINE_TIMES)]], "newest first");
+  const html = balanceBlock({ ...before, went: [], lately: list, canAdd: true, pretend: false, added: false } as never, (t) => t);
+  assert.ok(html.includes(LATELY_HEAD) && html.includes(GIVEN_BACK) && html.includes(usedSay(0.05 * MACHINE_TIMES)));
+  assert.deepEqual(await lately(db, "sub"), [], "and nobody who never added money has a list");
+});
+
+test("a credit is a cent: what is left is never rounded up, what was used never down, and an export says its credits before it is pressed", () => {
+  assert.deepEqual([creditsSay(10.649), creditsSay(0.01), creditsSay(0.004), creditsSay(0)], ["1,064 credits", "1 credit", "under 1 credit", "0 credits"]);
+  assert.deepEqual([usedSay(0.141), usedSay(0.15), usedSay(0.004)], ["15 credits", "15 credits", "under 1 credit"]);
+  assert.equal(exportCredits(300), Math.ceil(5 * EXPORT_USD_A_MINUTE * MACHINE_TIMES * 100));
+  assert.equal(exportCredits(1), 1);
+  assert.match(src("src/index.ts"), /price: user\.plan === "balance" \? `about \$\{creditsSay\(exportCredits\(playTotal\(x\.parts\.shots\)\) \/ CREDITS_PER_USD\)\}` : null/, "only where it is taken from a balance");
 });

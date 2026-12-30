@@ -36,7 +36,7 @@ export interface SegmentRow {
  */
 function line(s: SegmentRow): string {
   return `<div class="seg" data-idx="${s.idx}" data-start="${s.start_ms}" data-end="${s.end_ms}" data-words="${esc(s.words ?? "[]")}" style="display:flex;gap:14px;align-items:baseline;padding:7px 0">
-    <span style="flex:none;width:52px;font-size:${SIZE.meta};font-family:${FONT.mono};color:rgba(236,236,241,0.3);font-variant-numeric:tabular-nums">${hms(s.start_ms / 1000)}</span>
+    <span style="flex:none;width:52px;font-size:${SIZE.meta};font-family:${FONT.mono};color:rgba(236,236,241,0.5);font-variant-numeric:tabular-nums">${hms(s.start_ms / 1000)}</span>
     ${s.speaker ? `<span style="flex:none;font-size:${SIZE.meta};color:${ACCENT.cyan}">${esc(s.speaker)}</span>` : ""}
     <span data-content style="flex:1;font-size:${SIZE.body};line-height:1.7;color:rgba(236,236,241,0.85)">${esc(s.text)}</span>
   </div>`;
@@ -186,7 +186,7 @@ export function renderSource(d: SourceViewData): string {
       <!-- The live stage from the job row — "reading it", "reading it — part 3
            of 7", "writing down what it heard". Data, not fixed chrome, and the
            editor's own progress strip already marks its copy of this. -->
-      <span data-content style="flex:1;font-size:${SIZE.secondary};color:rgba(236,236,241,0.55)">${esc(stage)}</span>
+      <span data-content style="flex:1;font-size:${SIZE.secondary};color:rgba(236,236,241,0.6)">${esc(stage)}</span>
     </div>`;
   }
 

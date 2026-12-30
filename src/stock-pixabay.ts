@@ -46,7 +46,7 @@ export interface PixItem {
 export type PixProblem = keyof typeof PIXABAY_PROBLEMS;
 export const PIXABAY_PROBLEMS = {
   paway: "Pixabay couldn’t be reached. Try again in a minute.",
-  pkey: "Pixabay turned your key down. Test it in Settings, under Integrations.",
+  pkey: "Pixabay turned your key down. Test it in Settings, under Connections.",
   pgone: "That isn’t on Pixabay any more.",
   pbig: "Pixabay has no copy of that small enough for a shot.",
 } as const;
@@ -208,4 +208,4 @@ export const PIXABAY_HEAD = "Photos and video from Pixabay";
 export const PIXABAY_SAYS = "On your own Pixabay key. Free to use in a film, credit or not; the credit is kept beside it anyway. Only what you use is copied.";
 export const PIXABAY_USE = "Use this";
 export const PIXABAY_NONE = "Pixabay has nothing for that. Try fewer words.";
-export const PIXABAY_NO_KEY = "Pixabay’s photos and videos come with your own key, in Settings under Integrations.";
+export const PIXABAY_NO_KEY = "Pixabay’s photos and videos come with your own key, in Settings under Connections.";

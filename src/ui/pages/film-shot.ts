@@ -316,12 +316,12 @@ function pickForm(projectId: string, at: string, d: ShotPageData): string {
     ${said ? `<div role="status" style="margin-bottom:10px;font-size:${SIZE.secondary};color:${C.ink}">${said}</div>` : ""}
     ${
       versions.length > 1
-        ? `<div style="font-size:11.5px;color:rgba(236,236,241,0.5)">Versions · ${olds.length === 1 ? "One earlier picture, kept." : `${olds.length} earlier pictures, kept.`} Pick one to put it back.</div>
+        ? `<div style="font-size:11.5px;color:rgba(236,236,241,0.6)">Versions · ${olds.length === 1 ? "One earlier picture, kept." : `${olds.length} earlier pictures, kept.`} Pick one to put it back.</div>
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${versions
         .map((v) =>
           v.inFilm
-            ? `<div style="flex:none;padding:7px 10px;border-radius:8px;background:rgba(111,140,255,0.1);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.45)"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:${C.ink}">${esc(v.name)}</div><div style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.45)">in the film now</div></div>`
-            : `<button type="submit" name="drawing" value="${esc(v.id)}" style="flex:none;font-family:inherit;text-align:left;padding:7px 10px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07);border:none;cursor:pointer"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:rgba(236,236,241,0.8)">${esc(v.name)}</div><div data-content style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.45)">${ago(v.at, now)}</div></button>`,
+            ? `<div style="flex:none;padding:7px 10px;border-radius:8px;background:rgba(111,140,255,0.1);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.45)"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:${C.ink}">${esc(v.name)}</div><div style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.6)">in the film now</div></div>`
+            : `<button type="submit" name="drawing" value="${esc(v.id)}" style="flex:none;font-family:inherit;text-align:left;padding:7px 10px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07);border:none;cursor:pointer"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:rgba(236,236,241,0.8)">${esc(v.name)}</div><div data-content style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.6)">${ago(v.at, now)}</div></button>`,
         )
         .join("")}</div>`
         : ""
@@ -332,7 +332,7 @@ function pickForm(projectId: string, at: string, d: ShotPageData): string {
             .reverse()
             .map(
               (t) => `<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:7px 12px">
-          <span style="font-size:12.5px;font-weight:600">Take ${t.n}</span><span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.55)">${t.secs === null ? "" : `${t.secs.toFixed(1)}s · `}${ago(t.at, now)}</span>
+          <span style="font-size:12.5px;font-weight:600">Take ${t.n}</span><span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">${t.secs === null ? "" : `${t.secs.toFixed(1)}s · `}${ago(t.at, now)}</span>
           <span style="margin-left:auto;display:flex;gap:10px;align-items:baseline">
             <a href="${esc(t.src)}" target="_blank" rel="noopener" style="${link}">Play</a>
             ${t.inFilm ? `<span style="font-size:12px;color:${ACCENT.green}">In the film</span>` : `<button type="submit" name="take" value="${esc(t.id)}" style="${use}">Use this one</button>`}
@@ -564,8 +564,8 @@ function onTop(d: ShotPageData, head: string): string {
   return `<div id="on-top" style="${head}"><span style="font-size:13px;font-weight:600">On top, and in and out</span></div>
       <div style="margin-top:6px;font-size:11.5px;color:${C.ink45}">Defaults come from Rules; change any of them here, for this shot.</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${credit}${captions}</div>
-      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Coming in</span>${way("cut", "Cut")}${way("dissolve", "Dissolve")}<input type="hidden" name="tin_was" value="${tin}">${own.tin !== undefined ? `<span style="font-size:11.5px;color:${C.ink45}">${mine}</span>` : ""}</div>
-      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="shot-music" style="width:72px;font-size:12px;color:rgba(236,236,241,0.55)">Music</label><select id="shot-music" name="music" style="font-family:inherit;font-size:12.5px;padding:6px 9px;border-radius:7px;border:1px solid ${C.hairline};background:#141418;color:${C.ink};max-width:100%">${MUSIC_PICK.map(([k, says]) => `<option value="${k}"${(own.music ?? "plain") === k ? " selected" : ""}>${says}</option>`).join("")}</select><input type="hidden" name="music_was" value="${own.music ?? "plain"}"></div>${
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="width:72px;font-size:12px;color:rgba(236,236,241,0.6)">Coming in</span>${way("cut", "Cut")}${way("dissolve", "Dissolve")}<input type="hidden" name="tin_was" value="${tin}">${own.tin !== undefined ? `<span style="font-size:11.5px;color:${C.ink45}">${mine}</span>` : ""}</div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="shot-music" style="width:72px;font-size:12px;color:rgba(236,236,241,0.6)">Music</label><select id="shot-music" name="music" style="font-family:inherit;font-size:12.5px;padding:6px 9px;border-radius:7px;border:1px solid ${C.hairline};background:#141418;color:${C.ink};max-width:100%">${MUSIC_PICK.map(([k, says]) => `<option value="${k}"${(own.music ?? "plain") === k ? " selected" : ""}>${says}</option>`).join("")}</select><input type="hidden" name="music_was" value="${own.music ?? "plain"}"></div>${
         /* What crosses this shot's cuts (src/film-joins.ts), a sentence each, and where it comes from. */
         d.joins?.length ? `<div data-joins style="margin-top:8px;font-size:12px;line-height:1.55;color:${C.ink70}">${d.joins.map((j) => `<div data-content>${esc(j)}</div>`).join("")}<div style="font-size:11.5px;color:${C.ink45}">${JOINS_FROM}</div></div>` : ""
       }`;
@@ -730,25 +730,25 @@ function drawAs(projectId: string, quiet: string, drawn: Drawing | null, receipt
     <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${HAND_DESIGNS.map(
       (id) => `<button type="submit" formmethod="post" formaction="/p/${esc(projectId)}/film/shot/design" formnovalidate name="design" value="${id}" title="${esc(HAND_NAMES[id].line)}" style="${quiet}${drawn?.design === id ? `;box-shadow:inset 0 0 0 1.5px ${C.ink}` : ""}">${HAND_NAMES[id].name}</button>`,
     ).join("")}</div>
-    <div style="margin-top:6px;font-size:11.5px;color:rgba(236,236,241,0.45)">${DRAW_AS_SAYS}</div>
+    <div style="margin-top:6px;font-size:11.5px;color:rgba(236,236,241,0.6)">${DRAW_AS_SAYS}</div>
     ${stale ? `<div data-content class="receipt-stale" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${ACCENT.red}">${esc(staleSays(stale))}</div>` : ""}`;
 }
 
 function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
   const dz = DESIGNS[drawing.drawing!.design];
-  return `<div id="words" style="${head};scroll-margin-top:96px"><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">Design</span><span data-content style="font-size:12.5px;font-weight:600">${esc(dz.name)}</span></div>
+  return `<div id="words" style="${head};scroll-margin-top:96px"><span style="font-size:11.5px;color:rgba(236,236,241,0.6)">Design</span><span data-content style="font-size:12.5px;font-weight:600">${esc(dz.name)}</span></div>
     <input type="hidden" name="words_of" value="${esc(drawing.id)}">
     <div style="margin-top:8px;display:flex;flex-direction:column;gap:9px">${dz.fields
       .map((f) => {
         const v = drawing.drawing!.words[f.id] ?? "";
-        return `<label style="display:block"><span style="display:block;font-size:11.5px;color:rgba(236,236,241,0.5);margin-bottom:4px">${esc(f.label)}</span>${
+        return `<label style="display:block"><span style="display:block;font-size:11.5px;color:rgba(236,236,241,0.6);margin-bottom:4px">${esc(f.label)}</span>${
           f.long
             ? `<textarea name="w_${esc(f.id)}" rows="3" maxlength="${LONG_FIELD_MAX}" style="${field};resize:vertical">${esc(v)}</textarea>`
             : `<input name="w_${esc(f.id)}" type="text" maxlength="${FIELD_MAX}" value="${esc(v)}" style="${field}">`
         }</label>`;
       })
       .join("")}</div>
-    <div style="margin-top:8px;font-size:11.5px;color:rgba(236,236,241,0.45)">Drawn in code — redraws free, every time.</div>`;
+    <div style="margin-top:8px;font-size:11.5px;color:rgba(236,236,241,0.6)">Drawn in code — redraws free, every time.</div>`;
 }
 
 /** What the page says about a clip, before one is there and once it is. */
@@ -1422,7 +1422,7 @@ export function renderShot(d: ShotPageData): string {
         <textarea data-content id="shot-line" name="line" rows="4" maxlength="2000" style="${field};margin-top:8px;resize:vertical">${esc(b.sound.text)}</textarea><input type="hidden" name="line_was" value="${esc(b.sound.text)}">
         <div data-content style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${words} ${words === 1 ? "word" : "words"}, about ${Math.max(1, Math.round(words / WORDS_PER_S))}s to say. The shot runs ${fmt(b.dur)}.</div>
         ${hears}`
-      : `<div style="${head}"><span style="font-size:13px;font-weight:600">Sound</span><span style="font-size:11.5px;color:rgba(236,236,241,0.5)">${b.sound.mode === "sync" ? (d.clip?.ownSound ? CLIP_SOUND_NAME : "In their words") : b.sound.mode === "breathe" ? "Breathe" : "Silence"}</span></div>
+      : `<div style="${head}"><span style="font-size:13px;font-weight:600">Sound</span><span style="font-size:11.5px;color:rgba(236,236,241,0.6)">${b.sound.mode === "sync" ? (d.clip?.ownSound ? CLIP_SOUND_NAME : "In their words") : b.sound.mode === "breathe" ? "Breathe" : "Silence"}</span></div>
         <div data-content style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${esc(b.sound.text)}</div>
         ${hears}`;
 
@@ -1589,7 +1589,7 @@ export function renderShot(d: ShotPageData): string {
         post ? POST_ROW : scout ? ROW.realNot[scout === "looking" ? "looking" : "not"] : onIt ?? WAY_TEXT[way].name,
         post ? `<a href="${esc(post)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(post.replace(/^https:\/\//, ""))}</a>` : esc(b.picture.what),
         onIt ? "" : recWhy,
-        `<div data-content style="font-size:11.5px;color:rgba(236,236,241,0.5)">${esc(wayNow(b))}</div>
+        `<div data-content style="font-size:11.5px;color:rgba(236,236,241,0.6)">${esc(wayNow(b))}</div>
       <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:2px">${ways}</div>
       <label for="shot-what" style="display:block;margin:14px 0 6px;font-size:12.5px;color:${C.ink70}">What it shows — for a title card, the words on it</label>

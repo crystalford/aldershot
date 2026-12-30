@@ -107,7 +107,7 @@ function signInForm(
      * require their real asset or nothing; nothing is the honest option.
      */
     ? `<a href="/auth/google" style="display:inline-flex;align-items:center;justify-content:center;font-weight:600;padding:12px 26px;border-radius:8px;background:#ECECF1;color:#131316;white-space:nowrap">Continue with Google</a>
-      <div style="font-size:14px;color:rgba(236,236,241,0.5);margin:14px 0 10px">or use your email</div>`
+      <div style="font-size:14px;color:rgba(236,236,241,0.6);margin:14px 0 10px">or use your email</div>`
     : "";
 
   return `<div style="display:flex;flex-direction:column;align-items:${align}">
@@ -124,7 +124,7 @@ function signInForm(
       somebody who has used this before would reasonably assume the signup
       field is not for them. One line, where the decision is made.
     -->
-    <div style="font-size:14px;line-height:1.5;color:rgba(236,236,241,0.5);margin-top:12px">${esc(aside)}</div>
+    <div style="font-size:14px;line-height:1.5;color:rgba(236,236,241,0.6);margin-top:12px">${esc(aside)}</div>
   </div>`;
 }
 
@@ -165,7 +165,7 @@ export function renderSignIn(d: LandingData): string {
   <div style="max-width:420px;width:100%;text-align:center">
     <a href="/" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:15.5px;letter-spacing:-0.01em;color:#ECECF1">aldershot${mark(15.5)}</a>
     <h1 style="margin:26px 0 0;font-size:26px;font-weight:700;letter-spacing:-0.03em">Sign in</h1>
-    <p style="margin:12px 0 0;font-size:14px;color:rgba(236,236,241,0.5);line-height:1.6">We email you a link. There is no password to remember.</p>
+    <p style="margin:12px 0 0;font-size:14px;color:rgba(236,236,241,0.6);line-height:1.6">We email you a link. There is no password to remember.</p>
     <div style="margin-top:24px">${signInForm("signin-form", "Email me a link", true, d.google, EITHER_WAY, "signin")}</div>
     ${notice(d)}
   </div>
@@ -195,12 +195,12 @@ export function renderConfirm(token: string): string {
   <div style="max-width:420px;width:100%;text-align:center">
     <div style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:15.5px;letter-spacing:-0.01em">aldershot${mark(15.5)}</div>
     <h1 style="margin:26px 0 0;font-size:26px;font-weight:700;letter-spacing:-0.03em">One more tap.</h1>
-    <p style="margin:12px 0 0;font-size:14px;color:rgba(236,236,241,0.5);line-height:1.6">Confirm it was you who asked for this link.</p>
+    <p style="margin:12px 0 0;font-size:14px;color:rgba(236,236,241,0.6);line-height:1.6">Confirm it was you who asked for this link.</p>
     <form method="post" action="/auth/callback" style="margin-top:24px">
       <input type="hidden" name="token" value="${esc(token)}"/>
       <button type="submit" style="width:100%;font-size:14.5px;font-weight:600;padding:13px;border-radius:5px;background:#ECECF1;color:#131316;border:none;cursor:pointer;font-family:inherit">Sign in</button>
     </form>
-    <p style="margin:18px 0 0;font-size:12px;color:rgba(236,236,241,0.3);line-height:1.6">If you didn't ask for this, close this page — nothing has happened yet.</p>
+    <p style="margin:18px 0 0;font-size:12px;color:rgba(236,236,241,0.5);line-height:1.6">If you didn't ask for this, close this page — nothing has happened yet.</p>
   </div>
 </div>
 </body></html>`);
@@ -479,7 +479,7 @@ h3{font-size:19px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
 .said button[aria-pressed="true"]{background:#2A2A31;color:#FFFFFF}
 .said button::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--h);transform:scaleX(var(--p,0));transform-origin:0 0}
 .said button:not([aria-pressed="true"])::after{display:none}
-.from-says{margin-top:30px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.55)}
+.from-says{margin-top:30px;font-size:14px;line-height:1.5;color:rgba(236,236,241,0.6)}
 .from-says a,.ln-s a{text-decoration:underline;text-underline-offset:3px}
 #start{margin-top:26px;scroll-margin-top:90px}
 #say-form{position:relative;display:flex;gap:8px;align-items:center;padding:8px;border-radius:14px;background:#1A1A20;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.16)}
