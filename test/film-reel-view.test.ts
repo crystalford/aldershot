@@ -19,6 +19,9 @@ const src = (...p: string[]) => readFileSync(join(import.meta.dirname, "..", ...
 const near = (a: number[], b: number[]) => assert.ok(a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < 1e-9), `${a} is not ${b}`);
 const WIDE = 16 / 9;
 
+/* Where the picture was measured to be, [0.11, 0, 0.885, 1], less the bright line down the side of a scan. */
+const IN = [0.1294, 0.025, 0.8656, 0.975];
+
 test("a square-ish picture with black down its sides: the piece shown is inside the picture, the frame's shape, and a little above the middle", () => {
   const box = [0.125, 0, 0.875, 1];
   const r = reelView(box, WIDE, WIDE, 0, REEL_PUSH);
@@ -61,11 +64,11 @@ test("a shot of an old film says where its picture is, to the page and to the en
   await addFilmClip(db, { projectId: id, ref: { section: s, i: 2 }, key: "reel.mp4", mime: "video/mp4", durMs: 9000, startMs: 6000, reelId: "r1" }, 2003);
   await editShot(db, id, (await filmNow(db, id, (await getFilmPlan(db, id))!)).film as never, { section: s, i: 2 }, { device: "montage" }, 3000);
   const clips = await filmClips(db, id);
-  assert.deepEqual(clips.map((c) => c.box), [[0.11, 0, 0.885, 1], undefined, [0.11, 0, 0.885, 1], [0.11, 0, 0.885, 1]]);
+  assert.deepEqual(clips.map((c) => c.box), [IN, undefined, IN, IN]);
   const shots = shotsNow(await filmNow(db, id, (await getFilmPlan(db, id))!));
-  assert.deepEqual([shots[0].clip?.view, shots[1].clip?.view, shots[2].montage?.cuts.map((c) => c.view)], [{ box: [0.11, 0, 0.885, 1], push: REEL_PUSH }, undefined, [{ box: [0.11, 0, 0.885, 1], push: 0 }, { box: [0.11, 0, 0.885, 1], push: 0 }]]);
+  assert.deepEqual([shots[0].clip?.view, shots[1].clip?.view, shots[2].montage?.cuts.map((c) => c.view)], [{ box: IN, push: REEL_PUSH }, undefined, [{ box: IN, push: 0 }, { box: IN, push: 0 }]]);
   const out = filmRenderPlan(shots);
-  assert.deepEqual([out.cuts[0].clip?.view, out.cuts[1].clip?.view, out.cuts[2].montageClips?.pieces.map((p) => p?.view?.push)], [{ box: [0.11, 0, 0.885, 1], push: REEL_PUSH }, undefined, [0, 0]]);
+  assert.deepEqual([out.cuts[0].clip?.view, out.cuts[1].clip?.view, out.cuts[2].montageClips?.pieces.map((p) => p?.view?.push)], [{ box: IN, push: REEL_PUSH }, undefined, [0, 0]]);
   /* The encoder is sent the function itself, and only when a shot needs it. */
   const sent = new Function("return (" + out.reelView + ")")() as typeof reelView;
   near(sent([0.125, 0, 0.875, 1], WIDE, WIDE, 0, 0), [0.125, 0.1, 0.875, 0.85]);

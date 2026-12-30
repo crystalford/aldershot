@@ -31,7 +31,7 @@ import { DESIGNS, DrawingShapeError, parseDrawing, SKETCH_PICKS, type Drawing } 
 
 /* draw-2: the first version's answers were cut off at 800 tokens and stored;
    a new version leaves every one of them behind. */
-export const DRAW_VERSION = "draw-2";
+export const DRAW_VERSION = "draw-3";
 
 /**
  * ROOM FOR THE THINKING AS WELL AS THE ANSWER. The answer is a design and a
@@ -97,6 +97,8 @@ export function drawSystem(): string {
     "- A chart's unit is a symbol or one word, like % or km: it sits after every number.",
     "- A post, a headline or a document's passage shows words as somebody wrote them. Use one only when the shot or its line gives those words, and copy them as given.",
     "- A map's places go one per line. It is a diagram of the order, not a map to scale.",
+    "- Two numbers needs a figure on each side. With only one figure, use a counter and put what it is as big as in the caption.",
+    "- Water, oil, gas or anything else stored below the land is under the ground.",
     "- Fill every field the design needs. Leave a field out rather than invent something for it.",
     "",
     "Answer with the design and its words as JSON.",
@@ -249,9 +251,13 @@ export function readDrawing(response: unknown, s: ShotBrief): { drawing: Drawing
     if (k in words) return { why: `Sketch wrote the ${k} field twice.` };
     words[k] = String(w?.text ?? "").trim();
   }
+  /* Two numbers with only one number in it is that number, counted, with the rest said under it: "about the same area" was set as big as a figure, over the figure beside it. */
+  const sides = [words.left ?? "", words.right ?? ""], figure = sides.findIndex((x) => /\d/.test(x));
+  const one = o.design === "versus" && figure >= 0 && !/\d/.test(sides[1 - figure]);
+  const told = one ? { number: sides[figure], unit: (figure ? words.rightLabel : words.leftLabel) ?? "", caption: [sides[1 - figure], figure ? words.leftLabel : words.rightLabel].filter(Boolean).join(": ") || words.caption || "" } : words;
   let drawing: Drawing;
   try {
-    drawing = parseDrawing({ design: o.design, words });
+    drawing = parseDrawing({ design: one ? "count" : o.design, words: told });
   } catch (e) {
     if (e instanceof DrawingShapeError) return { why: `Sketch's drawing doesn't fit its design: ${e.message}.` };
     throw e;

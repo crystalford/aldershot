@@ -17,13 +17,14 @@ const WORDS: Record<string, Record<string, string>> = {
   map: { places: "Jodrell Bank\nManchester\nMoscow", caption: "Where the pictures went" },
   person: { name: "Bernard Lovell", role: "Director, Jodrell Bank", note: "His telescope picked up Luna 9 first." },
   versus: { leftLabel: "Planned", left: "327.6", rightLabel: "Spent", right: "193.1", caption: "In millions of dollars" },
+  under: { top: "A green field", store: "The Ogallala Aquifer", caption: "Pumped out faster than the rain fills it", falls: "yes" },
 };
 
 const said = (t: DesignId, lt: number, d: number) =>
   shapes(t, WORDS[t], lt, d).texts.filter((x) => x.op > 0.001 && x.t).map((x) => x.t).join(" ");
 
-test("six designs of their own, each one Sketch can reach for", () => {
-  assert.deepEqual(ESSAY_KIT, ["post", "headline", "document", "map", "person", "versus"]);
+test("the designs of their own, each one Sketch can reach for", () => {
+  assert.deepEqual(ESSAY_KIT, ["post", "headline", "document", "map", "person", "versus", "under"]);
   for (const t of ESSAY_KIT) {
     assert.ok(SKETCH_PICKS.includes(t), t);
     assert.ok((DRAW_SCHEMA.properties.design.enum as readonly string[]).includes(t), t);
@@ -36,7 +37,7 @@ test("by the end, every word is on screen; at the start, the drawing hasn't arri
     for (const d of [5, 12]) {
       const end = said(t, stillAt(d), d).toLowerCase();
       for (const [k, v] of Object.entries(WORDS[t])) {
-        if (k === "platform" || k === "places") continue;
+        if (k === "platform" || k === "places" || k === "falls") continue;
         for (const word of v.split(/\s+/)) assert.ok(end.includes(word.toLowerCase()), `${t}.${k} "${word}" by the end of ${d}s`);
       }
       assert.notEqual(said(t, 0, d).toLowerCase(), end, `${t} moves`);
