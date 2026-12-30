@@ -11206,7 +11206,7 @@ app.get("/manual", async (c) => {
   await ensureV2Schema(c.env.DB);
   const visitor = await currentUser(c.env, c.req.header("cookie"));
   const limitUsd = visitor ? (await underLimit(c.env.DB, visitor.id)).capUsd : DEFAULT_LIMIT_USD;
-  return c.html(renderManual({ signedIn: !!visitor, limitUsd }));
+  return c.html(renderManual({ signedIn: !!visitor, email: visitor?.email ?? null, limitUsd }));
 });
 /** Terms, privacy, refunds and how to reach somebody (decision 181). Public, and the same for everybody. */
 for (const which of Object.keys(LEGAL) as LegalPage[]) app.get(`/${which}`, (c) => c.html(renderLegal(which)));
@@ -11214,7 +11214,8 @@ for (const which of Object.keys(LEGAL) as LegalPage[]) app.get(`/${which}`, (c) 
 /** Everything it can do, one thing at a time (src/guide.ts): as a page, and as the plain text a chat or anything else can read. Public, as the Manual is. */
 app.get("/manual/all", async (c) => {
   await ensureV2Schema(c.env.DB);
-  return c.html(renderGuide({ groups: GUIDE, tools: TOOLS, signedIn: !!(await currentUser(c.env, c.req.header("cookie"))) }));
+  const visitor = await currentUser(c.env, c.req.header("cookie"));
+  return c.html(renderGuide({ groups: GUIDE, tools: TOOLS, signedIn: !!visitor, email: visitor?.email ?? null }));
 });
 app.get("/manual/all.md", (c) => c.body(guideText(TOOLS), 200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=3600" }));
 

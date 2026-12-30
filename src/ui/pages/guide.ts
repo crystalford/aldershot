@@ -10,7 +10,7 @@
 import type { Ability, AbilityGroup } from "../../guide.ts";
 import type { ToolDef } from "../../connect-mcp.ts";
 import { FONT_CSS } from "../fontfaces.ts";
-import { esc, noDevNotes } from "../shell.ts";
+import { esc, noDevNotes, page } from "../shell.ts";
 
 export const GUIDE_TITLE = "Everything it can do";
 export const GUIDE_INTRO = "Each thing Aldershot can do, what it’s for, and what to write or press. Copy an example into a script and change it.";
@@ -32,30 +32,19 @@ const item = (a: Ability): string => `<article class="gd-item" id="${esc(a.id)}"
 
 const section = (g: AbilityGroup): string => `<section class="gd-group" id="${esc(g.id)}"><h2 data-content>${esc(g.name)}</h2><p class="gd-line" data-content>${esc(g.line)}</p>${g.items.map(item).join("")}</section>`;
 
-export function renderGuide(d: { groups: readonly AbilityGroup[]; tools: readonly ToolDef[]; signedIn: boolean }): string {
+export function renderGuide(d: { groups: readonly AbilityGroup[]; tools: readonly ToolDef[]; signedIn: boolean; /** Who, for the bar. */ email?: string | null }): string {
   const tools: AbilityGroup = { id: "chat", name: "From a connected chat", line: "Connect Claude or another chat in Settings and it can do these. It can’t delete, export, record, or run anything that costs money.", items: d.tools.map((t) => ({ id: `tool-${t.name}`, name: t.title, what: t.description })) };
   const groups = [...d.groups, tools];
-  return noDevNotes(`<!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>${GUIDE_TITLE} · Aldershot</title>
-<meta name="description" content="${GUIDE_INTRO}"/>
-<link rel="alternate" type="text/markdown" href="/manual/all.md"/>
-<style>${FONT_CSS}</style>
-<style>
-  *,*::before,*::after{box-sizing:border-box}
-  html,body{margin:0;padding:0;background:#101013;color:${INK};font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
-  html{scroll-behavior:smooth}
+  const css = `  html{scroll-behavior:smooth}
   @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-  a{color:${INK};text-decoration:none}
+  .gd-wrap a{color:${INK};text-decoration:none}
   a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid ${INK};outline-offset:2px}
   .gd-bar{display:flex;align-items:center;gap:18px;height:52px;padding:0 24px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:13px;color:rgba(236,236,241,0.6)}
-  .gd-wrap{max-width:1080px;margin:0 auto;padding:clamp(28px,5vw,60px) clamp(16px,4vw,28px) 100px;display:grid;grid-template-columns:190px minmax(0,1fr);gap:56px}
-  .gd-nav{position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:1px;font-size:13px}
-  .gd-nav a{padding:5px 10px;border-radius:6px;color:rgba(236,236,241,0.62)}
+  .gd-wrap{${d.signedIn ? "" : "max-width:1440px;margin:0 auto;padding:clamp(28px,5vw,60px) clamp(16px,4vw,28px) 100px;"}display:grid;grid-template-columns:190px minmax(0,1fr);gap:56px}
+  .gd-nav{margin-left:-10px;position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:1px;font-size:13px}
+  .gd-wrap .gd-nav a{padding:5px 10px;border-radius:6px;color:rgba(236,236,241,0.62)}
   .gd-nav a:hover{background:#18181D;color:${INK}}
-  h1{margin:0;font-weight:700;font-size:clamp(34px,5.4vw,52px);line-height:1.02;letter-spacing:-0.035em}
+  .gd-wrap h1{margin:0;font-weight:700;font-size:clamp(34px,5.4vw,52px);line-height:1.02;letter-spacing:-0.035em}
   .gd-find{width:100%;margin-top:22px;font:inherit;font-size:15px;padding:12px 15px;border-radius:10px;border:none;background:#18181D;color:${INK};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.12)}
   .gd-find::placeholder{color:rgba(236,236,241,0.4)}
   .gd-group{margin-top:56px;scroll-margin-top:20px}
@@ -76,10 +65,8 @@ export function renderGuide(d: { groups: readonly AbilityGroup[]; tools: readonl
   [hidden]{display:none!important}
   @media (max-width:900px){.gd-wrap{grid-template-columns:minmax(0,1fr);gap:0}.gd-nav{display:none}}
   @media (max-width:680px){.gd-two{grid-template-columns:minmax(0,1fr)}.gd-bar{padding:0 16px}}
-</style></head>
-<body>
-<div class="gd-bar"><a href="/" aria-label="Aldershot home" style="font-weight:600;font-size:15.5px;letter-spacing:-0.01em">aldershot</a>${d.signedIn ? `<a href="/">Projects</a><a href="/footage">Footage</a><a href="/make">New</a>` : `<span style="flex:1"></span><a href="/signin">Sign in</a>`}</div>
-<div class="gd-wrap">
+`;
+  const main = `<div class="gd-wrap">
   <nav class="gd-nav" aria-label="${GUIDE_TITLE}"><a href="/manual">How Aldershot works</a>${groups.map((g) => `<a href="#${esc(g.id)}" data-content>${esc(g.name)}</a>`).join("")}</nav>
   <main style="min-width:0">
     <h1>${GUIDE_TITLE}</h1>
@@ -109,5 +96,23 @@ document.addEventListener("click", async (e) => {
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches, see = new IntersectionObserver((es) => es.forEach((x) => (x.isIntersecting ? x.target.play().catch(() => {}) : x.target.pause())), { threshold: 0.4 });
 document.querySelectorAll(".gd-see").forEach((v) => (still ? v.setAttribute("controls", "") : see.observe(v)));
 </script>
-</body></html>`);
+`;
+  /* Signed in, it is a page of the app like any other (decision 186). */
+  if (d.signedIn) return page({ title: `${GUIDE_TITLE} · Aldershot`, view: "room", at: null, screenLabel: "Guide", email: d.email ?? null }, `<style>${css}</style>${main}`);
+  return noDevNotes(`<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${GUIDE_TITLE} · Aldershot</title>
+<meta name="description" content="${GUIDE_INTRO}"/>
+<link rel="alternate" type="text/markdown" href="/manual/all.md"/>
+<style>${FONT_CSS}</style>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#101013;color:${INK};font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+  a{color:${INK};text-decoration:none}
+${css}</style></head>
+<body>
+<div class="gd-bar"><a href="/" aria-label="Aldershot home" style="font-weight:600;font-size:15.5px;letter-spacing:-0.01em">aldershot</a>${d.signedIn ? `<a href="/">Projects</a><a href="/footage">Footage</a><a href="/make">New</a>` : `<span style="flex:1"></span><a href="/signin">Sign in</a>`}</div>
+${main}</body></html>`);
 }

@@ -137,7 +137,7 @@ const out = [
   { label: "renderConfirm", html: renderConfirm("a-token") },
   /* The Manual, signed out (a visitor's limit is the default) and signed in with none set. */
   { label: "renderManual", html: renderManual({ signedIn: false, limitUsd: 50 }) },
-  { label: "renderManual (signed in, no limit)", html: renderManual({ signedIn: true, limitUsd: 0 }) },
+  { label: "renderManual (signed in, no limit)", html: renderManual({ signedIn: true, email: "sam@example.com", limitUsd: 0 }) },
   {
     /*
      * THE SIGN-IN PAGE, in the state the live site is actually in.

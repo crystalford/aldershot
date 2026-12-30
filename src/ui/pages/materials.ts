@@ -54,7 +54,7 @@ function logo(name: string, ground: string, label: string): string {
 
 export function renderHouse(d: { screens: CanvasScreen[] }): string {
   const designs = Object.values(DESIGNS);
-  return `<div style="max-width:1080px;margin:0 auto">
+  return `<div style="max-width:1080px">
     <h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${HOUSE.head}</h1>
     <div style="margin:8px 0 0;font-size:${SIZE.body};line-height:1.55;color:${C.ink70}">${HOUSE.says}</div>
 
@@ -86,7 +86,7 @@ const marked = (html: string): string => html.replace(/>([^<>]+)(?=<)/g, (m, t: 
 
 /** A document of the house, read: its own words set as a page, with the way back. `html` is src/materials.ts's `mdHtml` of it, escaped there. */
 export function renderHouseDoc(d: { doc: HouseDoc; html: string }): string {
-  return `<div class="house-doc" style="max-width:720px;margin:0 auto">
+  return `<div class="house-doc" style="max-width:860px">
     <a href="/house" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ ${HOUSE.back}</a>
     <style>
       .house-doc article{margin-top:14px;font-size:15px;line-height:1.65;color:${C.ink};overflow-wrap:anywhere}

@@ -129,7 +129,7 @@ const BOX_SCRIPT = `<script>(() => {
 })();</script>`;
 
 export function renderPiles(d: { piles: PileCard[]; problems?: string[]; text?: string; into?: { id: string; title: string } | null }): string {
-  return `<div class="piles" style="max-width:760px;margin:0 auto">
+  return `<div class="piles" style="max-width:860px">
     <h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${PILE.head}</h1>
     <div style="margin:8px 0 22px;${say}">${PILE.says}</div>
     ${problems(d.problems)}
@@ -154,9 +154,9 @@ export function renderPile(d: PilePageData): string {
   const spent = p.usd ? `<div data-content class="pile-spent" style="${small};margin-top:6px">This has cost ${esc(centsSay(p.usd))} so far, on your Claude key.</div>` : "";
   if (working(p, at)) {
     const m = Math.floor((at - (p.askedAt ?? at)) / 60_000);
-    return `<div class="pile" style="max-width:760px;margin:0 auto">${top}<div role="status" id="pile-working" style="margin-top:26px;padding:26px 24px;border-radius:${RADIUS.card};background:${C.surface}"><div style="display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:${ACCENT.cyan};animation:blip 1.1s ease-in-out infinite"></span>${p.doing === "write" ? PILE.writing : PILE.sorting}</div><div style="margin-top:6px;${say}">${PILE.wait}</div>${m ? `<div data-content style="margin-top:6px;${small}">${count(m, "minute")} so far</div>` : ""}</div><script>setTimeout(() => location.reload(), 5000);</script></div>`;
+    return `<div class="pile" style="max-width:860px">${top}<div role="status" id="pile-working" style="margin-top:26px;padding:26px 24px;border-radius:${RADIUS.card};background:${C.surface}"><div style="display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:${ACCENT.cyan};animation:blip 1.1s ease-in-out infinite"></span>${p.doing === "write" ? PILE.writing : PILE.sorting}</div><div style="margin-top:6px;${say}">${PILE.wait}</div>${m ? `<div data-content style="margin-top:6px;${small}">${count(m, "minute")} so far</div>` : ""}</div><script>setTimeout(() => location.reload(), 5000);</script></div>`;
   }
-  if (!p.sorted && !p.written && p.scripts.sort === undefined) return `<div class="pile" style="max-width:760px;margin:0 auto">${top}<div style="height:18px"></div>${why}${spent}${unsorted(d)}${foot}</div>`;
+  if (!p.sorted && !p.written && p.scripts.sort === undefined) return `<div class="pile" style="max-width:860px">${top}<div style="height:18px"></div>${why}${spent}${unsorted(d)}${foot}</div>`;
   return sorted(d, top, why, spent, foot);
 }
 
@@ -200,13 +200,13 @@ function sorted(d: PilePageData, top: string, why: string, spent: string, foot: 
   const both = p.written && (p.sorted?.sections.length || p.scripts.sort) ? `<div style="display:flex;gap:18px;margin:14px 0 0">${(["sort", "write"] as const).map((v) => `<a href="/pile/${esc(p.id)}?v=${v}" ${v === view ? 'aria-current="page"' : ""} style="font-size:${SIZE.secondary};padding-bottom:5px;text-decoration:none;color:${v === view ? C.ink : C.ink45};${v === view ? `box-shadow:0 2px 0 ${C.ink}` : ""}">${v === "sort" ? PILE.yours : PILE.draft}</a>`).join("")}</div>` : "";
   const money = esc(cost(writeCost(docs, cut)));
   if (!script.trim()) {
-    return `<div class="pile" style="max-width:760px;margin:0 auto">${top}${spent}<div style="height:18px"></div>${why}
+    return `<div class="pile" style="max-width:860px">${top}${spent}<div style="height:18px"></div>${why}
       <div class="pile-none" style="padding:20px;border-radius:${RADIUS.card};background:${C.surface}"><div style="font-size:20px;font-weight:600">${PILE.none}</div><div style="margin:6px 0 14px;${say}">${PILE.noneSays}</div>${button(d, "write", PILE.write, strong, money)}</div>
       <div style="margin-top:22px">${groups}</div>${foot}</div>`;
   }
   const name = `display:block;margin:16px 0 6px;font-size:${SIZE.secondary};font-weight:600`, claim = (view === "write" ? p.written?.claim : p.sorted?.claim) ?? "";
   const n = p.sorted && view === "sort" ? p.sorted.sections.reduce((a, s) => ({ l: a.l + s.lines.length, c: a.c + s.lines.reduce((m, x) => m + x.clips.length, 0) }), { l: 0, c: 0 }) : null;
-  return `<div class="pile" style="max-width:1080px;margin:0 auto">${top}
+  return `<div class="pile" style="max-width:1080px">${top}
     ${n ? `<div data-content class="pile-says" style="margin-top:8px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${count(n.l, "passage")} of yours in the script, in ${count(p.sorted!.sections.length, "part")}, with ${count(n.c, "clip")}.</div>` : ""}${spent}${both}
     <div style="height:16px"></div>${why}
     <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">

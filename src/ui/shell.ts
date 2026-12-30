@@ -1,6 +1,6 @@
 /**
  * The app shell — the sticky nav bar and the page wrapper that enforces the
- * 960px width law.
+ * width law: one frame for every page (decision 186).
  *
  * Markup here is a direct transcription of the shell in design/Aldershot.dc.html
  * (the `<div style="border-bottom:1px solid rgba(255,255,255,0.05);position:sticky…">`
@@ -1276,11 +1276,8 @@ export interface PageOpts {
 
 /**
  * Wraps a surface's body in the shell. `body` is placed inside the column —
- * a page must never set its own width (LAYOUT law, 02-DESIGN-SYSTEM). Which
- * column is the SHELL's decision: 960 for everything built to the retired
- * design, LAYOUT.room for the One Take surfaces, which are three columns and
- * do not fit in 960. The law is that a page does not choose, not that there
- * is only one measure.
+ * a page must never set its own width (LAYOUT law, 02-DESIGN-SYSTEM). The
+ * width is the SHELL's decision, and since decision 186 there is one.
  *
  * THE EDITOR IS ONE OF THEM, and was not. One Take is one room with two
  * states, and the project state is the same three columns as the no-project
@@ -1341,7 +1338,15 @@ ${body}
 <script src="/app.js" type="module"></script>
 </body>
 </html>`);
-  const column = view === "room" || view === "cut" ? LAYOUT.room : LAYOUT.width;
+  /*
+   * ONE WIDTH FOR ALL OF IT (decision 186; the owner, 30 Dec 2026: "all these
+   * pages have different aspect sizes like it changes each time"). There were
+   * two, 960 and the room's 1440, and going from Projects to New moved the
+   * name, the places and the avatar 240 pixels. Every page has the one frame
+   * now, and starts at its left edge. "Basically every page needs to be the
+   * same": Settings and the manual are in it as well.
+   */
+  const column = LAYOUT.width;
   return noDevNotes(`<!doctype html>
 <html lang="en">
 <head>

@@ -30,7 +30,7 @@ type Canvas = {
 /* By URL, so the typechecker doesn't go looking for the prototype's types: it has none. */
 const canvas = (await import(new URL("../design/canvas/footage.js", import.meta.url).href)) as Canvas;
 
-const page = (signedIn = false, limitUsd = 50) => renderManual({ signedIn, limitUsd });
+const page = (signedIn = false, limitUsd = 50) => renderManual({ signedIn, email: signedIn ? "sam@example.com" : null, limitUsd });
 
 test("the sample vlogs are the canvas's, verbatim", () => {
   assert.deepEqual(SAMPLE_CLIPS, canvas.CLIPS);
@@ -120,7 +120,10 @@ test("the bar and the limit: a visitor is offered the way in, and someone signed
   assert.match(out, />\$50</);
   assert.doesNotMatch(out, /href="\/make"/);
   const none = page(true, 0);
-  assert.deepEqual([...none.matchAll(/<a href="(\/|\/footage|\/make)">([^<]+)<\/a>/g)].map((m) => m[2]), ["Projects", "Footage", "New"], "the app's own three places");
+  /* The app's own bar, once, and the visitor's not there as well (decision 186). */
+  assert.equal([...none.matchAll(/class="bar-row/g)].length, 1, "the app's own bar");
+  for (const [to, name] of [["/", "Projects"], ["/footage", "Footage"], ["/make", "New"]]) assert.match(none, new RegExp(`<a[^>]*href="${to}"[^>]*>\\s*(?:<[^>]+>\\s*)*${name}\\s*<`), `${name} is in it`);
+  assert.doesNotMatch(out, /class="bar-row/, "a visitor has the public one");
   assert.doesNotMatch(none, />Sign in</);
   assert.match(none, />None</);
   assert.ok(none.includes("You’ve set no generated pictures at all."));
