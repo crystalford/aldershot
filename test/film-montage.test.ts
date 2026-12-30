@@ -542,7 +542,7 @@ test("the shot's page: its strip shows a video at the frame it comes in on, says
   const n = await w.now();
   const html = renderShot({ projectId: w.id, film: n.film, section: n.film.sections[0], i: 0, drawings: [], edited: false, oldTake: false, clip: piecesOn(n.clips, w.ref).at(-1), stills: piecesOn(n.clips, w.ref) } as never);
   assert.ok(html.includes(stillsSay(3, false, 2)));
-  assert.ok(html.includes('<video muted playsinline preload="metadata" src="/media/u/u1/films/f/clips/v1.mp4#t=2.0"') && html.includes('<img alt="" src="/media/u/u1/films/f/clips/A.jpg"'));
+  assert.ok(html.includes('<video muted playsinline preload="none" data-thumb="/media/u/u1/films/f/clips/v1.mp4#t=2.0"') && html.includes('<img alt="" src="/media/u/u1/films/f/clips/A.jpg"'));
   assert.match(html, /name="device" value="montage"/, "the montage is offered");
   const player = src("src", "ui", "pages", "film-player.ts");
   assert.ok(player.includes("const want = (cut.from || 0) + Math.min(stop, Math.max(0, lt - starts[on]) * ((cut.view && cut.view.rate) || 1));"));

@@ -84,7 +84,7 @@ const has = (h: Has, says = "Keeps its"): string => {
   const out = [h.clip ? (h.photo ? SWAP_HAS.photo : SWAP_HAS.clip) : h.picture ? SWAP_HAS.picture : "", h.take ? SWAP_HAS.take : "", !h.clip && h.find ? SWAP_HAS.find : "", h.claim ? SWAP_HAS.claim : ""].filter(Boolean);
   return out.length ? `${says} ${out.length === 1 ? out[0] : `${out.slice(0, -1).join(", ")} and ${out.at(-1)}`}` : "";
 };
-const thumb = (c: FilmClip): string => (isPhoto(c) ? `<img src="/media/${esc(c.key)}" alt="" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover">` : `<video src="/media/${esc(c.key)}#t=${((c.fromMs + 400) / 1000).toFixed(1)}" muted playsinline preload="metadata" style="display:block;width:100%;height:100%;object-fit:cover"></video>`);
+const thumb = (c: FilmClip): string => (isPhoto(c) ? `<img src="/media/${esc(c.key)}" alt="" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover">` : `<video data-thumb="/media/${esc(c.key)}#t=${((c.fromMs + 400) / 1000).toFixed(1)}" muted playsinline preload="none" style="display:block;width:100%;height:100%;object-fit:cover"></video>`);
 
 /** What changes, counted: only the lines somebody says. */
 export function swapCounts(s: SwapSeen): { stay: number; reworded: number; fresh: number; clips: number; aside: number } {

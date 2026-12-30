@@ -901,7 +901,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
               /* A video in the strip shows the frame it comes in on. */
               isPhoto(s)
                 ? `<img alt="" src="${esc(clipSrc(s))}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000">`
-                : `<video muted playsinline preload="metadata" src="${esc(clipSrc(s))}#t=${(Math.max(0, s.fromMs) / 1000).toFixed(s.picked ? 3 : 1)}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000"></video>`
+                : `<video muted playsinline preload="none" data-thumb="${esc(clipSrc(s))}#t=${(Math.max(0, s.fromMs) / 1000).toFixed(s.picked ? 3 : 1)}" style="display:block;width:112px;aspect-ratio:16/10;object-fit:cover;border-radius:6px;background:#000"></video>`
             }
             <span data-content style="font-size:${SIZE.meta};color:${C.ink45};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k + 1}${s.stock ? ` · ${esc(s.stock.credit)}` : ""}</span>
             <span style="display:flex;gap:4px">${
