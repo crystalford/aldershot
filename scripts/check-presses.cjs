@@ -1431,7 +1431,7 @@ async function main() {
       const back = await until(async () => String(await lit()) === first || "after a press on the first line, lit is " + JSON.stringify(await lit()), 5000);
       if (back !== true) return back;
       if (!(await page.locator("#stands[data-level]").count())) return "where the film stands isn't beside the script";
-      const rec = page.locator(".sb-script [data-record]").first();
+      const rec = page.locator(".sb-script [data-record]:visible").first();
       if (!(await rec.count())) return "no line offers to be recorded";
       const line = await rec.evaluate((a) => a.closest(".film-shot").getAttribute("data-shot"));
       return recordsHere(rec, line);
@@ -1532,6 +1532,8 @@ async function main() {
       const id = String(made.headers()["location"] || "").split("/")[2];
       if (!id) return "the film wasn't made: " + made.status();
       const film = BASE + "/p/" + id + "/film";
+      /* With the player small: the big one is a press of its own, at the end. */
+      await page.context().addCookies([{ name: "film_room", value: "list", url: BASE }]);
       await go(film);
       const inPanel = () => page.frames().find((f) => f !== page.mainFrame() && /\/film\/shot\?/.test(f.url()));
       const edit = (at) => page.locator('.sb a[href*="/film/shot?at=' + at + '"]').first();
@@ -2507,6 +2509,56 @@ async function main() {
     await does("land-off").locator("button").click();
     await open();
     return ((await does("arrives").count()) === 1 && (await does("land").count()) === 1) || "one of them didn't come off";
+  });
+
+  /* THE PLAYER FIRST (decision 207, src/ui/film-room.ts). */
+  await press("the film's page has its player big with the list beside it, a shot opens where the list was, the strip goes to its moment, and the small one is kept", async () => {
+    await page.setViewportSize({ width: 1500, height: 950 });
+    await page.context().clearCookies({ name: "film_room" });
+    try {
+      const made = await fetch(BASE + "/film/new", { method: "POST", redirect: "manual", body: new URLSearchParams({ title: "Big", script: "# One\n\nThe grass held the soil for a very long time.\n\nThen the wind came and took all of it.\n\nNobody had asked what would happen.", told: "asis", asis: "1" }) });
+      const id = (made.headers.get("location") || "").split("/")[2], film = BASE + "/p/" + id + "/film";
+      if (!id) return "no film was made";
+      await go(film);
+      const box = (s) => page.locator(s).first().boundingBox(), size = async () => (await box(".now-frame")).width;
+      const big = await size(), list = await box(".film-main");
+      if (!(big > 800)) return "the player is " + big + " wide";
+      if (!(list.x > (await box(".now-frame")).x + big)) return "the list isn't beside the player";
+      if (!((await box("#film-strip")).y + 66 < 950)) return "the strip is under the bottom of the window";
+      if (!(await page.locator("#talk form.film-say textarea").isVisible())) return "there's nowhere to talk to the film";
+      /* Every way of seeing it is still there, and keeps the player where it was. */
+      for (const lens of ["script", "todo", "rules"]) {
+        await go(film + "?lens=" + lens);
+        if (Math.abs((await size()) - big) > 1) return lens + " changed the player's size";
+        if (!(await page.locator(".film-main").innerText()).length) return lens + " is empty";
+      }
+      await go(film + "?lens=timeline");
+      const lane = await box(".film-tracks"), pic = await box(".now-frame");
+      if (!(lane.width > 1200 && lane.y > pic.y + pic.height)) return "the timeline isn't the width of the page under the player";
+      if (!(await page.locator(".tl-pull button, .tl-zoom button").count())) return "the timeline has nothing to pull or zoom";
+      await go(film);
+      const strip = await box("#film-strip .tl-in");
+      await page.mouse.click(strip.x + strip.width * 0.95, strip.y + 20);
+      const there = await until(async () => (await page.locator(".fs-marks .is-now").getAttribute("data-now-for")) === "s1:2", 4000);
+      if (there !== true) return "a press near the strip's end didn't go to the last shot";
+      await page.locator('.sb a[href*="/film/shot?at=s1%3A1"]').first().click();
+      const open = await until(async () => (await page.locator(".film-room.shot-big > .shot-drawer").count()) === 1 && !(await page.locator(".film-main").isVisible()), 6000);
+      if (open !== true) return "the shot didn't open where the list was";
+      if (Math.abs((await size()) - big) > 90) return "opening a shot moved the player";
+      if (!(await page.locator("#talk form.film-say textarea").isVisible())) return "opening a shot took the conversation away";
+      await page.locator("[data-shot-close]").click();
+      if (!(await page.locator(".film-main").isVisible())) return "closing the shot didn't bring the list back";
+      await page.locator(".film-size").click();
+      const small = await size();
+      if (!(small < 420)) return "Smaller player left it " + small + " wide";
+      await go(film);
+      if (!((await size()) < 420)) return "the small player wasn't kept";
+      await page.locator(".film-size").click();
+      return (await size()) > 800 || "Bigger player didn't make it big";
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await page.context().clearCookies({ name: "film_room" });
+    }
   });
 
   await browser.close();

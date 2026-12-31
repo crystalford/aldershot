@@ -269,7 +269,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
       ${kind ? `<div data-content class="sb-kind" style="margin-top:9px;font-size:${SIZE.meta};font-weight:600;color:${C.ink70}">${kind}</div>` : ""}
       ${missing && !way ? `<div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45}">${NOBODY_LOOKING}</div>` : ""}
       ${idx.map((i) => s.blocks[i].own?.over?.note).filter(Boolean).map((t) => `<div data-content class="sb-note" style="margin-top:8px;padding:7px 10px;border-radius:7px;background:rgba(236,236,241,0.07);font-size:${SIZE.meta};line-height:1.45;color:${C.ink70};overflow-wrap:anywhere">${NOTE_IS} ${esc(t!)}</div>`).join("")}
-      ${cap ? `<div data-content style="margin-top:${kind ? 3 : 9}px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45};text-wrap:pretty">${esc(cap)}</div>` : ""}
+      ${cap ? `<div data-content class="sb-cap" style="margin-top:${kind ? 3 : 9}px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink45};text-wrap:pretty">${esc(cap)}</div>` : ""}
       ${need === "waiting" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${ACCENT.cyan}">${NEEDS_LOOK}</div>` : ""}
       ${coming ? "" : way ? wayLine(way) : need === "coming" ? `<div style="margin-top:6px;font-size:${SIZE.meta};color:${C.ink45}">${COMING}</div>` : ""}
       ${missing ? "" : `<a href="${shotHref}" style="display:inline-block;margin-top:8px;${quietLink}">${titled ? CHANGE_WORDS : CHANGE_PICTURE}</a>`}

@@ -88,7 +88,7 @@ test("the routes: the shot is in its panel when the film page asks for it or the
   assert.ok(index.includes('const panel = c.req.query("panel") === "1" || c.req.header("sec-fetch-dest") === "iframe";'));
   assert.ok(index.includes('{ title: project.title, view: "room", screenLabel: "Shot", email: user.email, bare: panel },'));
   assert.ok(index.includes("        panel, rev: filmRev(now),\n"));
-  assert.ok(index.includes("renderFilm({ rev: filmRev(now), playing: shotsNow(now), projectId: project.id,"));
+  assert.ok(index.includes("renderFilm({ big: playerBig(c.req.header(\"cookie\")), rev: filmRev(now), playing: shotsNow(now), projectId: project.id,"));
   const page = src("ui/pages/film.ts");
   assert.equal(page.split('${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>').length, 3, "on the storyboard and on the Script");
 });
@@ -116,7 +116,7 @@ test("the film page's half: wide enough it opens the shot beside the film, follo
   assert.ok(js.includes('if (pressed && shotPanel.at() && shotPanel.at() !== pressed) shotPanel.open("/p/" + encodeURIComponent(first.root.getAttribute("data-project")) + "/film/shot?at=" + encodeURIComponent(pressed));'));
   assert.ok(js.includes('shotPanel.at = () => (drawer ? shotAt : "");') && js.includes("shotPanel.open = openShot;"));
   /* Room for three columns: the panel has its own, and the player keeps its place. */
-  assert.ok(js.includes('const three = matchMedia("(min-width:1500px)").matches;') && js.includes("(three ? room : first.root).appendChild(drawer);") && js.includes('if (three) room.classList.add("shot-wide");') && js.includes('room.classList.remove("shot-open", "shot-wide");'));
+  assert.ok(js.includes('const three = matchMedia("(min-width:1500px)").matches;') && js.includes("(three ? room : first.root).appendChild(drawer);") && js.includes('if (three) room.classList.add("shot-wide");') && js.includes('room.classList.remove("shot-open", "shot-wide", "shot-big");'));
   assert.ok(js.includes('document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer) closeShot(); });'));
   /* The conversation comes with it (decision 84): moved, never copied, and put back where it was. */
   assert.ok(js.includes('talkWas = document.createComment("talk"); talkCol.replaceWith(talkWas);') && js.includes("if (talkWas && talkCol) { talkWas.replaceWith(talkCol); talkWas = null; }") && js.includes("talkHome();\n    drawer.remove();"));

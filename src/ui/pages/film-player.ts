@@ -51,6 +51,8 @@ import { shotCues } from "../../film-captions.ts";
 import { SMEAR, crossAt } from "../../film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
 import { colourAt } from "../../film-tone.ts";
+import { BIG_FROM } from "../film-room.ts";
+import { OPEN_TIMELINE, RECORD_AGAIN, RECORD_LINE } from "./film-timeline.ts";
 import { atMoment } from "./look.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import type { FinishName } from "../../film-finish.ts";
@@ -78,6 +80,8 @@ function finishLayers(h: HousePlan): string {
  * scene puts two side by side, named for what they show and sharing a
  * `pair`, so they play in step (src/ui/pages/film-scenes.ts).
  */
+/** A line of the narrator's that can be recorded: said, and not lent by a video of theirs. The same as the recorder reads through. */
+const sayable = (s: PlayShot): boolean => s.look !== "credits" && s.sound.mode === "vo" && !s.voice && Boolean((s.sound.text || "").trim());
 export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
@@ -94,7 +98,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
   const button = (cls: string, title: string, label: string, primary = false) =>
     `<button type="button" class="${cls}" title="${esc(title)}" aria-label="${esc(title)}" style="flex:none;width:${primary ? 34 : 30}px;height:${primary ? 34 : 30}px;border-radius:${primary ? 7 : 6}px;border:none;background:${primary ? C.ink : "#17171B"};color:${primary ? C.canvas : C.ink};display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:12px;cursor:pointer">${label}</button>`;
   return `<aside class="film-now"${id ? ` id="${esc(id)}"` : ""}${o.pair ? ` data-pair="${esc(o.pair)}"` : ""} data-project="${esc(projectId)}">
-    <div style="display:flex;gap:8px;align-items:baseline;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6);white-space:nowrap;overflow:hidden">
+    <div class="now-top" style="display:flex;gap:8px;align-items:baseline;font-size:10.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6);white-space:nowrap;overflow:hidden">
       <span style="font-weight:600;font-size:12px;color:${C.ink}">${esc(o.name ?? "Now")}</span>${o.sub ? `<span data-content style="color:rgba(236,236,241,0.6)">${esc(o.sub)}</span>` : ""}
       <span class="now-where" data-content style="color:rgba(236,236,241,0.62);overflow:hidden;text-overflow:ellipsis">${esc(first.sceneTitle)}</span>
       <span class="now-state">paused</span>
@@ -142,18 +146,19 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <button type="button" class="now-bar-close">Close</button>
     </div>
     </div>
-    <div style="margin-top:12px;min-height:64px">
+    <div class="now-saying" style="margin-top:12px;min-height:64px">
       <div class="now-says" data-content style="font-size:${SIZE.meta};font-weight:600;color:rgba(236,236,241,0.7)">${esc(first.sound.says)}</div>
       <div style="margin-top:4px;font-size:${first.sound.mode === "vo" ? "17px" : "13.5px"};line-height:1.4" class="now-words"><span class="now-shown" data-content style="color:rgba(236,236,241,0.7)">${esc(words)}</span><span class="now-rest" style="color:rgba(236,236,241,0.5)"></span></div>
     </div>
-    <div style="margin-top:12px;display:flex;align-items:center;gap:8px">
+    <div class="now-keys" style="margin-top:12px;display:flex;align-items:center;gap:8px">
       ${button("now-prev", "Previous shot", "‹")}${button("now-play", "Play (space)", "▶", true)}${button("now-next", "Next shot", "›")}
       <button type="button" class="now-full" style="flex:none;height:30px;padding:0 11px;border-radius:6px;border:none;background:#17171B;color:${C.ink};font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">Full screen</button>
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
-    <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
+    <div class="now-place" style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
-      <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="margin-left:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
+      <span style="margin-left:auto"></span>${id === "now" ? `<a data-lane href="/p/${esc(projectId)}/film?lens=timeline">${OPEN_TIMELINE}</a><a class="now-rec" href="/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}"${sayable(first) ? "" : " hidden"}>${first.sound.take ? RECORD_AGAIN : RECORD_LINE}</a>` : ""}
+      <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
     </div>
     <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => ({ ...x, ...(x.find ? { find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : {}), ...(x.captions ? { caps: shotCues(x) } : {}) })), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(Object.keys(sounds).length ? { scores: sounds } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>
     ${o.under ?? ""}
@@ -191,7 +196,7 @@ const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
 let montageWas = "";
 const montageCuts = ${montageCuts.toString()};
 const crossAt = ${crossAt.toString()};
-const colourAt = ${colourAt.toString()}, stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
+const sayable = ${sayable.toString()}, colourAt = ${colourAt.toString()}, stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
 const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
 /* The telemetry beeps (src/film-montage.ts): a short tone as each cut of a montage that asks for them lands, while playing. The sound is made only after Play is pressed, as a browser asks. */
 let beepCtx = null, beepWas = "";
@@ -849,6 +854,12 @@ function mount(root, dataEl, drive) {
     if (sh.look !== "credits") document.dispatchEvent(new CustomEvent("film-shot-now", { detail: { at: sh.section + ":" + (sh.shot - 1), root: root } }));
     /* The shot playing is the one "Edit this shot" opens; the credits are not a shot. */
     el.edit.hidden = sh.look === "credits";
+    const rec = q("now-rec");
+    if (rec) {
+      rec.hidden = !sayable(sh);
+      rec.href = "/p/" + encodeURIComponent(root.getAttribute("data-project")) + "/film/booth?line=" + encodeURIComponent(sh.section + ":" + (sh.shot - 1));
+      rec.textContent = sh.sound.take ? "${RECORD_AGAIN}" : "${RECORD_LINE}";
+    }
     el.edit.href = "/p/" + encodeURIComponent(root.getAttribute("data-project")) + "/film/shot?at=" + encodeURIComponent(sh.section + ":" + (sh.shot - 1));
     el.roll.hidden = sh.look !== "credits";
     if (sh.look === "credits") el.roll.innerHTML = (sh.roll || []).map((c) => "<div>" + esc(c) + "</div>").join("");
@@ -1313,7 +1324,7 @@ if (players.length) {
     if (!drawer) return;
     talkHome();
     drawer.remove(); drawer = frame = full = null; shotAt = "";
-    room.classList.remove("shot-open", "shot-wide");
+    room.classList.remove("shot-open", "shot-wide", "shot-big");
     markShot(null);
   };
   const onShotLoad = () => {
@@ -1371,9 +1382,13 @@ if (players.length) {
       frame.addEventListener("load", onShotLoad);
       bar.append(name, full, shut);
       drawer.append(bar, frame);
-      if (talkCol) { talkWas = document.createComment("talk"); talkCol.replaceWith(talkWas); }
       /* Room for three: the panel has a column to itself, the whole height of the window, and the player keeps its place. Less: it goes under the player. Chosen as it opens; a frame moved in the page loads again. */
       const three = matchMedia("(min-width:1500px)").matches;
+      /* Where the player is the big one, the shot takes the list's place and nothing else moves (src/ui/film-room.ts). */
+      const big = room.classList.contains("film-big") && matchMedia("(min-width:${BIG_FROM}px)").matches;
+      if (big) { room.appendChild(drawer); room.classList.add("shot-big"); }
+      else {
+      if (talkCol) { talkWas = document.createComment("talk"); talkCol.replaceWith(talkWas); }
       (three ? room : first.root).appendChild(drawer);
       room.classList.add("shot-open");
       if (three) room.classList.add("shot-wide");
@@ -1393,6 +1408,7 @@ if (players.length) {
         pair.className = "shot-tabs";
         pair.append(...tabs);
         name.replaceWith(pair);
+      }
       }
     }
     shotLoads = 0;

@@ -81,7 +81,8 @@ import { playerScript, renderNow } from "./film-player.ts";
 import { renderRecorder } from "./film-record.ts";
 import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { card, cardsOf, type Findable, unvoiced } from "./film-board.ts";
-import { timeSide, timeTracks } from "./film-timeline.ts";
+import { filmStrip, timeSide, timeTracks } from "./film-timeline.ts";
+import { PLAYER_SMALLER, PLAYER_BIGGER, ROOM_COOKIE } from "../film-room.ts";
 import { edgeScript } from "./film-edges.ts";
 import type { Grip } from "../../film-edge.ts";
 export * from "./film-board.ts";
@@ -293,6 +294,8 @@ export interface FilmPageData {
   gone?: boolean;
   /** Clips the home downloader is getting for the film, and where each is (src/home-arriving.ts). */
   arriving?: Arriving | null;
+  /** The player is the big one (src/ui/film-room.ts), unless they asked for the list wide. */
+  big?: boolean;
   /** Which lens the middle column shows. */
   lens?: Lens;
 }
@@ -319,6 +322,17 @@ const LENS_GLYPH: Partial<Record<Lens, string>> = {
   script: drawn([[0, 0, 13, 1.8, 0.9], [0, 4, 13, 1.8, 0.9], [0, 8, 13, 1.8, 0.9], [0, 12, 8, 1.8, 0.9], [15, 0, 5, 5.8, 1.3], [15, 8, 5, 5.8, 1.3]]),
 };
 const LENS_ORDER: Lens[] = ["film", "script", "timeline", "todo", "argument", "rules"];
+
+/** The press that goes between the two, kept in this browser. */
+const ROOM_SCRIPT = `<script type="module">
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".film-size");
+  if (!b) return;
+  const room = document.querySelector(".film-room"), big = room.classList.toggle("film-big");
+  document.cookie = "${ROOM_COOKIE}=" + (big ? "player" : "list") + "; path=/; max-age=31536000; samesite=lax";
+  scrollTo(0, 0);
+});
+</script>`;
 
 function lensBar(projectId: string, open: Lens, facts: boolean): string {
   const one = (id: Lens) =>
@@ -641,6 +655,7 @@ export function renderFilm(d: FilmPageData): string {
   const moveHref = (k: MoveKind): string => k === "look" ? `/p/${d.projectId}/film/look` : k === "fill" ? `/p/${d.projectId}/film/fill` : k === "footage" ? "/footage" : k === "clip" ? `/p/${d.projectId}/film/shot?at=${encodeURIComponent(noClip?.at ?? "")}` : `/p/${d.projectId}/film/booth?line=${encodeURIComponent(unrecIn ? firstUnrecorded(unrecIn) : "")}`;
   const standsCard = standsOf(stands, film, moveHref, (s) => `/p/${d.projectId}/film?play=${s}#now`);
   /* The Script lens is the storyboard's cards laid out words first (src/ui/pages/film-lenses.ts), with what they are drawn from; reading the script through is a list of its own. */
+  const big = d.big === false ? "" : " film-big";
   const scriptOpen = lens === "script" && !(d.reading && d.reads);
   const firstAt = playing[0] && playing[0].look !== "credits" ? `${playing[0].section}:${playing[0].shot - 1}` : "";
   const scriptWith = { shots: shotAt, music: Boolean(d.music) || wide.score, findable: Object.assign(new Set(sendable.map((r) => `${r.section}:${r.i}`)), { youtube: Boolean(d.youtube) }), ways };
@@ -649,8 +664,9 @@ export function renderFilm(d: FilmPageData): string {
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <h1 data-content style="flex:1 1 200px;min-width:0;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;text-wrap:balance">${esc(d.title)}</h1>
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
+      <button type="button" class="film-size"><span>${PLAYER_BIGGER}</span><span>${PLAYER_SMALLER}</span></button>
     </div>
-    <div style="margin-top:10px;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap">
+    <div class="film-views" style="margin-top:10px;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap">
       <span${minutes === 1 ? " data-content" : ""} style="flex:1 1 auto;font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
       ${lensBar(d.projectId, lens, wide.facts)}
     </div>
@@ -664,10 +680,10 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const now = renderNow(d.projectId, playing, film.totalS, { under: lens === "film" || scriptOpen ? standsCard : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
+  const now = renderNow(d.projectId, playing, film.totalS, { under: lens !== "timeline" ? `${filmStrip(film, playing, firstAt)}${lens === "film" || scriptOpen ? standsCard : ""}` : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
   /* The Timeline lens has a room of its own: the film's name and the ways of seeing it, then the player with the line that is on beside it, then the strip the width of the page (src/ui/pages/film-timeline.ts). */
   if (lens === "timeline") {
-    return `<div class="film-room film-time">
+    return `<div class="film-room film-time${big}">
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
   ${now}
   <div class="film-main">
@@ -676,6 +692,7 @@ export function renderFilm(d: FilmPageData): string {
   <div class="film-tracks">${timeTracks(d.projectId, film, scriptWith, firstAt, d.grips)}</div>
   </div>
   ${edgeScript(d.projectId)}
+  ${ROOM_SCRIPT}
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}
@@ -683,7 +700,7 @@ export function renderFilm(d: FilmPageData): string {
   ${d.watch ? renderWatch(d.projectId) : ""}${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
   }
   if (lens !== "film") {
-    return `<div class="film-room${scriptOpen ? " film-board" : ""}"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
+    return `<div class="film-room${scriptOpen ? " film-board" : ""}${big}"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
   ${now}
   <div class="film-main">
@@ -691,13 +708,14 @@ export function renderFilm(d: FilmPageData): string {
     ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith)}
   </div>
   </div>
+  ${ROOM_SCRIPT}
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}
   ${renderRecorder(d.projectId)}
   ${d.watch ? renderWatch(d.projectId) : ""}${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
   }
-  return `<div class="film-room film-board"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
+  return `<div class="film-room film-board${big}"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
   ${renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false })}
   ${now}
   <div class="film-main">
@@ -750,6 +768,7 @@ export function renderFilm(d: FilmPageData): string {
 
   </div>
   </div>
+  ${ROOM_SCRIPT}
   ${TALK_SCRIPT}
   ${LOOK_SCRIPT}
   ${playerScript()}

@@ -81,6 +81,21 @@ export function timeSide(projectId: string, film: ComputedFilm, music: boolean, 
 /** The ruler's marks: a tick every `tick` seconds and a time every `say`, by how long the film is. */
 export const rulerOf = (total: number): { tick: number; say: number } => (total <= 300 ? { tick: 10, say: 30 } : total <= 1800 ? { tick: 30, say: 120 } : { tick: 60, say: 300 });
 
+/** How many pictures the strip under the player has: the film at even moments, as a strip of film is, each about the shape of the film. */
+export const STRIP_PICTURES = 10;
+export const OPEN_TIMELINE = "Open the timeline";
+/** THE WHOLE FILM UNDER THE PLAYER (decision 207): its pictures, a mark for each shot, and the playhead. Pressed, the film goes there. The Timeline is this with everything that can be pulled. */
+export function filmStrip(film: ComputedFilm, playing: readonly PlayShot[], first: string): string {
+  const total = Math.max(film.totalS, 1), shots = playing.filter((s) => s.section);
+  if (!shots.length) return "";
+  const at = (t: number): PlayShot => shots.filter((s) => s.startS <= t).at(-1) ?? shots[0];
+  const pics = Array.from({ length: STRIP_PICTURES }, (_, k) => `<span class="fs-pic" data-content>${shotThumb(at(((k + 0.5) / STRIP_PICTURES) * total))}</span>`).join("");
+  const marks = shotsOf(film).map(({ b, at: key }) => `<i data-now-for="${esc(key)}"${unvoiced(b) ? ' data-kind="line"' : ""}${key === first ? ' class="is-now"' : ""} style="left:${part(b.startS, total)};width:${part(onScreenS(b), total)}"></i>`).join("");
+  return `<div class="film-strip" id="film-strip">
+    <div class="tl-in" data-seek-total="${total}" title="Press to go there"><div class="fs-pics">${pics}</div><div class="fs-marks">${marks}</div><span class="tl-head" aria-hidden="true"></span></div>
+  </div>`;
+}
+
 /** Several clips one after another under a line: each its own stretch of the tile, with its own picture. */
 function cutsOf(p: PlayShot | undefined): string {
   if (!p?.montage || p.montage.together || p.scene || p.montage.cuts.length < 2) return "";
