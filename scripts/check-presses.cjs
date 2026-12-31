@@ -1171,6 +1171,37 @@ async function main() {
         if (await bar.count()) return "put back, and it still asks";
         const now = (await old("tools/call", { name: "film_style", arguments: { film_id: mid } })).result.content[0].text;
         if (!/^- captions: on/m.test(now) || !/finish: house/.test(now) || !/generated_look: photo/.test(now)) return "putting the second set back didn't leave the first: " + now.slice(0, 400);
+        /* YOUR TURN (src/turn.ts, decision 214), on a phone: Claude asks, a choice is pressed and is on the film, undone, decided for him; then the lines, and back here from the recorder. */
+        await page.setViewportSize({ width: 390, height: 844 });
+        const quiz = { question: "How should the wind come in?", why: "The line is short, and the clip under it is long.", shots: [1], options: [{ label: "All at once", recommended: true, says: "The line says so.", changes: [{ shot: 2, starts: "Then the big wind", text: "Then the wind came, all at once." }] }, { label: "Leave it as it is", leave: true }] };
+        if (!(await tool("ask_person", quiz))) return "the question wasn't asked";
+        await go(BASE + "/p/" + mid + "/turn");
+        const seen = await page.locator(".yt").innerText();
+        if (!/How should the wind come in\?/.test(seen) || !/Decide for me/.test(seen) || !/Recommended/.test(seen)) return "the question isn't on Your turn: " + seen;
+        if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-decide.png" });
+        const words = async () => (await old("tools/call", { name: "get_film", arguments: { film_id: mid } })).result.content[0].text;
+        await Promise.all([page.waitForNavigation(), page.locator(".yt-opt").first().click()]);
+        if (!/All at once.: done/.test(await page.locator(".yt-said").innerText()) || !/all at once\./.test(await words())) return "the choice isn't on the film: " + (await page.locator(".yt").innerText());
+        await Promise.all([page.waitForNavigation(), page.locator(".yt-said button").click()]);
+        if (/all at once\./.test(await words()) || !/How should the wind/.test(await page.locator(".yt").innerText())) return "Undo didn't put the film and the question back";
+        await Promise.all([page.waitForNavigation(), page.locator(".yt-main", { hasText: "Decide for me" }).click()]);
+        if (!/all at once\./.test(await words())) return "Decide for me didn't pick the recommended one";
+        await go(BASE + "/p/" + mid + "/turn?on=record");
+        if (!/2 lines to record[\s\S]*The grass held the soil[\s\S]*Next: /.test(await page.locator(".yt").innerText())) return "the lines to read aren't on Your turn: " + (await page.locator(".yt").innerText());
+        if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-record.png" });
+        await page.locator(".yt-rec").click();
+        await page.waitForSelector("#rec-room:not([hidden])", { timeout: 8000 });
+        if (process.env.SET_SHOT) { await page.waitForTimeout(900); await page.screenshot({ path: process.env.SET_SHOT + "-recorder.png" }); }
+        await Promise.all([page.waitForURL(/\/turn$/, { timeout: 8000 }), page.locator("#rec-room .rr-close").click()]);
+        await tool("change_film_style", { switches: { score: false } });
+        await go(BASE + "/p/" + mid + "/turn");
+        if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-watch.png" });
+        await page.locator(".yt-main", { hasText: "See what changed" }).click();
+        await page.waitForSelector("#film-watch[open]", { timeout: 8000 });
+        if (process.env.SET_SHOT) { await page.waitForTimeout(3500); await page.screenshot({ path: process.env.SET_SHOT + "-watching.png" }); }
+        await Promise.all([page.waitForURL(/\/turn$/, { timeout: 8000 }), page.locator("#film-watch .fw-keep").click()]);
+        if (/Claude changed/.test(await page.locator(".yt").innerText())) return "kept, and Your turn still asks";
+        await page.setViewportSize({ width: 1280, height: 1000 });
       } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); }
       await go(BASE + "/");
       if (!/Presses, from a chat/.test(await page.locator("body").innerText())) return "Projects doesn't show the film";

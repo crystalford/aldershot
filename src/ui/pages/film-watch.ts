@@ -385,7 +385,8 @@ if (root) {
     const b = e.target.closest ? e.target.closest("[data-see-set]") : null;
     if (b) { e.preventDefault(); seeSet(""); }
   });
-  const shut = () => { if (answering) left = answering; answering = ""; run++; q(".fw-face").replaceChildren(); last = read() || last; base = now = null; steps = []; };
+  let toTurn = false;
+  const shut = () => { if (toTurn) { location.href = "/p/" + encodeURIComponent(id) + "/turn"; return; } if (answering) left = answering; answering = ""; run++; q(".fw-face").replaceChildren(); last = read() || last; base = now = null; steps = []; };
   root.addEventListener("close", shut);
   /* The player answers to keys anywhere on the page; not to the ones pressed in here. */
   root.addEventListener("keydown", (e) => e.stopPropagation());
@@ -459,6 +460,13 @@ if (root) {
     }
     /* Sent here to see what a page of its own has just done to the film (src/ui/pages/film-rhythm.ts). */
     const here = new URL(location.href);
+    /* Sent here from Your turn to see what Claude changed, and back there after. */
+    if (here.searchParams.get("set") === "see") {
+      toTurn = here.searchParams.has("turn");
+      here.searchParams.delete("set"); here.searchParams.delete("turn");
+      history.replaceState(null, "", here.pathname + here.search + here.hash);
+      seeSet("");
+    }
     if (here.searchParams.has("watch")) {
       here.searchParams.delete("watch");
       history.replaceState(null, "", here.pathname + here.search + here.hash);

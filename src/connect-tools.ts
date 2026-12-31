@@ -71,6 +71,8 @@ import { ROOMS } from "./film-pace.ts";
 import { LOOKS } from "./picture-look.ts";
 import { WIDE_RULES, WIDE_TEXT } from "./film-wide.ts";
 import { inSet, setNow } from "./film-set.ts";
+import { answersFor, answersTold, askTurn, leftIn, settledKeys } from "./turn-store.ts";
+import { OPTIONS_MOST, readOptions, type TurnOption } from "./turn.ts";
 import { looseIn } from "./pile.ts";
 import { makePile } from "./pile-store.ts";
 import { fmt } from "./rules.ts";
@@ -94,6 +96,7 @@ export const INSTRUCTIONS = [
   "You can see a film: look_at_film shows twelve shots at a time by number, check_film shows the same shots as they will come out and what is wrong with them, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
   "film_style says how the whole film is cut and looks: captions, credits, the music made for it, how much room is left after a line, the finish over it, how generated pictures look. change_film_style changes any of those. When somebody asks for a feeling (tighter, warmer, calmer), read it and choose the settings yourself: say what you will change in plain words, never the names of the switches.",
+  "Some decisions are the person's: which clip is better, how it should end, what to leave out. In a chat, ask them there. When they would rather answer later or on their phone, or you are working while they are away, use ask_person. get_film says when they have answered; read_answers has what they said.",
   "Everything you change on a film is one set on the film's page until the person keeps it or puts it all back, so make the changes that belong together and then tell them, in plain words, what is different and that it is there to look at.",
   "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
   "These tools can't delete, export, record, or run anything that costs money. For those, give the person the film's link.",
@@ -133,6 +136,17 @@ export const TOOLS: readonly ToolDef[] = [
     running_count: str("What a number in the corner counts, in a few words. Empty takes it off."),
     scene_words: str("How parts told as one scene should look and move, in the person's own words. Empty clears it."),
   }, ["film_id"], true),
+  def("ask_person", "Ask the person to decide", "Puts a question on their Your turn page, for a decision that is theirs: which of two clips, how to end, whether something stays. They answer from their computer or phone when they like. Give two or three real choices with one recommended. Decide for me, and saying something else, are there already. Where a choice is a change to the film, give the change with it: pressing the choice then makes it at once, without you. Ask one thing at a time, in words anybody would use, and never about something you can see the answer to.", {
+    film_id: FILM_ID,
+    question: str("The question, as one sentence. 160 letters at most."),
+    why: str("What they need to know to answer it, in a sentence. Optional."),
+    shots: { type: "array", maxItems: 2, items: SHOT, description: "The shots to show beside it. Optional." },
+    options: { type: "array", minItems: 2, maxItems: OPTIONS_MOST, items: { type: "object", additionalProperties: false, required: ["label"], properties: {
+      label: str("The choice, in a few words."), says: str("What it would mean, in a few more. Optional."), recommended: { type: "boolean", description: "True on the one you would pick." }, leave: { type: "boolean", description: "True when it means nothing changes." },
+      changes: { type: "array", maxItems: 6, description: "What it does to the film, as in change_shot. Leave it out for a choice you will act on yourself.", items: { type: "object", additionalProperties: false, required: ["shot", "starts", "text"], properties: { shot: SHOT, starts: str("The first few words of the shot as it is now."), text: str("The shot's whole part of the script as it should be.") } } },
+    } } },
+  }, ["film_id", "question", "options"], true),
+  def("read_answers", "Read what they decided", "What the person answered on their Your turn page that you haven't dealt with: what was asked, what they chose or said, and whether it is on the film already. Do what isn't, then call this with those ids in done.", { film_id: FILM_ID, done: { type: "array", maxItems: 40, items: { type: "string" }, description: "The ids of answers you have dealt with. Optional." } }, ["film_id"], true),
   def("manual", "Read what Aldershot can do", "The manual: everything Aldershot can do, what each thing is for, and what to write in a script to get it. With no topic it lists the names. Read it before saying something can't be done, and before suggesting how a film could be cut.", { topic: str("A thing's name or a part of one, like face lock, music or clips. “all” for the whole manual.") }, [], false),
   def("script_format", "How to write a script", "How a script says what is seen under each line. Read this before writing a script for start_film, add_to_film or change_script.", {}, [], false),
   def("start_film", "Start a film", "Makes a new film from a script and returns its link. The words are laid out as shots exactly as written; nothing is rewritten.", { title: str("What the film is called."), script: SCRIPT, claim: str("What the film argues, in one sentence. Optional.") }, ["title", "script"], true),
@@ -158,6 +172,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("add_notes", "Leave notes", "Leaves notes, research or links in Aldershot as a pile, for a film or for a new one. The person can have a pile sorted into a script there; that is their press, since it costs them money.", { text: str("The notes, as plain text. Links can be anywhere in it."), title: str("A short name for the pile. Optional."), film_id: str("The film these are for. Optional.") }, ["text"], true),
 ];
 
+const answeredSays = (n: number): string => (n ? `They have answered ${count(n, "question")} you haven't read: call read_answers.` : "");
 /** The tools that change a film that is there already. */
 export const CHANGES: ReadonlySet<string> = new Set(["change_shot", "change_film_style", "add_to_film", "change_script", "put_script_back", "go_back_to"]);
 const waitingSays = (s: { n: number } | null): string => (s ? `${count(s.n, "thing")} changed from a chat ${s.n === 1 ? "is" : "are"} waiting on the film's page for them to keep or put back.` : "");
@@ -271,8 +286,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     async get_film(a) {
       const f = await film(a);
       if (!f) return no(NO_FILM);
-      const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now), now.abouts), text = filmScript(now);
-      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), waitingSays(await setNow(db, f.project.id, now)), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
+      const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now), now.abouts, leftIn(now, (await settledKeys(db, f.project.id)).left)), text = filmScript(now);
+      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), waitingSays(await setNow(db, f.project.id, now)), answeredSays((await answersFor(db, f.project.id)).length), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
     },
     async look_at_film(a) {
       const f = await film(a);
@@ -449,6 +464,37 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!done) return no(NO_FILM);
       await wrote(db, userId, grant, "change_shot", `Changed shot ${x.n} of “${f.project.title}”`, f.project.id);
       return say([`Shot ${x.n} of “${f.project.title}” is changed. It was:\n${part.was}`, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
+    },
+    async ask_person(a) {
+      const f = await film(a), ask = given(a, "question", 400).trim(), read = readOptions(a.options);
+      if (!f) return no(NO_FILM);
+      if (!ask || ask.length > 160) return no("The question is one sentence, 160 letters at most.");
+      if ("problem" in read) return no(read.problem);
+      const now = await filmNow(db, f.project.id, f.plan), shots = numbered(now), flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      const options: TurnOption[] = [];
+      for (const o of read) {
+        const changes = [];
+        for (const c of o.changes) {
+          const x = shots.find((s) => s.n === c.shot), part = x ? withPart(now, x, null)?.was : null, to = await unshelved(c.text.trim());
+          if (!x || !part) return no(`There is no shot ${c.shot}. look_at_film has every shot by its number.`);
+          if (!flat(c.starts) || !flat(part).includes(flat(c.starts))) return no(`Shot ${c.shot} isn't the one that starts like that. It is now:\n${part}`);
+          if (typeof to !== "string") return to;
+          if (looseIn(to)) return no(`“${o.label}” has something in it that would be read out as words: put a link in a cue on its own line, as in change_shot.`);
+          changes.push({ find: part, text: to });
+        }
+        options.push({ label: o.label, ...(o.says ? { says: o.says } : {}), ...(o.best ? { best: true as const } : {}), ...(changes.length ? { changes } : o.leave ? { leave: true as const } : { tell: true as const }) });
+      }
+      const spots = (Array.isArray(a.shots) ? a.shots : []).slice(0, 2).flatMap((n) => { const x = shots.find((s) => s.n === Number(n)); return x ? [withPart(now, x, null)!.was] : []; });
+      const got = await askTurn(db, f.project, { ask, why: given(a, "why", 300).trim(), spots, options }, now);
+      if ("problem" in got) return no(`${got.problem} Nothing was asked.`);
+      await wrote(db, userId, grant, "ask_person", `Asked about “${f.project.title}”: ${ask}`, f.project.id);
+      return say(`Asked. It is on their Your turn page: ${origin}/p/${f.project.id}/turn\nread_answers has what they say.`);
+    },
+    async read_answers(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      const done = Array.isArray(a.done) ? a.done.filter((x): x is string => typeof x === "string").slice(0, 40) : [], n = done.length ? await answersTold(db, f.project.id, done) : 0, left = await answersFor(db, f.project.id);
+      return say([n ? `${count(n, "answer")} marked as dealt with.` : "", left.length ? left.map((x) => `- ${x.id}: “${x.ask}” They ${x.how === "said" ? `said: “${x.answer}”` : `chose “${x.answer}”`}. ${x.done ? "It is done." : "It isn't on the film yet."}${x.about.length && !x.done ? `\n  About:\n${x.about.map((t) => `  ${t.replace(/\n/g, "\n  ")}`).join("\n")}` : ""}`).join("\n") : "There are no answers waiting for you."].filter(Boolean).join("\n"));
     },
     async film_style(a) {
       const f = await film(a);

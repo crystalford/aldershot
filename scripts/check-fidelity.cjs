@@ -589,7 +589,7 @@ function checkWiring() {
   /* ln-page, ln-t and ln-s are the front page's type (decision 60): a link or a button there takes its size from one of them and sets none of its own. */
   /* mat-offer, mat-put and mat-line are a row, a form and a line of Material (src/ui/pages/material.ts): each works as the plain form or link it is, and its press is caught by data-swap. */
   /* lib-form and lib-offer are plain forms of Footage's, and a lib-o is pressed by its data-f (src/ui/pages/footage-library.ts). */
-  const PRESENTATIONAL = new Set([/* the film's page: presses that are links, and what the page's script finds by attribute */ 'fb-press', 'fb-quiet', 'fb-solid', 'fwh-block', 'fp-record', 'fp-export', 'fp-back', /* the Mail page's links and its box for telling Claude what to say: plain links and a form */ 'ml-row', 'ml-back', 'ml-steer', 'lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
+  const PRESENTATIONAL = new Set([/* the film's page: presses that are links, and what the page's script finds by attribute */ 'fb-press', 'fb-quiet', 'fb-solid', 'fwh-block', 'fp-record', 'fp-turn', 'yt-said', 'yt-opt', 'yt-main', 'yt-quiet', 'yt-pic', 'yt-rec', 'fp-export', 'fp-back', /* the Mail page's links and its box for telling Claude what to say: plain links and a form */ 'ml-row', 'ml-back', 'ml-steer', 'lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
   const orphanClasses = [...rendered]
     .filter((c) => !PRESENTATIONAL.has(c))
     .filter((c) => !new RegExp(`["'.]${c.replace(/[-]/g, '\\-')}\\b`).test(client));
@@ -4028,6 +4028,8 @@ const SIGNED_OFF = new Map([
     "Shown here only as its last four characters once saved.",
     "The canvas's Connected row for your own key (design/canvas/Settings.dc.html, SERVICES \"byok\"), built (src/own-key.ts). The canvas holds it inside its own script, which this check does not read.",
   ],
+  /* YOUR TURN (31 Dec 2026, decision 214): a page no canvas draws, from the owner's words and the drawing he was shown: "Cool, looks good." */
+  ...["Your turn", "Decide for me", "Or say what you want", "Send it", "Start recording", "Nothing needs you right now", "Watch it", "See everything left as a list", "The video has changed since, so that can't be undone by itself.", "The video changed while you were looking. Here is what's different now.", "Look at them", "Say yes or no to each.", "See what changed", "Keep it", "Put it all back"].map((t) => [t, "Decision 214: Your turn, which the owner asked for and was shown."]),
   /* ONE PAGE, AND ONE PRESS TO RECORD (31 Dec 2026, decision 213). The owner: "calling it a film i think is problematic too", "it also needs to be easier to just record all my voiceover stuff". */
   ...["Back to the video", "See it all at once", "Read straight through"].map((t) => [t, "Decision 213: the owner's words over the prototype's, on a page he said was confusing."]),
   /* PHOTOREAL, a sixth look (31 Dec 2026, decision 210). The canvas says "never photoreal"; the owner: "this is wrong… someone should be able to do photoreal stuff". */

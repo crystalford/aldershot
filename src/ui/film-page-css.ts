@@ -24,6 +24,8 @@ ${P}{margin-top:-22px}
 .fp-top nav a[aria-current]{background:rgba(236,236,241,0.12);font-weight:600}
 .fp-top nav .fp-export{margin-left:8px;padding:11px 19px;background:${C.ink};color:${C.canvas};font-weight:600}
 .fp-top nav .fp-export:hover{background:#fff}
+.fp-top nav .fp-turn{margin-left:8px;background:rgba(236,236,241,0.1);font-weight:600}
+.fp-top nav .fp-turn b{display:inline-block;min-width:20px;margin-left:6px;padding:1px 6px;box-sizing:border-box;border-radius:10px;background:${C.ink};color:${C.canvas};font-size:13px;font-weight:600;text-align:center}
 .fp-top nav .fp-record{display:inline-flex;align-items:center;gap:9px;margin-left:8px;padding:11px 17px;background:${C.ink};color:${C.canvas};font-weight:600}
 .fp-top nav .fp-record:hover{background:#fff}
 .fp-top nav .fp-second{background:rgba(236,236,241,0.1);color:${C.ink}}
@@ -189,7 +191,8 @@ ${P}{margin-top:-22px}
   ${P}.film-time{grid-template-areas:"top" "main" "now" "tracks" "talk"}
   ${P} .film-now{max-width:none}
   .fp-top{flex-wrap:wrap}
-  .fp-top nav .fp-record{order:-2;margin:0 0 0 10px}
+  .fp-top nav .fp-record{order:-3;margin:0 0 0 10px}
+  .fp-top nav .fp-turn{order:-2}
   .fp-top nav .fp-export{order:-1;margin:0 6px 0 10px}
   .fp-top nav{flex:1 0 100%;margin:0 -10px;overflow-x:auto;scrollbar-width:none}
   .fp .now-saying,.fp .now-pos,.fp .now-rec,.fp .now-edit,.fp .now-top,.fp .film-talk-hello{display:none!important}

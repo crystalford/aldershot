@@ -698,6 +698,27 @@ CREATE TABLE IF NOT EXISTS film_sets (
 
 CREATE INDEX IF NOT EXISTS film_sets_open ON film_sets(project_id, settled_at);
 
+CREATE TABLE IF NOT EXISTS film_questions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    by_ TEXT NOT NULL,
+    key TEXT,
+    ask TEXT NOT NULL,
+    why TEXT NOT NULL,
+    spots TEXT NOT NULL,
+    options TEXT NOT NULL,
+    pick INTEGER,
+    words TEXT,
+    answered_at INTEGER,
+    script_id TEXT,
+    done_at INTEGER,
+    told_at INTEGER,
+    off_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS film_questions_by_film ON film_questions(project_id, answered_at);
+
 CREATE TABLE IF NOT EXISTS site_errors (
     fingerprint TEXT PRIMARY KEY,
     where_ TEXT NOT NULL,

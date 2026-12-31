@@ -64,7 +64,7 @@ test("nothing drawn for this page is under 13px, and the one page has a way to e
   const small = [...FILM_PAGE_CSS.replace(/\[style\*="[^"]*"\]/g, "").matchAll(/font-size:([\d.]+)px/g)].map((m) => Number(m[1])).filter((n) => n < 13);
   assert.deepEqual(small, []);
   const html = page();
-  for (const to of ["lens=fix", "lens=library", "lens=rules", "lens=whole", "lens=timeline", "/film/export", "/film/script", "/film/fill"]) assert.ok(html.includes(to), to);
+  for (const to of ["/p/p1/turn", "lens=library", "lens=rules", "lens=whole", "lens=timeline", "/film/export", "/film/script", "/film/fill"]) assert.ok(html.includes(to), to);
   for (const p of [html, page({ page: false }), page({ view: "fix" })]) assert.doesNotMatch(p, /new page|page before|data-film-page/i);
   assert.doesNotMatch(html + page({ view: "fix" }), /lens=todo|sitting/i, "what is left to do is in one place");
   const n = Number(/Record (\d+) lines/.exec(html)![1]);

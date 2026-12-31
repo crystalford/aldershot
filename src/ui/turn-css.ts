@@ -1,0 +1,51 @@
+/** How Your turn is laid out (src/ui/pages/turn.ts): one thing in the middle of the screen, with what to press where a thumb is on a phone. */
+import { C, HUE } from "./tokens.ts";
+
+export const TURN_CSS = `
+.yt{max-width:560px;margin:0 auto;font-size:16px;line-height:1.5;color:${C.ink}}
+.yt-top{display:flex;align-items:center;gap:12px;min-height:44px}
+.yt-top a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${C.ink70};text-decoration:none;font-size:15px}
+.yt-top a:hover{color:${C.ink}}
+.yt-kinds{display:flex;gap:6px;margin:10px 0 26px}
+.yt-kinds a{flex:1 1 0;padding:11px 8px;border-radius:10px;background:${C.surface};color:${C.ink70};text-align:center;text-decoration:none;font-weight:500;white-space:nowrap}
+.yt-kinds a[aria-current]{background:${C.active};color:${C.ink};font-weight:600}
+.yt-n{margin:0 0 4px;font-size:14px;color:${C.ink45}}
+.yt h1{margin:0;font-size:25px;line-height:1.28;font-weight:600;letter-spacing:-0.018em;text-wrap:balance;overflow-wrap:anywhere}
+.yt-why{margin:10px 0 0;color:${C.ink70};overflow-wrap:anywhere}
+.yt-pics{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin:18px 0 0}
+.yt-pics figure{margin:0;min-width:0}
+.yt-pic{position:relative;display:block;width:100%;aspect-ratio:16/9;padding:0;border:none;border-radius:12px;overflow:hidden;background:${C.raised};color:${C.ink}}
+.yt-pic video,.yt-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+button.yt-pic{cursor:pointer}
+button.yt-pic::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(236,236,241,0.9) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 46'%3E%3Cpath d='M18 14l15 9-15 9z' fill='%23101013'/%3E%3C/svg%3E") center/100%}
+button.yt-pic[data-on]::after{opacity:0}
+.yt-pics figcaption{margin-top:6px;font-size:14px;color:${C.ink45};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yt-do{display:flex;flex-direction:column;gap:9px;margin:22px 0 0}
+.yt-do form{display:contents}
+.yt-opt,.yt-main,.yt-quiet{display:block;box-sizing:border-box;width:100%;min-height:52px;padding:14px 16px;border:none;border-radius:12px;font:inherit;font-weight:500;text-align:left;text-decoration:none;cursor:pointer;background:${C.raised};color:${C.ink};overflow-wrap:anywhere}
+.yt-opt:hover{background:${C.active}}
+.yt-opt small{display:block;margin-top:2px;font-size:14px;font-weight:400;color:${C.ink45}}
+.yt-opt[data-best]{box-shadow:inset 0 0 0 1.5px rgba(236,236,241,0.55)}
+.yt-main{background:${C.ink};color:${C.canvas};text-align:center;font-weight:600}
+.yt-main:hover{background:#fff}
+.yt-quiet{text-align:center;color:${C.ink70}}
+.yt-say{margin-top:4px}
+.yt-say summary{padding:12px;text-align:center;color:${C.ink70};cursor:pointer;list-style:none}
+.yt-say summary::-webkit-details-marker{display:none}
+.yt-say textarea{display:block;box-sizing:border-box;width:100%;min-height:92px;margin:4px 0 9px;padding:13px 14px;border:none;border-radius:12px;background:${C.raised};color:${C.ink};font:inherit;resize:vertical}
+.yt-said{display:flex;gap:12px;align-items:center;margin:0 0 22px;padding:12px 14px;border-radius:12px;background:${C.surface};font-size:15px;color:${C.ink70}}
+.yt-said span{flex:1;min-width:0;overflow-wrap:anywhere}
+.yt-said button{flex:none;min-height:36px;padding:0 13px;border:none;border-radius:8px;background:${C.active};color:${C.ink};font:inherit;font-weight:600;cursor:pointer}
+.yt-list{margin:16px 0 0;padding:0;list-style:none;color:${C.ink70}}
+.yt-list li{margin-top:7px;overflow-wrap:anywhere}
+.yt-line{margin:44px 0 0;font-size:25px;line-height:1.35;font-weight:500;letter-spacing:-0.012em;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+.yt-next{margin:14px 0 0;text-align:center;color:${C.ink45};overflow-wrap:anywhere}
+.yt-rec{display:block;width:max-content;margin:44px auto 0;text-align:center;color:${C.ink70};text-decoration:none}
+.yt-rec i{display:block;width:84px;height:84px;margin:0 auto 16px;border-radius:50%;background:${HUE.red};box-shadow:0 0 0 5px ${C.canvas},0 0 0 7px ${C.ink}}
+.yt-rec:hover{color:${C.ink}}
+.yt-foot{margin:44px 0 24px;padding-top:18px;border-top:1px solid ${C.hairline};font-size:14.5px;color:${C.ink45}}
+.yt-foot p{margin:0 0 8px}
+.yt-foot a{color:${C.ink70}}
+.yt :focus-visible{outline:2px solid ${C.ink};outline-offset:3px}
+@media (max-width:640px){.yt{display:flex;flex-direction:column;min-height:calc(100dvh - 90px)}.yt-kinds{margin-bottom:20px}.yt-do{margin-top:auto;padding-top:22px}.yt-rec{margin-top:auto;padding-top:40px}.yt-foot{margin:28px 0 8px}}
+`;

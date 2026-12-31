@@ -800,6 +800,26 @@ const STATEMENTS: string[] = [
      how TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS film_sets_open ON film_sets(project_id, settled_at)`,
+  /* What there is for the person to decide about a film, and what they answered (src/turn.ts, src/turn-store.ts): asked by a connected chat, or answered from what the checks found. */
+  `CREATE TABLE IF NOT EXISTS film_questions (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     by_ TEXT NOT NULL,
+     key TEXT,
+     ask TEXT NOT NULL,
+     why TEXT NOT NULL,
+     spots TEXT NOT NULL,
+     options TEXT NOT NULL,
+     pick INTEGER,
+     words TEXT,
+     answered_at INTEGER,
+     script_id TEXT,
+     done_at INTEGER,
+     told_at INTEGER,
+     off_at INTEGER,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_questions_by_film ON film_questions(project_id, answered_at)`,
   /* What went wrong, grouped and counted: the site's own error log (src/site-errors.ts). */
   `CREATE TABLE IF NOT EXISTS site_errors (
      fingerprint TEXT PRIMARY KEY,
