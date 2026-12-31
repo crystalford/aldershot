@@ -37,6 +37,7 @@
  * with what changed (`wideAsk`, `wideSays`).
  */
 
+import { isLook, LOOK_DEFAULT, type Look } from "./picture-look.ts";
 import { countLabel } from "./film-count.ts";
 import { FINISH_DEFAULT, isFinish, setFinish, type FilmAsks, type FinishName } from "./film-finish.ts";
 import { isRoom, type Room } from "./film-pace.ts";
@@ -44,7 +45,7 @@ import { ulid } from "./id.ts";
 
 export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "photos", "facts", "credits", "dates", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
-export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName; /** How much room it leaves after what is said (src/film-pace.ts). Absent is the usual. */ room?: Room; /** What the running count counts (src/film-count.ts). Absent is no count. */ count?: string };
+export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName; /** How much room it leaves after what is said (src/film-pace.ts). Absent is the usual. */ room?: Room; /** What the running count counts (src/film-count.ts). Absent is no count. */ count?: string; /** How generated pictures look (src/picture-look.ts). Absent is drawn. */ look?: Look; /** How its scenes should look and move, in the person's words (src/film-style.ts). Absent is nothing said. */ words?: string };
 
 /** The canvas's defaults (`rule(id)`). */
 export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dates: false, dissolve: true, captions: false, strict: false, read: false, loop: false };
@@ -284,8 +285,8 @@ export async function getWide(db: D1Database, projectId: string): Promise<Wide> 
     .prepare("SELECT rule, on_, value FROM film_wide_rules WHERE project_id = ? ORDER BY created_at, rowid")
     .bind(projectId)
     .all<{ rule: string; on_: number; value: string | null }>();
-  const finish = (results ?? []).filter((r) => r.rule === "finish" && isFinish(r.value)).at(-1)?.value as FinishName | undefined, room = (results ?? []).filter((r) => r.rule === "room" && isRoom(r.value)).at(-1)?.value as Room | undefined, count = (results ?? []).filter((r) => r.rule === "count").at(-1)?.value;
-  return { ...wideFrom((results ?? []).map((r) => ({ rule: r.rule, on: r.on_ === 1 }))), ...(finish && finish !== FINISH_DEFAULT ? { finish } : {}), ...(room && room !== "usual" ? { room } : {}), ...(count ? { count } : {}) };
+  const finish = (results ?? []).filter((r) => r.rule === "finish" && isFinish(r.value)).at(-1)?.value as FinishName | undefined, room = (results ?? []).filter((r) => r.rule === "room" && isRoom(r.value)).at(-1)?.value as Room | undefined, count = (results ?? []).filter((r) => r.rule === "count").at(-1)?.value, look = (results ?? []).filter((r) => r.rule === "look" && isLook(r.value)).at(-1)?.value as Look | undefined, words = (results ?? []).filter((r) => r.rule === "style").at(-1)?.value;
+  return { ...wideFrom((results ?? []).map((r) => ({ rule: r.rule, on: r.on_ === 1 }))), ...(finish && finish !== FINISH_DEFAULT ? { finish } : {}), ...(room && room !== "usual" ? { room } : {}), ...(count ? { count } : {}), ...(look && look !== LOOK_DEFAULT ? { look } : {}), ...(words ? { words } : {}) };
 }
 
 /**

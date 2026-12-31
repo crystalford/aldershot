@@ -70,6 +70,7 @@ import { FINISHES } from "./film-finish.ts";
 import { ROOMS } from "./film-pace.ts";
 import { LOOKS } from "./picture-look.ts";
 import { WIDE_RULES, WIDE_TEXT } from "./film-wide.ts";
+import { inSet, setNow } from "./film-set.ts";
 import { looseIn } from "./pile.ts";
 import { makePile } from "./pile-store.ts";
 import { fmt } from "./rules.ts";
@@ -93,6 +94,7 @@ export const INSTRUCTIONS = [
   "You can see a film: look_at_film shows twelve shots at a time by number, check_film shows the same shots as they will come out and what is wrong with them, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
   "film_style says how the whole film is cut and looks: captions, credits, the music made for it, how much room is left after a line, the finish over it, how generated pictures look. change_film_style changes any of those. When somebody asks for a feeling (tighter, warmer, calmer), read it and choose the settings yourself: say what you will change in plain words, never the names of the switches.",
+  "Everything you change on a film is one set on the film's page until the person keeps it or puts it all back, so make the changes that belong together and then tell them, in plain words, what is different and that it is there to look at.",
   "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
   "These tools can't delete, export, record, or run anything that costs money. For those, give the person the film's link.",
 ].join("\n");
@@ -155,6 +157,10 @@ export const TOOLS: readonly ToolDef[] = [
   }, ["film_id", "pieces"], true),
   def("add_notes", "Leave notes", "Leaves notes, research or links in Aldershot as a pile, for a film or for a new one. The person can have a pile sorted into a script there; that is their press, since it costs them money.", { text: str("The notes, as plain text. Links can be anywhere in it."), title: str("A short name for the pile. Optional."), film_id: str("The film these are for. Optional.") }, ["text"], true),
 ];
+
+/** The tools that change a film that is there already. */
+export const CHANGES: ReadonlySet<string> = new Set(["change_shot", "change_film_style", "add_to_film", "change_script", "put_script_back", "go_back_to"]);
+const waitingSays = (s: { n: number } | null): string => (s ? `${count(s.n, "thing")} changed from a chat ${s.n === 1 ? "is" : "are"} waiting on the film's page for them to keep or put back.` : "");
 
 const say = (text: string): ToolResult => ({ content: [{ type: "text", text }] });
 const no = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
@@ -266,7 +272,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const f = await film(a);
       if (!f) return no(NO_FILM);
       const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now), now.abouts), text = filmScript(now);
-      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
+      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), waitingSays(await setNow(db, f.project.id, now)), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
     },
     async look_at_film(a) {
       const f = await film(a);
@@ -627,7 +633,9 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     tools: TOOLS,
     async call(name, args) {
       try {
-        return await tools[name](args);
+        /* What a chat changes on a film is one set for the person to keep or put back, however many calls it takes (src/film-set.ts). */
+        const f = CHANGES.has(name) ? await film(args) : null;
+        return f ? await inSet(db, f.project.id, () => tools[name](args)) : await tools[name](args);
       } catch (e) {
         /* A script that can't be laid out says why in a sentence, and that sentence is for whoever wrote it. Anything else is ours. */
         if (e instanceof ScriptError) return no(e.message);

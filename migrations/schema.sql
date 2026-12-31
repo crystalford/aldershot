@@ -687,6 +687,17 @@ CREATE TABLE IF NOT EXISTS film_visits (
     seen_at INTEGER NOT NULL
   );
 
+CREATE TABLE IF NOT EXISTS film_sets (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    film TEXT NOT NULL,
+    opened_at INTEGER NOT NULL,
+    settled_at INTEGER,
+    how TEXT
+  );
+
+CREATE INDEX IF NOT EXISTS film_sets_open ON film_sets(project_id, settled_at);
+
 CREATE TABLE IF NOT EXISTS site_errors (
     fingerprint TEXT PRIMARY KEY,
     where_ TEXT NOT NULL,

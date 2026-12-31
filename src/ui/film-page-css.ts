@@ -25,6 +25,14 @@ ${P}{margin-top:-22px}
 .fp-top nav .fp-before{color:${C.ink45}}
 .fp-top nav .fp-export{margin-left:8px;padding:11px 19px;background:${C.ink};color:${C.canvas};font-weight:600}
 .fp-top nav .fp-export:hover{background:#fff}
+.fp-set{margin:0 0 18px;padding:16px 14px;border-radius:12px;background:${C.raised};font-size:15px;line-height:1.5}
+.fp-set h2{margin:0;font-size:17px;font-weight:600;letter-spacing:-0.01em}
+.fp-set p{margin:0 0 8px;color:${C.ink70}}
+.fp-set ul{margin:8px 0 0;padding:0;list-style:none;color:${C.ink70}}
+.fp-set li{margin-top:4px;overflow-wrap:anywhere}
+.fp-set form{margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.fp-set button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:${C.active};color:${C.ink};font:inherit;font-weight:600;cursor:pointer}
+.fp-set [data-see-set]{background:${C.ink};color:${C.canvas}}
 .fp-say{margin:0 14px 14px;font-size:15px;line-height:1.5;color:${C.ink70}}
 /* How the clips are coming, in a line or two: the bar at the top has the rest. */
 .fp [data-arriving]{margin:0 0 18px!important}

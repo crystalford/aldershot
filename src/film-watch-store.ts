@@ -10,7 +10,9 @@
  */
 import { wantedOf } from "./home-fetch.ts";
 import { asksIn, FINISH_DEFAULT, setFinish } from "./film-finish.ts";
-import { getWide, setCount, setRoom, setWide } from "./film-wide.ts";
+import { getWide, isWideRule, setCount, setRoom, setWide } from "./film-wide.ts";
+import { isLook, setLook } from "./picture-look.ts";
+import { setStyle } from "./film-style.ts";
 import { ulid } from "./id.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { swapIn } from "./film-swap-store.ts";
@@ -45,6 +47,12 @@ export async function undoAll(db: D1Database, project: Project, was: WatchFilm, 
   if (!had.loop && w.loop) await setWide(db, project.id, "loop", false, at + 1);
   if (!had.count && w.count) await setCount(db, project.id, "", at + 1);
   if (!had.dates && w.dates) await setWide(db, project.id, "dates", false, at + 1);
+  /* And what a script can't say, each as it stood (decision 212). After the rest, since a finish brings the house look back with it. */
+  for (const [k, v] of was.set ?? []) {
+    if (isWideRule(k) && typeof v === "boolean") await setWide(db, project.id, k, v, at + 2);
+    else if (k === "look" && isLook(v)) await setLook(db, project.id, v, at + 2);
+    else if (k === "words" && typeof v === "string") await setStyle(db, project.id, v, at + 2);
+  }
   return (await given(db, project.id, was.shots.map((s) => ({ text: s.t, was: s.k, rec: Boolean(s.r) })), at + 2), true);
 }
 
@@ -89,7 +97,7 @@ export function watchAsk(j: unknown): WatchAsk | null {
   const o = (j ?? {}) as Record<string, unknown>, str = (v: unknown, most = 20_000): v is string => typeof v === "string" && v.length <= most;
   if (o.do === "all") {
     const f = o.film as WatchFilm | undefined;
-    if (!f || !Array.isArray(f.asks) || !Array.isArray(f.shots) || !f.shots.length || !str(o.mark, 40) || !f.asks.every((x) => str(x, 200)) || !f.shots.every((s) => s && str(s.k, 80) && str(s.t) && (s.h === undefined || str(s.h, 1000)))) return null;
+    if (!f || !Array.isArray(f.asks) || !Array.isArray(f.shots) || !f.shots.length || !str(o.mark, 40) || !f.asks.every((x) => str(x, 200)) || (f.set !== undefined && !(Array.isArray(f.set) && f.set.length <= 40 && f.set.every((x) => Array.isArray(x) && str(x[0], 40) && (typeof x[1] === "boolean" || str(x[1], 1000))))) || !f.shots.every((s) => s && str(s.k, 80) && str(s.t) && (s.h === undefined || str(s.h, 1000)))) return null;
     return { all: f, mark: o.mark };
   }
   const was = str(o.was, 80) ? { was: { k: o.was, rec: o.rec === true } } : {}, at = str(o.at, 80) ? { at: o.at } : {}, after = o.after === null || str(o.after) ? (o.after as string | null) : undefined;

@@ -191,6 +191,7 @@ import { isRhythmJob, rhythmSection } from "./film-rhythm-job.ts";
 import { askRhythm, keepRhythmFile, putRhythm, rhythmAgain, rhythmArrived, rhythmNow, rhythmsOf } from "./film-rhythm-store.ts";
 import { renderRhythm, RHYTHM_BIG } from "./ui/pages/film-rhythm.ts";
 import { becauseNow, doWatch, watchAsk } from "./film-watch-store.ts";
+import { answerSet, openSet, setNow } from "./film-set.ts";
 import { dropLooks, SHEET_AT_MOST, SHEET_MOST_BYTES, sheetKey } from "./see-video.ts";
 import { filmThen, goBackTo, versionsOf } from "./film-versions.ts";
 import { putBack, scriptsBefore, seeSwap, setAside, swapIn, useAside } from "./film-swap-store.ts";
@@ -2828,7 +2829,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
+      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, set: isNew ? await setNow(c.env.DB, project.id, now) : null, setMoved: c.req.query("set") === "moved", gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });
@@ -2888,6 +2889,23 @@ app.post("/p/:id/film/watch", async (c) => {
   const ask = watchAsk(await c.req.json().catch(() => null));
   if (!ask) return c.json({ did: "gone" }, 400);
   return c.json({ did: await doWatch(c.env.DB, project, ask) }, 200, { "cache-control": "no-store" });
+});
+
+/** What a connected chat has changed and nobody has answered (src/film-set.ts): the film as it was before the first of it, for the page to play it from; and the answer. */
+app.get("/p/:id/film/set", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  return c.json((await openSet(c.env.DB, project.id)) ?? {}, 200, { "cache-control": "no-store" });
+});
+app.post("/p/:id/film/set", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), how = f.do === "back" ? "back" : f.do === "keep" ? "keep" : null;
+  const did = how ? await answerSet(c.env.DB, project, String(f.id ?? ""), String(f.mark ?? ""), how) : "gone";
+  if ((c.req.header("accept") ?? "").includes("application/json")) return c.json({ did }, 200, { "cache-control": "no-store" });
+  return c.redirect(`/p/${project.id}/film${did === "done" ? "" : "?set=moved"}`, 303);
 });
 
 /** What is going on in the background, for the top bar of every page (src/background.ts). */

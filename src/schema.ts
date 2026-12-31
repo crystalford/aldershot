@@ -790,6 +790,16 @@ const STATEMENTS: string[] = [
      project_id TEXT PRIMARY KEY REFERENCES v2_projects(id),
      seen_at INTEGER NOT NULL
    )`,
+  /* What a connected chat has changed on a film and nobody has answered yet (src/film-set.ts): the film as it was before the first of it. */
+  `CREATE TABLE IF NOT EXISTS film_sets (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     film TEXT NOT NULL,
+     opened_at INTEGER NOT NULL,
+     settled_at INTEGER,
+     how TEXT
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_sets_open ON film_sets(project_id, settled_at)`,
   /* What went wrong, grouped and counted: the site's own error log (src/site-errors.ts). */
   `CREATE TABLE IF NOT EXISTS site_errors (
      fingerprint TEXT PRIMARY KEY,

@@ -1141,6 +1141,37 @@ async function main() {
       const wrong = await page.request.post(BASE + "/mcp", { headers: { ...auth, "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "list_films" }, data: { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "get_film", arguments: { film_id: mid }, _meta: modern } } });
       if (wrong.status() !== 400) return "headers that disagree with the body were let through";
       if ((await page.request.get(BASE + "/mcp", { headers: auth })).status() !== 405) return "GET /mcp isn't refused";
+      /* WHAT IT CHANGES IS ONE SET (src/film-set.ts, decision 212): said on the film's page till it is answered, played from before the first of it, kept, and another put back. */
+      await page.context().clearCookies({ name: "film_page" });
+      try {
+        const film = BASE + "/p/" + mid + "/film", tool = async (name, args) => { const r = await old("tools/call", { name, arguments: { film_id: mid, ...args } }); return r.result && !r.result.isError; };
+        await go(film);
+        if (await page.locator("#film-set").count()) return "a film nobody has changed says it was changed";
+        if (!(await tool("change_film_style", { switches: { captions: true }, generated_look: "photo" })) || !(await tool("change_shot", { shot: 2, starts: "Then the wind", text: "Then the big wind came." }))) return "the film wasn't changed from the chat";
+        await go(film);
+        const bar = page.locator("#film-set"), says = await bar.innerText();
+        if (!/Claude changed 3 things/.test(says) || !/Captions are on/.test(says) || !/photoreal/.test(says)) return "the page doesn't say what was changed: " + says;
+        if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-bar.png" });
+        await bar.locator("[data-see-set]").click();
+        await page.waitForSelector("#film-watch[open] .fw-step.on", { timeout: 8000 });
+        await page.waitForFunction(() => document.querySelectorAll("#film-watch .fw-step").length === 3, null, { timeout: 8000 });
+        await page.waitForSelector("#film-watch .fw-end.on", { timeout: 20000 });
+        if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-see.png" });
+        await page.keyboard.press("Escape");
+        if (!(await bar.count())) return "closing it without an answer answered it";
+        await bar.locator("[data-see-set]").click();
+        await page.waitForSelector("#film-watch[open]", { timeout: 8000 });
+        await page.locator("#film-watch .fw-keep").click();
+        await page.waitForFunction(() => !document.querySelector("#film-set"), null, { timeout: 8000 }).catch(() => {});
+        if (await bar.count()) return "kept, and it still asks";
+        if (!(await tool("change_film_style", { switches: { captions: false }, finish: "cold" }))) return "the second change wasn't made";
+        await go(film);
+        if (!/Claude changed 2 things/.test(await bar.innerText())) return "the second set isn't its own: " + (await bar.innerText());
+        await Promise.all([page.waitForNavigation(), bar.locator('button[value="back"]').click()]);
+        if (await bar.count()) return "put back, and it still asks";
+        const now = (await old("tools/call", { name: "film_style", arguments: { film_id: mid } })).result.content[0].text;
+        if (!/^- captions: on/m.test(now) || !/finish: house/.test(now) || !/generated_look: photo/.test(now)) return "putting the second set back didn't leave the first: " + now.slice(0, 400);
+      } finally { await page.context().addCookies([{ name: "film_page", value: "before", url: BASE }]); }
       await go(BASE + "/");
       if (!/Presses, from a chat/.test(await page.locator("body").innerText())) return "Projects doesn't show the film";
       await go(BASE + "/settings#claude");

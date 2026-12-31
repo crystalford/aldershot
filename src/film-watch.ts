@@ -19,11 +19,14 @@ import { asksWritten } from "./film-finish.ts";
 import { partsOf } from "./film-write.ts";
 import type { FilmNow } from "./film-store.ts";
 import { markOf } from "./film-rev.ts";
-import type { Wide } from "./film-wide.ts";
+import { standsAs, WIDE_RULES, type Wide } from "./film-wide.ts";
+import { LOOK_DEFAULT, LOOK_NAME } from "./picture-look.ts";
 
 /** A shot, as a page keeps it: where it is, its part of the script, how long it is on, and the headings it is the first under. */
 export interface WatchShot { k: string; t: string; d: number; h?: string; /** Its line is recorded. */ r?: 1 }
-export interface WatchFilm { /** What the script asks of the whole film. */ asks: string[]; shots: WatchShot[]; /** Which film it is, for putting all of it back over that one and no other. */ mark?: string; /** Why an editor going over it did each thing, by the shot as it was (src/film-edit.ts, becauseOf). */ because?: Record<string, string> }
+/** A setting for the whole film that a script can't say: its name, how it stands, and that in a sentence. */
+export type WatchSetting = [key: string, value: boolean | string, says: string];
+export interface WatchFilm { /** What the script asks of the whole film. */ asks: string[]; /** And the rest of what is set for it (decision 212). */ set?: WatchSetting[]; shots: WatchShot[]; /** Which film it is, for putting all of it back over that one and no other. */ mark?: string; /** Why an editor going over it did each thing, by the shot as it was (src/film-edit.ts, becauseOf). */ because?: Record<string, string> }
 /** One thing that was done. `now` is the shot in the film as it is, `was` as it was; `did` is what an undo is of. */
 export interface WatchStep {
   did: "changed" | "new" | "out" | "moved" | "film";
@@ -38,10 +41,19 @@ export interface WatchStep {
 }
 export const WATCH_MOST = 12;
 
+/** The settings a script says by itself, so they are told as that and not twice. */
+const IN_SCRIPT = ["match", "loop", "dates"];
+export const watchSettings = (w: Wide): WatchSetting[] => [
+  ...WIDE_RULES.filter((r) => !IN_SCRIPT.includes(r)).map((r): WatchSetting => [r, w[r], standsAs(r, w[r])]),
+  ["look", w.look ?? LOOK_DEFAULT, `Generated pictures are ${LOOK_NAME[w.look ?? LOOK_DEFAULT].toLowerCase()}.`],
+  ["words", w.words ?? "", w.words ? `Its scenes should look like this: “${w.words}”` : "Nothing is said about how its scenes should look."],
+];
+
 export const watchFilm = (now: Pick<FilmNow, "film" | "rules" | "takes"> & { wide?: Wide }, because?: Record<string, string> | null): WatchFilm => {
   const rec = new Set(now.takes.map((t) => `${t.ref.section}:${t.ref.i}`)), long = new Map(now.film.sections.flatMap((s) => s.blocks.map((b, i) => [`${s.id}:${i}`, b.dur] as const)));
   const asks = now.wide ? asksWritten(now.wide) : [], shots = partsOf(now).map(({ section, i, text, head }) => ({ k: `${section}:${i}`, t: text, d: Math.round((long.get(`${section}:${i}`) ?? 0) * 100) / 100, ...(head ? { h: head } : {}), ...(rec.has(`${section}:${i}`) ? { r: 1 as const } : {}) }));
-  return { asks, shots, mark: markOf(JSON.stringify([asks, shots.map((s) => [s.h, s.t])])), ...(because ? { because } : {}) };
+  const set = now.wide ? watchSettings(now.wide) : undefined;
+  return { asks, ...(set ? { set } : {}), shots, mark: markOf(JSON.stringify([asks, shots.map((s) => [s.h, s.t]), set?.map((x) => x[1])])), ...(because ? { because } : {}) };
 };
 
 /** The film's script as it was, from what a page kept of it. */
@@ -174,6 +186,10 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     steps.push({ did: "film", says: h === "finish" ? "Puts the " + body(x) + " finish on the film" : h === "match the clips" ? "Matches the clips to each other" : h === "loop the film" ? "Ends by running back into the start" : h === "clip dates" ? "Says each clip’s channel and the day it was put up" : h === "running count" ? "Keeps a count on the screen: " + quote(body(x), 50) : h === "room after lines" ? (body(x) === "tight" ? "Less room after each line" : "More room after each line") : "Changes the whole film", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
   }
   for (const x of was.asks.filter((y) => !now.asks.some((z) => head(z) === head(y)))) steps.push({ did: "film", says: head(x) === "finish" ? "Takes the " + body(x) + " finish off the film" : head(x) === "room after lines" ? "The usual room after each line" : head(x) === "loop the film" ? "Ends on its last shot" : head(x) === "clip dates" ? "Credits each clip the way the script says it" : head(x) === "running count" ? "Takes the count off the screen" : "No longer matches the clips to each other", more: "The whole film", tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
+  for (const x of now.set || []) {
+    const y = (was.set || []).find((z) => z[0] === x[0]);
+    if (y && y[1] !== x[1]) steps.push({ did: "film", says: x[2].replace(/\.$/, ""), more: "Before: " + y[2].replace(/\.$/, ""), tag: "", was: null, now: null, from: null, to: null, after: null, afterNow: null });
+  }
   /* The ones that went, where they were; then each of the film's own as it comes. */
   const outs = A.map((_, i) => i).filter((i) => toB[i] < 0);
   let o = 0;
