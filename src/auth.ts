@@ -31,7 +31,7 @@ export interface AuthEnv {
    * Cloudflare's send binding, and the address it sends as. Both absent until
    * a domain is onboarded — see docs/LAUNCH.md.
    */
-  EMAIL?: { send(message: { to: string; from: string; subject: string; text?: string; html?: string }): Promise<unknown> };
+  EMAIL?: { send(message: { to: string; from: string | { email: string; name: string }; replyTo?: string; subject: string; text?: string; html?: string; headers?: Record<string, string>; attachments?: Array<{ content: ArrayBuffer; filename: string; type: string; disposition: "attachment" }> }): Promise<unknown> };
   MAIL_FROM?: string;
   APP_ORIGIN?: string;
   /** The owner's address, as a secret. See src/env.ts for why. */

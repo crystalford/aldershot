@@ -231,6 +231,9 @@ async function expand(opts) {
   /* Every state a pile is in is its own page to look at: waiting, only notes, sorted, written. */
   const piles = await (async () => { try { return ((await fetchJson(base + "/api/piles"))?.piles ?? []).map((p) => p.id); } catch { return []; } })();
 
+  /* The site's own mail (src/mail.ts): the owner's alone, and only what has come. */
+  const mail = await (async () => { try { return (await fetchJson(base + "/api/mail"))?.threads ?? []; } catch { return []; } })();
+
   /*
    * One entry per DECLARED route, so a route with nothing to expand it with is
    * reported rather than silently dropped. `why` is what a person reads when a
@@ -270,6 +273,10 @@ async function expand(opts) {
       /* What a project is made from (src/material.ts): one still being collected, with a piece of each kind and one open, and a film's own. */
       const kept = await (async () => { try { return ((await fetchJson(base + "/api/projects"))?.projects ?? []).filter((p) => p.kind === "collection").map((p) => p.id); } catch { return []; } })();
       add(route, [...kept.slice(0, 2).flatMap((id) => [`/p/${id}/material`, `/p/${id}/material?piece=fixture-quote-${id}`, `/p/${id}/material?piece=fixture-clip-${id}`, `/p/${id}/material?piece=fixture-question-${id}`]), ...(filmId ? [`/p/${filmId}/material`] : [])], kept.length || filmId ? null : "no project in this account");
+    } else if (route === "/mail/t/:id") {
+      add(route, mail.slice(0, 2).map((id) => `/mail/t/${id}`), mail.length ? null : "no mail in this account");
+    } else if (route === "/mail/file/:id") {
+      add(route, [], "a letter's file, only ever downloaded");
     } else if (route === "/pile/:id") {
       add(route, piles.slice(0, 6).map((id) => `/pile/${id}`), piles.length ? null : "no pile in this account");
     } else if (route === "/plan/:id") {

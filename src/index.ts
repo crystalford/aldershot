@@ -50,6 +50,9 @@ import { HEARD_FAILED, plainWhy, shownWhy, UPLOAD_FAILED, VOICE_FAILED } from ".
 import { dropRecipe, NO_MOMENTS, NO_RULES, NOTHING_KEPT, recipeOf, recipesOf, saveRecipe, useRulesOn } from "./recipe.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
 import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
+import { addressOf, clearSpam, deleteMail, draftOf, getThread, listMail, MAIL_STATES, mailCounts, mailSettings, messagesOf, moveMail, ownersAddress, saveMailSettings, seenMail, sendMail, sendOn, takeMail, writerOf, type MailState } from "./mail.ts";
+import { afterMail, askDraft, draftsSpent } from "./mail-draft.ts";
+import { MAIL_WORDS, renderMail, renderMailNew, renderMailSettings, type MailPage } from "./ui/pages/mail.ts";
 import { accountEnv, ownKey, removeOwnKey, saveOwnKey } from "./own-key.ts";
 import { makerKeySays, makerKeys, pictureMakerSays, removeMakerKey, saveMakerKey } from "./maker-keys.ts";
 import { isKeyed, MAKERS, MAKER_TEXT, type Maker } from "./picture-makers.ts";
@@ -11895,13 +11898,122 @@ async function siteCost(c: Context<{ Bindings: Env }>, userId: string, now: Date
     };
 }
 
+/*
+ * MAIL (src/mail.ts, decision 208). The owner's alone, as Running the site is:
+ * to everybody else these pages aren't there.
+ */
+async function mailOwner(c: Ctx) { await ensureV2Schema(c.env.DB); const user = await requireUser(c); return user.is_owner ? user : null; }
+async function sendDraft(env: Env, ctx: { waitUntil(p: Promise<unknown>): void }, ownerId: string, id: string, note?: string): Promise<void> {
+  const job = await createJob(env.DB, { user_id: ownerId, type: "mail-draft", ref_id: id });
+  await dispatch(env, ctx, { type: "mail-draft", jobId: job.id, userId: ownerId, id, ...(note ? { note } : {}) });
+}
+const MAIL_SAID: Record<string, string> = { sent: MAIL_WORDS.sent, passed: MAIL_WORDS.passed, notpassed: MAIL_WORDS.notPassed, deleted: MAIL_WORDS.deleted, saved: MAIL_WORDS.saved };
+const mailSaid = (c: Ctx): string | undefined => MAIL_SAID[c.req.query("said") ?? ""];
+async function mailPage(c: Ctx, user: { email: string }, state: MailState, open: MailPage["open"]) {
+  const q = (c.req.query("q") ?? "").trim().slice(0, 100), [list, counts, settings] = await Promise.all([listMail(c.env.DB, { state, q }), mailCounts(c.env.DB), mailSettings(c.env.DB)]);
+  return c.html(surface("settings", "Mail", `${open ? open.thread.subject : MAIL_WORDS.head} — Aldershot`, renderMail({ now: Date.now(), state, q, list, counts, open, settings, said: mailSaid(c) }), user.email));
+}
+app.get("/mail", async (c) => {
+  const user = await mailOwner(c);
+  if (!user) return c.notFound();
+  const pile = c.req.query("pile") as MailState;
+  return mailPage(c, user, MAIL_STATES.includes(pile) ? pile : "open", null);
+});
+/** The conversations there are, for the checks to find one by, as /api/piles is. */
+app.get("/api/mail", async (c) => {
+  if (!(await mailOwner(c))) return c.notFound();
+  return c.json({ threads: (await listMail(c.env.DB, { state: "open", most: 6 })).map((t) => t.id) });
+});
+app.get("/mail/settings", async (c) => {
+  const user = await mailOwner(c);
+  if (!user) return c.notFound();
+  const [settings, own, key, counts, spent] = await Promise.all([mailSettings(c.env.DB), ownersAddress(c.env), ownKey(c.env, user.id), mailCounts(c.env.DB), draftsSpent(c.env.DB)]);
+  return c.html(surface("settings", "Mail settings", `${MAIL_WORDS.settings} — Aldershot`, renderMailSettings({ settings, own, hasKey: Boolean(key && !key.unreadable), lastIn: counts.lastIn, now: Date.now(), spent, said: mailSaid(c) }), user.email));
+});
+app.post("/mail/settings", async (c) => {
+  if (!(await mailOwner(c))) return c.notFound();
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : ""), copies = text("copies");
+  await saveMailSettings(c.env.DB, { copies: copies === "needs" || copies === "none" ? copies : "all", drafts: text("drafts") === "on", name: text("name"), sign: text("sign") });
+  return c.redirect("/mail/settings?said=saved", 303);
+});
+app.get("/mail/new", async (c) => {
+  const user = await mailOwner(c);
+  return user ? c.html(surface("settings", "New message", `${MAIL_WORDS.write} — Aldershot`, renderMailNew({ once: ulid() }), user.email)) : c.notFound();
+});
+app.post("/mail/new", async (c) => {
+  const user = await mailOwner(c);
+  if (!user) return c.notFound();
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const problem = !addressOf(text("to")) ? "That isn’t an email address." : !text("text").trim() ? "There’s nothing written in it." : null;
+  if (problem || !text("once")) return c.html(surface("settings", "New message", `${MAIL_WORDS.write} — Aldershot`, renderMailNew({ once: ulid(), to: text("to"), subject: text("subject"), text: text("text"), problem: problem ?? undefined }), user.email), 422);
+  const r = await sendMail(c.env, { thread: null, to: text("to"), subject: text("subject"), body: text("text"), once: text("once") });
+  return c.redirect(`/mail/t/${r.threadId}${r.ok ? "?said=sent" : ""}`, 303);
+});
+app.get("/mail/file/:id", async (c) => {
+  if (!(await mailOwner(c))) return c.notFound();
+  const f = await c.env.DB.prepare("SELECT name, r2_key FROM mail_files WHERE id = ?").bind(c.req.param("id")).first<{ name: string; r2_key: string }>(), got = f ? await c.env.MEDIA.get(f.r2_key) : null;
+  if (!f || !got) return c.notFound();
+  /* A stranger's file: only ever saved, never opened here, whatever it says it is. */
+  return new Response(got.body, { headers: { "content-type": "application/octet-stream", "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'", "cache-control": "private, no-store", "content-disposition": `attachment; filename="${f.name.replace(/[^\w. -]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16)}`)}` } });
+});
+app.get("/mail/t/:id", async (c) => {
+  const user = await mailOwner(c), thread = user ? await getThread(c.env.DB, c.req.param("id")) : null;
+  if (!user || !thread) return c.notFound();
+  const [messages, draft] = await Promise.all([messagesOf(c.env.DB, thread.id), draftOf(c.env.DB, thread.id)]);
+  const writer = await writerOf(c.env.DB, thread.who_addr, Boolean(messages.filter((m) => m.way === "in").at(-1)?.proven));
+  await seenMail(c.env.DB, thread.id);
+  return mailPage(c, user, thread.state, { thread: { ...thread, unread: 0 }, messages, draft, writer, once: ulid(), removing: c.req.query("delete") === "1" });
+});
+app.get("/mail/t/:id/draft", async (c) => {
+  if (!(await mailOwner(c))) return c.notFound();
+  const d = await draftOf(c.env.DB, c.req.param("id"));
+  return c.json(d ? { state: d.state, body: d.body, why: d.why } : { state: "none" }, 200, { "cache-control": "no-store" });
+});
+app.post("/mail/t/:id/:do", async (c) => {
+  const user = await mailOwner(c), thread = user ? await getThread(c.env.DB, c.req.param("id")) : null;
+  if (!user || !thread) return c.notFound();
+  const f = await c.req.parseBody(), text = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : ""), back = (q = "") => c.redirect(`/mail/t/${thread.id}${q}`, 303);
+  switch (c.req.param("do")) {
+    case "reply": {
+      if (!text("text").trim() || !text("once")) return back();
+      const last = (await messagesOf(c.env.DB, thread.id)).filter((m) => m.way === "in").at(-1), draft = await draftOf(c.env.DB, thread.id);
+      const r = await sendMail(c.env, { thread, to: last?.reply_to ?? last?.from_addr ?? thread.who_addr, subject: last ? `Re: ${thread.subject}` : thread.subject, body: text("text"), once: text("once"), drafted: draft?.body || null, answers: last ?? null });
+      return back(r.ok ? "?said=sent" : "");
+    }
+    case "state": {
+      const to = text("to") as MailState;
+      if (MAIL_STATES.includes(to)) await moveMail(c.env.DB, thread.id, to);
+      return to === "open" ? back() : c.redirect(`/mail?pile=${thread.state}`, 303);
+    }
+    case "forward": return back((await sendOn(c.env, thread.id)) ? "?said=passed" : "?said=notpassed");
+    case "draft": {
+      const key = await ownKey(c.env, user.id);
+      if (await askDraft(c.env.DB, thread.id, { hasKey: Boolean(key && !key.unreadable), pressed: true })) await sendDraft(c.env, c.executionCtx, user.id, thread.id, text("note").trim().slice(0, 600));
+      return back("#reply");
+    }
+    case "delete": await deleteMail(c.env, thread.id); return c.redirect(`/mail?pile=${thread.state}&said=deleted`, 303);
+    default: return c.notFound();
+  }
+});
+
+/** A letter arriving (Cloudflare's email routing). Kept first; everything after that can fail without the sender being told to try again. */
+async function email(m: ForwardableEmailMessage, env: Env, ctx: ExecutionContext): Promise<void> {
+  await ensureV2Schema(env.DB).catch(() => {});
+  const got = await takeMail(env, m);
+  if (typeof got === "string" || !got.draft) return;
+  try {
+    const owner = await env.DB.prepare("SELECT id FROM v2_users WHERE is_owner = 1 ORDER BY created_at LIMIT 1").first<{ id: string }>(), key = owner ? await ownKey(env, owner.id) : null;
+    await afterMail(env, got.threadId, { hasKey: Boolean(key && !key.unreadable), send: (id) => sendDraft(env, ctx, owner!.id, id) });
+  } catch (e) { await keepError(env.DB, { where: "mail draft", message: e instanceof Error ? e.message : String(e), stack: null, userId: null }).catch(() => {}); }
+}
+
 /** WHAT ONLY THE OWNER NEEDS, off the page everybody has (decision 195). */
 app.get("/settings/site", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   if (!user.is_owner) return c.notFound();
-  const now = new Date(), [cost, slo, errors] = await Promise.all([siteCost(c, user.id, now), sloFor(c.env.DB, now.getTime()), recentErrors(c.env.DB)]);
-  return c.html(surface("settings", "Settings", "Running the site — Aldershot", renderSite({ cost, slo, errors }), user.email));
+  const now = new Date(), [cost, slo, errors, mail] = await Promise.all([siteCost(c, user.id, now), sloFor(c.env.DB, now.getTime()), recentErrors(c.env.DB), mailCounts(c.env.DB)]);
+  return c.html(surface("settings", "Settings", "Running the site — Aldershot", renderSite({ cost, slo, errors, mail }), user.email));
 });
 
 app.get("/settings", async (c) => {
@@ -12008,6 +12120,7 @@ app.get("/settings", async (c) => {
         email: user.email,
         plan: user.plan,
         isOwner: !!user.is_owner,
+        ...(user.is_owner ? { mailNew: (await mailCounts(c.env.DB)).unread } : {}),
         /* The home downloader, the owner's alone for now (src/home-fetch.ts). */
         agent: { key: await agentKeyOf(c.env.DB, user.id), removed: c.req.query("agent") === "removed" },
         claude: { site: siteOf(c), connections: await connections(c.env.DB, user.id), did: await didLately(c.env.DB, user.id), wentOff: c.req.query("claude") === "off" },
@@ -12827,6 +12940,13 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     console.error(`[canary] the check itself threw: ${err instanceof Error ? err.message : String(err)}`);
   }
 
+  /* Spam a month old (src/mail.ts). */
+  try {
+    await clearSpam(env);
+  } catch (err) {
+    console.log(`[sweep] spam: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   /* A day of keeping what an account with a balance has here (src/balance.ts). Once a day, however often this runs. */
   try {
     await chargeKeeping(env.DB);
@@ -12995,4 +13115,5 @@ export default {
   fetch: app.fetch,
   queue: consume,
   scheduled,
+  email,
 };

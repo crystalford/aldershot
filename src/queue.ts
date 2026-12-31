@@ -35,6 +35,7 @@ import { runSaid } from "./said-find.ts";
 import { runSubject } from "./said-by-year.ts";
 import { advanceOriginals } from "./film-original-store.ts";
 import { advanceHunt } from "./film-hunt-run.ts";
+import { runDraft } from "./mail-draft.ts";
 import { runPile, type PileWork } from "./pile-store.ts";
 import type { Env } from "./env.ts";
 import type { Plan } from "./plans.ts";
@@ -224,6 +225,8 @@ export type JobMessage =
   /* What each of its shots shows, and which suit each line, on the person's own Claude key (src/film-reel-see.ts). */
   | { type: "film-voice-search" | "film-voice"; jobId: string; userId: string; projectId: string; id: string }
   /* A pile of notes sorted into a script, or one written from it, on the person's own Claude key (src/pile-store.ts). */
+  /* A reply to a letter, written and not sent, on the owner's own Claude key (src/mail-draft.ts). `id` is the conversation. */
+  | { type: "mail-draft"; jobId: string; userId: string; id: string; note?: string }
   | { type: "pile"; jobId: string; userId: string; id: string; work: PileWork }
   /* One shot looked for with the person's own computer (src/film-hunt-run.ts): its first step, or the next now the computer has answered. */
   | { type: "film-hunt"; jobId: string; userId: string; projectId: string; id: string; starting: boolean }
@@ -722,6 +725,12 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     /* What went wrong is written on the pile, as with a search above. */
+    case "mail-draft": {
+      await startJob(env.DB, msg.jobId, "Claude is writing a reply");
+      await runDraft(env, msg);
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
     case "pile": {
       await startJob(env.DB, msg.jobId, msg.work === "sort" ? "Claude is sorting it" : "Claude is writing a draft");
       await runPile(env, msg);

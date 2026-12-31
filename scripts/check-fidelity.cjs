@@ -589,7 +589,7 @@ function checkWiring() {
   /* ln-page, ln-t and ln-s are the front page's type (decision 60): a link or a button there takes its size from one of them and sets none of its own. */
   /* mat-offer, mat-put and mat-line are a row, a form and a line of Material (src/ui/pages/material.ts): each works as the plain form or link it is, and its press is caught by data-swap. */
   /* lib-form and lib-offer are plain forms of Footage's, and a lib-o is pressed by its data-f (src/ui/pages/footage-library.ts). */
-  const PRESENTATIONAL = new Set(['lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
+  const PRESENTATIONAL = new Set([/* the Mail page's links and its box for telling Claude what to say: plain links and a form */ 'ml-row', 'ml-back', 'ml-steer', 'lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
   const orphanClasses = [...rendered]
     .filter((c) => !PRESENTATIONAL.has(c))
     .filter((c) => !new RegExp(`["'.]${c.replace(/[-]/g, '\\-')}\\b`).test(client));
@@ -675,6 +675,66 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* THE SITE'S OWN MAILBOX (decision 208; the owner, 31 Dec: "could we build our own little mailbox… in the admin area of the Aldershot system"). */
+  ["Mail settings", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["New message", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Yours to answer", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Pick a conversation to read it.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["The last message came", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Copies to your own address", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["They go to", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  [", the address you sign in with.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Every message", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Cloudflare passes each one on as it arrives. Keep this on until you trust the Mail page.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Only the ones that need me", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Money back, anything legal, somebody unhappy, and anything Claude isn't sure about.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["You'll only see mail here.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Have Claude write a reply to each message", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["It needs your Claude key, and there isn't one in", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  [". Nothing is sent until you press Send.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["The name they're from", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["How they end", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Drafts are written on your Claude key, and there isn't one in Settings.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Have Claude write it", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Who wrote", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["No account with this address", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["What it's about", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Money back", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Mark as done", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Send it to my own address", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["It's spam", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["What they were answering", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["No mail has come yet", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Mail to support@aldershot.io comes here once Cloudflare is told to send it here. It takes about five minutes, once.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  [".  See how to connect it", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["See how to connect it", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Open the Cloudflare dashboard. On the left, open Compute, then Email Service, then Email Routing.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["If it asks which domain, choose aldershot.io.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Open Destination Addresses. If your own email address isn't there, type it in and submit it, then open the email Cloudflare sends you and press Verify email address. This is so copies can reach you.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Open Routing Rules. If support@aldershot.io is already in the list, press Edit on it. If it isn't, press Create routing rule and type support as the address.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Under Action, choose Send to a Worker.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Choose the Worker called aldershot, and press Save.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Send an email to support@aldershot.io from any address. It should be here in under a minute.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Search all mail", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Inbox", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Notices", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Spam", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["No mail has come yet.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Drafts", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Replies", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Tell Claude what to say, or leave this empty", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Delete for good", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Have Claude write another", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Claude wrote this and nobody has sent it. Read it before you do.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Everything has been answered.", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Something's broken", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["A question", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["An idea", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Put it back in the inbox", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["It isn't spam", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Message", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["Subject", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
+  ["None", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
   /* WHAT YOUTUBE REFUSED (decision 183; the owner, 30 Dec: "Write the exact error and the step in downloader.log and on the downloader's page. Right now it only says YouTube asked for a rest"). */
   ["What YouTube refused", "Under Your computer in Settings, the owner's alone: what opens the list of refusals, each with its step and YouTube's own words."],
   /* TRYING A PAYMENT BEFORE ANYBODY ELSE IS OFFERED ONE (decision 182). The owner's own Settings, and only where Stripe's key is in. */

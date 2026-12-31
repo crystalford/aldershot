@@ -2561,6 +2561,31 @@ async function main() {
     }
   });
 
+  await press("a letter comes in, is read, answered once, found by a word in it, and deleted for good", async () => {
+    const word = "marmalade" + Date.now().toString(36), raw = "Authentication-Results: mx.cloudflare.net; dmarc=pass\r\nFrom: Sam Reed <sam@example.com>\r\nTo: support@aldershot.io\r\nSubject: Press " + word + "\r\nMessage-ID: <" + word + "@example.com>\r\n\r\nHow do I export " + word + "?\r\n";
+    const came = await fetch(BASE + "/cdn-cgi/handler/email?from=" + word + "@example.com&to=support@aldershot.io", { method: "POST", body: raw });
+    if (!came.ok) return "the letter wasn't taken: " + came.status;
+    await go(BASE + "/mail?q=" + word);
+    const row = page.locator(".ml-row");
+    if ((await row.count()) !== 1) return "searching found " + (await row.count());
+    await row.click();
+    if ((await until(async () => (await page.locator(".ml-letter").count()) === 1, 5000)) !== true) return "the letter didn't open";
+    const box = page.locator(".ml-reply textarea");
+    await box.fill("half a reply");
+    await page.reload();
+    if ((await box.inputValue()) !== "half a reply") return "what was typed was lost when the page was loaded again";
+    await box.fill("Press Export. " + word);
+    await page.evaluate(() => { const f = document.querySelector("form[data-send]"), b = f.querySelector("button"); b.click(); b.click(); });
+    if ((await until(async () => (await page.locator(".ml-letter[data-out]").count()) === 1 && page.url().includes("said=sent"), 8000)) !== true) return "the reply isn't there once: " + (await page.locator(".ml-letter[data-out]").count());
+    if (await box.inputValue()) return "the box still has the reply that went";
+    await page.locator(".ml-side-acts a").click();
+    if ((await page.locator(".ml-letter").count()) !== 2) return "it was deleted before anybody said yes";
+    await page.locator('form[action$="/delete"] button').click();
+    await until(async () => page.url().includes("said=deleted"), 5000);
+    await go(BASE + "/mail?q=" + word);
+    return (await page.locator(".ml-row").count()) === 0 || "it is still there";
+  });
+
   await browser.close();
   if (bad.length) {
     console.log("\n✘ presses — " + bad.length + " didn't do what it is for:");

@@ -127,6 +127,8 @@ export const FILM_ROOM_CSS = `
   ${T}{grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "now" "tracks" "talk";gap:16px}
   ${T} .film-now{grid-template-columns:auto minmax(280px,1fr)}
   ${T} .now-theatre:not(.now-wide){width:max(480px,min(1010px,calc((100vh - 555px) * 1.7778)))}
+  /* The notes beside the player go as far down as it does and no further: longer than it, they pushed the timeline off the bottom of the screen. */
+  ${T} .film-now>.tl-side{height:0;min-height:100%;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent}
   ${T} .now-saying,${T} .now-pos{display:none}
   ${T} .now-keys{margin-top:10px!important}
   ${T} .now-clock{margin-left:4px!important}
