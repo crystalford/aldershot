@@ -8,7 +8,7 @@
  *
  *   [words that move]
  *   [speed ramp: five months | from 2023-11-14]
- *   [montage: on the music | counting down | torn | beeps]
+ *   [montage: building up | on the music | counting down | torn | beeps]
  *
  * ONE AT A TIME. A shot is told one way, as it is on the page.
  *
@@ -16,7 +16,7 @@
  * ("5 months"), so a script that wasn't changed is compared as it is written
  * and the stretch that was set is the one that stays.
  */
-import { MONTAGE_LEAST, CUT_LEAST_S, type Montage } from "./film-montage.ts";
+import { DOES, DOES_SAID, MONTAGE_LEAST, leastFor, type Does, type Montage } from "./film-montage.ts";
 import type { Device } from "./film-plan.ts";
 import { dayField, dayOf, daySays, RAMP_LEAST_S, spanIn, spanSays, type Ramp } from "./film-ramp.ts";
 
@@ -26,12 +26,14 @@ export const TOLD_CUES = ["words that move", "speed ramp", "montage"] as const;
 export const isToldCue = (h: string): boolean => (TOLD_CUES as readonly string[]).includes(h);
 
 /** What a montage can have beyond being one, as a script says it and as somebody might. */
-const EXTRAS: Array<[keyof Montage, string, RegExp]> = [
+const EXTRAS: Array<[Exclude<keyof Montage, "does">, string, RegExp]> = [
   ["music", "on the music", /^(?:cut )?(?:on|to) the (?:music|beat)$/],
   ["count", "counting down", /^(?:count(?:ing|s)? down|count ?down)$/],
   ["glitch", "torn", /^(?:torn|glitch(?:es|ing|y)?)$/],
   ["beeps", "beeps", /^(?:with )?beeps?$/],
 ];
+/** And what one can be for (decision 205). One of them. */
+const FOR: Record<Does, RegExp> = { build: /^(?:building(?: up)?|build(?:s)?(?: up)?|(?:getting )?faster)$/, list: /^(?:(?:a |the )?list|on each (?:thing|name))$/, pass: /^(?:time (?:passing|passes|going by)|dissolves?|melting)$/, then: /^then (?:and|&) now$/ };
 
 /** A cue, read. A string is what is wrong with it, to go after the cue itself. */
 export function toldIn(name: string, body: string | undefined): Told | string {
@@ -40,8 +42,9 @@ export function toldIn(name: string, body: string | undefined): Told | string {
   if (name === "montage") {
     const montage: Montage = {};
     for (const p of parts.flatMap((x) => x.split(",").map((y) => y.trim()))) {
-      const e = EXTRAS.find(([, , re]) => re.test(p.toLowerCase()));
-      if (!e) return `can’t have “${p.slice(0, 40)}”. It can be ${EXTRAS.map(([, s]) => s).join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
+      const e = EXTRAS.find(([, , re]) => re.test(p.toLowerCase())), does = DOES.find((d) => FOR[d].test(p.toLowerCase()));
+      if (does) { if (montage.does && montage.does !== does) return `is for one thing at a time: ${DOES_SAID[montage.does]} or ${DOES_SAID[does]}.`; montage.does = does; continue; }
+      if (!e) return `can’t have “${p.slice(0, 40)}”. It can be ${[...DOES.map((d) => DOES_SAID[d]), ...EXTRAS.map(([, s]) => s)].join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
       montage[e[0]] = true;
     }
     return { device: "montage", montage };
@@ -62,7 +65,7 @@ export function toldSaid(t: Told | null): string {
   if (!t) return "";
   if (t.device === "kinetic") return "[words that move]";
   if (t.device === "ramp") return `[speed ramp: ${[spanSays(t.ramp!.span), ...(t.ramp!.from !== undefined ? [`from ${dayField(t.ramp!.from)}`] : [])].join(" | ")}]`;
-  const extras = EXTRAS.filter(([k]) => t.montage?.[k]).map(([, s]) => s);
+  const extras = [...(t.montage?.does ? [DOES_SAID[t.montage.does]] : []), ...EXTRAS.filter(([k]) => t.montage?.[k]).map(([, s]) => s)];
   return extras.length ? `[montage: ${extras.join(" | ")}]` : "[montage]";
 }
 
@@ -71,12 +74,12 @@ export function toldSays(t: Told | null): string {
   if (!t) return "is held, as planned";
   if (t.device === "kinetic") return "is told with words that move";
   if (t.device === "ramp") return `is a speed ramp through ${spanSays(t.ramp!.span)}${t.ramp!.from !== undefined ? `, from ${daySays(t.ramp!.from)}` : ""}`;
-  const extras = EXTRAS.filter(([k]) => t.montage?.[k]).map(([, s]) => s);
+  const extras = [...(t.montage?.does ? [DOES_SAID[t.montage.does]] : []), ...EXTRAS.filter(([k]) => t.montage?.[k]).map(([, s]) => s)];
   return `is a montage${extras.length ? `, ${extras.join(", ")}` : ""}`;
 }
 
 /** The room a shot needs to be told this way, when it is shorter: a clock has to race, and each cut has to be seen. The same as the shot's page gives (src/film-store.ts). */
 export function roomFor(t: Told | null, durS: number, clips: number): number | null {
-  const need = t?.device === "ramp" ? RAMP_LEAST_S : t?.device === "montage" && clips >= MONTAGE_LEAST ? Math.ceil(clips * CUT_LEAST_S) : 0;
+  const need = t?.device === "ramp" ? RAMP_LEAST_S : t?.device === "montage" && clips >= MONTAGE_LEAST ? Math.ceil(clips * leastFor(t.montage)) : 0;
   return durS < need ? need : null;
 }

@@ -50,6 +50,7 @@ import { FILM_FONT_CSS } from "../fontfaces.ts";
 import { shotCues } from "../../film-captions.ts";
 import { SMEAR, crossAt } from "../../film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
+import { colourAt } from "../../film-tone.ts";
 import { atMoment } from "./look.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import type { FinishName } from "../../film-finish.ts";
@@ -190,7 +191,7 @@ const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
 let montageWas = "";
 const montageCuts = ${montageCuts.toString()};
 const crossAt = ${crossAt.toString()};
-const stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
+const colourAt = ${colourAt.toString()}, stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
 const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
 /* The telemetry beeps (src/film-montage.ts): a short tone as each cut of a montage that asks for them lands, while playing. The sound is made only after Play is pressed, as a browser asks. */
 let beepCtx = null, beepWas = "";
@@ -603,7 +604,13 @@ function mount(root, dataEl, drive) {
   const insideEl = q("now-inside"), smear = q("now-smear");
   let crossOn = false, insideWas = "", insideCan = null;
   if (smear) smear.firstElementChild.id = "smear" + Math.random().toString(36).slice(2, 8);
-  const picFilter = el.pic.style.filter;
+  const picPlain = el.pic.style.filter || "", rampPlain = el.ramp.style.filter || "";
+  let picFilter = picPlain;
+  /* BLACK AND WHITE, OR UNTIL THE COLOUR COMES IN (src/film-tone.ts): on the picture, before the film's own look, and not on what is over it. */
+  const tones = (sh, lt) => {
+    const f = sh.tone ? "saturate(" + colourAt(lt, sh.tone).toFixed(3) + ")" : "", next = (f + " " + picPlain).trim();
+    if (next !== picFilter) { picFilter = next; el.pic.style.filter = next; el.ramp.style.filter = (f + " " + rampPlain).trim(); if (insetBox) insetBox.style.filter = f; }
+  };
   const insideOf = (next) => {
     const key = next.src + "@" + next.from;
     if (insideWas === key && insideCan) return insideCan;
@@ -1082,6 +1089,7 @@ function mount(root, dataEl, drive) {
     /* Only while the film plays: a page that is only looked at opens nothing ahead. */
     if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = sh.mix.hold ? "1" : (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
     if (playing && clipEl) openNext(k, lt);
+    tones(sh, lt);
     crossing(sh, lt);
     if (sh.captions) {
       /* Over a section's title while that is up (src/house.ts), and the same captions the file has (src/film-captions.ts). */

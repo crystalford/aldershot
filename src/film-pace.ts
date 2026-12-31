@@ -24,6 +24,8 @@
  * a section, which holds the end of the one before it that much longer.
  */
 import type { ComputedBlock, ComputedFilm, SectionRule } from "./film-plan.ts";
+import { quoteWords } from "./clip-words.ts";
+import { placeOf } from "./film-over.ts";
 
 export const BREATH = {
   /** A line that ends a sentence, and one that runs on into the next. */
@@ -54,6 +56,15 @@ export function roomAsk(text: string): Room | null {
 
 /** How long there is nothing at all before a line everything stops dead for (src/film-music.ts, stopsDead). */
 export const DEAD_S = 0.9;
+/**
+ * LET IT LAND (decision 206): one line with nothing under it. Everything stops
+ * before it, as it does for "stops dead"; it is said into the quiet; and the
+ * picture stays this long after its last word, with nothing cut to and no
+ * music, until the next shot starts.
+ */
+export const LAND_S = 2.4;
+/** Everything stops dead before it: said so, or a line that is left to land. */
+const quietly = (b: ComputedBlock | undefined): boolean => b?.own?.music === "out" || Boolean(b?.own?.over?.land);
 /** How long the picture takes to run back to where somebody is heard again from. */
 export const BACK_S = 0.5;
 const r2 = (n: number): number => Math.round(n * 100) / 100;
@@ -67,6 +78,7 @@ const runsOn = (text: string): boolean => !/[.!?…]["”’')\]]*$/.test(text.t
 /** How long the picture stays after the last word of a shot, given what comes after it in its section (null at the section's end). `toTheWord`: the shot ends on that word, with no room of its own after it. */
 export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheWord = false, /** Which of the two is a line cut in (decision 116). */ cut: { this?: boolean; next?: boolean; /** The next runs what is heard here back, and this is how long it stays after its last word (decisions 122, 123). */ again?: boolean; linger?: number } = {}): number {
   if (!said(b)) return 0;
+  if (b.own?.over?.land) return r2(LAND_S + (cut.again ? BACK_S : 0) + (next ? 0 : BREATH.section));
   if (ownWords(b) && (cut.linger || cut.again)) return r2((cut.linger ?? BREATH.afterQuiet) + (cut.again ? BACK_S : 0) + (next ? 0 : BREATH.section));
   /* A line of the narrator's whose picture stays after it (decision 147). */
   if (cut.linger) return r2(cut.linger + (next ? 0 : BREATH.section));
@@ -77,8 +89,12 @@ export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheW
   return r2(b.sound.status === "rec" && !toTheWord ? full * BREATH.recorded : full);
 }
 
+/** Colour that comes in on one of the last words of a line is still coming when the line is over: the picture stays until it is there. */
+const COLOUR_S = 1.6;
+const colouring = (b: ComputedBlock): boolean => { const on = b.own?.over?.tone?.on, at = on ? placeOf(b.sound.text, on) : null; return at !== null && at >= quoteWords(b.sound.text).length - 4; };
+
 /** Before one of those the picture stays a little longer than a breath: long enough to notice there is nothing. */
-const dead = (next: ComputedBlock | undefined, b: ComputedBlock, own: number): number => (next?.own?.music === "out" && said(b) ? Math.max(own, DEAD_S) : own);
+const dead = (next: ComputedBlock | undefined, b: ComputedBlock, own: number): number => Math.max(own, quietly(next) && said(b) ? DEAD_S : 0, colouring(b) ? COLOUR_S : 0);
 
 /** How long a shot is on screen: its own length and its breath. */
 export const onScreenS = (b: Pick<ComputedBlock, "dur" | "breath">): number => r2(b.dur + (b.breath ?? 0));
@@ -124,18 +140,18 @@ export function breathe(film: ComputedFilm, o: { on: boolean; /** How much of th
   const asked = spaces(o.rules ?? []);
   if (!o.on && !asked.size) return film;
   /* Somebody held on, run back or answered is timed to the words there, and not by how much room the film leaves. */
-  const roomy = (here: string, next: string) => (n: number): number => (o.room === undefined || o.room === 1 || o.lingers?.has(here) || o.agains?.has(next) || o.cutIns?.has(here) || o.cutIns?.has(next) ? n : r2(n * o.room));
+  const roomy = (here: string, next: string, land = false) => (n: number): number => (land || o.room === undefined || o.room === 1 || o.lingers?.has(here) || o.agains?.has(next) || o.cutIns?.has(here) || o.cutIns?.has(next) ? n : r2(n * o.room));
   let at = 0;
   const sections = film.sections.map((s, k) => {
     const startS = at, last = s.blocks.length - 1, after = film.sections[k + 1];
     const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
     const blocks = s.blocks.map((b, i) => {
       const read = o.on && !scene && b.sound.mode === "vo" ? o.reads?.get(`${s.id}:${i}`) : undefined;
-      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last) ? dead(s.blocks[i + 1], b, roomy(`${s.id}:${i}`, `${s.id}:${i + 1}`)(breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) }))) : o.on && !scene && o.lingers?.has(`${s.id}:${i}`) ? o.lingers.get(`${s.id}:${i}`)! : read !== undefined ? BREATH.section : 0;
+      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last && !b.own?.over?.land) ? dead(s.blocks[i + 1], b, roomy(`${s.id}:${i}`, `${s.id}:${i + 1}`, Boolean(b.own?.over?.land))(breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) }))) : o.on && !scene && o.lingers?.has(`${s.id}:${i}`) ? o.lingers.get(`${s.id}:${i}`)! : read !== undefined ? BREATH.section : 0;
       /* A clip that stops exactly where the script says is on for that long and not the whole second it was rounded up to; and one cut straight to another piece of the same video has nothing between them. */
       const told = o.on && !scene ? o.exact?.get(`${s.id}:${i}`) : undefined, then = o.exact?.get(`${s.id}:${i + 1}`);
       /* A recorded line is on from its first word to its last, whatever the shot was planned as (decision 103). */
-      const over = told ? r2(told.s - b.dur) : read !== undefined ? r2(read - b.dur) : 0, rest = told && then && then.from === told.from && !o.agains?.has(`${s.id}:${i + 1}`) && !o.lingers?.has(`${s.id}:${i}`) && s.blocks[i + 1]?.own?.music !== "out" ? 0 : own;
+      const over = told ? r2(told.s - b.dur) : read !== undefined ? r2(read - b.dur) : 0, rest = told && then && then.from === told.from && !o.agains?.has(`${s.id}:${i + 1}`) && !o.lingers?.has(`${s.id}:${i}`) && !quietly(s.blocks[i + 1]) && !b.own?.over?.land ? 0 : own;
       /* A scene's last picture isn't stretched: its clock is its own. The space goes nowhere rather than out of step. */
       const breath = r2(over + rest + (i === last && !scene ? extra : 0));
       const c = { ...b, startS: r2(at), endS: r2(at + b.dur + breath), ...(breath ? { breath } : {}), ...(read !== undefined ? { readS: read } : {}) };

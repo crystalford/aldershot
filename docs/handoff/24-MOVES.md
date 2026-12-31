@@ -39,6 +39,12 @@ licences has not been checked here; check it before building on it.
 | Sound carried across a cut, both ways | the rule "joins" |
 | Several clips under one line, cut on its phrases | `[then: …]` |
 | Pictures cut on the bars of the music | a montage on the shot's page |
+| A build that gets faster | `[montage: building up]`, 205 |
+| Each picture as its thing is named | `[montage: a list]`, 205 |
+| Pictures melting into each other, for time going by | `[montage: time passing]`, 205 |
+| A line crossing the screen from a place then to the same place now | `[montage: then and now]`, 205 |
+| Black and white until a word, then the colour comes in | `[colour arrives: on "green"]`, `[black and white]`, 204 |
+| One line said into silence, with the picture staying after it | `[let it land]`, 206 |
 | Every time a word is said | `find_words`, 113 |
 | What they said about a subject, by year | `what_they_said`, 169 |
 | The music up, down or out under a line | 109 |
@@ -82,7 +88,7 @@ twenty seconds of commentary.
 **Reacting.** A literal cutaway · a clip that contradicts what was just said ·
 holding on somebody after they stop talking.
 
-**Montage.** A build that gets faster · the same action in many places · a match cut on shape or movement · a stutter, one word or gesture
+**Montage.** The same action in many places · a match cut on shape or movement · a stutter, one word or gesture
 two or three times · a speed ramp that speeds up (slowing down needs frames
 invented) · cutting on a movement, so the movement hides the cut.
 
@@ -99,7 +105,7 @@ line of a page.
 moves · a sound heard before its picture · music that ends where the film does.
 
 **Pulling it together.** A clip or phrase that comes back · an ending that runs
-into the beginning · a pause left in before a line.
+into the beginning.
 
 **Looking at its own cut.** `src/film-picture-lints.ts` says where a clip is on too
 long and, since 124, where a move is used too often, too evenly or all at once.
