@@ -40,6 +40,7 @@ import { filmAsks } from "./film-finish.ts";
 import { withColdOpen } from "./film-cold-open.ts";
 import { markSaid } from "./film-mark.ts";
 import { placeOf, type Over } from "./film-over.ts";
+import { toneSaid } from "./film-tone.ts";
 import { BARE_CUE, cuesIn, MUSIC_WORDS, quietShot, withCue, type Cue, type CueLink } from "./film-cues.ts";
 import { toldSaid, type Told } from "./film-told.ts";
 import { MIN_BLOCK_S, ownLine, parseFilmPlan, WORDS_PER_S, type MusicHere, type FilmPlan, type PlanBlock, type PlanSection } from "./film-plan.ts";
@@ -297,6 +298,8 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       if (over.sweep && first) by.set(first, { ...by.get(first), sweep: true });
       if (over.cross && first) by.set(first, { ...by.get(first), cross: over.cross });
       if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }
+      if (over.tone) { const w = over.tone, b = at(w.on); if (b) { for (const x of w.on ? mine.slice(0, mine.indexOf(b)) : []) by.set(x, { ...by.get(x), tone: { as: "grey" } }); by.set(b, { ...by.get(b), tone: w }); if (w.as === "grey") for (const x of mine) by.set(x, { ...by.get(x), tone: w }); } else problems.push(`“${w.on}” isn’t in the words above ${toneSaid(w)}.`); }
+      if (over.land) { const b = mine.filter((x) => x.sound.text.trim()).at(-1); if (b) by.set(b, { ...by.get(b), land: true }); else problems.push("[let it land] has no words above it. Put it straight under the line it is for."); }
       if (over.colour && first) by.set(first, { ...by.get(first), colour: true });
       for (const [b, o] of by) { before.over?.set(b, o); guide?.over?.(b, o); }
     }

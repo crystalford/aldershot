@@ -1634,6 +1634,22 @@ function render(plan, res) {
           await rename(caught, out);
         }
         /*
+         * BLACK AND WHITE, OR UNTIL THE COLOUR COMES IN (src/film-tone.ts,
+         * decision 204): the same sum as the player's, frame by frame. Before
+         * what is pointed at and written over it, which keep their own colour.
+         */
+        const tn = cut.tone;
+        if (tn && typeof tn === "object") {
+          const a = Number(tn.from), b = Number(tn.till), comes = tn.from !== undefined && Number.isFinite(a) && Number.isFinite(b) && b > a;
+          const d = `clip((t-${a.toFixed(3)})/${Math.max(0.01, b - a).toFixed(3)},0,1)`, toned = out.replace(/\.mp4$/, "-tone.mp4");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS), "-i", out,
+            "-filter_complex", `[0:v]hue=s='${comes ? `${d}*${d}*(3-2*${d})` : "0"}',format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", toned,
+          ]);
+          await rename(toned, out);
+        }
+        /*
          * A RING OR AN ARROW (src/film-mark.ts, decision 127): drawn a frame
          * at a time by the Worker's own function, the one the page calls, so
          * it is where the page has it. Frames that come out the same are one

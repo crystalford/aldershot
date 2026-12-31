@@ -175,14 +175,17 @@ export function barS(bpm: number): number {
   return bar < BAR_LEAST_S ? bar * 2 : bar;
 }
 
+/** Every beat inside a shot, for a montage that builds up. */
+export const beatsIn = (beat: Beat, startS: number, dur: number): number[] => barsIn(beat, startS, dur, 200, 60 / beat.bpm);
+
 /**
  * THE BAR LINES INSIDE A SHOT: seconds into the shot at which a bar of the
  * film's music begins, for a shot from `startS` running `dur`, most `most`
  * of them. The track's clock is the film's; when the film is longer than
  * the track the track starts again, and so does its count of bars.
  */
-export function barsIn(beat: Beat, startS: number, dur: number, most = 64): number[] {
-  const bar = barS(beat.bpm), out: number[] = [];
+export function barsIn(beat: Beat, startS: number, dur: number, most = 64, /** How far apart, where it isn't a bar. */ bar = barS(beat.bpm)): number[] {
+  const out: number[] = [];
   const loop = beat.loopS && beat.loopS > bar ? beat.loopS : null;
   /* Walk the film's clock a pass of the track at a time. */
   for (let pass = loop ? Math.floor(startS / loop) : 0; out.length < most; pass++) {

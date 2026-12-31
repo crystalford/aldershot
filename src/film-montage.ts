@@ -50,6 +50,9 @@ export const MONTAGE_LEAST = 2;
 export const MONTAGE_MOST = 8;
 /** The least a cut is given when a montage is taken: under this a picture is on screen too briefly to be seen, and the shot is made long enough by the rule that makes it one. */
 export const CUT_LEAST_S = 1.5;
+/** And one that a line crosses, or that melts: long enough to be looked at as well as changed. */
+export const JOIN_LEAST_S = 2.5;
+export const leastFor = (m: Montage | undefined): number => (m?.does === "then" || m?.does === "pass" ? JOIN_LEAST_S : CUT_LEAST_S);
 /** How long a cut arrives torn, when the montage is a glitch: the canvas's 0.28 seconds. */
 export const TORN_S = 0.28;
 
@@ -61,7 +64,83 @@ export interface Montage {
   music?: true;
   /** A beep on every cut. The canvas's "Telemetry beeps". */
   beeps?: true;
+  /** What it is for, where that is more than "several of these" (decision 205). */
+  does?: Does;
 }
+
+/**
+ * WHAT A MONTAGE IS FOR (decision 205). An equal share each is one pace, and
+ * a film with only that has no quick passage and no held one:
+ *
+ *   - build: each is on for less time than the one before, on the beat when
+ *     there is one.
+ *   - list: one on each thing the line names, as it is named.
+ *   - pass: each melts into the next, for time going by.
+ *   - then: a line goes across the screen and the same place, later, is
+ *     behind it.
+ */
+export const DOES = ["build", "list", "pass", "then"] as const;
+export type Does = (typeof DOES)[number];
+export const DOES_SAID: Record<Does, string> = { build: "building up", list: "a list", pass: "time passing", then: "then and now" };
+export const DOES_SAYS: Record<Does, string> = {
+  build: "Building up: each picture is on for less time than the one before it",
+  list: "A list: each picture comes up as the thing it shows is named",
+  pass: "Time passing: each picture melts into the next",
+  then: "Then and now: a line crosses the screen, and the same place later is behind it",
+};
+export const DOES_NONE = "Each for the same time";
+/** The shortest a picture is on as it builds: under three changes a second, whatever the pace. */
+export const BUILD_LEAST_S = 0.4;
+
+/** When each picture starts when it builds up over `s` seconds: each on for the same part of the last one's time. `beats` are the music's, in seconds into the shot. */
+export function buildStarts(s: number, n: number, beats?: readonly number[] | null): number[] {
+  let by = 0.72, first = s / n;
+  for (; by < 1; by += 0.02) {
+    first = (s * (1 - by)) / (1 - Math.pow(by, n));
+    if (first * Math.pow(by, n - 1) >= BUILD_LEAST_S) break;
+  }
+  const out = [0];
+  for (let k = 1, at = 0; k < n; k++) {
+    at += by < 1 ? first * Math.pow(by, k - 1) : s / n;
+    const last = out[k - 1], near = (beats ?? []).filter((t) => t >= last + BUILD_LEAST_S - 0.02 && t < s - 0.1).reduce<number | null>((a, t) => (a === null || Math.abs(t - at) < Math.abs(a - at) ? t : a), null);
+    out.push(Math.round((near !== null && Math.abs(near - at) < 0.35 ? near : Math.max(at, last + Math.min(BUILD_LEAST_S, s / n))) * 1000) / 1000);
+  }
+  return out;
+}
+
+const JOINING = /^(?:and|or|then|but|plus)$/i, STOPS = /[,;:.!?—–]["”’')\]]*$/;
+/** When each of `n` pictures starts when the line names a thing for each, or null where it doesn't name that many. `sayAt` says when a share of the line is said. */
+export function listStarts(text: string, s: number, n: number, sayAt: ((share: number) => number) | null = null): number[] | null {
+  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean), all = words.reduce((a, w) => a + w.length + 1, 0);
+  const comma = words.slice(0, -1).some((w) => STOPS.test(w));
+  let run = 0;
+  const at = words.flatMap((w, i) => {
+    const share = run / all;
+    run += w.length + 1;
+    const before = words[i - 1] ?? "", joined = JOINING.test(before);
+    /* After a comma, or after the "and" that ends a list. "And" by itself joins two things when there is no comma to. */
+    if (i === 0 || JOINING.test(w)) return [];
+    return STOPS.test(before) || (joined && (STOPS.test(words[i - 2] ?? "") || !comma || i > words.length - 5)) ? [sayAt ? sayAt(share) : share * s] : [];
+  });
+  if (n < 2 || at.length < n - 1) return null;
+  /* What comes before the list goes with its first thing. */
+  const out = [0, ...at.slice(-(n - 1))].map((t) => Math.round(t * 1000) / 1000);
+  return out.every((t, k) => k === 0 || t >= out[k - 1] + 0.3) && out[n - 1] <= s - 0.2 ? out : null;
+}
+
+/**
+ * When the line that crosses has to set off to be across as its word is said:
+ * "and this is it now" shows all of it on "now". It takes two thirds of the
+ * shorter side at the most, so the sooner it sets off the longer it has.
+ */
+export function wipeStart(word: number, whole: number, from = 0): number {
+  let at = word;
+  for (let t = word; t > from + 0.3; t -= 0.02) { at = t; if (t + Math.min(WIPE_S, 0.66 * Math.min(t - from, whole - t)) <= word) break; }
+  return Math.round(at * 1000) / 1000;
+}
+
+/** How long a line takes to cross the screen, and a picture to melt into the next. Neither is more than two thirds of the time either picture has. */
+export const WIPE_S = 2.2, MELT_S = 0.9;
 
 /** How long the beep's dot is lit, and the beep heard, at each cut: the canvas's 0.18 seconds, and a tone short enough to stay a beep. */
 export const BEEP_LIT_S = 0.18;
@@ -75,8 +154,8 @@ export function montageOf(v: unknown): Montage | null {
   if (v === undefined) return {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => k !== "glitch" && k !== "count" && k !== "music" && k !== "beeps") || Object.values(o).some((x) => x !== true)) return null;
-  return { ...(o.glitch ? { glitch: true as const } : {}), ...(o.count ? { count: true as const } : {}), ...(o.music ? { music: true as const } : {}), ...(o.beeps ? { beeps: true as const } : {}) };
+  if (Object.keys(o).some((k) => k !== "glitch" && k !== "count" && k !== "music" && k !== "beeps" && k !== "does") || Object.entries(o).some(([k, x]) => (k === "does" ? !(DOES as readonly unknown[]).includes(x) : x !== true))) return null;
+  return { ...(o.glitch ? { glitch: true as const } : {}), ...(o.count ? { count: true as const } : {}), ...(o.music ? { music: true as const } : {}), ...(o.beeps ? { beeps: true as const } : {}), ...(o.does ? { does: o.does as Does } : {}) };
 }
 
 /** A montage's inks and face, the same in the player and the file: the frame's white and dark, and the two colours a torn cut is torn in (the canvas's). */
@@ -109,7 +188,9 @@ export function swingFor(dur: number): [Array<[number, number]>, Array<[number, 
   return on;
 }
 
-export interface MontageShot extends Omit<Montage, "music"> {
+export interface MontageShot extends Omit<Montage, "music" | "does"> {
+  /** How one picture gets to the next, where it isn't a cut (decision 205): a line across the screen, or melting into it. */
+  join?: "wipe" | "melt";
   /** All of its cuts are on at once, each in its `place`. */
   together?: true;
   /** And what is said of whose they are, for all of them. */
@@ -226,6 +307,33 @@ export function montageMarks(m: MontageShot, lt: number): string {
   if (cut && cut.credit) {
     parts.push('<rect x="24" y="' + (H - 52) + '" width="' + (Math.round(String(cut.credit).length * 8.6) + 24) + '" height="32" rx="6" fill="' + m.shade + '"/>');
     parts.push('<text x="36" y="' + (H - 30) + '" font-family="' + esc(m.font) + '" font-size="16" fill="' + m.ink + '">' + esc(cut.credit) + "</text>");
+  }
+  /*
+   * NOT A CUT BUT A WIPE OR A MELT: one of the two pictures is a still, and it
+   * is drawn over the other for as long as that takes. Going away, after the
+   * change, when the still is the earlier one; arriving, before it, when only
+   * the later one is. Two videos have nothing to draw over the other, and cut.
+   */
+  if (m.join && !m.count) {
+    const at = (k: number) => (edges ? edges[k] : k * each), many = edges ? Math.min(n, edges.length) : n, len = (k: number) => (k + 1 < many ? at(k + 1) : Number(m.dur) || 0) - at(k);
+    const long = (a: number, b: number) => Math.min(m.join === "wipe" ? 2.2 : 0.9, 0.66 * Math.min(len(a), len(b)));
+    const was = i > 0 ? cuts[i - 1] : null, next = i + 1 < many ? cuts[i + 1] : null;
+    let on = null as (typeof cuts)[number] | null, going = true, p = 0;
+    if (was && !was.video && was.image && local < long(i - 1, i)) { on = was; p = local / long(i - 1, i); }
+    else if (next && footage && !next.video && next.image && len(i) - local < long(i, i + 1)) { on = next; going = false; p = 1 - (len(i) - local) / long(i, i + 1); }
+    if (on) {
+      p = Math.max(0, Math.min(1, p));
+      p = p * p * (3 - 2 * p);
+      const say = (x: number, y: number, size: number, t: string, end: boolean) => [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5], [0, 0]].map((o) => "<text" + (end ? ' text-anchor="end"' : "") + ' font-family="' + esc(m.font) + '" font-size="' + size + '" font-weight="600" x="' + (x + o[0]) + '" y="' + (y + o[1]) + '" fill="' + (o[0] || o[1] ? m.shade : m.ink) + '">' + esc(t) + "</text>").join("");
+      const whole = '<rect width="' + W + '" height="' + H + '" fill="' + m.back + '"/><image href="' + esc(on.image) + '" x="0" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="xMidYMid slice"/>' + (on.corner ? say(916, 70, 34, on.corner, true) : "") + (on.credit ? '<rect x="24" y="' + (H - 52) + '" width="' + (Math.round(String(on.credit).length * 8.6) + 24) + '" height="32" rx="6" fill="' + m.shade + '"/><text x="36" y="' + (H - 30) + '" font-family="' + esc(m.font) + '" font-size="16" fill="' + m.ink + '">' + esc(on.credit) + "</text>" : "");
+      if (m.join === "melt") parts.push('<g opacity="' + (going ? 1 - p : p).toFixed(3) + '">' + whole + "</g>");
+      else {
+        /* The later picture comes from the left, whichever of the two is on top. */
+        const x = p * W, from = going ? x : 0, wide = going ? W - x : x;
+        if (wide > 0.5) parts.push('<svg x="' + from.toFixed(1) + '" y="0" width="' + wide.toFixed(1) + '" height="' + H + '" viewBox="' + from.toFixed(1) + " 0 " + wide.toFixed(1) + " " + H + '" preserveAspectRatio="none" overflow="hidden">' + whole + "</svg>");
+        parts.push('<rect x="' + (x - 4).toFixed(1) + '" y="0" width="8" height="' + H + '" fill="' + m.shade + '" opacity="0.5"/><rect x="' + (x - 1.25).toFixed(1) + '" y="0" width="2.5" height="' + H + '" fill="' + m.ink + '"/>');
+      }
+    }
   }
   return parts.join("");
 }

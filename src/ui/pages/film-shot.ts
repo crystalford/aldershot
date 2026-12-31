@@ -74,7 +74,7 @@ import { fmt } from "../../rules.ts";
 import { findFrom, isReal, type Find } from "../../film-crew.ts";
 import { atMoment } from "./look.ts";
 import { dayField, rampable, spanIn, spanSays } from "../../film-ramp.ts";
-import { MONTAGE_BEEPS, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
+import { DOES, DOES_NONE, DOES_SAYS, MONTAGE_BEEPS, MONTAGE_COUNT, MONTAGE_GLITCH, MONTAGE_LEAST, MONTAGE_MUSIC, stillsSay } from "../../film-montage.ts";
 import type { Reel } from "../../film-reels.ts";
 import { reelLinks } from "./film-reel.ts";
 import { talkGroup, voiceBlock } from "./film-voices.ts";
@@ -132,7 +132,7 @@ export const DEVICE_TEXT = {
   held: { name: "Plain", line: "The picture plays, and you talk over it." },
   kinetic: { name: "Words that move", line: "The spoken words, big, moving with a slow push on the picture — the promo style." },
   ramp: { name: "Speed ramp", line: "A long stretch of time raced through on a clock, then slowed to normal on the moment that matters." },
-  montage: { name: "Montage on a beat", line: "The shot’s pictures, cut through one after another on a rhythm, each on screen for the same time." },
+  montage: { name: "Montage on a beat", line: "The shot’s pictures, cut through one after another. Say what it’s for and it paces itself." },
 } as const;
 /** The two ways a still moves among a shot's stills. */
 export const STILL_EARLIER = "Earlier";
@@ -1625,7 +1625,7 @@ export function renderShot(d: ShotPageData): string {
                   <span style="display:block;margin-top:9px;font-size:12px;color:${C.ink70}">${RAMP_FROM_ASK}</span>
                   <input name="ramp_from" type="date" aria-label="${RAMP_FROM_ASK}" value="${b.ramp?.from !== undefined ? dayField(b.ramp.from) : ""}" style="${field};margin-top:5px;max-width:200px;color-scheme:dark">`
                     : id === "montage"
-                      ? `<span style="display:flex;flex-direction:column;gap:6px;margin-top:9px">${(
+                      ? `<select name="montage_does" aria-label="What the montage is for" style="${field};margin-top:9px;color-scheme:dark"><option value="">${DOES_NONE}</option>${DOES.map((x) => `<option value="${x}"${b.montage?.does === x ? " selected" : ""}>${DOES_SAYS[x]}</option>`).join("")}</select><span style="display:flex;flex-direction:column;gap:6px;margin-top:9px">${(
                           [
                             ["montage_glitch", MONTAGE_GLITCH, Boolean(b.montage?.glitch)],
                             ["montage_count", MONTAGE_COUNT, Boolean(b.montage?.count)],

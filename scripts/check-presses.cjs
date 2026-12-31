@@ -2481,6 +2481,34 @@ async function main() {
     return (await page.locator('#sk-pixabay[data-on="0"]').count()) === 1 || "it says a key is on";
   });
 
+  /* THE FIRST MOVES (decisions 204 to 206): from the shot's page to the store and into the player. */
+  await press("a shot's colour comes in on a word, its line is left to land, and each comes off again", async () => {
+    const made = await fetch(BASE + "/film/new", { method: "POST", redirect: "manual", body: new URLSearchParams({ title: "Colour", script: "# One\n\nFly over it today, and it is green.\n\nThat was the end of it.", told: "asis", asis: "1" }) });
+    const id = (made.headers.get("location") || "").split("/")[2], shot = BASE + "/p/" + id + "/film/shot?at=s1%3A0";
+    if (!id) return "no film was made";
+    await go(shot);
+    const open = () => page.evaluate(() => { const d = document.querySelector("details[data-over]"); if (d) d.open = true; });
+    await open();
+    const does = (v) => page.locator('#over form:has(input[name="do"][value="' + v + '"])');
+    await does("arrives").locator('input[name="on"]').fill("purple");
+    await does("arrives").locator("button").click();
+    if (!(await page.locator("#over").innerText()).includes("aren\u2019t in what is said")) return "a word that isn't in the line was taken";
+    await does("arrives").locator('input[name="on"]').fill("green");
+    await does("arrives").locator("button").click();
+    if (!(await does("tone-off").count())) return "the colour was asked for and isn't on the shot";
+    await does("land").locator("button").click();
+    if (!(await does("land-off").count())) return "let it land was pressed and isn't on";
+    await go(BASE + "/p/" + id + "/film");
+    const grey = await until(() => page.evaluate(() => document.querySelector("#now .now-pic").style.filter.includes("saturate(0)")), 5000);
+    if (grey !== true) return "the player opens on it in colour";
+    await go(shot);
+    await open();
+    await does("tone-off").locator("button").click();
+    await does("land-off").locator("button").click();
+    await open();
+    return ((await does("arrives").count()) === 1 && (await does("land").count()) === 1) || "one of them didn't come off";
+  });
+
   await browser.close();
   if (bad.length) {
     console.log("\n✘ presses — " + bad.length + " didn't do what it is for:");

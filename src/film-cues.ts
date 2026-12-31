@@ -60,11 +60,14 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note", "voice"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note", "voice", "colour arrives", "color arrives"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
-const CUE = /\[\s*(side by side|run it back|words that move|through the eye|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
+const CUE = /\[\s*(side by side|run it back|words that move|through the eye|black and white|let it land|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", "black and white", "colour arrives", "color arrives", "let it land"]);
+/** A shot with its colour out, or coming in (src/film-tone.ts). */
+const TONES = new Map<string, "grey" | "arrives">([["black and white", "grey"], ["colour arrives", "arrives"], ["color arrives", "arrives"]]);
+const TONE_TWICE = "One shot says twice what its colour does. Keep one of [black and white] and [colour arrives].";
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
 const MUSIC_SAID = new Map(Object.entries(MUSIC_WORDS).map(([k, v]) => [v, k as MusicHere]));
@@ -361,6 +364,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else has.voice = v;
         continue;
       }
+      if (over === "colour arrives" || over === "color arrives") {
+        const w = bareWords(m[2].trim().replace(/^on\s+/i, ""));
+        if (!w || w.length > ON_LETTERS) problems.push(`${short} needs the word the colour comes in on, from the words above it, like [colour arrives: on "green"].`);
+        else if (has.tone) problems.push(TONE_TWICE);
+        else has.tone = { as: "arrives", on: w };
+        continue;
+      }
       if (over === "outline" || over === "lift") {
         const them = themIn(over, m[2]);
         if (typeof them === "string") problems.push(`${short} ${them}`);
@@ -402,6 +412,16 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       at = m.index + m[0].length;
       if (open.over?.cross && open.over.cross !== cross) problems.push(`[${bare}] is on a shot that already has [${CROSS_CUE[open.over.cross]}]. The picture gets to a shot one way: keep one of them.`);
       else (open.over ??= {}).cross = cross;
+      continue;
+    }
+    if (m[2] === undefined && (bare === "let it land" || TONES.has(bare))) {
+      const words = paragraph.slice(at, m.index).trim();
+      if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      const has = (open.over ??= {});
+      if (bare === "let it land") has.land = true;
+      else if (has.tone) problems.push(TONE_TWICE);
+      else has.tone = { as: TONES.get(bare)! };
       continue;
     }
     if (m[2] === undefined && (bare === "light sweep" || bare === "stutter" || IN_COLOUR.test(bare))) {
@@ -542,6 +562,9 @@ Rules:
 - To have a line of mine large on the screen, each word lighting up as it is said, write [words that move] under it. For the one line a viewer should leave with, and only a line I say.
 - To race through a long stretch of time on a clock and stop on the moment, write [speed ramp: five months] under the line, with | from 2023-11-14 after it to run it on a calendar from that day. For a line where the wait is the point. It goes over a photo or a drawing, never over a clip.
 - To cut quickly through several clips or photos on a beat, put them under one line as a clip and [then: …], and write [montage] under them. It can also be on the music, counting down, torn or with beeps: [montage: on the music | counting down].
+- A montage can be for something, and nearly always should be. Write one of these in it. [montage: building up] has each picture on for less time than the one before, on the beat with | on the music: for something growing or getting out of hand. [montage: a list] brings each picture up as the thing it shows is named: put them in the order the line names them, one for each. [montage: time passing] melts each picture into the next: photos of the same kind of view over the years. [montage: then and now] sends a line across the screen from a place then to the same place now: two pictures from the same spot, the old one first, with a year in the corner of each (corner 1935). At least one of any two next to each other has to be a photo for a melt or a line; between two videos it is a cut.
+- To have a shot in black and white, write [black and white] under it. To have the colour come into it, write [colour arrives: on "green"] for the colour to flood in on that word, or [colour arrives] for it to come slowly. It is for one turn in a film, when what is said turns: put [black and white] on the few shots before it so there is something to turn from. The picture has to have been taken in colour. An old photo that was only ever black and white has none to bring back.
+- For the one line the whole film was leading to, write [let it land] under it. Everything stops before it, it is said with nothing under it, and the picture stays for two and a half seconds after it with nothing cut to. Once in a film, twice at the most, and never two moves on the same line.
 - To have the film end by running back into its first frame, for something that plays over and over, write [loop the film] on a line of its own at the top.
 - To have a line in my own voice out of one video of mine while the picture shows others, write the words exactly as I say them, and under them [voice: me, Aug 19 | https://aldershot.io/sources/… | 3:18-3:24], then the pictures as usual: a clip and [then: …]. It takes the address of a video on my Footage and the times I say it at, to about the second. It is cut on my first and last word, cleaned up and set to one level with my other lines, and none of the footage under it is heard. Add | exact to use the times as they are.
 - To leave me a note about a shot, write [note: The date here is a guess, check it] under it. I see it on the shot's page and in the storyboard, and it is never on the film. Any note already there is mine: keep it, and do what it asks if it asks for something.
