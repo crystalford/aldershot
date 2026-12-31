@@ -138,7 +138,7 @@ test("beside the player: the shot that is on as its line, with the press that re
 test("the page: the film's name and the ways of seeing it, then the player with the line beside it, then the strip the width of the page", async () => {
   const { html, film } = told();
   assert.ok(isLens("timeline"));
-  assert.ok(html.startsWith('<div class="film-room film-time">'));
+  assert.ok(html.startsWith('<div class="film-room film-time film-big">'));
   const order = ['id="talk"', 'id="now"', '<div class="tl-side">', '<section id="stands"', '<div class="film-main">', '<div class="film-tracks">'].map((x) => html.indexOf(x));
   assert.ok(order.every((n, k) => n > 0 && (k === 0 || n > order[k - 1])), String(order));
   /* The line beside the player and where the film stands are inside the player's own box, so they stay with it. */

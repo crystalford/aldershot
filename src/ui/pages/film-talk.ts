@@ -526,6 +526,9 @@ if (talk) {
     if (strip && nstrip) { const x = strip.querySelector(".tl-scroll") ? strip.querySelector(".tl-scroll").scrollLeft : 0; strip.innerHTML = nstrip.innerHTML; const s = strip.querySelector(".tl-scroll"); if (s) s.scrollLeft = x; }
     const side = document.querySelector(".tl-side"), nside = doc.querySelector(".tl-side");
     if (side && nside) side.innerHTML = nside.innerHTML;
+    /* The whole film under the player (src/ui/pages/film-timeline.ts, filmStrip). Before the player hears of the change, which looks for its playhead. */
+    const fs = document.getElementById("film-strip"), nf = doc.getElementById("film-strip");
+    if (fs && nf) fs.replaceWith(nf);
     /* Where the film stands, under the player. */
     const sd = document.getElementById("stands"), ns = doc.getElementById("stands");
     if (sd && ns) sd.replaceWith(ns);

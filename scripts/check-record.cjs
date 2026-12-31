@@ -125,7 +125,7 @@ async function main() {
     await tap(400);
     await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load', timeout: 15000 }).catch(() => page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' }));
     loads = 0;
-    await page.locator('a[href*="/film/booth"]').first().click();
+    await page.locator('a[href*="/film/booth"]:visible').first().click();
     if (!(await until(() => page.locator('#rec-room:not([hidden])').count()))) { fail('Record didn’t open over the film page'); throw new Error('stop'); }
     await until(() => page.evaluate(() => window.__asked > 0)); await tap(900);
     await shot('1-ready');

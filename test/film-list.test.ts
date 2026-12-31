@@ -250,12 +250,12 @@ test("the Script lens is the same cards laid out words first, with where the fil
   /* Laid out as the Script's, in the wide room, with the card of levels and moves under the player. */
   assert.ok(main(script).includes('<div class="sb sb-script" data-section="s1">') && !main(script).includes('<div class="sb">'));
   assert.ok(main(board).includes('<div class="sb">') && !main(board).includes("sb-script"));
-  for (const html of [board, script]) assert.ok(html.startsWith('<div class="film-room film-board">') && html.includes('<section id="stands"'));
+  for (const html of [board, script]) assert.ok(html.startsWith('<div class="film-room film-board film-big">') && html.includes('<section id="stands"'));
   assert.ok(main(script).includes("The script") && !main(script).includes("<details data-scene"), "its own head, and no sections to open");
   /* Reading it through, and the other lenses, are as they were. */
   const reading = renderFilm({ projectId: "p1", title: "t", plan, rules: [], scenes, lens: "script", reading: true, reads: new Map() } as never);
   const todo = renderFilm({ projectId: "p1", title: "t", plan, rules: [], scenes, lens: "todo" } as never);
-  for (const html of [reading, todo]) assert.ok(html.startsWith('<div class="film-room">') && !html.includes('id="stands"') && !html.includes("sb-script"));
+  for (const html of [reading, todo]) assert.ok(html.startsWith('<div class="film-room film-big">') && !html.includes('id="stands"') && !html.includes("sb-script"));
   /* "Find it for me" is on a picture that is the one shot in ITS section someone can be sent for, however many the film has. */
   const f = await film();
   const two = renderFilm({ projectId: f.id, title: "t", plan: (() => { const p = structuredClone(f.plan); p.sections[0].blocks = p.sections[0].blocks.slice(0, 1); return p; })(), rules: [], lens: "script" } as never);
