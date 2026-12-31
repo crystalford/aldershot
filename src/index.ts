@@ -78,7 +78,7 @@ import { renderSource } from "./ui/pages/source.ts";
 import { exportPanel, exportsStrip } from "./ui/pages/export.ts";
 import { type Project, blockSources, blocksForProject, cutClips, getProject, listClipsForSource, listProjects, momentForLine, overlapFraction, saveClips, saveCuts, setKept, sourcesInCut, toggleBeatStruck, scopeOf, attachedScope, createProject, titleFromBrief, madeByRules } from "./projects.ts";
 import { creditsSay } from "./ui/pages/balance.ts";
-import { addMoney, balanceOf, canPay, chargeKeeping, CREDITS_PER_USD, exportCredits, isAdd, lately, moneySeen, payFirst, wentOn } from "./balance.ts";
+import { addMoney, balanceOf, canPay, chargeKeeping, CREDITS_PER_USD, exportCredits, MACHINE_TIMES, isAdd, lately, moneySeen, payFirst, wentOn } from "./balance.ts";
 import { addMoneyUrl, applyEvent, billingReady, checkoutUrl, PLANS_ON_SALE, portalUrl, switchPlan, verifyWebhook } from "./billing.ts";
 import { mayReadMedia } from "./media-auth.ts";
 import { quickSearch } from "./search.ts";
@@ -223,6 +223,9 @@ import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, se
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
 import { askTakes } from "./film-take-run.ts";
+import { askRead, costToRead, hearWord, leftToRead, linesToRead, namesIn, readerOf, saysOf, setReader, setSay } from "./film-voiced.ts";
+import { elevenVoices, FIRST_READER, nameOf, VoiceError, type Reader, type VoiceOffered } from "./voice-makers.ts";
+import { renderRead } from "./ui/pages/film-voiced.ts";
 import { askLifts, liftOn, liftsWrong } from "./film-lift.ts";
 import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesToLook, namesWaiting } from "./film-names-store.ts";
 import { namesWritten } from "./film-names.ts";
@@ -2991,6 +2994,64 @@ app.post("/p/:id/film/hear", async (c) => {
     return c.html(page({ title: project.title, view: "room", screenLabel: "Words", email: user.email }, renderHear({ projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines: hearLines(now, shotsNow(now)), says: e.message })), 422);
   }
   return c.redirect(`${at}?saved=1`, 303);
+});
+/** A voice that isn't theirs, reading the lines (src/film-voiced.ts, decision 199). */
+const readerFrom = (v: unknown, name: unknown): Reader | null => { const m = /^(aldershot|elevenlabs)\|([\w-]{2,60})$/.exec(typeof v === "string" ? v : ""); return m ? { maker: m[1] as Reader["maker"], voice: m[2], name: typeof name === "string" && name ? name : nameOf(m[2]) } : null; };
+const filmFor = async (c: Ctx, id: string) => { const user = await requireUser(c), project = await getProject(c.env.DB, id, user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null; return { user, project, plan }; };
+async function readPage(c: Ctx, id: string, problem?: string) {
+  const { user, project, plan } = await filmFor(c, id);
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const db = c.env.DB, [now, reader, says, last, key] = await Promise.all([filmNow(db, project.id, plan), readerOf(db, project.id), saysOf(db, project.id), latestJobFor(db, project.id, user.id, ["read"]), serviceKey(c.env, user.id, "elevenlabs")]);
+  let voices: VoiceOffered[] = [], voicesWhy: string | undefined;
+  if (key) try { voices = await elevenVoices(key); } catch (e) { voicesWhy = e instanceof VoiceError ? e.message : undefined; }
+  const lines = linesToRead(now.film, now.takes, reader, says), left = leftToRead(lines), going = last && (last.state === "queued" || last.state === "running"), usd = costToRead(lines);
+  const live = { stamp: `${last?.id ?? ""}:${last?.state ?? ""}:${left.length}`, waiting: Boolean(going) };
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Voice", email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/voiced/stamp`, live.stamp, live.waiting)}${renderRead({
+    projectId: project.id, reader, voices, hasKey: Boolean(key), voicesWhy, names: namesIn(lines.map((l) => l.text)), says, lines, left: left.length, problem,
+    price: reader.maker === "elevenlabs" ? "charged to your ElevenLabs account" : user.plan === "balance" ? `about ${creditsSay(usd * MACHINE_TIMES)}` : null,
+    going: going ? `It’s being read now. ${left.length} left.` : null, failed: last?.state === "failed" ? last.error : null,
+  })}${liveScript()}`), problem ? 422 : 200);
+}
+app.get("/p/:id/film/voiced", async (c) => { await ensureV2Schema(c.env.DB); return readPage(c, c.req.param("id") ?? ""); });
+app.get("/p/:id/film/voiced/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "not found" }, 404);
+  const db = c.env.DB, [now, reader, says, last] = await Promise.all([filmNow(db, project.id, plan), readerOf(db, project.id), saysOf(db, project.id), latestJobFor(db, project.id, user.id, ["read"])]);
+  return c.json({ stamp: `${last?.id ?? ""}:${last?.state ?? ""}:${leftToRead(linesToRead(now.film, now.takes, reader, says)).length}`, waiting: last?.state === "queued" || last?.state === "running" });
+});
+app.post("/p/:id/film/voiced", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  const at = `/p/${project.id}/film/voiced`, f = await c.req.parseBody({ all: true }), many = (k: string): string[] => (Array.isArray(f[k]) ? (f[k] as unknown[]) : [f[k]]).map((x) => (typeof x === "string" ? x : ""));
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  /* The voice and the names go with whichever button was pressed, so a name written and not saved is still said right. */
+  const how = many("how");
+  for (const [i, w] of many("word").slice(0, 200).entries()) await setSay(c.env.DB, project.id, w, how[i] ?? "");
+  const r = readerFrom(f.voice, null), was = await readerOf(c.env.DB, project.id);
+  if (r && (r.maker !== was.maker || r.voice !== was.voice)) {
+    /* Its name is what their account calls it, never what the form says. */
+    const key = r.maker === "elevenlabs" ? await serviceKey(c.env, user.id, "elevenlabs") : null;
+    if (key) r.name = (await elevenVoices(key).catch(() => [])).find((v) => v.id === r.voice)?.name ?? "Your voice";
+    await setReader(c.env.DB, project.id, r);
+  }
+  const line = typeof f.line === "string" && f.line ? f.line : undefined;
+  if (line || f.do === "read") {
+    const out = await askRead(c.env, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan), line);
+    if ("problem" in out) return readPage(c, project.id, out.says);
+  }
+  return c.redirect(at, 303);
+});
+app.post("/p/:id/film/voiced/hear", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.json({ error: "not found" }, 404);
+  const b = await c.req.json<{ text?: unknown; voice?: unknown; name?: unknown }>().catch(() => null), text = typeof b?.text === "string" ? b.text.trim() : "";
+  if (!text) return c.json({ error: "There’s nothing to say." }, 400);
+  try { return c.json({ src: `/media/${await hearWord(c.env, user.id, project.id, text, readerFrom(b?.voice, b?.name) ?? FIRST_READER)}` }); }
+  catch (e) { if (!(e instanceof VoiceError)) throw e; return c.json({ error: e.message }, 422); }
 });
 app.get("/p/:id/film/script", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -11906,6 +11967,10 @@ app.get("/settings", async (c) => {
             const says = c.req.query("sk") === "pixabay" ? serviceSays("pixabay", code) : null;
             return says ? { ok: code === "ok" || code === "off", says } : null;
           })(),
+        },
+        elevenlabs: {
+          key: await serviceKeyShown(c.env, user.id, "elevenlabs"),
+          said: ((code) => { const says = c.req.query("sk") === "elevenlabs" ? serviceSays("elevenlabs", code) : null; return says ? { ok: code === "ok" || code === "off", says } : null; })(c.req.query("said") ?? ""),
         },
         webhook: { row: await webhookOf(c.env.DB, user.id), said: WEBHOOK_SAID[c.req.query("webhook") ?? ""] ?? null, secret: c.req.query("secret") === "show" ? await webhookSecret(c.env, user.id) : null },
         arrivals: { on: await mailsArrivals(c.env.DB, user.id), canSend: Boolean(c.env.EMAIL && c.env.MAIL_FROM && c.env.APP_ORIGIN) },

@@ -10,6 +10,7 @@
  * with no events shows $0.00 rather than a plausible-looking figure.
  */
 
+import type { Service } from "../../service-keys.ts";
 import { balanceBlock, creditsSay, TRY_PAY, tryPayBlock, type TryPay, type BalanceView } from "./balance.ts";
 import { isMaterialJob } from "../../material.ts";
 import { LIBRARIES, LIBRARIES_HEAD, LIBRARIES_SAYS, LIBRARY_IDS, OWN_KEY_HEAD, SCOUT_LOOKS, SCOUT_LOOKS_HEAD, type LibraryId } from "../../libraries.ts";
@@ -95,6 +96,8 @@ export interface SettingsData {
   /** This account's own model key, as src/own-key.ts shows it, or null. */
   ownKey?: { tail: string; perMinute: number | null; unreadable: boolean } | null;
   /** Pixabay's key, as src/service-keys.ts shows it, and what the last save or removal said. */
+  /** The person's own ElevenLabs key (src/voice-makers.ts). */
+  elevenlabs?: { key: { tail: string; unreadable: boolean } | null; said: { ok: boolean; says: string } | null };
   pixabay?: { key: { tail: string; unreadable: boolean } | null; said: { ok: boolean; says: string } | null };
   /** Buckets this account has connected. Empty is the normal case. */
   connections?: Array<{ id: string; bucket: string; last_import_at: number | null }>;
@@ -734,6 +737,7 @@ function picturesBlock(p: SettingsData["pictures"]): string {
  */
 export const INTEGRATIONS_WHAT = "Each of these runs on your own account, at its own rates, with nothing added. Aldershot pays for none of them, and a key that fails never falls back to ours.";
 export const PIXABAY_WHAT = "Free photos and videos for your shots, beside NASA’s and the Internet Archive’s, under Pixabay’s own licence. Your key is used for searching only.";
+export const ELEVENLABS_WHAT = "A film’s lines read in a voice from your ElevenLabs account, your own cloned voice among them. ElevenLabs charges your account for what it reads. When you make the key there, allow it Text to Speech and to read Voices.";
 export const EPIDEMIC_SAYS = "Epidemic Sound gives its API to approved partners only, so a personal key can’t connect here. A track you’ve downloaded from your Epidemic account goes on a film as your own music file.";
 export const LATER: Array<[string, string]> = [
   ["YouTube, Twitch and Vimeo", "Your own channels, to bring your videos in and send finished ones out. Coming later."],
@@ -758,7 +762,10 @@ document.querySelectorAll(".key-test").forEach((b) => b.addEventListener("click"
 }));
 </script>`;
 
-function pixabayBlock(p: SettingsData["pixabay"]): string {
+const SERVICE_NAMES: Record<Service, [string, string]> = { pixabay: ["Pixabay", PIXABAY_WHAT], elevenlabs: ["ElevenLabs", ELEVENLABS_WHAT] };
+/** A service on the person's own key: what it is for, and the key put on, tested or taken off. */
+function serviceBlock(s: Service, p: SettingsData["pixabay"]): string {
+  const [name, what] = SERVICE_NAMES[s];
   const k = p?.key ?? null;
   const field = `flex:1 1 220px;min-width:0;font-size:${SIZE.secondary};font-family:${FONT.mono};padding:8px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none`;
   const btn = `flex:none;font-size:${SIZE.meta};font-weight:600;padding:8px 13px;border-radius:${RADIUS.button};border:none;cursor:pointer;font-family:${FONT.ui}`;
@@ -770,15 +777,15 @@ function pixabayBlock(p: SettingsData["pixabay"]): string {
   const said = p?.said ? `<div data-content role="status" style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${p.said.ok ? C.ink70 : ACCENT.red}">${esc(p.said.says)}</div>` : "";
   const form =
     k && !k.unreadable
-      ? `<div style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${testButton("pixabay")}<form method="post" action="/settings/service-key/off" style="margin:0"><input type="hidden" name="service" value="pixabay"><button type="submit" style="${btn};background:${C.pill};color:${C.ink70}">Take it off</button></form></div>`
+      ? `<div style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${testButton(s)}<form method="post" action="/settings/service-key/off" style="margin:0"><input type="hidden" name="service" value="${s}"><button type="submit" style="${btn};background:${C.pill};color:${C.ink70}">Take it off</button></form></div>`
       : `<form method="post" action="/settings/service-key" style="margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap">
-          <input type="hidden" name="service" value="pixabay">
-          <input name="key" type="password" autocomplete="off" required placeholder="Paste your key" aria-label="Your Pixabay key" style="${field}">
+          <input type="hidden" name="service" value="${s}">
+          <input name="key" type="password" autocomplete="off" required placeholder="Paste your key" aria-label="Your ${name} key" style="${field}">
           <button type="submit" style="${btn};background:${C.ink};color:${C.canvas}">Check and save</button>
         </form>`;
-  return `<div class="service-key" id="sk-pixabay" data-on="${k && !k.unreadable ? "1" : "0"}" style="margin-top:8px;padding:14px 18px;border-radius:${RADIUS.card};background:${C.surface}">
-    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">Pixabay</span>${status}</div>
-    <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${esc(PIXABAY_WHAT)}</div>
+  return `<div class="service-key" id="sk-${s}" data-on="${k && !k.unreadable ? "1" : "0"}" style="margin-top:8px;padding:14px 18px;border-radius:${RADIUS.card};background:${C.surface}">
+    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:${SIZE.body};font-weight:600">${name}</span>${status}</div>
+    <div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${esc(what)}</div>
     ${form}${said}
   </div>`;
 }
@@ -1177,7 +1184,8 @@ export function renderSettings(d: SettingsData): string {
     line({ name: "Your own Claude key", ...keyLine(d.ownKey), body: ownKeyBlock(d.ownKey) }),
     ...(d.claude ? [line({ name: "Claude chats that can use Aldershot", state: d.claude.connections.length ? plural(d.claude.connections.length, "connected", "connected") : "None", tone: d.claude.connections.length ? "good" : "quiet", body: claudeBlock(d.claude, sectionLabel), open: d.claude.wentOff })] : []),
     ...(d.pictures ? [line({ name: "Generated pictures", state: broken ? "A key can’t be read any more" : makers.length ? `${plural(makers.length, "key")} on` : d.pictures.maker ? "On" : "Off", tone: broken ? "bad" : makers.length || d.pictures.maker ? "good" : "quiet", body: picturesBlock(d.pictures), open: Boolean(d.pictures.said) })] : []),
-    `<div id="integrations" style="scroll-margin-top:96px">${line({ name: "Footage libraries", state: d.librariesOff ? `${libsOn} of ${LIBRARY_IDS.length} on` : "", body: librariesBlock(d.librariesOff) + pixabayBlock(d.pixabay) + laterRow("Epidemic Sound", EPIDEMIC_SAYS), open: Boolean(d.pixabay?.said) })}</div>`,
+    `<div id="integrations" style="scroll-margin-top:96px">${line({ name: "Footage libraries", state: d.librariesOff ? `${libsOn} of ${LIBRARY_IDS.length} on` : "", body: librariesBlock(d.librariesOff) + serviceBlock("pixabay", d.pixabay) + laterRow("Epidemic Sound", EPIDEMIC_SAYS), open: Boolean(d.pixabay?.said) })}</div>`,
+    line({ name: "Voices", ...keyLine(d.elevenlabs?.key), ...(d.elevenlabs?.key ? {} : { state: "Aldershot’s own" }), body: serviceBlock("elevenlabs", d.elevenlabs), open: Boolean(d.elevenlabs?.said) }),
     ...(d.fetcher ? [line({ name: DOWNLOADER, state: !d.fetcher.status.on ? "Not set up" : up ? (d.fetcher.now?.net.paused ? "Paused" : "Your computer is on") : "Your computer is off", tone: up ? "good" : "quiet", body: fetcherBlock(d.fetcher), open: d.fetcher.removed })] : []),
     line({ name: "Not yet", state: LATER.map(([n]) => n).join(", "), body: LATER.map(([n, x]) => laterRow(n, x)).join("") }),
   ].join("") + `<div data-content style="padding:14px 0 2px;font-size:${SIZE.meta};line-height:1.55;color:${C.ink70};max-width:620px">${esc(INTEGRATIONS_WHAT)}</div>${TEST_SCRIPT}`;

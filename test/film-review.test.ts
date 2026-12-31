@@ -182,6 +182,8 @@ test("a long script shows one sitting and says how many come after", () => {
 
 test("the route keeps what was on the page, only for a shot the film has, and the film page reads the marks on the Script tab alone", () => {
   const index = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
+  /* The button and the route it presses are the same address: one was moved without the other on 30 Dec 2026. */
+  assert.match(readFileSync("src/ui/pages/film-lenses.ts", "utf8"), /<form method="post" action="\/p\/\$\{esc\(projectId\)\}\/film\/read"/);
   const route = index.slice(index.indexOf('app.post("/p/:id/film/read"'), index.indexOf('app.post("/p/:id/film/doubt"'));
   assert.ok(route.includes('const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);'));
   assert.ok(route.includes('if (ref && plan && text("said") && (await filmNow(c.env.DB, project.id, plan)).film.sections.some((s) => s.id === ref.section && ref.i < s.blocks.length)) await markRead(c.env.DB, project.id, ref, text("said"), text("read") !== "0");'));

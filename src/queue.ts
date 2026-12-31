@@ -23,6 +23,8 @@
  * stale copy of a project the user has since edited.
  */
 
+import { runRead } from "./film-voiced.ts";
+import { VoiceError } from "./voice-makers.ts";
 import { keepError } from "./site-errors.ts";
 import { fillOnceDirected } from "./film-crew-send.ts";
 import { tellRenderFinished } from "./webhook.ts";
@@ -39,7 +41,7 @@ import { stepper } from "./job-steps.ts";
 import { alignSource } from "./align-source.ts";
 import { runJudge } from "./judge-run.ts";
 import { runTake } from "./take-run.ts";
-import { runFilmTake } from "./film-take-run.ts";
+import { askTakes, runFilmTake } from "./film-take-run.ts";
 import { runFilmWords } from "./film-words.ts";
 import { runLifts } from "./film-lift.ts";
 import { behind } from "./read-ahead.ts";
@@ -190,6 +192,8 @@ export type JobMessage =
   | { type: "film-words"; jobId: string; userId: string; projectId: string }
   /* Taking lines' voices out of the person's own videos (src/film-lift.ts). */
   | { type: "film-lift"; jobId: string; userId: string; projectId: string }
+  /* Having a voice read a film's lines (src/film-voiced.ts). */
+  | { type: "film-read"; jobId: string; userId: string; projectId: string; /** One line, read over again: "section:block". */ line?: string }
   /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
   | { type: "film-faces"; jobId: string; userId: string; projectId: string }
   /* Going through a film's clips for a name that is to be kept out of it (src/film-names-store.ts). */
@@ -560,6 +564,28 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await startJob(env.DB, msg.jobId, "taking your voice out of your videos");
       await runLifts(env, msg.userId, msg.projectId, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `took your voice out for ${n} of ${of} ${of === 1 ? "line" : "lines"}`));
       await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "film-read": {
+      await startJob(env.DB, msg.jobId, "reading your lines");
+      let got = { left: 0 }, why: string | null = null;
+      try {
+        got = await runRead(env, msg.userId, msg.projectId, { jobId: msg.jobId, line: msg.line, step: (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `read ${n} of ${of} ${of === 1 ? "line" : "lines"}`) });
+      } catch (err) {
+        /* Said as it is, with what was read before it kept. Nothing is tried again by itself: a key turned down or an account with nothing left would be asked three times more. */
+        if (!(err instanceof VoiceError)) throw err;
+        why = err.message;
+      }
+      /* Each is lined up with its words as a recording is, and its shot takes its length. */
+      const plan = await getFilmPlan(env.DB, msg.projectId);
+      if (plan && env.JOBS) await askTakes(env.DB, (m) => env.JOBS!.send(m), msg.userId, (await filmNow(env.DB, msg.projectId, plan)).takes);
+      if (why !== null) return void (await failJob(env.DB, msg.jobId, why));
+      await finishJob(env.DB, msg.jobId);
+      /* The rest of a long film, as a job of its own. */
+      if (got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "read", ref_id: msg.projectId });
+        await env.JOBS.send({ ...msg, jobId: next.id });
+      }
       return;
     }
     case "film-words": {

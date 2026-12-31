@@ -52,6 +52,7 @@ export const STAGES: Record<string, string> = {
   "film-check": "making a small copy to check",
   shorts: "burning captions",
   tts: "speaking it",
+  read: "reading your lines",
   scout: "looking outside",
 };
 
@@ -417,6 +418,7 @@ const STALE_BY_TYPE: Record<string, number> = {
   shorts: 30 * 60 * 1000,
   proxy: 45 * 60 * 1000,
   tts: 10 * 60 * 1000,
+  read: 20 * 60 * 1000,
 };
 
 /**
