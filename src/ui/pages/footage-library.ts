@@ -66,7 +66,9 @@ export function libCard(i: LibItem, s?: SourceRow): string {
 const option = (f: string, v: string, name: string, n: number, off = false): string => `<button type="button" class="lib-o" data-f="${f}" data-v="${esc(v)}" aria-pressed="false"${off ? " data-rest hidden" : ""}><span data-content>${esc(name)}</span><span data-content class="lib-k">${n}</span></button>`;
 function part(f: string, name: string, xs: ReadonlyArray<readonly [string, string, number]>): string {
   if (!xs.length) return "";
-  return `<section class="lib-f" data-of="${f}"><h2>${name}</h2>${xs.map(([v, called, n], k) => option(f, v, called, n, k >= LIB_LISTS)).join("")}${xs.length > LIB_LISTS ? `<button type="button" class="lib-rest" data-content data-all="Show all ${xs.length}">Show all ${xs.length}</button>` : ""}</section>`;
+  /* Two more than fit aren't worth a press. */
+  const most = xs.length <= LIB_LISTS + 2 ? xs.length : LIB_LISTS;
+  return `<section class="lib-f" data-of="${f}"><h2>${name}</h2>${xs.map(([v, called, n], k) => option(f, v, called, n, k >= most)).join("")}${xs.length > most ? `<button type="button" class="lib-rest" data-content data-all="Show all ${xs.length}">Show all ${xs.length}</button>` : ""}</section>`;
 }
 const tally = <T>(xs: readonly T[], keys: (x: T) => ReadonlyArray<readonly [string, string]>): Array<readonly [string, string, number]> => {
   const by = new Map<string, [string, number]>();

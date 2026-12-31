@@ -11,6 +11,7 @@
  * here: nothing is destroyed.
  */
 
+import { picSets, stillsOver } from "./cut-pictures.ts";
 import type { Reframe } from "./edl.ts";
 import { marksFor } from "./cut-marks.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
@@ -480,7 +481,8 @@ export async function runRender(
     const planned = buildRenderPlan(built.edl, render.format, render.aspect, render.caption_style, Boolean(render.enhance));
     /* What a Story or a Supercut puts on screen, as the preview draws it (src/cut-marks.ts), in the zone the render was asked from. */
     const marks = await marksFor(env.DB, opts.userId, project.id, built.edl.cuts, render.tz);
-    const plan = { ...planned, cuts: planned.cuts.map((c, i) => ({ ...c, ...(marks[i]?.band ? { band: marks[i].band } : {}), ...(marks[i]?.count ? { count: marks[i].count } : {}) })) };
+    const stills = built.source ? stillsOver(built.edl.cuts, await picSets(env.DB, project.id), built.segments, built.source.r2_key) : [];
+    const plan = { ...planned, cuts: planned.cuts.map((c, i) => ({ ...c, ...(marks[i]?.band ? { band: marks[i].band } : {}), ...(marks[i]?.count ? { count: marks[i].count } : {}), ...(stills[i]?.length ? { stills: stills[i] } : {}) })) };
     const sign = async (key: string) =>
       (await presignGet(env, key, 7200)) ??
       (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
@@ -492,6 +494,8 @@ export async function runRender(
      * right for footage and would have failed every export containing a
      * generated picture — the beat has no file at all, which is the point.
      */
+    const pics = new Map<string, string>();
+    for (const key of new Set(plan.cuts.flatMap((c) => (c.stills ?? []).map((s) => s.key)))) { const url = await sign(key); if (url) pics.set(key, url); }
     const urls = await Promise.all(plan.cuts.map((c) => (c.card ? null : sign(c.key))));
     /* And the voice over it, where there is one. B-roll with narration: the
        container mixes it over the picture with the picture's own audio ducked
@@ -548,6 +552,7 @@ export async function runRender(
           ...(urls[i] ? { url: urls[i] as string } : {}),
           ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
           ...(duck?.expr ? { duckExpr: duck.expr } : {}),
+          ...(c.stills ? { stills: c.stills.map((s) => ({ ...s, url: pics.get(s.key) })).filter((s) => s.url) } : {}),
           ...(card?.svg ? { svg: card.svg } : {}),
         };
       }),

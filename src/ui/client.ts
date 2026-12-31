@@ -670,6 +670,42 @@ function wirePlayer(root, video) {
    * Made the first time a cut carries one, and cleared when the cut is.
    */
   let markEls = null;
+  let stillEl = null;
+  const paintStill = (r, into) => {
+    const s = r && r.stills ? r.stills.find((x) => into >= x.from && into < x.to) : null;
+    if (!s) { if (stillEl) stillEl.hidden = true; return; }
+    if (!stillEl) {
+      const box = video.parentElement;
+      if (!box) return;
+      if (getComputedStyle(box).position === "static") box.style.position = "relative";
+      stillEl = document.createElement("div");
+      stillEl.className = "cut-still";
+      stillEl.style.cssText = "position:absolute;overflow:hidden;background:#0B0B0E;pointer-events:none";
+      const soft = document.createElement("img"), whole = document.createElement("img");
+      soft.alt = whole.alt = "";
+      soft.style.cssText = "position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;filter:blur(18px) brightness(.62)";
+      whole.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain";
+      stillEl.append(soft, whole);
+      box.appendChild(stillEl);
+    }
+    /* Over the video and nothing else: the controls are under it in the same box. */
+    stillEl.style.left = video.offsetLeft + "px"; stillEl.style.top = video.offsetTop + "px";
+    stillEl.style.width = video.offsetWidth + "px"; stillEl.style.height = video.offsetHeight + "px";
+    const src = "/media/" + s.key;
+    for (const i of stillEl.children) if (i.getAttribute("src") !== src) i.setAttribute("src", src);
+    stillEl.hidden = false;
+  };
+  /* A picture up for under a second would be missed between two timeupdates, so while the cut plays it is looked at every frame. */
+  let frameOn = 0;
+  const eachFrame = () => {
+    cancelAnimationFrame(frameOn);
+    if (!cut) { paintStill(null, 0); return; }
+    const key = currentKey(), r = cut.ranges.find((x) => x.key === key && video.currentTime >= x.start - 0.02 && video.currentTime < x.end);
+    paintStill(r, r ? video.currentTime - r.start : 0);
+    if (!video.paused) frameOn = requestAnimationFrame(eachFrame);
+  };
+  video.addEventListener("play", eachFrame);
+  video.addEventListener("seeked", eachFrame);
   const paintMarks = (r, into) => {
     if (!r || (!r.band && !r.count)) {
       if (markEls) { markEls.band.hidden = true; markEls.count.hidden = true; }
@@ -822,7 +858,7 @@ function wirePlayer(root, video) {
       /* voice travels with the range. Rebuilding these without it is how the
          narration got dropped the first time — the fetch carried it and this
          copied four fields out of five. */
-      const one = { key: r.key, start: r.start, end: r.end, voice: r.voice || null, band: r.band || null, count: r.count || null, at };
+      const one = { key: r.key, start: r.start, end: r.end, voice: r.voice || null, band: r.band || null, count: r.count || null, stills: r.stills || null, at };
       at += r.end - r.start;
       return one;
     });
@@ -2252,6 +2288,36 @@ if (assist) {
     }
   };
 
+  /* PICTURES ON CUE (src/cut-pictures.ts): chosen, then the sentence says when they come up. */
+  const cueFiles = assist.querySelector(".cue-files"), cuePicked = assist.querySelector(".cue-picked");
+  const cueSay = (text) => { if (cuePicked) { cuePicked.hidden = !text; cuePicked.textContent = text; } };
+  cueFiles?.addEventListener("change", () => {
+    const n = cueFiles.files.length;
+    cueSay(n ? n + (n === 1 ? " picture" : " pictures") + " chosen. Say when, like “show these quickly when I get to the part about the wind”." : "");
+    field?.focus();
+  });
+  const sendCue = async () => {
+    const body = new FormData();
+    body.append("text", field ? field.value : "");
+    for (const f of cueFiles.files) body.append("file", f, f.name);
+    cueSay("Putting them in…");
+    try {
+      const res = await fetch("/api/projects/" + projectId + "/pictures", { method: "POST", body }), out = await res.json().catch(() => ({}));
+      if (!res.ok) { cueSay(out.error || "That didn’t go through. Try it again."); return; }
+      sessionStorage.setItem("pass-note:" + projectId, "They come up at “" + out.line + "”. Watch the cut to see them.");
+      location.reload();
+    } catch (err) { cueSay("That didn’t go through. Try it again."); }
+  };
+  assist.addEventListener("click", async (e) => {
+    const off = e.target.closest && e.target.closest(".cue-off");
+    if (!off) return;
+    const row = off.closest(".cue-row"), id = off.getAttribute("data-set");
+    const res = await fetch("/api/projects/" + projectId + "/pictures/" + id + "/off", { method: "POST" }).catch(() => null);
+    if (!res || !res.ok) { toast("That didn’t go through. Try it again."); return; }
+    row.hidden = true; row.style.display = "none";
+    toast("Taken off", async () => { await fetch("/api/projects/" + projectId + "/pictures/" + id + "/on", { method: "POST" }); row.hidden = false; row.style.display = "flex"; });
+  });
+
   /* Enter sends, Shift+Enter writes a new line — what every composer does,
      and the reason this is a textarea rather than an input: an instruction is
      a sentence and sometimes two. */
@@ -2353,6 +2419,7 @@ if (assist) {
 
   form?.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (cueFiles && cueFiles.files.length) { sendCue(); return; }
     const instruction = (field?.value || "").trim();
     /* The server refuses an empty instruction with "say what you want"; say it
        here too rather than making the user wait for a round trip to hear it. */
@@ -6339,6 +6406,8 @@ document.addEventListener("click", async (e) => {
       /* A Story's day and a Supercut's count (src/cut-marks.ts), drawn over the preview as the render draws them. */
       band: c.band || null,
       count: c.count || null,
+      /* And pictures up on a word (src/cut-pictures.ts). */
+      stills: c.stills || null,
     }));
     if (!ranges.length) {
       return void toast("There's nothing kept to watch yet.");

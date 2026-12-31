@@ -437,6 +437,9 @@ p,div{text-wrap:pretty}
  */
 .asst-top video{height:clamp(100px,13vh,150px);width:auto;max-width:100%;
   aspect-ratio:var(--cut-aspect,16/9);object-fit:contain;margin:0 auto}
+/* THE PLAYER HAS A COLUMN OF ITS OWN NOW, and the size above went with the old one: a video wider than the column ran past the edge of the page and
+   under the title row (30 Dec 2026, found looking at pictures over a cut). It fills the column in its own shape, and a tall one stops at the window. */
+.editor-player #cut-video{width:100%;height:auto;max-height:62vh;aspect-ratio:var(--cut-aspect,16/9);object-fit:contain}
 /* The newest turn sits nearest the box you typed it into, the way every
    conversation does — and it means one opening line does not float in the
    middle of a column of nothing. */

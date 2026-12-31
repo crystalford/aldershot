@@ -446,6 +446,8 @@ export interface RenderPlan {
     /** A Story's day, drawn lower left for its first `secs`; a Supercut's "3 of 14", top right throughout (src/cut-marks.ts). */
     band?: { text: string; secs: number };
     count?: string;
+    /** Pictures over it, in seconds from its start, the sound under them its own (src/cut-pictures.ts). */
+    stills?: Array<{ key: string; from: number; to: number; url?: string }>;
   }>;
   format: string;
   aspect: string;
