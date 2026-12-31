@@ -1105,7 +1105,7 @@ async function projectsHandler(c: Ctx, userId: string, email: string) {
     if (!now) return { ...base, kind: "Film", secs: null, parts: null };
     /* Where it stands, what has come back for it since it was last open, and every shot of it that could be its picture. */
     const shots = shotsNow(now), st = standing(now.film, shots, now.abouts), was = seenAt.get(p.id);
-    return { ...base, kind: "Film", secs: now.film.totalS, parts: now.film.sections.length, faces: filmFaces(shots), landed: was ? landedSince(was, now.film, now.finds, now.drawings, []).length : 0, stands: { level: st.level, why: st.why, done: st.counts.pictured + st.counts.recorded, of: st.counts.shots + st.counts.lines } };
+    return { ...base, kind: "Film", secs: now.film.totalS, parts: now.film.sections.length, faces: filmFaces(shots), landed: was ? landedSince(was, now.film, now.finds, now.drawings, []).length : 0, stands: { level: st.level, why: st.why, done: st.counts.pictured + st.counts.recorded, of: st.counts.shots + st.counts.lines }, unread: Math.max(0, st.counts.lines - st.counts.recorded) };
   }));
   /* A frame of its own for each, from the top: the one the person chose, or the first that no project above it is showing. */
   const taken = new Set<string>();
@@ -2797,19 +2797,19 @@ app.get("/p/:id/film", async (c) => {
   const lens = isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film";
   lap("work");
   /* Today's sitting: planned the first time To do is opened, then kept, so it can be ticked off (src/film-sitting.ts). */
-  const sitting = lens === "todo" ? ((await sittingNow(c.env.DB, project.id, now)) ?? (await planNewSitting(c.env.DB, project.id, now))) : null;
+  const sitting = lens === "todo" && !newPage(c.req.header("cookie")) ? ((await sittingNow(c.env.DB, project.id, now)) ?? (await planNewSitting(c.env.DB, project.id, now))) : null;
   /* And what the library already has for the film's empty shots (src/film-clips.ts). To do always looks; any
      other lens looks only when footage has been laid down since To do was last opened — or since the film was
      made — so it can say that footage arrived. Opening To do is what moves that mark. */
   const seen = (await fitsSeenAt(c.env.DB, project.id)) ?? project.created_at;
-  const looks = lens === "todo" || (await footageSince(c.env.DB, user.id, seen));
+  const looks = lens === "todo" || c.req.query("lens") === "fix" || (await footageSince(c.env.DB, user.id, seen));
   /* By shared words, and by meaning where the library's index answers (src/film-fits.ts): the nearer one wins the shot. */
   const no = looks ? await fitRefusals(c.env.DB, project.id) : new Map();
   /* Up to three for a shot, the nearest first: To do names the first and says how many more there are; the shot's page lists them. */
   const choices = looks ? fitChoices(await meantChoices(c.env, user.id, project.id, now.film, now.clips), footageChoices(now.film, now.clips, await listMoments(c.env.DB, user.id, CLIP_POOL), no), no) : undefined;
   const fits = choices ? new Map([...choices].map(([at, list]) => [at, { ...list[0], more: list.length - 1 }])) : undefined;
   const fresh = fits ? newFits(fits, seen) : undefined;
-  if (lens === "todo") {
+  if (lens === "todo" || c.req.query("lens") === "fix") {
     await markFitsSeen(c.env.DB, project.id);
     await clearArrived(c.env.DB, project.id);
   }
@@ -2817,7 +2817,7 @@ app.get("/p/:id/film", async (c) => {
   /* The sample's Argument arrives with the canvas's eight doubts, once (src/film-doubts-store.ts). */
   if (lens === "argument") await seedSampleDoubts(c.env.DB, project.id);
   /* The film's page, or the one before it, as this browser last asked (src/ui/pages/film-page.ts); and for its library, what was collected and isn't in the film. */
-  const isNew = newPage(c.req.header("cookie")), view = isNew && isPageView(c.req.query("lens")) ? c.req.query("lens") as PageView : null;
+  const isNew = newPage(c.req.header("cookie")), view = isNew && lens === "todo" && !now.wide.facts ? "fix" : isNew && isPageView(c.req.query("lens")) ? c.req.query("lens") as PageView : null;
   const lib: { pieces?: Piece[]; used?: ReadonlySet<string>; pieceFiles?: ReadonlyMap<string, string> } = {};
   if (view === "library") {
     const pieces = await materialOf(c.env.DB, project.id), jobs = await clipJobs(c.env.DB, project.id);

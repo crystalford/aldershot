@@ -31,6 +31,8 @@ export interface ProjectCard {
   frame?: string;
   /** Where a film stands (src/film-standing.ts): its level, what holds it there, and how much of what it needs is in. */
   stands?: { level: string; why: string; done: number; of: number };
+  /** Lines still to record: a press on the card starts on the first of them. */
+  unread?: number;
   /** How many things have come back for it since it was last open: what Scout found and what was drawn (src/film-away.ts). */
   landed?: number;
   /** How many pieces of material it holds, for one that is still being collected (src/material.ts). */
@@ -105,7 +107,7 @@ function card({ p, t, now, twin }: In, big = false): string {
     <span data-content style="display:block;margin-top:5px;font-size:${SIZE.meta};color:${C.ink45}">${esc(facts(p, now, twin))}</span>
     ${p.stands ? stands(p.stands) : ""}
     ${big ? `<span class="proj-go" style="background:${C.ink};color:${C.canvas}">${PROJ_GO}</span>` : ""}</span>
-  </a><div class="proj-menu">${itemMenu("projects", p.id, p.title, p.kind.toLowerCase())}</div></div>`;
+  </a>${p.unread ? `<div class="proj-rec"><a href="/p/${esc(p.id)}/film/booth"><i aria-hidden="true"></i><span data-content>${p.unread === 1 ? "Record 1 line" : `Record ${p.unread} lines`}</span></a></div>` : ""}<div class="proj-menu">${itemMenu("projects", p.id, p.title, p.kind.toLowerCase())}</div></div>`;
 }
 
 const sample = (action: string, name: string): string =>

@@ -32,17 +32,22 @@ import { esc } from "../shell.ts";
 import { fmt } from "../../rules.ts";
 import { kindName, quietSays, shows, sceneFrameAt, shotThumb, unvoiced, type Findable } from "./film-board.ts";
 
-export const PAGE_COOKIE = "film_page";
-/** Read off a request's cookies: the new page, unless they went back to the one before. */
-export const newPage = (cookies: string | null | undefined): boolean => !new RegExp(`(?:^|;\\s*)${PAGE_COOKIE}=before(?:;|$)`).test(cookies ?? "");
+export const PAGE_COOKIE = "film_page_checks";
+/**
+ * There is one page (decision 213). The one before it had a press each way
+ * between the two, and the owner was bounced between them: "links like 'try
+ * the new page' wtf does that mean?". Nothing a person can press leads to it
+ * any more. Its code is still what most of the press checks are written
+ * against, so they ask for it by a cookie no page sets, until they are moved.
+ */
+export const newPage = (cookies: string | null | undefined): boolean => !new RegExp(`(?:^|;\\s*)${PAGE_COOKIE}=old(?:;|$)`).test(cookies ?? "");
 export const PAGE_VIEWS = ["whole", "fix", "library"] as const;
 export type PageView = (typeof PAGE_VIEWS)[number];
 export const isPageView = (v: unknown): v is PageView => typeof v === "string" && (PAGE_VIEWS as readonly string[]).includes(v);
 
 export const PAGE_WORDS = {
-  before: "The page before", after: "Try the new page",
-  library: "Library", style: "Style", export: "Export", fixNone: "Nothing to fix", back: "Back to the film",
-  whole: "See the whole film", record: "Record this line", again: "Record again", me: "Film myself here", more: "More",
+  library: "Library", style: "Style", export: "Export", fixNone: "Nothing to fix", back: "Back",
+  whole: "See it all at once", record: "Record this line", again: "Record again", me: "Film myself here", more: "More",
   picture: "Picture", voice: "Voice", length: "Length", change: "Change",
   addPicture: "Add a picture", addClip: "Add the clip", find: "Find it for me", noPicture: "No picture yet", noClip: "The clip isn’t here yet",
   fetch: "Try this clip again",
@@ -70,7 +75,7 @@ export function blockName(b: ComputedBlock, p: PlayShot | undefined, part = ""):
 export interface PageParts {
   projectId: string; title: string; film: ComputedFilm; shots: ReadonlyMap<string, PlayShot>; music: boolean;
   findable: Findable; ways: ReadonlyMap<string, OnItsWay>; takes: ReadonlyMap<string, number>;
-  findings: readonly PictureFinding[]; news: readonly string[]; waiting: number; fits: number; facts: boolean;
+  findings: readonly PictureFinding[]; news: readonly string[]; waiting: number; /** The blocks the library has something for. */ fits: ReadonlySet<string>; facts: boolean;
 }
 
 interface Spot { s: ComputedSection; i: number; b: ComputedBlock; at: string; p: PlayShot | undefined }
@@ -147,7 +152,7 @@ export function wholeFilm(d: PageParts): string {
   return `<div class="fwh">${d.film.sections.map((s) => `<section><h2 data-content>${esc(s.title)}</h2><div class="fwh-long" data-content>${longSays(s.blocks.reduce((n, b) => n + b.dur, 0))}</div>${all.filter((x) => x.s === s).map((x) => `<a class="fwh-block" href="/p/${esc(d.projectId)}/film?at=${encodeURIComponent(x.at)}">${pic(d, x, "span")}<span class="fwh-says" data-content>${esc(words(d, x.b).text)}</span></a>`).join("")}</section>`).join("")}</div>`;
 }
 
-interface Fix { name: string; says: string; body?: string; press: string }
+interface Fix { /** Something to take or leave, and not counted as a thing to fix. */ offer?: true; name: string; says: string; body?: string; press: string }
 const solid = (href: string, label: string, more = ""): string => `<a class="fb-press fb-solid" href="${href}"${more}>${label}</a>`;
 /** What there is to fix, the things only a person can do first. Each is a sentence, where it is, and a press. */
 export function fixesOf(d: PageParts): Fix[] {
@@ -157,7 +162,7 @@ export function fixesOf(d: PageParts): Fix[] {
   if (d.news.length) out.push({ name: "Something stopped", says: "", body: `<ul class="fx-news">${d.news.map((t) => `<li data-content>${esc(t)}</li>`).join("")}</ul>`, press: "" });
   if (d.waiting) out.push({ name: many(d.waiting, "new picture to look at", "new pictures to look at"), says: "They came back and nobody has said yes to them.", press: solid(`${P}/look`, "Look at them") });
   if (unread.length) out.push({ name: many(unread.length, "line isn’t recorded", "lines aren’t recorded"), says: `About ${longSays(unread.reduce((n, x) => n + x.b.dur, 0))} of reading.`, press: solid(booth(d, unread[0].at), unread.length === 1 ? "Record it" : "Record them", " data-record") });
-  if (d.fits) out.push({ name: many(d.fits, "block has footage that fits", "blocks have footage that fits"), says: "It’s in your library already.", press: solid(`${P}?lens=todo`, "See it") });
+  if (d.fits.size) out.push({ offer: true, name: many(d.fits.size, "block has footage that fits", "blocks have footage that fits"), says: "It’s in your library already.", body: some([...d.fits].flatMap((k) => at.get(k) ?? [])), press: "" });
   if (pics.length) out.push({ name: many(pics.length, "block has no picture", "blocks have no picture"), says: "", body: some(pics), press: solid(`${P}/fill`, pics.length === 1 ? "Find it for me" : "Find them for me") });
   if (clips.length) out.push({ name: many(clips.length, "clip is missing", "clips are missing"), says: "Somebody speaks in these, so they need the real footage.", body: some(clips), press: "" });
   for (const f of d.findings) {
@@ -171,11 +176,12 @@ export function fixesOf(d: PageParts): Fix[] {
   }
   return out;
 }
+const toFix = (f: readonly Fix[]): number => f.filter((x) => !x.offer).length;
 export function fixList(d: PageParts): string {
-  const f = fixesOf(d);
-  return `<div class="fb-head"><h2 data-content>${f.length ? many(f.length, "thing to fix", "things to fix") : PAGE_WORDS.fixNone}</h2><a href="/p/${esc(d.projectId)}/film">${PAGE_WORDS.back}</a></div>
+  const f = fixesOf(d), n = toFix(f);
+  return `<div class="fb-head"><h2 data-content>${n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone}</h2><a href="/p/${esc(d.projectId)}/film">${PAGE_WORDS.back}</a></div>
     ${f.map((x) => `<article class="fx"><h3 data-content>${esc(x.name)}</h3>${x.says ? `<p data-content>${esc(x.says)}</p>` : ""}${x.body ?? ""}${x.press ? `<div class="fb-presses">${x.press}</div>` : ""}</article>`).join("")}
-    <div class="fx-end"><a href="/p/${esc(d.projectId)}/film?lens=todo">Everything left, as a plan for today</a>${d.facts ? `<a href="/p/${esc(d.projectId)}/film?lens=argument">What the film claims, and what backs it</a>` : ""}</div>`;
+    <div class="fx-end">${d.facts ? `<a href="/p/${esc(d.projectId)}/film?lens=argument">What the film claims, and what backs it</a>` : ""}</div>`;
 }
 
 /** What the film is made from: everything on screen in it once, with where, and what was collected and isn't in it. */
@@ -198,9 +204,9 @@ export function libraryList(d: PageParts, pieces: readonly Piece[], used: Readon
 
 /** The bar over the page: what film it is, and the four words everything else is behind. */
 export function pageTop(d: PageParts, on: PageView | "rules" | "" | "other"): string {
-  const n = fixesOf(d).length, P = `/p/${esc(d.projectId)}/film`, tab = (id: string, href: string, label: string): string => `<a href="${on === id ? P : href}"${on === id ? ' aria-current="page"' : ""} data-content>${label}</a>`;
+  const n = toFix(fixesOf(d)), unread = spotsOf(d).filter((x) => unvoiced(x.b)).length, P = `/p/${esc(d.projectId)}/film`, tab = (id: string, href: string, label: string): string => `<a href="${on === id ? P : href}"${on === id ? ' aria-current="page"' : ""} data-content>${label}</a>`;
   return `<header class="fp-top"><h1 data-content>${esc(d.title)}</h1><span class="fp-long" data-content>${fmt(Math.floor(d.film.totalS))}</span>
-    <nav>${tab("fix", `${P}?lens=fix`, n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone)}${tab("library", `${P}?lens=library`, PAGE_WORDS.library)}${tab("rules", `${P}?lens=rules`, PAGE_WORDS.style)}<button type="button" class="fp-before" data-film-page="before">${PAGE_WORDS.before}</button><a class="fp-export" href="${P}/export">${PAGE_WORDS.export}</a></nav></header>`;
+    <nav>${tab("fix", `${P}?lens=fix`, n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone)}${tab("library", `${P}?lens=library`, PAGE_WORDS.library)}${tab("rules", `${P}?lens=rules`, PAGE_WORDS.style)}${unread ? `<a class="fp-record" data-record href="${P}/booth"><i class="fb-dot" data-dot="rec"></i><span data-content>${unread === 1 ? "Record 1 line" : `Record ${unread} lines`}</span></a>` : ""}<a class="fp-export${unread ? " fp-second" : ""}" href="${P}/export">${PAGE_WORDS.export}</a></nav></header>`;
 }
 
 /** Opening a block, going between the two pages, and finding things in the library. */
@@ -218,8 +224,6 @@ let was = "";
 document.addEventListener("click", (e) => {
   const t = e.target.closest ? e.target : null;
   if (!t) return;
-  const go = t.closest("[data-film-page]");
-  if (go) { document.cookie = "${PAGE_COOKIE}=" + go.getAttribute("data-film-page") + "; path=/; max-age=31536000; samesite=lax"; location.href = location.pathname; return; }
   const words = t.closest("[data-open-block]");
   if (words) {
     const b = words.closest(".fb"); 

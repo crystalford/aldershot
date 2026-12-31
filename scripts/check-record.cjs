@@ -103,7 +103,7 @@ async function main() {
   const bad = [], fail = (m) => bad.push(m), tap = (n) => new Promise((r) => setTimeout(r, n));
   const browser = await chromium.launch(chromeOptions({ args: ['--autoplay-policy=no-user-gesture-required'] }));
   try {
-    const page = await (await browser.newContext({ viewport: { width: 1440, height: 800 }, storageState: { cookies: [{ name: "film_page", value: "before", domain: "localhost", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] } })).newPage(), sent = [], threw = [];
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 800 }, storageState: { cookies: [], origins: [] } })).newPage(), sent = [], threw = [];
     let refuse = false, loads = 0;
     page.on('pageerror', (e) => threw.push(String(e.stack || e).slice(0, 300)));
     page.on('load', () => loads++);
@@ -130,6 +130,7 @@ async function main() {
     await until(() => page.evaluate(() => window.__asked > 0)); await tap(900);
     await shot('1-ready');
 
+    await page.locator('[data-way=one]').click(); await page.locator('#rec-room').focus();
     /* One line: the count-in is his clip, heard; then the line's own picture, and the voice comes in late and goes early. */
     await page.keyboard.press('Space'); await tap(1200);
     const before = await picture(); await shot('2-count');
@@ -168,29 +169,40 @@ async function main() {
     }
     await until(async () => /Recorded/.test(await page.locator('.rr-lines button').first().textContent()));
 
-    /* Keep rolling: two lines, a Space between, no count-in; the section ends and says so. */
+    /* Straight through: one press, then only a voice. Each line is kept and the next is up when he has finished it, to the end of the film; a breath in the middle of one is waited through; said again, what was said first is let go of. */
     await page.locator('[data-way=roll]').click(); await page.locator('#rec-room').focus();
+    const up = () => page.locator('.rr-line p').textContent().then((t) => t.trim()), need = async () => Math.max(1.2, (await up()).split(/\s+/).length / 2.5 * 0.8) * 1000;
+    if (!/^Next: /.test(await page.locator('.rr-next').textContent())) fail('the line after this one isn’t shown');
+    const left = await page.locator('.rr-bar button:not([data-is=kept])').count(), had = sent.length;
     refuse = true;
     await page.keyboard.press('Space'); await rolling();
-    await tap(200); await voice(true); await tap(1300); await voice(false); await tap(250);
-    await page.keyboard.press('Space'); await tap(150); refuse = false;
-    if (!(await page.locator('#rec-room[data-rolling]').count())) fail('Space on a line while rolling should go straight on to the next');
-    await tap(200); await voice(true); await tap(500); await shot('6-roll'); await tap(700); await voice(false); await tap(300);
-    await page.keyboard.press('Space');
-    if (!(await until(async () => /all in your voice/.test(await says())))) fail(`the section is read through and it says “${await says()}”`);
+    const one = await up();
+    await tap(200); await voice(true); await tap(await need() * 0.55); await voice(false); await tap(800);
+    if ((await up()) !== one) fail('a breath in the middle of a line was taken for the end of it');
+    await voice(true); await tap(500); await page.keyboard.press('r'); await voice(false); await tap(500);
+    if ((await up()) !== one || !(await page.locator('#rec-room[data-rolling]').count()) || sent.length !== had) fail('Say it again should stay on the line, still recording, with nothing kept');
+    await voice(true); await tap(await need()); await voice(false);
+    if (!(await until(async () => (await up()) !== one, 4000))) fail('a line read to its end should be kept and the next one up, with nothing pressed');
+    await tap(300); refuse = false;
+    for (let n = 1; n < left; n++) {
+      const here = await up();
+      await tap(300); await voice(true); await tap(await need()); if (n === 1) await shot('6-roll'); await voice(false);
+      if (!(await until(async () => (await up()) !== here || /every line/.test(await says()), 5000))) { fail(`it stopped going on by itself at “${here}”`); break; }
+    }
+    if (!(await until(async () => /every line/.test(await says())))) fail(`all of it is read and it says “${await says()}”`);
     await shot('7-section');
     await page.evaluate(() => 0);
     /* The first of them couldn't be sent. */
     await page.locator('.rr-bar button').nth(1).click();
     const unsent = page.locator('.rr-lines button', { hasText: 'Didn\'t save' });
-    if (await until(async () => (await unsent.count()) === 1, 3000)) { await unsent.click(); if (!(await until(() => sent.length === 3))) fail('pressed again, the take that didn’t save should be sent'); }
-    else if (sent.length !== 3) fail(`${sent.length} takes were sent, and none says it didn't save`);
-    if (new Set(sent.map((t) => t.line)).size !== 3) fail(`three lines were read and the takes were for ${sent.map((t) => t.line)}`);
+    if (await until(async () => (await unsent.count()) === 1, 3000)) { await unsent.click(); if (!(await until(() => sent.length === 1 + left))) fail('pressed again, the take that didn’t save should be sent'); }
+    else if (sent.length !== 1 + left) fail(`${sent.length} takes were sent, and none says it didn't save`);
+    if (new Set(sent.map((t) => t.line)).size !== 1 + left) fail(`${1 + left} lines were read and the takes were for ${sent.map((t) => t.line)}`);
 
     /* Closed: the film under it has them, was not loaded again, and each shot is as long as its read. */
     await page.keyboard.press('Escape');
     if (!(await until(() => page.evaluate(() => document.getElementById('rec-room').hidden)))) fail('Escape didn’t close it');
-    if (!(await until(() => page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots.filter((s) => s.sound.take).length === 3), 8000))) fail('the film page doesn’t have the takes in it after closing');
+    if (!(await until(() => page.evaluate(() => JSON.parse(document.getElementById('film-play').textContent).shots.filter((s) => s.sound.take).length > 2), 8000))) fail('the film page doesn’t have the takes in it after closing');
     if (loads) fail(`the page was loaded again (${loads})`);
     if (await page.evaluate(() => !document.querySelector('#now .now-theatre') || document.getElementById('now').player.isPlaying())) fail('the film’s picture didn’t go back where it was');
     const end = (await film()).shots[1];

@@ -178,7 +178,7 @@ function scriptPanel(d: MaterialPageData): string {
   };
   const left = s ? d.pieces.filter((p) => !p.off_at && usable(p) && !d.used?.has(p.id)) : [], fits = new Set(open.flatMap((l) => l.fits.slice(0, FITS_SHOWN))), homeless = left.filter((p) => !fits.has(p.id));
   return `<div class="mat-script" style="${side}">
-    <div style="display:flex;align-items:baseline;gap:10px"><span style="flex:1;font-size:${SIZE.body};font-weight:600">Script, so far</span>${s ? `<a href="${base}/film" style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">Open the film</a>` : ""}</div>
+    <div style="display:flex;align-items:baseline;gap:10px"><span style="flex:1;font-size:${SIZE.body};font-weight:600">Script, so far</span>${s ? `<a href="${base}/film" style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">Back to the video</a>` : ""}</div>
     ${s ? `<div data-content style="margin-top:4px;font-size:${SIZE.meta};color:${C.ink45}">${s.parts} ${s.parts === 1 ? "part" : "parts"}, ${fmt(Math.round(s.totalS))}</div><div data-content class="mat-sum" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${sum}</div>` : `<div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">Nothing yet, and it can wait. Keep collecting, and add a part here when you have one.</div>`}
     <details class="mat-add-part"${d.kept?.script ? " open" : ""} style="margin-top:14px"><summary style="cursor:pointer;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">Add a part</summary>
       <form method="post" action="${base}/material" data-swap style="margin:10px 0 0">${hidden("do", "script")}

@@ -17,8 +17,14 @@
  * player is lent the film with it in, cut the way the film will cut it. Kept,
  * it is sent while you go on, and one that didn't send says so and stays here.
  *
- * KEEP ROLLING reads a section through: Space at the end of a line keeps it
- * and goes straight to the next, with no count-in.
+ * READ STRAIGHT THROUGH (decision 213; the owner: "it also needs to be easier
+ * to just record all my voiceover stuff… press record the next line or
+ * whatever, i just feel like its a bit chaotic"). One press, and then only
+ * reading: when you finish a line it is kept and the next one is up, to the
+ * end of the film. That you have finished is told from how much of the line
+ * you have had a voice for, at your own pace, and how long you have been
+ * quiet since: a breath in the middle of a line is waited through. Space goes
+ * on at once, and R takes the line again from its start.
  *
  * SOUND IS SENT AS WAV. A browser's own recording has no index, so it can't be
  * started on the first word; this can. Read to camera, the file is the
@@ -35,7 +41,7 @@ import { WORDS_PER_S } from "../../film-plan.ts";
 /** How long the clip before the line plays before you start, in seconds. */
 export const COUNT_S = 2.4;
 /** The two ways to go through the lines. */
-export const REC_WAYS = [["one", "One line at a time"], ["roll", "Keep rolling"]] as const;
+export const REC_WAYS = [["roll", "Read straight through"], ["one", "One line at a time"]] as const;
 /** Sound only, or you on camera as well. */
 export const REC_MODES = [["mic", "Voice only"], ["cam", "On camera"]] as const;
 
@@ -77,6 +83,7 @@ export function renderRecorder(projectId: string): string {
 .rr-wave{display:block;width:var(--rr-w);min-width:min(100%,300px);height:74px;margin-top:10px}
 .rr-line{width:min(100%,900px);margin:16px 0 0;min-height:84px;display:grid;place-items:center;text-align:center;font-size:clamp(20px,2.5vh + 6px,31px);line-height:1.34;font-weight:500;letter-spacing:-0.012em;text-wrap:balance}
 .rr-line p{margin:0}
+.rr-next{width:min(100%,760px);min-height:24px;margin-top:4px;text-align:center;font-size:${SIZE.body};line-height:1.5;color:${C.ink45};overflow:hidden;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
 .rr-line span{transition:color .18s linear}
 .rr-dock{margin-top:auto;padding-top:14px;width:min(100%,760px);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;min-height:88px}
 .rr-left{display:flex;gap:8px;flex-wrap:wrap}
@@ -108,7 +115,7 @@ export function renderRecorder(projectId: string): string {
     <div style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">
       <span class="rr-title" data-content style="font-size:16px;font-weight:600"></span>
       <span class="rr-count" data-content style="font-size:${SIZE.secondary};color:${C.ink70};font-variant-numeric:tabular-nums"></span>
-      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg("way", "How to go through the lines", REC_WAYS, "one")}${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg("way", "How to go through the lines", REC_WAYS, "roll")}${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
     </div>
     <div class="rr-bar" role="group" aria-label="Every line"></div>
   </div>
@@ -117,6 +124,7 @@ export function renderRecorder(projectId: string): string {
       <div class="rr-stage"><div class="rr-you" hidden><video muted playsinline autoplay></video></div></div>
       <canvas class="rr-wave" role="img" aria-label="Your voice between the clip before and the clip after"></canvas>
       <div class="rr-line"><p data-content></p></div>
+      <div class="rr-next" data-content></div>
       <div class="rr-dock">
         <div class="rr-left"></div>
         <div class="rr-ring"><button type="button" class="rr-go" aria-label="Record"><span class="rr-dot"></span></button></div>
@@ -145,7 +153,7 @@ const INK = "${C.ink}", DIM = "rgba(236,236,241,0.34)", BLUE = "${ACCENT.gold}",
 const room = document.getElementById("rec-room"), now = document.getElementById("now"), player = now && now.player;
 if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   const q = (c) => room.querySelector("." + c), make = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
-  const el = { title: q("rr-title"), count: q("rr-count"), bar: q("rr-bar"), stage: q("rr-stage"), you: q("rr-you"), wave: q("rr-wave"), line: q("rr-line"), dock: q("rr-dock"), left: q("rr-left"), right: q("rr-right"), go: q("rr-go"), dot: q("rr-dot"), says: q("rr-says"), lines: q("rr-lines"), glow: q("rr-glow"), pick: q("rr-pick"), sits: q("rr-sits"), ring: q("rr-ring") };
+  const el = { title: q("rr-title"), count: q("rr-count"), bar: q("rr-bar"), stage: q("rr-stage"), you: q("rr-you"), wave: q("rr-wave"), line: q("rr-line"), next: q("rr-next"), dock: q("rr-dock"), left: q("rr-left"), right: q("rr-right"), go: q("rr-go"), dot: q("rr-dot"), says: q("rr-says"), lines: q("rr-lines"), glow: q("rr-glow"), pick: q("rr-pick"), sits: q("rr-sits"), ring: q("rr-ring") };
   const project = room.getAttribute("data-project"), still = matchMedia("(prefers-reduced-motion: reduce)").matches, KEY = matchMedia("(hover: none)").matches ? "the red button" : "Space";
   const keep = (k, v) => { try { localStorage.setItem("aldershot.record." + k, v); } catch (e) {} };
   const kept = (k) => { try { return localStorage.getItem("aldershot.record." + k); } catch (e) { return null; } };
@@ -154,7 +162,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   /* Out to the page itself: inside the column it would sit under the bar at the top. */
   document.body.appendChild(room);
   /* state: off, ready, count, rolling, thinking, done, hearing. */
-  let passed = 0, quietest = 1, state = "off", film = [], lines = [], at = 0, way = kept("way") === "roll" ? "roll" : "one", mode = kept("mode") === "cam" ? "cam" : "mic", sits = kept("sits") || "${TAKE_LAYOUT_FIRST}", back = null;
+  let passed = 0, quietest = 1, state = "off", film = [], lines = [], at = 0, way = kept("way") === "one" ? "one" : "roll", hush = 0, pace = Math.max(0.4, Math.min(1.3, Number(kept("pace")) || 0.75)), mode = kept("mode") === "cam" ? "cam" : "mic", sits = kept("sits") || "${TAKE_LAYOUT_FIRST}", back = null;
   let stream = null, ac = null, ear = null, buf = null, wants = 0, live = null, take = null, wave = [], spoke = 0, level = 0, frame = 0, last = 0, hearTo = 0, warned = false, changed = false, wide = 0;
   /* What each line has now: its state, its take, and what was said about it once it was checked. */
   const has = new Map(), sending = [];
@@ -288,7 +296,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   };
 
   /* ── what is on the page ─────────────────────────────────────────── */
-  const words = () => { const t = lines[at].text.trim().split(/\\s+/); el.line.firstElementChild.replaceChildren(...t.flatMap((w) => [make("span", "", w), document.createTextNode(" ")])); el.line.style.animation = "none"; void el.line.offsetWidth; el.line.style.animation = "rr-line .26s ease-out both"; };
+  const words = () => { const t = lines[at].text.trim().split(/\\s+/); el.line.firstElementChild.replaceChildren(...t.flatMap((w) => [make("span", "", w), document.createTextNode(" ")])); el.line.style.animation = "none"; void el.line.offsetWidth; el.line.style.animation = "rr-line .26s ease-out both"; const n = way === "roll" ? after(at) : -1; el.next.textContent = n < 0 ? "" : "Next: " + lines[n].text; };
   const light = (n) => { const w = el.line.querySelectorAll("span"); for (let i = 0; i < w.length; i++) w[i].style.color = n < 0 || i < n ? INK : DIM; };
   const wordsAt = (s) => { const w = lines[at].text.trim().split(/\\s+/), all = w.join(" ").length + 1, by = (s * WPS) / w.length * all; let run = 0, n = 0; while (n < w.length && run <= by) { run += w[n].length + 1; n++; } return n; };
   const press = () => {
@@ -308,7 +316,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   const list = () => {
     const here = lines[at], mine = lines.filter((x) => x.s.section === here.s.section), n = lines.filter(done).length;
     el.title.textContent = here.s.sceneTitle;
-    el.count.textContent = "Line " + (mine.indexOf(here) + 1) + " of " + mine.length + " here. " + n + " of " + lines.length + " recorded in the film";
+    el.count.textContent = "Line " + (mine.indexOf(here) + 1) + " of " + mine.length + " here. " + n + " of " + lines.length + " recorded in all";
     el.bar.replaceChildren(...lines.map((x, i) => { const b = make("button"); b.type = "button"; b.tabIndex = -1; b.title = x.s.sceneTitle + ": " + x.text; b.setAttribute("aria-label", "Line " + (i + 1)); if (done(x)) b.setAttribute("data-is", "kept"); if (i === at) b.setAttribute("aria-current", "true"); if (i && lines[i - 1].s.section !== x.s.section) b.setAttribute("data-first", ""); b.addEventListener("click", () => to(i)); return b; }));
     el.lines.replaceChildren(...mine.map((x) => {
       const b = make("button"), [t, c] = saysOf(x), is = make("span", "rr-is", t);
@@ -331,9 +339,13 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     const sq = state === "rolling";
     el.dot.style.borderRadius = sq ? "4px" : "50%";
     const x = lines[at], recorded = done(x) && !take;
-    el.left.replaceChildren(...(ended ? [button("Hear it in the film", "H", play), button("Again", "R", again)] : state === "hearing" ? [button("Stop", "Space", halt)] : busy ? [button("Cancel", "Esc", cancel, "rr-bare")] : [...(at > 0 ? [button("Back", "←", () => to(at - 1), "rr-bare")] : []), ...(recorded ? [button("Hear it", "H", play, "rr-bare")] : [])]));
+    el.left.replaceChildren(...(ended ? [button("Hear it in the film", "H", play), button("Again", "R", again)] : state === "hearing" ? [button("Stop", "Space", halt)] : state === "rolling" && way === "roll" ? [button("Say it again", "R", () => redo(at)), ...(at > 0 ? [button("Back one", "←", () => redo(at - 1), "rr-bare")] : [])] : busy ? [button("Cancel", "Esc", cancel, "rr-bare")] : [...(at > 0 ? [button("Back", "←", () => to(at - 1), "rr-bare")] : []), ...(recorded ? [button("Hear it", "H", play, "rr-bare")] : [])]));
     el.right.replaceChildren(...(ended ? [button(open(at) < 0 ? "Keep it" : "Keep, next line", "Enter", keepIt, "rr-main")] : busy ? (state === "rolling" && way === "roll" ? [button("Stop here", "S", () => stop(true), "rr-bare")] : []) : at < lines.length - 1 ? [button(recorded ? "Next" : "Skip", "→", () => to(at + 1), "rr-bare")] : []));
   };
+  /* The next to read on from a line, to the end of the film and no further. */
+  const after = (i) => { for (let n = i + 1; n < lines.length; n++) if (!done(lines[n])) return n; return -1; };
+  /* How long to be quiet before a line is over: less the more of it has been read, by your own pace. Under two fifths of it, it isn't. */
+  const enough = () => { const need = Math.max(0.6, lines[at].text.trim().split(/\\s+/).length / WPS) * pace, share = spoke / need; return share < 0.4 ? Infinity : Math.max(1, Math.min(2.8, 1 + (0.85 - share) * 4)); };
   /* The next line with nothing recorded: on from this one, then from the top. */
   const open = (i) => { for (let n = 1; n < lines.length; n++) { const k = (i + n) % lines.length; if (!done(lines[k])) return k; } return -1; };
   const ready = (said) => {
@@ -342,7 +354,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     player.lend(film, true); player.pause(); player.seek(lines[at].s.startS + 0.01);
     el.stage.style.boxShadow = ""; ring(0);
     words(); light(-1); list(); dock(); press();
-    say(said || (done(lines[at]) ? "You have this one. Record it again and the new one is used." : way === "roll" ? "Press " + KEY + ", read each line, and press it again to go to the next." : "Press " + KEY + ". You'll hear what comes before, then it's you."));
+    say(said || (done(lines[at]) ? "You have this one. Record it again and the new one is used." : way === "roll" ? "Press " + KEY + " and read. When you finish a line, the next one comes up by itself." : "Press " + KEY + ". You'll hear what comes before, then it's you."));
   };
   const to = (i) => {
     if (state === "count" || state === "rolling" || state === "thinking" || i < 0 || i >= lines.length) return;
@@ -368,7 +380,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     if (state !== "ready") return;
     if (!stream || !stream.getAudioTracks().some((t) => t.readyState === "live")) { say("Opening your microphone."); if (!(await listen()) || state !== "ready") return; }
     if (ac && ac.state === "suspended") ac.resume().catch(() => {});
-    take = null; wave = []; spoke = 0;
+    take = null; wave = []; spoke = 0; hush = 0;
     const x = lines[at], from = Math.max(0, x.s.startS - COUNT_S), wait = COUNT_S - (x.s.startS - from);
     player.lend(forReading(film, x.k, x.s.dur + 600, montageCuts), true);
     player.pause(); player.seek(from + 0.001);
@@ -401,33 +413,30 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     const sound = new Blob([wav.buffer], { type: "audio/wav" }), src = URL.createObjectURL(sound);
     return { line: me.line, blob: me.cam ? file : sound, src, cam: me.cam, sits: me.sits, film: me.cam ? URL.createObjectURL(file) : null, secs, heard: ends, from: Math.max(0, ends.from - ROOM.edgeIn), to: Math.min(secs, ends.to + ROOM.edgeOut), cut: 0, wave: tall, low: ends.low, hot: hot > 40 };
   };
+  const ALL = "That's every line. The whole thing is in your voice.";
   const NOTHING = "I couldn't hear you in that one. Check the microphone, then try again.";
   const stop = async (end) => {
     if (state !== "rolling") return;
     const me = live;
     if (way === "roll") {
       /* Straight on: the next line is being recorded before this one is even a file. */
-      const same = lines[me.line].s.section, saved = () => settle(me).then((t) => { if (t) hold(t); else { say(NOTHING); has.delete(lines[me.line].key); list(); } }).catch(() => { say(NOTHING, RED); });
+      const saved = () => settle(me).then((t) => { if (t) hold(t); else { say(NOTHING); has.delete(lines[me.line].key); list(); } }).catch(() => { say(NOTHING, RED); });
       has.set(lines[me.line].key, { is: "sending", secs: (performance.now() - me.cut) / 1000, key: lines[me.line].key });
       let next = -1;
-      if (!end) for (let i = at + 1; i < lines.length && lines[i].s.section === same; i++) if (!done(lines[i])) { next = i; break; }
+      if (!end) next = after(at);
       if (next < 0) {
         live = null; state = "thinking"; dock(); await saved();
         if (state === "off") return;
-        const on = open(at), all = lines.filter((x) => x.s.section === same);
-        const finished = all.every(done);
-        if (on >= 0 && !end) at = on;
+        const on = open(at), left = lines.filter((x) => !done(x)).length;
+        if (on >= 0) at = on;
         wide = 0;
-        ready(finished ? lines.find((x) => x.s.section === same).s.sceneTitle + " is all in your voice." + (on >= 0 ? " This is what's next." : "") : undefined);
+        ready(left ? "Stopped. " + (left === 1 ? "One line is left." : left + " lines are left.") + " Press " + KEY + " to carry on from here." : ALL);
         return;
       }
       at = next;
       live = roll(performance.now() + 60);
       saved();
-      wave = []; spoke = 0; wide = 0;
-      const x = lines[at];
-      player.lend(forReading(film, x.k, x.s.dur + 600, montageCuts), true); player.seek(x.s.startS + 0.001); if (!player.isPlaying()) player.play();
-      words(); light(0); list(); dock();
+      begin();
       return;
     }
     live = null; state = "thinking"; player.pause(); dock();
@@ -437,6 +446,21 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     if (!t) { ready(NOTHING); return; }
     take = t; wave = t.wave; state = "done"; light(-1); el.stage.style.boxShadow = ""; dock();
     say(t.hot ? "It was loud enough to crackle. Move back a little, or keep it if it sounds right." : t.low ? "That came out quiet. Move closer, or keep it if it sounds right." : "Got it. " + (t.to - t.from).toFixed(1) + " seconds.");
+  };
+  /* The line that is up, from its start, with nothing said about it: its picture, and its words unlit. */
+  const begin = () => {
+    wave = []; spoke = 0; hush = 0; wide = 0;
+    const x = lines[at];
+    player.lend(forReading(film, x.k, x.s.dur + 600, montageCuts), true); player.seek(x.s.startS + 0.001); if (!player.isPlaying()) player.play();
+    words(); light(0); list(); dock();
+  };
+  /* Said wrong: that line again, or the one before it, still recording. What was said is let go of. */
+  const redo = (i) => {
+    if (state !== "rolling" || way !== "roll" || i < 0) return;
+    const was = live;
+    at = i; live = roll(performance.now() + 60);
+    if (was && was.r.state !== "inactive") was.r.stop();
+    begin(); say("From the start of this line.");
   };
   const again = () => { if (state === "done" || state === "hearing") { player.pause(); ready(); void start(); } };
   const halt = () => { if (state !== "hearing") return; player.pause(); if (take) { state = "done"; light(-1); dock(); say("That is how it sits in the film."); } else ready(); };
@@ -467,7 +491,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     const t = take; take = null; hold(t);
     const next = open(at);
     if (next >= 0) { if (lines[next].s.section !== lines[at].s.section) wide = 0; at = next; }
-    ready(next < 0 ? "That's every line. The whole film is in your voice." : undefined);
+    ready(next < 0 ? ALL : undefined);
   };
   let busy = false;
   const send = async () => {
@@ -512,7 +536,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
         ring(1 - left / COUNT_S);
         const n = String(Math.max(1, Math.ceil((left / COUNT_S) * 3)));
         if (el.go.textContent !== n) el.go.textContent = n;
-        if (t >= 0) { state = "rolling"; room.setAttribute("data-rolling", ""); dock(); say(way === "roll" ? "You're on. Press " + KEY + " for the next line." : "You're on. Press " + KEY + " when you're done."); }
+        if (t >= 0) { state = "rolling"; room.setAttribute("data-rolling", ""); dock(); say(way === "roll" ? "You're on. Just read." : "You're on. Press " + KEY + " when you're done."); }
       }
       if (state === "rolling") {
         const j = Math.floor(Math.max(0, t) / 0.04);
@@ -520,7 +544,12 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
         wave[j] = Math.max(wave[j] || 0, level);
         /* A voice is what stands clear of the room it is in. */
         quietest = Math.min(level, quietest + dt * 0.03);
-        if (level > Math.max(0.2, quietest + 0.17)) spoke += dt;
+        if (level > Math.max(0.2, quietest + 0.17)) { spoke += dt; hush = 0; } else hush += dt;
+        if (way === "roll" && hush >= enough()) {
+          pace = Math.max(0.4, Math.min(1.3, pace * 0.7 + 0.3 * (spoke / Math.max(0.6, lines[at].text.trim().split(/\\s+/).length / WPS))));
+          keep("pace", pace.toFixed(3));
+          void stop(false);
+        }
         light(wordsAt(spoke) + (spoke > 0 ? 0 : 1));
         ring(1);
         if (!still) el.stage.style.boxShadow = "0 0 0 2px rgba(224,106,106,0.85), 0 0 " + (22 + level * 70).toFixed(0) + "px rgba(224,106,106," + (0.10 + level * 0.32).toFixed(2) + ")";
@@ -598,7 +627,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   document.addEventListener("keydown", (e) => {
     if (state === "off" || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest && e.target.closest("select")) return;
-    const k = e.key, on = { " ": go, Escape: leave, Enter: state === "done" ? keepIt : null, r: again, R: again, h: play, H: play, ArrowRight: () => to(at + 1), ArrowLeft: () => to(at - 1), s: way === "roll" && state === "rolling" ? () => void stop(true) : null }[k];
+    const k = e.key, on = { " ": go, Escape: leave, Enter: state === "done" ? keepIt : null, r: state === "rolling" ? () => redo(at) : again, R: state === "rolling" ? () => redo(at) : again, h: play, H: play, ArrowRight: () => to(at + 1), ArrowLeft: () => (state === "rolling" ? redo(at - 1) : to(at - 1)), s: way === "roll" && state === "rolling" ? () => void stop(true) : null }[k];
     if (!on) return;
     /* Enter on a button somebody has moved to is that button. */
     if (k === "Enter" && e.target.closest && e.target.closest("button") && e.target !== el.go) return;

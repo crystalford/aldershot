@@ -799,11 +799,16 @@ p,div{text-wrap:pretty}
 .proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px}
 .proj-card{position:relative;border-radius:14px;min-width:0;transition:filter .15s}
 .proj-card:hover{filter:brightness(1.1)}
-.proj-card>a{display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:10px;border-radius:14px}
+.proj-card{display:flex;flex-direction:column}
+.proj-card>a{flex:1;display:flex;flex-direction:column;box-sizing:border-box;padding:10px;border-radius:14px}
 .proj-face{display:block;aspect-ratio:16/9;border-radius:8px;overflow:hidden}
 .proj-face>img{display:block}
 .proj-face>[data-under],.proj-face>[data-under]>svg{display:block;width:100%;height:100%}
 .proj-face img,.proj-face video{width:100%;height:100%;object-fit:cover}
+.proj-rec{padding:0 16px 16px}
+.proj-rec a{display:inline-flex;align-items:center;gap:9px;padding:9px 14px;border-radius:8px;background:rgba(236,236,241,0.08);color:#ECECF1;font-size:14px;font-weight:600;text-decoration:none}
+.proj-rec a:hover{background:rgba(236,236,241,0.14)}
+.proj-rec i{width:9px;height:9px;border-radius:50%;background:${ACCENT.red}}
 .proj-says{display:block;padding:14px 6px 8px;min-width:0}
 .proj-name{display:block;font-size:19px;line-height:1.2;font-weight:600;letter-spacing:-0.01em;overflow-wrap:anywhere;text-wrap:balance}
 .proj-tag{display:inline-block;margin-bottom:8px;padding:3px 9px;border-radius:6px;font-size:12px;font-weight:600}

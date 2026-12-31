@@ -65,7 +65,7 @@ async function main() {
   const browser = await chromium.launch(chromeOptions({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }));
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   /* The film's presses were written for the page before the one it opens on now (decision 209), which is kept whole and is a press away. The new page has its own, below, and takes this off. */
-  await page.context().addCookies([{ name: "film_page", value: "before", url: BASE }]);
+  await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
   /* What was changed plays over the film by itself (src/ui/pages/film-watch.ts): off, but for the press that is about it. */
   await page.addInitScript(() => { try { if (localStorage.getItem("film-watch-auto") === null) localStorage.setItem("film-watch-auto", "false"); } catch (e) {} });
   /* Anything the page throws, with the press it happened under. */
@@ -1142,7 +1142,7 @@ async function main() {
       if (wrong.status() !== 400) return "headers that disagree with the body were let through";
       if ((await page.request.get(BASE + "/mcp", { headers: auth })).status() !== 405) return "GET /mcp isn't refused";
       /* WHAT IT CHANGES IS ONE SET (src/film-set.ts, decision 212): said on the film's page till it is answered, played from before the first of it, kept, and another put back. */
-      await page.context().clearCookies({ name: "film_page" });
+      await page.context().clearCookies({ name: "film_page_checks" });
       try {
         const film = BASE + "/p/" + mid + "/film", tool = async (name, args) => { const r = await old("tools/call", { name, arguments: { film_id: mid, ...args } }); return r.result && !r.result.isError; };
         await go(film);
@@ -1171,7 +1171,7 @@ async function main() {
         if (await bar.count()) return "put back, and it still asks";
         const now = (await old("tools/call", { name: "film_style", arguments: { film_id: mid } })).result.content[0].text;
         if (!/^- captions: on/m.test(now) || !/finish: house/.test(now) || !/generated_look: photo/.test(now)) return "putting the second set back didn't leave the first: " + now.slice(0, 400);
-      } finally { await page.context().addCookies([{ name: "film_page", value: "before", url: BASE }]); }
+      } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); }
       await go(BASE + "/");
       if (!/Presses, from a chat/.test(await page.locator("body").innerText())) return "Projects doesn't show the film";
       await go(BASE + "/settings#claude");
@@ -2630,8 +2630,8 @@ async function main() {
     return (await page.locator(".ml-row").count()) === 0 || "it is still there";
   });
 
-  await press("the film's own page: a block opens and says what it is, the film goes there, its words record, what to fix is a sentence with a press, and the page before is one press away and back", async () => {
-    await page.context().clearCookies({ name: "film_page" });
+  await press("the film's own page: a block opens and says what it is, the film goes there, its words record, what to fix is a sentence with a press, and Record on the bar or on its card opens on the first line", async () => {
+    await page.context().clearCookies({ name: "film_page_checks" });
     await page.setViewportSize({ width: 1500, height: 900 });
     try {
       const made = await fetch(BASE + "/film/new", { method: "POST", redirect: "manual", body: new URLSearchParams({ title: "Blocks", script: "# One\n\nThe grass held the soil for a very long time.\n\nThen somebody plowed it.\n\n# Two\n\nThe wind took it away, and nobody could stop it.", asis: "1" }) });
@@ -2658,13 +2658,19 @@ async function main() {
       if ((await until(async () => (await page.locator(".fb.is-open").getAttribute("data-shot")) === "s2:0", 6000)) !== true) return "a block pressed in the whole film isn't the one that opens";
       for (const v of ["library", "rules", "timeline", "todo"]) { await go(film + "?lens=" + v); if (!(await page.locator(".fp-top").isVisible())) return v + " isn't on the page"; }
       await go(film);
-      await page.locator('[data-film-page="before"]').click();
-      if ((await until(async () => (await page.locator(".film-lenses").count()) === 1, 6000)) !== true) return "the page before didn't come";
-      await page.locator('[data-film-page="new"]').click();
-      return (await until(async () => (await page.locator(".fb").count()) === 3, 6000)) === true || "the new page didn't come back";
+      const rec = page.locator(".fp-record");
+      if ((await rec.innerText()).trim() !== "Record 3 lines") return "the bar doesn't say how many lines there are to record: " + (await rec.innerText());
+      await rec.click();
+      if ((await until(async () => /held the soil/.test(await page.locator("#rec-room .rr-line").innerText()), 6000)) !== true) return "Record didn't open on the first line";
+      if (!/somebody plowed it/.test(await page.locator("#rec-room .rr-next").innerText())) return "the line after it isn't shown";
+      await go(BASE + "/");
+      const card = page.locator(".proj-card", { hasText: "Blocks" }).first().locator(".proj-rec a");
+      if (!(await card.count())) return "its card on Projects has no way to record";
+      await card.click();
+      return (await until(async () => page.locator("#rec-room").isVisible(), 6000)) === true || "Record on its card didn't open the recorder";
     } finally {
       await page.setViewportSize({ width: 1280, height: 1000 });
-      await page.context().addCookies([{ name: "film_page", value: "before", url: BASE }]);
+      await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
     }
   });
 

@@ -104,12 +104,12 @@ test("the lens: the moment under its shot, Look going to the shot's footage, and
   assert.match(plain, />Upload a take<\/a>/);
 });
 
-test("a long moment is cut short with an ellipsis; the film page looks only when To do is open", () => {
+test("a long moment is cut short with an ellipsis; the film page looks only when what to fix is open", () => {
   const long = fitLine({ quote: "word ".repeat(40), source_title: "T", start_ms: 5000 });
   assert.match(long, /^“(word ){17}word…” — T · 0:05$/);
   assert.equal(fitLine({ quote: "  Short one.  ", source_title: "T", start_ms: 605_000 }), "“Short one.” — T · 10:05");
   const src = readFileSync("src/index.ts", "utf8");
-  assert.match(src, /const looks = lens === "todo" \|\| \(await footageSince\(c\.env\.DB, user\.id, seen\)\);/);
+  assert.match(src, /const looks = lens === "todo" \|\| c\.req\.query\("lens"\) === "fix" \|\| \(await footageSince\(c\.env\.DB, user\.id, seen\)\);/);
   assert.match(src, /const choices = looks \? fitChoices\(await meantChoices\(c\.env, user\.id, project\.id, now\.film, now\.clips\), footageChoices\(now\.film, now\.clips, await listMoments\(c\.env\.DB, user\.id, CLIP_POOL\), no\), no\) : undefined;/);
   assert.match(src, /sitting, fits, fresh, notClaims: [^\n]+?, music: await filmMusic\(c\.env\.DB, project\.id\), watched: now\.watched/);
   assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /sittingView\(d\.sitting, film, busy, open, wide\.facts, d\.watched\) : null \}, d\.fits, d\.fresh, wide\.facts \? maybeClaims\(film, d\.rules, d\.notClaims, readWhys\(d\.claimReads \?\? new Map\(\)\)\) : \[\], d\.searches, /);
@@ -158,7 +158,7 @@ test("the cheap question first: has any of this person's footage been laid down 
   const src = readFileSync("src/index.ts", "utf8");
   /* Measured from when To do was last opened, or from when the film was made; and only To do moves the mark. */
   assert.match(src, /const seen = \(await fitsSeenAt\(c\.env\.DB, project\.id\)\) \?\? project\.created_at;/);
-  assert.match(src, /const fresh = fits \? newFits\(fits, seen\) : undefined;\n  if \(lens === "todo"\) \{\n    await markFitsSeen\(c\.env\.DB, project\.id\);\n    await clearArrived\(c\.env\.DB, project\.id\);\n  \}/);
+  assert.match(src, /const fresh = fits \? newFits\(fits, seen\) : undefined;\n  if \(lens === "todo" \|\| c\.req\.query\("lens"\) === "fix"\) \{\n    await markFitsSeen\(c\.env\.DB, project\.id\);\n    await clearArrived\(c\.env\.DB, project\.id\);\n  \}/);
 });
 
 test("where it is said: New beside the fit in To do; one line with a way to To do on the other lenses; nothing when nothing arrived", () => {

@@ -189,6 +189,6 @@ test("Record opens over the film: the recorder is on the film's page, with its s
   const page = renderRecorder("p1"), script = /<script type="module">([\s\S]*)<\/script>$/.exec(page)![1];
   assert.doesNotThrow(() => new Function(script.replace(/^\s*import .*$/gm, "")));
   assert.ok(!script.includes("undefined;") && /const forReading = function forReading|const forReading = /.test(script));
-  for (const words of ["Hear it in the film", "Keep, next line", "Keep rolling", "Voice only", "On camera"]) assert.ok(page.includes(words), words);
+  for (const words of ["Hear it in the film", "Keep, next line", "Read straight through", "Voice only", "On camera"]) assert.ok(page.includes(words), words);
   assert.match(readFileSync("src/index.ts", "utf8"), /app\.get\("\/p\/:id\/film\/booth", \(c\) => \{[\s\S]{0,140}\/film\?record=/);
 });
