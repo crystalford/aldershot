@@ -93,7 +93,7 @@ function reply(d: MailPage): string {
     <form method="post" action="/mail/t/${esc(t.id)}/reply" data-send>
       <input type="hidden" name="once" value="${esc(once)}">
       <div class="ml-to">To <span data-content>${esc(to)}</span>, from <span data-content>${esc(t.to_addr)}</span></div>
-      <textarea name="text" required maxlength="20000" rows="8" aria-label="Your reply" placeholder="Write a reply" data-keep="${esc(t.id)}" style="${field}">${esc(words)}</textarea>
+      <textarea data-content name="text" required maxlength="20000" rows="8" aria-label="Your reply" placeholder="Write a reply" data-keep="${esc(t.id)}" style="${field}">${esc(words)}</textarea>
       <div class="ml-acts"><button type="submit" style="${solid}">${MAIL_WORDS.send}</button></div>
     </form>
     ${last ? `<form method="post" action="/mail/t/${esc(t.id)}/draft" class="ml-steer"><input name="note" maxlength="600" autocomplete="off" aria-label="${MAIL_WORDS.steer}" placeholder="${MAIL_WORDS.steer}" style="${field}"><button type="submit" style="${quiet}">${draft?.state === "ready" ? MAIL_WORDS.again : MAIL_WORDS.one}</button></form>` : ""}
