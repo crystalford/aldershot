@@ -223,7 +223,7 @@ import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, se
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
 import { askTakes } from "./film-take-run.ts";
-import { askRead, costToRead, hearWord, leftToRead, linesToRead, namesIn, readerOf, saysOf, setReader, setSay } from "./film-voiced.ts";
+import { askRead, costToRead, everyLine, hearWord, putBackMine, leftToRead, linesToRead, namesIn, readerOf, saysOf, setReader, setSay } from "./film-voiced.ts";
 import { elevenVoices, FIRST_READER, nameOf, VoiceError, type Reader, type VoiceOffered } from "./voice-makers.ts";
 import { renderRead } from "./ui/pages/film-voiced.ts";
 import { askLifts, liftOn, liftsWrong } from "./film-lift.ts";
@@ -3008,11 +3008,12 @@ async function readPage(c: Ctx, id: string, problem?: string) {
   let voices: VoiceOffered[] = [], voicesWhy: string | undefined;
   if (key) try { voices = await elevenVoices(key); } catch (e) { voicesWhy = e instanceof VoiceError ? e.message : undefined; }
   const lines = linesToRead(now.film, now.takes, reader, says), left = leftToRead(lines), going = last && (last.state === "queued" || last.state === "running"), usd = costToRead(lines);
-  const live = { stamp: `${last?.id ?? ""}:${last?.state ?? ""}:${left.length}`, waiting: Boolean(going) };
+  const live = { stamp: `${last?.id ?? ""}:${last?.state ?? ""}:${everyLine(lines).length}`, waiting: Boolean(going) };
+  const priced = (n: number): string | null => (reader.maker === "elevenlabs" ? "charged to your ElevenLabs account" : user.plan === "balance" ? `about ${creditsSay(n * MACHINE_TIMES)}` : null);
   return c.html(page({ title: project.title, view: "room", screenLabel: "Voice", email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/voiced/stamp`, live.stamp, live.waiting)}${renderRead({
     projectId: project.id, reader, voices, hasKey: Boolean(key), voicesWhy, names: namesIn(lines.map((l) => l.text)), says, lines, left: left.length, problem,
-    price: reader.maker === "elevenlabs" ? "charged to your ElevenLabs account" : user.plan === "balance" ? `about ${creditsSay(usd * MACHINE_TIMES)}` : null,
-    going: going ? `It’s being read now. ${left.length} left.` : null, failed: last?.state === "failed" ? last.error : null,
+    price: priced(usd), every: lines.some((l) => l.is === "yours" && !l.filmed) ? { n: everyLine(lines).length, price: priced(costToRead(lines, everyLine)) } : null,
+    going: going ? "It’s being read now. The lines come in below as they’re done." : null, failed: last?.state === "failed" ? last.error : null,
   })}${liveScript()}`), problem ? 422 : 200);
 }
 app.get("/p/:id/film/voiced", async (c) => { await ensureV2Schema(c.env.DB); return readPage(c, c.req.param("id") ?? ""); });
@@ -3021,7 +3022,7 @@ app.get("/p/:id/film/voiced/stamp", async (c) => {
   const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
   if (!project || !plan) return c.json({ error: "not found" }, 404);
   const db = c.env.DB, [now, reader, says, last] = await Promise.all([filmNow(db, project.id, plan), readerOf(db, project.id), saysOf(db, project.id), latestJobFor(db, project.id, user.id, ["read"])]);
-  return c.json({ stamp: `${last?.id ?? ""}:${last?.state ?? ""}:${leftToRead(linesToRead(now.film, now.takes, reader, says)).length}`, waiting: last?.state === "queued" || last?.state === "running" });
+  return c.json({ stamp: `${last?.id ?? ""}:${last?.state ?? ""}:${everyLine(linesToRead(now.film, now.takes, reader, says)).length}`, waiting: last?.state === "queued" || last?.state === "running" });
 });
 app.post("/p/:id/film/voiced", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -3040,8 +3041,9 @@ app.post("/p/:id/film/voiced", async (c) => {
     await setReader(c.env.DB, project.id, r);
   }
   const line = typeof f.line === "string" && f.line ? f.line : undefined;
-  if (line || f.do === "read") {
-    const out = await askRead(c.env, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan), line);
+  if (f.do === "back" || (typeof f.back === "string" && f.back)) await putBackMine(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan), typeof f.back === "string" && f.back ? f.back : undefined);
+  else if (line || f.do === "read" || f.do === "every") {
+    const out = await askRead(c.env, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan), line, f.do === "every");
     if ("problem" in out) return readPage(c, project.id, out.says);
   }
   return c.redirect(at, 303);

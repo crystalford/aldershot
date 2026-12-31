@@ -194,7 +194,7 @@ export type JobMessage =
   /* Taking lines' voices out of the person's own videos (src/film-lift.ts). */
   | { type: "film-lift"; jobId: string; userId: string; projectId: string }
   /* Having a voice read a film's lines (src/film-voiced.ts). */
-  | { type: "film-read"; jobId: string; userId: string; projectId: string; /** One line, read over again: "section:block". */ line?: string }
+  | { type: "film-read"; jobId: string; userId: string; projectId: string; /** One line, read over again: "section:block". */ line?: string; /** Every line, those they recorded as well. */ every?: true }
   /* Choosing the part of each photo that is shown, or of one (src/photo-frame.ts). */
   | { type: "film-frame"; jobId: string; userId: string; projectId: string; key?: string }
   /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
@@ -573,7 +573,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await startJob(env.DB, msg.jobId, "reading your lines");
       let got = { left: 0 }, why: string | null = null;
       try {
-        got = await runRead(env, msg.userId, msg.projectId, { jobId: msg.jobId, line: msg.line, step: (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `read ${n} of ${of} ${of === 1 ? "line" : "lines"}`) });
+        got = await runRead(env, msg.userId, msg.projectId, { jobId: msg.jobId, line: msg.line, every: msg.every, step: (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `read ${n} of ${of} ${of === 1 ? "line" : "lines"}`) });
       } catch (err) {
         /* Said as it is, with what was read before it kept. Nothing is tried again by itself: a key turned down or an account with nothing left would be asked three times more. */
         if (!(err instanceof VoiceError)) throw err;

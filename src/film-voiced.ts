@@ -17,15 +17,17 @@
  * WHAT COMES BACK IS A TAKE (src/film-takes.ts), so everything a recorded line
  * does it does, and it is lined up with its words by the same machine. Its
  * file is named by what made it: the voice, and the words as they were sent.
- * So a line already read that way is never paid for twice, one whose words or
- * names have changed since is known to be old, and one you have read yourself
- * is never touched.
+ * So a line already read that way is never paid for twice, and one whose words
+ * or names have changed since is known to be old. One you have read yourself is
+ * left alone until you ask for the voice there, and your recording is kept
+ * under it, to be put back (decision 201).
  */
 import type { Env } from "./env.ts";
 import type { ComputedFilm } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
-import { addFilmTake, type FilmTake } from "./film-takes.ts";
+import { addFilmTake, isFilmed, type FilmTake } from "./film-takes.ts";
+import { ulid } from "./id.ts";
 import { createJob, latestJobFor } from "./jobs.ts";
 import type { JobMessage } from "./queue.ts";
 import { serviceKey } from "./service-keys.ts";
@@ -104,7 +106,7 @@ export async function setReader(db: D1Database, projectId: string, r: Reader): P
 // ── what there is to read ───────────────────────────────────────────────
 
 export type LineIs = "none" | "read" | "old" | "yours";
-export interface ReadLine { ref: BlockRef; text: string; spoken: string; is: LineIs; key: string; src: string | null }
+export interface ReadLine { ref: BlockRef; text: string; spoken: string; is: LineIs; key: string; src: string | null; /** Filmed as it was read: a voice there would take the picture of them off too, so it is only ever asked for by itself. */ filmed?: true; /** Their own recording is under the voice that is on it, to be put back. */ under?: true }
 /** A line read a certain way: the voice, and the words as they were sent. */
 export function readKey(r: Pick<Reader, "maker" | "voice">, spoken: string): string {
   const s = `${r.maker}|${r.voice}|${spoken}`;
@@ -122,14 +124,19 @@ export function linesToRead(film: ComputedFilm, takes: readonly FilmTake[], read
   return film.sections.flatMap((s) => s.blocks.flatMap((b, i) => {
     /* One said in one of their videos already has its voice (src/film-lift.ts). */
     if (b.sound.mode !== "vo" || !b.sound.text.trim() || b.own?.over?.voice) return [];
-    const t = takes.filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1), spoken = spokenAs(b.sound.text, says), k = readKey(reader, spoken), way = t ? readWay(t) : null;
-    return [{ ref: { section: s.id, i }, text: b.sound.text, spoken, key: k, is: !t ? "none" as const : way === null ? "yours" as const : way === k ? "read" as const : "old" as const, src: t ? `/media/${t.r2Key}` : null }];
+    const here = takes.filter((x) => x.ref.section === s.id && x.ref.i === i), t = here.at(-1);
+    /* One said in an old recording is in somebody else's voice on purpose (src/film-voices.ts). */
+    if (t?.voice) return [];
+    const spoken = spokenAs(b.sound.text, says), k = readKey(reader, spoken), way = t ? readWay(t) : null;
+    return [{ ref: { section: s.id, i }, text: b.sound.text, spoken, key: k, is: !t ? "none" as const : way === null ? "yours" as const : way === k ? "read" as const : "old" as const, src: t ? `/media/${t.r2Key}` : null, ...(t && isFilmed(t) ? { filmed: true as const } : {}), ...(way !== null && here.some((x) => !x.voice && readWay(x) === null) ? { under: true as const } : {}) }];
   }));
 }
 export const refOf = (l: Pick<ReadLine, "ref">): string => `${l.ref.section}:${l.ref.i}`;
 export const leftToRead = (lines: readonly ReadLine[]): ReadLine[] => lines.filter((l) => l.is === "none" || l.is === "old");
-/** What reading them costs us, on our own account. */
-export const costToRead = (lines: readonly ReadLine[]): number => auraCost(leftToRead(lines).reduce((n, l) => n + l.spoken.length, 0));
+/** And with the ones they recorded, for having the voice on every line. */
+export const everyLine = (lines: readonly ReadLine[]): ReadLine[] => lines.filter((l) => l.is !== "read" && !l.filmed);
+/** What reading some lines costs us, on our own account. */
+export const costToRead = (lines: readonly ReadLine[], which = leftToRead): number => auraCost(which(lines).reduce((n, l) => n + l.spoken.length, 0));
 
 // ── reading it ──────────────────────────────────────────────────────────
 
@@ -138,29 +145,29 @@ export const READ_FOR_MS = 8 * 60_000;
 const STUCK_MS = 25 * 60_000;
 export type ReadProblem = "going" | "nothing" | "key" | "limit";
 /** Start it. Nothing starts while one is going, with nothing to read, or with no way to pay for it. */
-export async function askRead(env: Env, send: (m: JobMessage) => Promise<unknown>, userId: string, projectId: string, now: Pick<FilmNow, "film" | "takes">, line?: string, at = Date.now()): Promise<{ says: string; problem: ReadProblem } | { jobId: string }> {
+export async function askRead(env: Env, send: (m: JobMessage) => Promise<unknown>, userId: string, projectId: string, now: Pick<FilmNow, "film" | "takes">, line?: string, every = false, at = Date.now()): Promise<{ says: string; problem: ReadProblem } | { jobId: string }> {
   const last = await latestJobFor(env.DB, projectId, userId, ["read"]);
   if (last && (last.state === "queued" || last.state === "running") && at - last.created_at < STUCK_MS) return { problem: "going", says: "It’s being read now." };
   const reader = await readerOf(env.DB, projectId);
   const lines = linesToRead(now.film, now.takes, reader, await saysOf(env.DB, projectId));
-  if (line ? !lines.some((l) => refOf(l) === line) : !leftToRead(lines).length) return { problem: "nothing", says: "Every line is read already." };
+  if (line ? !lines.some((l) => refOf(l) === line) : !(every ? everyLine : leftToRead)(lines).length) return { problem: "nothing", says: "Every line is read already." };
   if (reader.maker === "elevenlabs") { if (!(await serviceKey(env, userId, "elevenlabs"))) return { problem: "key", says: "Add your ElevenLabs key in Settings first, under Connections." }; }
   else { const v = await underLimit(env.DB, userId); if (!v.allowed) return { problem: "limit", says: v.says }; }
   const job = await createJob(env.DB, { user_id: userId, type: "read", ref_id: projectId });
-  await send({ type: "film-read", jobId: job.id, userId, projectId, ...(line ? { line } : {}) });
+  await send({ type: "film-read", jobId: job.id, userId, projectId, ...(line ? { line } : every ? { every: true as const } : {}) });
   return { jobId: job.id };
 }
 
 type Speak = typeof speak;
 /** Read what is left, one line after another. Each is on its line as it is made, so one that stops part-way goes on from there. */
-export async function runRead(env: Env, userId: string, projectId: string, o: { jobId?: string; say?: Speak; line?: string; step?: (done: number, of: number) => Promise<unknown>; clock?: () => number } = {}): Promise<{ takes: string[]; left: number }> {
+export async function runRead(env: Env, userId: string, projectId: string, o: { jobId?: string; say?: Speak; line?: string; /** Their recordings as well. */ every?: boolean; step?: (done: number, of: number) => Promise<unknown>; clock?: () => number } = {}): Promise<{ takes: string[]; left: number }> {
   const db = env.DB, clock = o.clock ?? Date.now, own = await db.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(projectId, userId).first(), plan = own ? await getFilmPlan(db, projectId) : null;
   if (!plan) return { takes: [], left: 0 };
-  const now = await filmNow(db, projectId, plan), reader = await readerOf(db, projectId), all = linesToRead(now.film, now.takes, reader, await saysOf(db, projectId)), todo = o.line ? all.filter((l) => refOf(l) === o.line) : leftToRead(all), began = clock(), eleven = reader.maker === "elevenlabs" ? await serviceKey(env, userId, "elevenlabs") : null, takes: string[] = [];
+  const now = await filmNow(db, projectId, plan), reader = await readerOf(db, projectId), all = linesToRead(now.film, now.takes, reader, await saysOf(db, projectId)), todo = o.line ? all.filter((l) => refOf(l) === o.line) : o.every ? everyLine(all) : leftToRead(all), began = clock(), eleven = reader.maker === "elevenlabs" ? await serviceKey(env, userId, "elevenlabs") : null, takes: string[] = [];
   for (const [n, l] of todo.entries()) {
     if (clock() - began > READ_FOR_MS) return { takes, left: todo.length - n };
     /* Asked to read a line over again, it is a new reading, and the one before is kept. */
-    const at = all.indexOf(l), base = `u/${userId}/films/${projectId}/read-${l.key}${o.line ? `-${clock().toString(36)}` : ""}`;
+    const at = all.indexOf(l), base = `u/${userId}/films/${projectId}/read-${l.key}${o.line && l.is === "read" ? `-${clock().toString(36)}` : ""}`;
     let file: { key: string; mime: string } | null = null;
     /* Read this way before, for a line since changed back or said twice: it is here already. */
     for (const [ext, mime] of [["wav", "audio/wav"], ["mp3", "audio/mpeg"]] as const) if (!file && (await env.MEDIA.head(`${base}.${ext}`))) file = { key: `${base}.${ext}`, mime };
@@ -175,6 +182,13 @@ export async function runRead(env: Env, userId: string, projectId: string, o: { 
     await o.step?.(n + 1, todo.length);
   }
   return { takes, left: 0 };
+}
+
+/** Their own recording back on a line, or on every line that has one under the voice: a copy of its row on top, since nothing is taken away. Says how many. */
+export async function putBackMine(db: D1Database, projectId: string, now: Pick<FilmNow, "film" | "takes">, line?: string, at = Date.now()): Promise<number> {
+  const back = linesToRead(now.film, now.takes, FIRST_READER, []).filter((l) => l.under && (!line || refOf(l) === line)).map((l) => now.takes.filter((t) => t.ref.section === l.ref.section && t.ref.i === l.ref.i && !t.voice && readWay(t) === null).at(-1)!);
+  for (let k = 0; k < back.length; k += 50) await db.batch(back.slice(k, k + 50).map((t) => db.prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, layout, voice, verdict, reason, words, measured_ms, in_ms, out_ms) SELECT ?, project_id, section, block, r2_key, dur_ms, ?, mime, layout, voice, verdict, reason, words, measured_ms, in_ms, out_ms FROM film_takes WHERE id = ? AND project_id = ?").bind(ulid(at), at, t.id, projectId)));
+  return back.length;
 }
 
 /** One word, or a few, heard in the voice that is chosen or another being tried, as it is written or as it would be said. Kept, so pressing it again costs nothing. */
