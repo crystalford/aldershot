@@ -2054,6 +2054,27 @@ async function main() {
     return (/it took all of it/.test(last) && /0:09/.test(last)) || "the line it was for says: " + last.replace(/\s+/g, " ").slice(0, 120);
   });
 
+  /* The owner, 30 Dec: "the editor literally refreshes every couple of seconds". The page was drawn with one stamp and told of another for as long as clips were coming. */
+  await press("a film with work under way stays on the page: it is brought up to date where it stands, and never loads itself again", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, stays put", script: "The grass held the soil.\n\nThen the wind came and took it." }, maxRedirects: 0 });
+    const id = String(made.headers()["location"] || "").split("/")[2], film = BASE + "/p/" + id + "/film";
+    if (!id) return "no film was made";
+    await go(film);
+    const drawn = await page.locator("#film-live").getAttribute("data-stamp"), asked = (await (await page.request.get(film + "/stamp")).json()).stamp;
+    if (drawn !== asked) return "the page is drawn with " + drawn + " and told of " + asked;
+    let loads = 0, asks = 0;
+    const count = () => { loads += 1; };
+    page.on("domcontentloaded", count);
+    await page.route("**/film/stamp", (r) => { asks += 1; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ waiting: true, stamp: "another", way: "" }) }); });
+    await page.evaluate(() => { document.getElementById("film-live").setAttribute("data-waiting", "1"); document.dispatchEvent(new Event("film-ask-now")); });
+    const went = await until(async () => asks >= 1 || "it never asked", 25000);
+    await page.waitForTimeout(8000);
+    page.off("domcontentloaded", count);
+    await page.unroute("**/film/stamp");
+    if (went !== true) return went;
+    return loads === 0 || "it loaded itself " + loads + " times";
+  });
+
   /* SAID (src/film-edit.ts, decision 143): typed under the film, by rule, so nothing is asked of a model. */
   await press("an edit typed under the film is done to the shot the player is on, played back, and undone by saying so", async () => {
     const V = "https://www.youtube.com/watch?v=", script = ["He told everybody he had never been late.\n[clip: The desk | " + V + "aaaaaaaaaaa | 0:10-0:14 | A | free]", "\"I have never once been late for anything.\"\n[clip: Him | " + V + "bbbbbbbbbbb | 0:20-0:25 | A | free | own sound]", "He was late that same morning."].join("\n\n");

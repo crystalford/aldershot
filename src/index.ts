@@ -2668,7 +2668,7 @@ app.get("/p/:id/film", async (c) => {
   ahead(...filmReads(c.env.DB, id0));
   const user = await requireUser(c);
   /* What the page asks for further down, on its way already (src/read-ahead.ts). */
-  ahead(() => getProject(c.env.DB, id0, user.id), () => filmTalk(c.env.DB, id0), () => filmNotes(c.env.DB, id0), () => filmDirections(c.env.DB, id0), () => latestFilmRender(c.env.DB, id0), () => stageJob(c.env.DB, id0), () => filmAtWork(c.env.DB, id0), () => sceneJob(c.env.DB, id0), () => ownKey(c.env, user.id), () => fitsSeenAt(c.env.DB, id0), () => canHunt(c.env, user), () => changedByChat(c.env.DB, user.id, id0, 0), () => filmMusic(c.env.DB, id0), () => projectIds(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id), () => lastVisit(c.env.DB, id0), ...arrivingReads(c.env.DB, user, id0));
+  ahead(() => getProject(c.env.DB, id0, user.id), () => filmTalk(c.env.DB, id0), () => filmNotes(c.env.DB, id0), () => filmDirections(c.env.DB, id0), () => latestFilmRender(c.env.DB, id0), () => stageJob(c.env.DB, id0), () => filmAtWork(c.env.DB, id0), () => sceneJob(c.env.DB, id0), () => ownKey(c.env, user.id), () => fitsSeenAt(c.env.DB, id0), () => canHunt(c.env, user), () => changedByChat(c.env.DB, user.id, id0, 0), () => filmMusic(c.env.DB, id0), () => projectIds(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id), () => lastVisit(c.env.DB, id0), () => latestCheck(c.env.DB, id0), () => sectionRenders(c.env.DB, id0), () => sectionChecks(c.env.DB, id0), ...arrivingReads(c.env.DB, user, id0));
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const plan = await getFilmPlan(c.env.DB, project.id);
@@ -2708,14 +2708,14 @@ app.get("/p/:id/film", async (c) => {
   const [talk, notes, directions] = await Promise.all([filmTalk(c.env.DB, project.id), filmNotes(c.env.DB, project.id), filmDirections(c.env.DB, project.id)]);
   const shown = directions.find((d) => !d.cleared);
   const direction = shown ? { id: shown.id, text: shown.text, done: !!shown.doneAt, progress: directionProgress(shown, now.runs, now.finds, now.drawings) } : null;
-  const liveParts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render: await latestFilmRender(c.env.DB, project.id), said: saidOf(now.film) };
   /* The director at work counts as something under way: the page keeps asking until his line arrives (src/film-direct-run.ts). */
   const staging = await stageJob(c.env.DB, project.id);
   /* Who is at work, and the step each is on: the page moves on with each step (src/job-steps.ts). */
   const atWork = await filmAtWork(c.env.DB, project.id);
   const making = await sceneJob(c.env.DB, project.id), claude = await ownKey(c.env, user.id);
   const arriving = await clipsArriving(c.env.DB, user, project.id, now);
-  const live = { way: arrivingStamp(arriving), stamp: `${filmStamp(liveParts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(liveParts) || staging.running || atWork.length > 0 };
+  /* The one stamp, from the one place the open page asks (liveOf): worked out here as well, it left out the film's check and its parts exported by themselves, so a film with either was never the film it was told of, and loaded itself again every five seconds for as long as anything was coming (30 Dec 2026). */
+  const live = { ...(await liveOf(c.env.DB, project.id, now)), way: arrivingStamp(arriving) };
   const lens = isLens(c.req.query("lens")) ? (c.req.query("lens") as Lens) : "film";
   lap("work");
   /* Today's sitting: planned the first time To do is opened, then kept, so it can be ticked off (src/film-sitting.ts). */

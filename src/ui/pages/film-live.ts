@@ -46,11 +46,14 @@ if (live) {
   const cur = () => (live = document.getElementById("film-live") || live);
   const KEY = "film-live:" + live.getAttribute("data-url");
   const cfg = ${JSON.stringify(LIVE)};
+  /* What this page was last loaded again for. A page still drawn with another stamp than the one it is told would load itself for ever, every few seconds: once for each is all it gets. */
+  let loadedFor = "", wanted = "";
   /* Back where you were, after a load this script asked for. */
   try {
     const was = JSON.parse(sessionStorage.getItem(KEY) || "null");
     sessionStorage.removeItem(KEY);
     if (was) {
+      loadedFor = was.stamp || "";
       for (const d of document.querySelectorAll("details[data-scene]")) if (was.open.includes(d.getAttribute("data-scene"))) d.open = true;
       addEventListener("load", () => scrollTo(0, was.y));
     }
@@ -58,7 +61,7 @@ if (live) {
   const reload = () => {
     try {
       const open = Array.from(document.querySelectorAll("details[data-scene]")).filter((d) => d.open).map((d) => d.getAttribute("data-scene"));
-      sessionStorage.setItem(KEY, JSON.stringify({ open, y: scrollY }));
+      sessionStorage.setItem(KEY, JSON.stringify({ open, y: scrollY, stamp: wanted }));
     } catch (e) {}
     location.reload();
   };
@@ -209,15 +212,16 @@ if (live) {
           if (answering()) { timer = setTimeout(ask, 1000); return; }
           waiting = !!j.waiting;
           if (j.stamp && j.stamp !== cur().getAttribute("data-stamp")) {
-            if (!rest) changed = true;
+            /* The film's own page is never loaded again under somebody: at rest or with work under way, it is brought up to date where it stands. */
+            if (!cur().hasAttribute("data-way")) { if (j.stamp !== loadedFor) { changed = true; wanted = j.stamp; } }
             else if (j.stamp !== settled) {
               /* Theirs until they stop: looked at again at every ask until then. */
               if (busyHere()) { cur().hidden = false; pulse = ""; }
               else {
                 settled = j.stamp;
                 const was = faces();
-                document.addEventListener("film-redrawn", () => tell(was), { once: true });
-                document.dispatchEvent(new CustomEvent("film-changed", { detail: { why: "else", by, failed: () => { cur().hidden = false; again(); } } }));
+                if (rest) document.addEventListener("film-redrawn", () => tell(was), { once: true });
+                document.dispatchEvent(new CustomEvent("film-changed", { detail: { why: rest ? "else" : "work", by, failed: () => { cur().hidden = false; again(); } } }));
                 return;
               }
             }

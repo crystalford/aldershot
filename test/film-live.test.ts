@@ -10,6 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { filmStamp, filmWaiting, saidOf, TAKE_WAIT_MS, type LiveParts } from "../src/film-live.ts";
 import { LIVE, liveMarker, livePage, liveScript } from "../src/ui/pages/film-live.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
@@ -172,7 +173,7 @@ test("while something is under way it asks every few seconds, and loads the page
   p.says({ stamp: "bbbb2222", waiting: false });
   await p.run(LIVE.everyMs);
   assert.equal(p.reloads(), 1);
-  assert.deepEqual(JSON.parse(p.store.get("film-live:/p/p1/film/stamp")!), { open: ["s2"], y: 777 });
+  assert.deepEqual(JSON.parse(p.store.get("film-live:/p/p1/film/stamp")!), { open: ["s2"], y: 777, stamp: "bbbb2222" });
 });
 
 test("a heard clip that has come in says what its line said: its landing is not a change of script", () => {
@@ -332,4 +333,35 @@ test("on the page: the marker carries the stamp, and a page with none has no scr
     assert.ok(!none.includes('id="film-live"') && !none.includes('getElementById("film-live")'), lens);
   }
   assert.doesNotMatch(liveScript(), /`/, "no backticks in a page script");
+});
+
+test("ACCEPTANCE: a page is loaded again once for a change, however long it goes on being told of it", async () => {
+  /* It was drawn again with the stamp it had, and is still told of the other: the page and the question disagreed, and it loaded itself every five seconds (30 Dec 2026). */
+  const p = stage({ saved: JSON.stringify({ open: [], y: 0, stamp: "bbbb2222" }) });
+  p.says({ stamp: "bbbb2222", waiting: true });
+  await p.run(LIVE.everyMs * 12);
+  assert.ok(p.asked.length >= 5, "it goes on asking");
+  assert.equal(p.reloads(), 0, "and leaves the page alone");
+  p.says({ stamp: "cccc3333", waiting: true });
+  await p.run(LIVE.everyMs);
+  assert.equal(p.reloads(), 1, "something else that comes in is still shown");
+});
+
+test("ACCEPTANCE: the film's own page is never loaded again while work is under way: it is brought up to date where it stands, once for each change", async () => {
+  const p = stage({ way: "w1" });
+  p.says({ stamp: "bbbb2222", waiting: true });
+  await p.run(LIVE.everyMs * 6);
+  assert.deepEqual([p.sent, p.reloads()], [["film-changed"], 0]);
+  p.redrawn("aaaa1111");
+  await p.run(LIVE.everyMs * 6);
+  assert.deepEqual([p.sent.length, p.reloads()], [1, 0], "drawn with the same stamp as before, it isn't asked for again");
+  p.says({ stamp: "cccc3333", waiting: true });
+  await p.run(LIVE.slowMs);
+  assert.deepEqual([p.sent.length, p.reloads(), p.told.length], [2, 0, 0], "the next one is; and work it knew about isn't told as somebody's change");
+});
+
+test("the film's page is drawn with the stamp it is then asked about: one function gives both", () => {
+  const index = readFileSync("src/index.ts", "utf8");
+  assert.equal(index.split("filmStamp(").length - 1, 1, "worked out in one place");
+  assert.ok(index.includes("const live = { ...(await liveOf(c.env.DB, project.id, now)), way: arrivingStamp(arriving) };"));
 });
