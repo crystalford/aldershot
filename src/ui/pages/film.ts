@@ -46,7 +46,8 @@
  */
 import type { Abouts } from "../../video-about.ts";
 import { NAMES_TO } from "./film-names.ts";
-import { renderWatch, watchParts } from "./film-watch.ts";
+import { renderWatch, setBar, watchParts } from "./film-watch.ts";
+import type { SetNow } from "../../film-set.ts";
 import type { WatchFilm } from "../../film-watch.ts";
 import { ROOMS, type Room } from "../../film-pace.ts";
 import { COUNT_LETTERS } from "../../film-count.ts";
@@ -198,6 +199,8 @@ function sceneMaker(d: FilmPageData, s: ComputedSection): string {
 export interface FilmPageData {
   /** The day each clip's video was put up, for the check on a film told by date. */
   abouts?: Abouts;
+  /** What Claude changed and nobody has answered (src/film-set.ts), and whether an answer came too late. */
+  set?: SetNow | null; setMoved?: boolean;
   /** The film a shot at a time, and when a connected chat last changed it, for watching what was changed (src/ui/pages/film-watch.ts). */
   watch?: WatchFilm; chatAt?: number;
   /** What can be pulled on each shot (src/film-edge.ts). Worked out for the Timeline only. */
@@ -721,7 +724,7 @@ export function renderFilm(d: FilmPageData): string {
       news: [d.failed ? "Scout’s last look failed before he finished. Send him again and he starts where he stopped." : "", d.missed?.length ? `Scout couldn’t find ${d.missed.length === 1 ? "a picture for one block" : `pictures for ${d.missed.length} blocks`}.` : "", ...(d.drawFailed ?? []).map((x) => `Sketch couldn’t draw a block in “${secOf(x.ref)}”: ${x.why}`), ...film.problems].filter(Boolean),
     };
     const view = d.view ?? null, own = lens === "film" || (lens === "script" && !(d.reading && d.reads)), on = view ?? (lens === "rules" ? "rules" : own || lens === "timeline" ? "" : "other");
-    const says = `${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting, d.live.way) : ""}${d.gone ? `<div role="alert" class="fp-say">${SHOT_GONE}</div>` : ""}${watchParts(d.watch, d.at ?? Date.now(), d.chatAt ?? 0)}${arrivingStrip(d.projectId, d.arriving ?? null, d.at ?? Date.now())}`;
+    const says = `${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting, d.live.way) : ""}${d.gone ? `<div role="alert" class="fp-say">${SHOT_GONE}</div>` : ""}${watchParts(d.watch, d.at ?? Date.now(), d.chatAt ?? 0)}${setBar(d.projectId, d.set, d.setMoved)}${arrivingStrip(d.projectId, d.arriving ?? null, d.at ?? Date.now())}`;
     const inner = view === "whole" ? wholeFilm(parts) : view === "fix" ? fixList(parts) : view === "library" ? libraryList(parts, d.pieces ?? [], d.used ?? new Set(), d.pieceFiles ?? new Map()) : own ? `${filmNotes.length ? `<div class="fp-say">${filmNotes.map(note).join("")}</div>` : ""}${blocksList(parts, `<div class="fp-foot">${foot}</div>`)}` : `<a class="fp-back" href="/p/${esc(d.projectId)}/film">‹ ${PAGE_WORDS.back}</a>${panelOf()}`;
     const talk = renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false });
     const time = lens === "timeline" && !view;

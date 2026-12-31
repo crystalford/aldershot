@@ -15,6 +15,7 @@
  * No backticks in the script body.
  */
 import { filmChanges, WATCH_MOST, type WatchFilm } from "../../film-watch.ts";
+import type { SetNow } from "../../film-set.ts";
 import { cssTone, FINISH } from "../../film-finish.ts";
 import { reelView } from "../../film-player.ts";
 import { esc } from "../shell.ts";
@@ -22,6 +23,20 @@ import { esc } from "../shell.ts";
 /** What the page keeps to compare with: in the part of it that is redrawn (src/ui/pages/film-talk.ts). `at` is when, and `chat` when a connected chat last changed the film. */
 export const watchParts = (w: WatchFilm | undefined, at: number, chat: number): string =>
   w ? `<script type="application/json" id="film-parts" data-at="${at}" data-chat="${chat}">${JSON.stringify(w).replace(/</g, "\\u003c")}</script>` : "";
+
+/** What Claude has changed and nobody has answered yet (src/film-set.ts, decision 212), at the top of the film's list until somebody does. */
+export const SET_WORDS = { see: "See what changed", keep: "Keep it", back: "Put it all back", moved: "The film changed again while you were looking. Here is what is different now." } as const;
+export function setBar(projectId: string, s: SetNow | null | undefined, moved = false): string {
+  if (!s) return "";
+  const p = `/p/${esc(projectId)}/film/set`, rest = s.n - s.says.length;
+  return `<section id="film-set" class="fp-set" data-set="${esc(s.id)}" aria-label="What Claude changed">
+    ${moved ? `<p role="alert">${SET_WORDS.moved}</p>` : ""}
+    <h2 data-content>Claude changed ${s.n === 1 ? "one thing" : `${s.n} things`}</h2>
+    <ul data-content>${s.says.map((x) => `<li>${esc(x)}</li>`).join("")}${rest > 0 ? `<li>And ${rest} more</li>` : ""}</ul>
+    <form method="post" action="${p}"><input type="hidden" name="id" value="${esc(s.id)}"><input type="hidden" name="mark" value="${esc(s.mark)}">
+      <button type="button" data-see-set>${SET_WORDS.see}</button><button type="submit" name="do" value="keep">${SET_WORDS.keep}</button><button type="submit" name="do" value="back">${SET_WORDS.back}</button></form>
+  </section>`;
+}
 
 export function renderWatch(projectId: string): string {
   return `<dialog id="film-watch" class="fw" data-film="${esc(projectId)}" aria-labelledby="fw-head">
@@ -343,14 +358,47 @@ if (root) {
     root.showModal();
     play(0);
   };
-  const shut = () => { run++; q(".fw-face").replaceChildren(); last = read() || last; base = now = null; steps = []; };
+  /* CLAUDE'S SET (src/film-set.ts), looked at from before the first of it. Closed without an answer it stays on the page, and doesn't open by itself again. */
+  let answering = "", left = "";
+  const setOn = () => document.getElementById("film-set");
+  const seeSet = async (said) => {
+    const el = setOn();
+    if (!el || root.open) return;
+    try {
+      const r = await fetch("/p/" + encodeURIComponent(id) + "/film/set", { headers: { accept: "application/json" } }), j = await r.json();
+      if (!j.film || root.open) return;
+      waiting = { base: { film: j.film, on: new Map(), cards: new Map(), at: j.at, chat: 0 }, at: Date.now() };
+      open(said || "");
+      if (root.open) answering = j.id;
+    } catch (e) {}
+  };
+  const answer = async (how) => {
+    const set = answering, mark = now && now.film.mark;
+    answering = "";
+    if (!set) return true;
+    try {
+      const r = await fetch("/p/" + encodeURIComponent(id) + "/film/set", { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ do: how, id: set, mark: mark || "" }) });
+      return (await r.json()).did === "done";
+    } catch (e) { return false; }
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest ? e.target.closest("[data-see-set]") : null;
+    if (b) { e.preventDefault(); seeSet(""); }
+  });
+  const shut = () => { if (answering) left = answering; answering = ""; run++; q(".fw-face").replaceChildren(); last = read() || last; base = now = null; steps = []; };
   root.addEventListener("close", shut);
   /* The player answers to keys anywhere on the page; not to the ones pressed in here. */
   root.addEventListener("keydown", (e) => e.stopPropagation());
   root.addEventListener("click", (e) => { if (e.target === root) root.close(); });
-  q(".fw-keep").addEventListener("click", () => root.close());
+  q(".fw-keep").addEventListener("click", async () => {
+    if (!answering) { root.close(); return; }
+    const ok = await answer("keep");
+    root.close();
+    /* Something came in as it was pressed: the page has the rest. */
+    document.dispatchEvent(new CustomEvent("film-changed", { detail: { why: ok ? "watch" : "else", failed: () => { location.reload(); } } }));
+  });
   q(".fw-again").addEventListener("click", () => { tiles.clear(); q(".fw-strip").replaceChildren(); play(0); });
-  q(".fw-back").addEventListener("click", () => ask({ do: "all", film: { asks: base.film.asks, shots: base.film.shots }, mark: now.film.mark }));
+  q(".fw-back").addEventListener("click", () => ask({ do: "all", film: { asks: base.film.asks, set: base.film.set, shots: base.film.shots }, mark: now.film.mark }));
   q(".fw-before").addEventListener("click", () => {
     run++; before = !before;
     q(".fw-before").textContent = before ? "See it after" : "See it before";
@@ -390,6 +438,7 @@ if (root) {
     }
     const was = last;
     last = next;
+    if (d.why === "else" && setOn()) { waiting = null; if (auto() && setOn().getAttribute("data-set") !== left) seeSet(d.by ? "Claude just " + d.by.charAt(0).toLowerCase() + d.by.slice(1).replace(/ (?:of|to) “[^”]*”/, "") + "." : ""); return; }
     if (!was || (d.why !== "said" && d.why !== "else")) { waiting = null; return; }
     /* Several in a row and none of them watched: from before the first. */
     const from0 = waiting && Date.now() - waiting.at < 60000 ? waiting.base : was, n = filmChanges(from0.film, next.film, MOST).steps.length;
@@ -404,7 +453,7 @@ if (root) {
   /* Changed by a connected chat while this page was closed. */
   if (last) {
     const kept = (store(KEPT) || []).find((x) => x && x.id === id);
-    if (kept && kept.film && last.chat > kept.at) {
+    if (kept && kept.film && last.chat > kept.at && !setOn()) {
       const n = filmChanges(kept.film, last.film, MOST).steps.length;
       if (n) { waiting = { base: { film: kept.film, on: new Map(), cards: new Map(), at: kept.at, chat: 0 }, at: Date.now() }; toast("Claude has changed this film since you last had it open. " + many(n), ""); }
     }

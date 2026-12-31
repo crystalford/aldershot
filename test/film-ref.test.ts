@@ -45,7 +45,7 @@ test("the picture is a rule of its own: the newest given, a new row each time, t
   assert.deepEqual([await getRef(db, id), await getStyle(db, id)], ["u/u1/b.png", "Slow and dark"], "the words and the picture are kept apart");
   assert.deepEqual([await setRef(db, id, "", 5), await getRef(db, id), rows(), await setRef(db, id, "", 6)], [true, "", 3, false]);
   assert.equal(await getStyle(db, id), "Slow and dark");
-  assert.deepEqual([JSON.stringify(await getWide(db, id)), await getLook(db, id)], [wide, look], "and no other rule of the film is moved by it");
+  assert.deepEqual([await getWide(db, id), await getLook(db, id)], [{ ...JSON.parse(wide), words: "Slow and dark" }, look], "and no other rule of the film is moved by it");
   const other = await openSampleScene(db, "u2");
   await setRef(db, id, "u/u1/c.jpg", 7);
   assert.equal(await getRef(db, other), "", "one film's is not another's");
