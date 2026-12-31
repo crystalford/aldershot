@@ -22,9 +22,12 @@ ${P}{margin-top:-22px}
 .fp-top nav a,.fp-top nav button{font-family:inherit;font-size:15px;font-weight:500;line-height:1.2;padding:11px 13px;border:none;border-radius:8px;background:transparent;color:${C.ink};text-decoration:none;white-space:nowrap;cursor:pointer}
 .fp-top nav a:hover,.fp-top nav button:hover{background:rgba(236,236,241,0.07)}
 .fp-top nav a[aria-current]{background:rgba(236,236,241,0.12);font-weight:600}
-.fp-top nav .fp-before{color:${C.ink45}}
 .fp-top nav .fp-export{margin-left:8px;padding:11px 19px;background:${C.ink};color:${C.canvas};font-weight:600}
 .fp-top nav .fp-export:hover{background:#fff}
+.fp-top nav .fp-record{display:inline-flex;align-items:center;gap:9px;margin-left:8px;padding:11px 17px;background:${C.ink};color:${C.canvas};font-weight:600}
+.fp-top nav .fp-record:hover{background:#fff}
+.fp-top nav .fp-second{background:rgba(236,236,241,0.1);color:${C.ink}}
+.fp-top nav .fp-second:hover{background:rgba(236,236,241,0.16)}
 .fp-set{margin:0 0 18px;padding:16px 14px;border-radius:12px;background:${C.raised};font-size:15px;line-height:1.5}
 .fp-set h2{margin:0;font-size:17px;font-weight:600;letter-spacing:-0.01em}
 .fp-set p{margin:0 0 8px;color:${C.ink70}}
@@ -42,9 +45,6 @@ ${P}{margin-top:-22px}
 .fp-back:hover{color:${C.ink}}
 .fp button:focus-visible,.fp a:focus-visible{outline:2px solid ${C.ink};outline-offset:2px}
 
-/* On the page before: the way here. */
-.film-try{flex:none;font-family:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:5px;border:none;background:rgba(236,236,241,0.08);color:${C.ink};cursor:pointer;white-space:nowrap}
-.film-try:hover{background:rgba(236,236,241,0.13)}
 
 /* The blocks. */
 .fb-head{display:flex;align-items:baseline;gap:12px;padding:0 14px 10px}
@@ -189,6 +189,7 @@ ${P}{margin-top:-22px}
   ${P}.film-time{grid-template-areas:"top" "main" "now" "tracks" "talk"}
   ${P} .film-now{max-width:none}
   .fp-top{flex-wrap:wrap}
+  .fp-top nav .fp-record{order:-2;margin:0 0 0 10px}
   .fp-top nav .fp-export{order:-1;margin:0 6px 0 10px}
   .fp-top nav{flex:1 0 100%;margin:0 -10px;overflow-x:auto;scrollbar-width:none}
   .fp .now-saying,.fp .now-pos,.fp .now-rec,.fp .now-edit,.fp .now-top,.fp .film-talk-hello{display:none!important}

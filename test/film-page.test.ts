@@ -19,7 +19,7 @@ const page = (more: object = {}): string => renderFilm({ projectId: "p1", title:
 const seen = (html: string): string => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]*>/g, " ");
 
 test("the new page opens unless this browser went back to the one before", () => {
-  assert.deepEqual([null, "a=1", `x=1; ${PAGE_COOKIE}=before; y=2`, `${PAGE_COOKIE}=new`, `${PAGE_COOKIE}=beforehand`].map(newPage), [true, true, false, true, true]);
+  assert.deepEqual([null, "a=1", `x=1; ${PAGE_COOKIE}=old; y=2`, `${PAGE_COOKIE}=new`, `${PAGE_COOKIE}=older`].map(newPage), [true, true, false, true, true]);
   assert.deepEqual(["fix", "library", "whole", "rules", undefined].map(isPageView), [true, true, true, false, false]);
 });
 
@@ -44,7 +44,7 @@ test("ACCEPTANCE: a label off somebody's own list is never what a block is calle
   for (const v of [{}, { view: "whole" }, { view: "fix" }, { view: "library" }]) assert.doesNotMatch(seen(renderFilm({ projectId: "p1", title: "t", plan: coded, rules: [], playing: shots, page: true, ...v } as never).replace(/<div class="now-label"[\s\S]*?<\/div>/g, "").replace(/<aside class="film-now"[\s\S]*?<\/aside>/, "")), /KH3/, JSON.stringify(v));
 });
 
-const parts = (more: Partial<PageParts> = {}): PageParts => ({ projectId: "p1", title: "t", film, shots: new Map(playing.map((x) => [`${x.section}:${x.shot - 1}`, x])), music: false, findable: new Set(), ways: new Map(), takes: new Map(), findings: [], news: [], waiting: 0, fits: 0, facts: false, ...more });
+const parts = (more: Partial<PageParts> = {}): PageParts => ({ projectId: "p1", title: "t", film, shots: new Map(playing.map((x) => [`${x.section}:${x.shot - 1}`, x])), music: false, findable: new Set(), ways: new Map(), takes: new Map(), findings: [], news: [], waiting: 0, fits: new Set(), facts: false, ...more });
 test("ACCEPTANCE: each thing to fix is a sentence with somewhere to press, and the bar counts the same things", () => {
   const ref = "s1:0", was = `${film.sections[1].id}:0`;
   const f = fixesOf(parts({ news: ["Scout couldn’t find a picture for one block."], waiting: 2, findings: [{ kind: "again", name: "The same moment twice", text: "1 clip uses a moment.", items: [{ ref, was, startS: 0, label: "K4b", note: "the same as scene 8, shot 11" }] }] }));
@@ -60,13 +60,18 @@ test("ACCEPTANCE: each thing to fix is a sentence with somewhere to press, and t
   assert.equal(html.match(/<article class="fx"/g)!.length, Number(n));
 });
 
-test("nothing drawn for this page is under 13px, and neither of the two pages has lost a way to the rest", () => {
+test("nothing drawn for this page is under 13px, and the one page has a way to everything: recording first, and no link to any page before it (decision 213)", () => {
   const small = [...FILM_PAGE_CSS.replace(/\[style\*="[^"]*"\]/g, "").matchAll(/font-size:([\d.]+)px/g)].map((m) => Number(m[1])).filter((n) => n < 13);
   assert.deepEqual(small, []);
   const html = page();
-  for (const to of ["lens=fix", "lens=library", "lens=rules", "lens=whole", "lens=timeline", "/film/export", 'data-film-page="before"', "/film/script", "/film/fill"]) assert.ok(html.includes(to), to);
-  const before = page({ page: false });
-  assert.ok(before.includes('data-film-page="new"') && before.includes("film-lenses") && !before.includes('class="fp-top"'));
+  for (const to of ["lens=fix", "lens=library", "lens=rules", "lens=whole", "lens=timeline", "/film/export", "/film/script", "/film/fill"]) assert.ok(html.includes(to), to);
+  for (const p of [html, page({ page: false }), page({ view: "fix" })]) assert.doesNotMatch(p, /new page|page before|data-film-page/i);
+  assert.doesNotMatch(html + page({ view: "fix" }), /lens=todo|sitting/i, "what is left to do is in one place");
+  const n = Number(/Record (\d+) lines/.exec(html)![1]);
+  assert.equal(n, film.sections.flatMap((s) => s.blocks).filter((b) => b.sound.mode === "vo" && b.sound.status !== "rec" && b.sound.text.trim()).length);
+  assert.match(html, /<a class="fp-record" data-record href="\/p\/p1\/film\/booth">/);
+  const fits = fixesOf(parts({ fits: new Set(["s1:0"]) })).find((x) => /footage that fits/.test(x.name))!;
+  assert.ok(fits.body!.includes(`/film/shot?at=${encodeURIComponent("s1:0")}`), "a block with footage for it is one press away");
 });
 
 test("a length is said the way somebody would say it", () => {

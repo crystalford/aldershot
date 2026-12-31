@@ -84,7 +84,7 @@ import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { card, cardsOf, type Findable, unvoiced } from "./film-board.ts";
 import { filmStrip, timeSide, timeTracks } from "./film-timeline.ts";
 import type { Piece } from "../../material.ts";
-import { blocksList, fixList, libraryList, PAGE_COOKIE, PAGE_SCRIPT, PAGE_WORDS, pageTop, wholeFilm, type PageParts, type PageView } from "./film-page.ts";
+import { blocksList, fixList, libraryList, PAGE_SCRIPT, PAGE_WORDS, pageTop, wholeFilm, type PageParts, type PageView } from "./film-page.ts";
 import { PLAYER_SMALLER, PLAYER_BIGGER, ROOM_COOKIE } from "../film-room.ts";
 import { edgeScript } from "./film-edges.ts";
 import type { Grip } from "../../film-edge.ts";
@@ -338,8 +338,6 @@ const LENS_ORDER: Lens[] = ["film", "script", "timeline", "todo", "argument", "r
 /** The press that goes between the two, kept in this browser. */
 const ROOM_SCRIPT = `<script type="module">
 document.addEventListener("click", (e) => {
-  /* Back to the new page (src/ui/pages/film-page.ts). */
-  if (e.target.closest && e.target.closest('[data-film-page="new"]')) { document.cookie = "${PAGE_COOKIE}=new; path=/; max-age=31536000; samesite=lax"; location.reload(); return; }
   const b = e.target.closest && e.target.closest(".film-size");
   if (!b) return;
   const room = document.querySelector(".film-room"), big = room.classList.toggle("film-big");
@@ -678,7 +676,7 @@ export function renderFilm(d: FilmPageData): string {
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <h1 data-content style="flex:1 1 200px;min-width:0;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;text-wrap:balance">${esc(d.title)}</h1>
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
-      <button type="button" class="film-try" data-film-page="new">${PAGE_WORDS.after}</button><button type="button" class="film-size"><span>${PLAYER_BIGGER}</span><span>${PLAYER_SMALLER}</span></button>
+      <button type="button" class="film-size"><span>${PLAYER_BIGGER}</span><span>${PLAYER_SMALLER}</span></button>
     </div>
     <div class="film-views" style="margin-top:10px;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap">
       <span${minutes === 1 ? " data-content" : ""} style="flex:1 1 auto;font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
@@ -720,7 +718,7 @@ export function renderFilm(d: FilmPageData): string {
     for (const t of d.takes ?? []) if (!t.voice) takes.set(`${t.ref.section}:${t.ref.i}`, (takes.get(`${t.ref.section}:${t.ref.i}`) ?? 0) + 1);
     const secOf = (x: BlockRef): string => film.sections.find((q) => q.id === x.section)?.title ?? x.section;
     const parts: PageParts = {
-      projectId: d.projectId, title: d.title, film, shots: shotAt, music: Boolean(d.music) || wide.score, findable: scriptWith.findable, ways, takes, findings: stands.findings, waiting: stands.counts.waiting, fits: d.fits?.size ?? d.fresh?.size ?? 0, facts: wide.facts,
+      projectId: d.projectId, title: d.title, film, shots: shotAt, music: Boolean(d.music) || wide.score, findable: scriptWith.findable, ways, takes, findings: stands.findings, waiting: stands.counts.waiting, fits: new Set([...(d.fits ?? d.fresh ?? new Map()).keys()]), facts: wide.facts,
       news: [d.failed ? "Scout’s last look failed before he finished. Send him again and he starts where he stopped." : "", d.missed?.length ? `Scout couldn’t find ${d.missed.length === 1 ? "a picture for one block" : `pictures for ${d.missed.length} blocks`}.` : "", ...(d.drawFailed ?? []).map((x) => `Sketch couldn’t draw a block in “${secOf(x.ref)}”: ${x.why}`), ...film.problems].filter(Boolean),
     };
     const view = d.view ?? null, own = lens === "film" || (lens === "script" && !(d.reading && d.reads)), on = view ?? (lens === "rules" ? "rules" : own || lens === "timeline" ? "" : "other");
