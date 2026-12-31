@@ -365,6 +365,8 @@ CREATE INDEX IF NOT EXISTS film_originals_by_project ON film_originals(project_i
 
 CREATE INDEX IF NOT EXISTS film_originals_by_user ON film_originals(user_id, state);
 
+CREATE TABLE IF NOT EXISTS photo_frames (project_id TEXT NOT NULL REFERENCES v2_projects(id), r2_key TEXT NOT NULL, copy_key TEXT, box TEXT, hand INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, PRIMARY KEY (project_id, r2_key));
+
 CREATE TABLE IF NOT EXISTS film_say (project_id TEXT NOT NULL REFERENCES v2_projects(id), word_key TEXT NOT NULL, word TEXT NOT NULL, how TEXT NOT NULL, PRIMARY KEY (project_id, word_key));
 
 CREATE TABLE IF NOT EXISTS film_reader (project_id TEXT PRIMARY KEY REFERENCES v2_projects(id), maker TEXT NOT NULL, voice TEXT NOT NULL, name TEXT NOT NULL);

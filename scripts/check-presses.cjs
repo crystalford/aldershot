@@ -645,6 +645,29 @@ async function main() {
       return JSON.stringify(now) === JSON.stringify([["Two", false], ["She never knew.", false], ["Nobody asked.", true]]) || "it came out as: " + JSON.stringify(now);
     });
 
+    /* THE PART OF A PHOTO THAT FILLS THE FRAME (src/photo-frame.ts, decision 200): a tall photo, red at its top and blue at its foot, dragged up and kept; the film then plays what was seen in the window. */
+    await press("dragging a tall photo and using that part puts that part in the film, and leaves the photo alone", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, framed", script: "# One\n\nHe stood at the door.\n[photo: Him at the door | https://example.org/a | Somebody | free]", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no film was made: " + made.status();
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A0");
+      const jpg = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 400; c.height = 1200; const x = c.getContext("2d"); x.fillStyle = "#c00"; x.fillRect(0, 0, 400, 500); x.fillStyle = "#00c"; x.fillRect(0, 500, 400, 700); return c.toDataURL("image/jpeg", 0.95).split(",")[1]; });
+      const put = await page.request.post(BASE + "/api/films/" + id + "/clips?at=s1%3A0", { data: Buffer.from(jpg, "base64"), headers: { "content-type": "image/jpeg" } });
+      if (!put.ok()) return "the photo didn't go on: " + (await put.text());
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A0");
+      await page.evaluate(() => { for (let d = document.getElementById("photo-frame"); d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true; });
+      const win = page.locator("#photo-frame .pf-window"); await win.scrollIntoViewIfNeeded();
+      if (await page.locator("#pf-save").isEnabled()) return "there is something to save before anything is moved";
+      const b = await win.boundingBox();
+      for (let k = 0; k < 4; k++) { await page.mouse.move(b.x + b.width / 2, b.y + 10); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y + b.height - 10, { steps: 4 }); await page.mouse.up(); }
+      await Promise.all([page.waitForNavigation(), page.locator("#pf-save").click()]);
+      await go(BASE + "/p/" + id + "/film");
+      const src = await until(async () => (await page.locator("img.now-img").first().getAttribute("src")) || "the film has no picture", 8000).then(() => page.locator("img.now-img").first().getAttribute("src"));
+      if (!/framed-/.test(src || "")) return "the film shows " + src;
+      const px = await page.evaluate(async (s) => { const i = new Image(); i.src = s; await i.decode(); const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const at = (y) => [...x.getImageData(c.width >> 1, y, 1, 1).data].slice(0, 3); return { shape: c.width / c.height, top: at(3), foot: at(c.height - 4) }; }, src);
+      return (Math.abs(px.shape - 16 / 9) < 0.02 && px.top[0] > 150 && px.foot[0] > 150 && px.foot[2] < 60) || "it came out as " + JSON.stringify(px);
+    });
+
     /* A VOICE THAT ISN'T YOURS, READING IT (src/film-voiced.ts, decision 199). Nothing here can speak, so what a press comes to is the voice, the name and the reason being there after it. */
     await press("having a voice read a film keeps the voice and how a name is said, and says why when it can't", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, voiced", script: "# One\n\nNobody asked Tom Coble about it.\n[draw: A door]", told: "asis", asis: "1" }, maxRedirects: 0 });

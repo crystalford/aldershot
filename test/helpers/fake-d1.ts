@@ -269,6 +269,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_clips (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
       r2_key TEXT NOT NULL, mime TEXT NOT NULL, dur_ms INTEGER, off INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
       source_id TEXT, start_ms INTEGER NOT NULL DEFAULT 0, note TEXT, own_sound INTEGER NOT NULL DEFAULT 0, credit TEXT, from_url TEXT, licence TEXT, reel_id TEXT, cut INTEGER, crop TEXT, look TEXT, quiet TEXT, word_cut TEXT, face TEXT, light TEXT);
+    CREATE TABLE photo_frames (project_id TEXT NOT NULL, r2_key TEXT NOT NULL, copy_key TEXT, box TEXT, hand INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, PRIMARY KEY (project_id, r2_key));
     CREATE TABLE film_reels (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, item_id TEXT NOT NULL, title TEXT NOT NULL,
       credit TEXT NOT NULL, from_url TEXT NOT NULL, licence TEXT NOT NULL, r2_key TEXT, stills_key TEXT, bytes INTEGER NOT NULL DEFAULT 0,

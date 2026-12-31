@@ -200,6 +200,8 @@ export type JobType =
   | "lift"
   /* A film's lines read by a voice (src/film-voiced.ts); each line is metered as "tts". */
   | "read"
+  /* Choosing the part of a photo that is shown (src/photo-frame.ts): the same machine, a second a photo. */
+  | "frame"
   /* Finding the faces in a film's clips (src/film-faces.ts): the same machine, a few seconds a clip. */
   | "faces"
   /* Listening and looking for a name in a film's clips (src/film-names-store.ts): the same machine, a minute a clip at most. */

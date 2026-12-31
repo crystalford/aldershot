@@ -135,7 +135,7 @@ test("the shot's page: Upload a photo beside the video upload; with a photo on, 
   assert.ok(html.includes("Upload a take<input"));
   await addFilmClip(w.db, { projectId: w.id, ref: w.you, ...photo() }, Date.now());
   html = await page();
-  assert.ok(html.includes(`<img alt="" src="${SRC}"`));
+  assert.ok(html.includes(`<div id="photo-frame" data-src="${SRC}"`) && html.includes(`<img alt="" draggable="false" src="${SRC}"`));
   assert.doesNotMatch(html, /<video[^>]*src="\/media\/u\/u1\/films\/f\/clips\/desk\.jpg/);
   assert.ok(html.includes(PHOTO_SAYS));
   assert.doesNotMatch(html, /Use its own sound|Use my line instead|shot\/clip\/sound/);

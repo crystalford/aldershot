@@ -23,6 +23,7 @@
  * stale copy of a project the user has since edited.
  */
 
+import { runFrames } from "./photo-frame.ts";
 import { runRead } from "./film-voiced.ts";
 import { VoiceError } from "./voice-makers.ts";
 import { keepError } from "./site-errors.ts";
@@ -194,6 +195,8 @@ export type JobMessage =
   | { type: "film-lift"; jobId: string; userId: string; projectId: string }
   /* Having a voice read a film's lines (src/film-voiced.ts). */
   | { type: "film-read"; jobId: string; userId: string; projectId: string; /** One line, read over again: "section:block". */ line?: string }
+  /* Choosing the part of each photo that is shown, or of one (src/photo-frame.ts). */
+  | { type: "film-frame"; jobId: string; userId: string; projectId: string; key?: string }
   /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
   | { type: "film-faces"; jobId: string; userId: string; projectId: string }
   /* Going through a film's clips for a name that is to be kept out of it (src/film-names-store.ts). */
@@ -585,6 +588,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       if (got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "read", ref_id: msg.projectId });
         await env.JOBS.send({ ...msg, jobId: next.id });
+      }
+      return;
+    }
+    case "film-frame": {
+      await startJob(env.DB, msg.jobId, "looking at your photos");
+      const got = await runFrames(env, msg.userId, msg.projectId, { key: msg.key, onProgress: (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `looked at ${n} of ${of} ${of === 1 ? "photo" : "photos"}`) });
+      await finishJob(env.DB, msg.jobId);
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "frame", ref_id: msg.projectId });
+        await env.JOBS.send({ type: "film-frame", jobId: next.id, userId: msg.userId, projectId: msg.projectId });
       }
       return;
     }
