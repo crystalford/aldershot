@@ -141,9 +141,9 @@ export const REFUSALS: Refusal[] = [
     anchor: { file: "src/jobs.ts", find: "a read is already running" },
   },
   {
-    id: "no-photoreal",
+    id: "no-raster",
     says:
-      "A generated picture is never a photograph of anything. Graphics here are drawn as code and " +
+      "A graphic is never passed off as a photograph. Graphics here are drawn as code and " +
       "carry a label saying so, and a raster cannot reach one — the export checks on the way out.",
     invariant: 8,
     enforced: "an assertion on the live path that no raster, data URI or linked image is inside a generated picture",

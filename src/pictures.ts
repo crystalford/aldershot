@@ -11,8 +11,8 @@
  * what is forbidden; this file is that table and the refusals it implies.
  *
  * INVARIANT 8, which is the part with teeth: "own footage → user's documents
- * → open world → generated. Generated is never photoreal and never the
- * proof; over a claim only as a depiction a person chose, labelled so."
+ * → open world → generated. Generated is labelled wherever it plays and
+ * never the proof; over a claim only as a depiction a person chose, labelled so."
  * (Until 21 Nov it was never over a claim at all; see allowed().) Phase 5's acceptance asks for the refusal to be
  * TESTED, not merely intended, which is why every rule here is a function
  * returning a reason rather than a policy written in a comment.
@@ -163,11 +163,6 @@ export interface Candidate {
   source: Source;
   /** What it is, which the label and the cue sheet both read. */
   kind: PictureKind;
-  /**
-   * A generated picture that looks like a photograph. Always refused —
-   * decision 26, and doc 08: "AI imagery lowers trust even when labelled."
-   */
-  photoreal?: boolean;
   /** Whether the thing it shows is the thing being claimed, not merely near it. */
   probative?: boolean;
   /** What it is of, for the novelty penalty and for the reason line. */
@@ -222,20 +217,15 @@ export function allowed(move: Move, c: Candidate, opts: AllowOpts = {}): Refusal
    * same receipt — and it is labelled as what it is, on screen and in the
    * cue sheet. What stays forbidden is the gavel problem's real harm: a
    * picture passed off as the proof. So `evidence` refuses whatever anyone
-   * asks, and photoreal refuses below, on every move.
+   * asks, however the picture looks (decision 210 let one be photoreal).
    */
-  if (c.source === "generated" && move === "claim" && opts.depict && !c.photoreal) {
+  if (c.source === "generated" && move === "claim" && opts.depict) {
     return { reason: null, depicts: true };
   }
   if (c.source === "generated" && (move === "evidence" || move === "claim")) {
     return {
       reason: `a generated picture cannot carry ${move === "evidence" ? "evidence" : "a claim"} — ${MOVE_RULES[move].refuses}`,
     };
-  }
-
-  /* And never photoreal, on any move. Decision 26. */
-  if (c.source === "generated" && c.photoreal) {
-    return { reason: "generated pictures are never photoreal here" };
   }
 
   /*

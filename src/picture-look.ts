@@ -1,14 +1,17 @@
 /**
  * HOW ANYTHING GENERATED LOOKS — the canvas's film-wide rule
- * (Studio.dc.html, the Rules lens, `look`): "Never photoreal, never anyone
- * real, always labelled. This sets the style for the whole film." Five
- * looks, in its order and its names; a film is Drawn until someone says
- * otherwise, as the canvas's is.
+ * (Studio.dc.html, the Rules lens, `look`). The canvas has five, in this
+ * order and by these names; a film is Drawn until someone says otherwise,
+ * as the canvas's is.
  *
- * A look is a choice of style inside the one thing every generated picture
- * is held to (src/picture-makers.ts, `pictureLook`): never a photograph, no
- * words, nobody real. So changing it changes how a picture is drawn and
- * never what it is allowed to be.
+ * AND PHOTOREAL, WHICH THE CANVAS REFUSED (decision 210). It said "Never
+ * photoreal", and the owner says that is wrong: "someone should be able to
+ * do photoreal stuff". So it is a sixth, chosen like the others and never
+ * what a film starts as.
+ *
+ * What every look is still held to (src/picture-makers.ts, `pictureLook`):
+ * no words in the picture and nobody real. And wherever one plays it is
+ * labelled, which matters most for the one that could be taken for a photo.
  *
  * A SHOT CAN HAVE ITS OWN, by a shot rule (src/film-plan.ts), and then the
  * film's rule doesn't reach it. A picture already made keeps the look it
@@ -20,14 +23,14 @@
  */
 import { ulid } from "./id.ts";
 
-export const LOOKS = ["drawn", "painted", "clay", "paper", "abstract"] as const;
+export const LOOKS = ["drawn", "painted", "clay", "paper", "abstract", "photo"] as const;
 export type Look = (typeof LOOKS)[number];
 
 /** The canvas's names for them. */
-export const LOOK_NAME: Record<Look, string> = { drawn: "Drawn", painted: "Painted", clay: "Clay", paper: "Paper cut", abstract: "Abstract" };
+export const LOOK_NAME: Record<Look, string> = { drawn: "Drawn", painted: "Painted", clay: "Clay", paper: "Paper cut", abstract: "Abstract", photo: "Photoreal" };
 
-/** The rule, in the canvas's words. */
-export const LOOK_RULE = { name: "How anything generated looks", line: "Never photoreal, never anyone real, always labelled. This sets the style for the whole film." } as const;
+/** The rule: the canvas's name for it, and what decision 210 left of its line. */
+export const LOOK_RULE = { name: "How anything generated looks", line: "This sets the style for the whole film. Whichever you choose, a generated picture is labelled, and never shows a real person." } as const;
 
 /** What a film's generated pictures look like until someone chooses: the canvas's default. */
 export const LOOK_DEFAULT: Look = "drawn";
@@ -44,20 +47,26 @@ export const isLook = (v: unknown): v is Look => typeof v === "string" && (LOOKS
  * all the time: "find what the paper printed" would set every generated
  * picture to cut paper. Here paper has to be said as a look — paper cut,
  * cut paper, in paper, a paper look — or by the canvas's other two words.
+ *
+ * PHOTOREAL IS SAID AS A LOOK TOO, never the bare word "photo": "find a real
+ * photo of him" asks Scout for one. And "not photoreal" doesn't ask for it.
  */
 export function lookAsked(text: string): Look | null {
   const t = text.toLowerCase();
   const paper = /(cut.?out|collage|paper.?cut|cut.?paper|\b(in|of|as|like) paper\b|\bpaper (look|style|stills?|pictures?|collage)\b)/;
+  const photo = /photo.?real|photographic (look|style)|\blooks? like (a )?(real )?photo(graph)?s?\b|\brealistic (look|style|pictures?|images?)\b/;
+  const not = /\b(not|never|no|don.?t|without|less|nothing)\b[^.!?,;]{0,40}(photo.?real|photographic|like (a )?(real )?photo|realistic)/;
+  if (photo.test(t) && !not.test(t)) return "photo";
   return /paint/.test(t) ? "painted" : /\bclay\b/.test(t) ? "clay" : paper.test(t) ? "paper" : /abstract/.test(t) ? "abstract" : /(\bink\b|line art|hand.?drawn)/.test(t) ? "drawn" : null;
 }
 
 /** What a direction's step says when it sets the film's look: the canvas's label, which names the look by its plain word. */
-export const lookSays = (look: Look): string => `Anything generated is ${look} from now on`;
+export const lookSays = (look: Look): string => `Anything generated is ${look === "photo" ? "photoreal" : look} from now on`;
 
 /** The look this film's generated pictures are made in. */
 export async function getLook(db: D1Database, projectId: string): Promise<Look> {
   const row = await db
-    /* The newest row that names one of the five: a value that isn't one is no choice, and doesn't hide the choice before it. */
+    /* The newest row that names one of them: a value that isn't one is no choice, and doesn't hide the choice before it. */
     .prepare(`SELECT value FROM film_wide_rules WHERE project_id = ? AND rule = 'look' AND value IN (${LOOKS.map(() => "?").join(", ")}) ORDER BY created_at DESC, rowid DESC LIMIT 1`)
     .bind(projectId, ...LOOKS)
     .first<{ value: string | null }>();

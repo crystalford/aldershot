@@ -36,7 +36,7 @@ import { montageOf, type Montage } from "./film-montage.ts";
 
 /* "gen" is the canvas's kind for a picture that is generated (Studio.dc.html,
    `pk === "gen"`): a still made by a picture maker (src/picture-makers.ts),
-   never photoreal, labelled wherever it plays. A person chooses it for a
+   in one of the looks (src/picture-look.ts), labelled wherever it plays. A person chooses it for a
    shot; nothing here turns a shot into one by itself (invariant 8). */
 export const PICTURES = ["you", "archive", "sketch", "found", "wanted", "card", "hold", "gen"] as const;
 /* "ghost" is the canvas's word for a drawing described and not yet made

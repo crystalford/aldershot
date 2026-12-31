@@ -328,7 +328,7 @@ test("Settings: who makes them now, a row a maker with its box or its way off, a
   assert.match(none, /id="pictures"[\s\S]*Generated pictures/);
   /* On Settings itself the sentence points down the page, where everywhere else it points here. */
   assert.ok(none.includes("or with your own key from OpenAI, Google or Black Forest Labs. Add one below.") && !none.includes("Add a key in Settings.") && none.includes(PICTURES_WHAT));
-  assert.match(PICTURES_WHAT, /never made to look like a photograph, and always labelled/);
+  assert.match(PICTURES_WHAT, /drawn, painted or photoreal, and is always labelled/);
   assert.match(PICTURES_WHAT, /A key that fails never falls back to our bill\./);
   for (const m of KEYED) {
     assert.match(none, new RegExp(`id="pk-${m}" data-on="0"[\\s\\S]*?<form method="post" action="/settings/picture-key"[^>]*>\\s*<input type="hidden" name="maker" value="${m}">\\s*<input name="key" type="password" autocomplete="off" required`));

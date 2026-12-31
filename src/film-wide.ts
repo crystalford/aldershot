@@ -267,6 +267,9 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   read: ["The film can’t be rendered or exported until every line that names someone is read.", "The film goes out whether or not its lines are read."],
 };
 
+/** How the film stands on one rule, in a sentence. */
+export const standsAs = (rule: WideRule, on: boolean): string => STANDS[rule][on ? 0 : 1];
+
 /** What the conversation says once a rule is switched, or when it already stood that way. */
 export function wideSays(rule: WideRule, on: boolean, already: boolean): string {
   const s = STANDS[rule][on ? 0 : 1];

@@ -164,7 +164,7 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
     } else if (who === "gen") {
       /* The canvas's route for it (`ROUTE.gen`), name and line. */
       acts = [{ label: "Generate it", kind: "go", href: "fill", primary: true }];
-      why = "Drawn style, never photoreal, and labelled as generated wherever it plays.";
+      why = "Made with AI, in the film’s look, and labelled wherever it plays.";
     } else {
       acts = [{ label: "Keep it drawn", kind: "go", href: "fill", primary: true }];
       why = "Drawn in code from a design and a few words.";

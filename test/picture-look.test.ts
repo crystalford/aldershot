@@ -1,10 +1,10 @@
 /**
  * HOW ANYTHING GENERATED LOOKS — the canvas's film-wide rule and a shot's
  * own style (Studio.dc.html: the Rules lens's `look`, the shot panel's
- * "Style — never photoreal", and the direction reader's look words).
+ * "Style", and the direction reader's look words).
  *
  * In the person's terms: under Rules there is "How anything generated
- * looks" with five choices — Drawn, Painted, Clay, Paper cut, Abstract —
+ * looks" with six choices — Drawn, Painted, Clay, Paper cut, Abstract, Photoreal —
  * and the film is Drawn until they pick. Pictures made after that are made
  * in the look chosen. A generated shot can have its own. A picture already
  * made keeps the look it was made in, and its page says which. Said in a
@@ -12,8 +12,8 @@
  * of the shots that direction generates there.
  *
  * Underneath: a look changes one sentence of what the maker is sent and
- * never the sentences that keep a picture from being a photograph, from
- * carrying words, and from showing anyone real; Drawn is word for word what
+ * never the sentences that keep a picture from carrying words and from
+ * showing anyone real; Drawn is word for word what
  * was sent before there was a choice.
  */
 import { test } from "node:test";
@@ -37,19 +37,21 @@ import { fakeD1, schema } from "./helpers/fake-d1.ts";
 const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
 const S31 = { section: "s3", i: 1 };
 
-test("the five looks are the canvas's: its order, its names, its rule's words, and Drawn until someone chooses", () => {
+test("the looks are the canvas's five in its order and its names, then Photoreal, and Drawn until someone chooses", () => {
   assert.ok(studio.includes('["look", "How anything generated looks", "Never photoreal, never anyone real, always labelled. This sets the style for the whole film.", [["drawn", "Drawn"], ["painted", "Painted"], ["clay", "Clay"], ["paper", "Paper cut"], ["abstract", "Abstract"]]]'));
-  assert.deepEqual([...LOOKS], ["drawn", "painted", "clay", "paper", "abstract"]);
-  assert.deepEqual(LOOKS.map((l) => LOOK_NAME[l]), ["Drawn", "Painted", "Clay", "Paper cut", "Abstract"]);
-  assert.deepEqual(LOOK_RULE, { name: "How anything generated looks", line: "Never photoreal, never anyone real, always labelled. This sets the style for the whole film." });
+  assert.deepEqual([...LOOKS], ["drawn", "painted", "clay", "paper", "abstract", "photo"]);
+  assert.deepEqual(LOOKS.map((l) => LOOK_NAME[l]), ["Drawn", "Painted", "Clay", "Paper cut", "Abstract", "Photoreal"]);
+  /* The canvas's "Never photoreal" went with decision 210; what is left of its line is the two things that aren't about taste. */
+  assert.equal(LOOK_RULE.name, "How anything generated looks");
+  assert.ok(!/never photoreal/i.test(LOOK_RULE.line) && /is labelled, and never shows a real person/.test(LOOK_RULE.line));
   /* The canvas's film starts Drawn. */
   assert.ok(studio.includes('look: "drawn", genfacts: "depict"'));
   assert.equal(LOOK_DEFAULT, "drawn");
   for (const l of LOOKS) assert.ok(isLook(l));
-  for (const bad of ["photo", "Drawn", "", null, 3, undefined]) assert.equal(isLook(bad), false);
+  for (const bad of ["photoreal", "Drawn", "", null, 3, undefined]) assert.equal(isLook(bad), false);
 });
 
-test("ACCEPTANCE: a look changes how a picture is drawn and never what it may be — every look is sent the same three refusals", () => {
+test("ACCEPTANCE: a look changes how a picture is drawn and never what it may be — no words and nobody real whatever the look, and only Photoreal is let be a photograph", () => {
   /* Drawn is what every picture was sent before there was a choice, to the letter: a film nobody has changed makes what it made. */
   assert.equal(
     PICTURE_LOOK,
@@ -64,15 +66,17 @@ test("ACCEPTANCE: a look changes how a picture is drawn and never what it may be
     /* Its own sentence, once, straight after what the picture shows. */
     assert.ok(p.startsWith(`A lighthouse at dusk. Style: ${LOOK_STYLE[l]} `), l);
     seen.add(LOOK_STYLE[l]);
-    /* And the three things no look is let off. */
-    for (const must of ["It must not look like a photograph or a film still.", "No words, letters, numbers, captions, logos or watermarks anywhere in the picture.", "No recognisable real person: any figure is a simplified, anonymous shape."]) assert.ok(p.includes(must), `${l}: ${must}`);
-    /* No look asks for a photograph in its own words. */
-    assert.ok(!/photo(graph|real)|realistic|cinematic|film still/i.test(LOOK_STYLE[l]), l);
+    /* And what no look is let off. */
+    for (const must of ["No words, letters, numbers, captions, logos or watermarks anywhere in the picture.", "No recognisable real person: "]) assert.ok(p.includes(must), `${l}: ${must}`);
+    /* The five that are drawn say they aren't a photograph; Photoreal asks for one, and isn't told the opposite in the next sentence. */
+    assert.equal(p.includes("It must not look like a photograph or a film still."), l !== "photo", l);
+    assert.equal(p.includes("any figure is a simplified, anonymous shape"), l !== "photo", l);
+    assert.equal(/photo(graph|real)|realistic|cinematic|film still/i.test(LOOK_STYLE[l]), l === "photo", l);
     /* A globe in that look is still a surface: the look's sentence, and the surface's rules in place of a composition. */
     const g = picturePrompt("Mars", "globe", l);
     assert.ok(g.includes(`Style: ${LOOK_STYLE[l]} `) && g.includes("The surface fills the whole rectangular frame") && !g.includes("one clear subject"), l);
   }
-  assert.equal(seen.size, 5, "five different looks");
+  assert.equal(seen.size, 6, "six different looks");
   assert.ok(picturePrompt("Mars", "globe").endsWith(SURFACE_LOOK));
 });
 
@@ -280,15 +284,15 @@ test("ACCEPTANCE: Go sets the film's look before anything is sent, and hands a s
 
 // ── the pages ──────────────────────────────────────────────────────────
 
-test("ACCEPTANCE: Rules shows the look as a choice of five, the film's marked, each a press that sets it", () => {
+test("ACCEPTANCE: Rules shows the look as a choice of six, the film's marked, each a press that sets it", () => {
   const page = (look?: Look) => renderFilm({ projectId: "p1", title: "T", plan: sampleFilmPlan(), rules: [], finds: [], lens: "rules", ...(look ? { look } : {}) } as Parameters<typeof renderFilm>[0]);
   const picks = (html: string) => {
     const form = /<form method="post" action="\/p\/p1\/film\/look-rule"[^>]*>([\s\S]*?)<\/form>/.exec(html)![1];
     return [...form.matchAll(/<button type="submit" name="look" value="(\w+)" aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[1], m[2] === "true", m[3]]);
   };
   let html = page();
-  assert.ok(html.includes(">How anything generated looks</div>") && html.includes(">Never photoreal, never anyone real, always labelled. This sets the style for the whole film.</div>"));
-  assert.deepEqual(picks(html), [["drawn", true, "Drawn"], ["painted", false, "Painted"], ["clay", false, "Clay"], ["paper", false, "Paper cut"], ["abstract", false, "Abstract"]]);
+  assert.ok(html.includes(">How anything generated looks</div>") && html.includes(`>${LOOK_RULE.line}</div>`));
+  assert.deepEqual(picks(html), [["drawn", true, "Drawn"], ["painted", false, "Painted"], ["clay", false, "Clay"], ["paper", false, "Paper cut"], ["abstract", false, "Abstract"], ["photo", false, "Photoreal"]]);
   html = page("paper");
   assert.deepEqual(picks(html).filter((p) => p[1]).map((p) => p[0]), ["paper"]);
   /* It sits with the other rule about generated pictures. */
@@ -307,11 +311,10 @@ test("ACCEPTANCE: a generated shot's page — the canvas's Style, the film's loo
     return renderShot({ projectId: "p1", film: f, section: f.sections.find((s) => s.id === "s3")!, i: 1, drawings, edited: true, oldTake: false, ...(o.film ? { look: o.film } : {}) });
   };
   const marked = (html: string) => [...html.matchAll(/<input type="radio" name="look" value="(\w+)"( checked)?/g)].map((m) => [m[1], Boolean(m[2])]);
-  /* The canvas's label, and its five. */
-  assert.ok(studio.includes(">Style — never photoreal</div>"));
+  /* The label, and the looks. */
   let html = page({});
-  assert.ok(html.includes(">Style — never photoreal</span>"));
-  assert.deepEqual(marked(html), [["drawn", true], ["painted", false], ["clay", false], ["paper", false], ["abstract", false]]);
+  assert.ok(html.includes(">Style</span>"));
+  assert.deepEqual(marked(html), [["drawn", true], ["painted", false], ["clay", false], ["paper", false], ["abstract", false], ["photo", false]]);
   for (const l of LOOKS) assert.ok(html.includes(`>${LOOK_NAME[l]}</label>`));
   /* What the page showed goes back with the form, so leaving it alone saves nothing. */
   assert.ok(html.includes('<input type="hidden" name="look_was" value="drawn">'));
@@ -332,7 +335,7 @@ test("ACCEPTANCE: a generated shot's page — the canvas's Style, the film's loo
   assert.ok(!page({ film: "painted", made: "painted" }).includes("This picture is"));
   assert.ok(!page({ own: "clay", made: "clay" }).includes("This picture is"));
   /* A drawing has no style to choose. */
-  assert.ok(!page({ kind: "sketch" }).includes("Style — never photoreal"));
+  assert.ok(!page({ kind: "sketch" }).includes(">Style</span>"));
 });
 
 test("the presses: the Rules lens sets the film's look, the shot's page saves its own against what it showed, and the job reads the film's look once", () => {
@@ -348,4 +351,16 @@ test("the presses: the Rules lens sets the film's look, the shot's page saves it
   assert.ok(index.includes("await generateShots(c.env.DB, project.id, plan, gen, Date.now(), genLook)"));
   /* And the room a direction is planned in knows the film's look. */
   assert.ok(index.includes("look: await getLook(env.DB, projectId),"));
+});
+
+test("ACCEPTANCE: photoreal is asked for by saying it, in a few words, and saying not to have it never sets it (decision 210)", () => {
+  for (const said of ["make the pictures photoreal", "photorealistic pictures", "I want the generated ones to look like a real photograph", "photo-realistic please", "give it a realistic look"]) {
+    assert.equal(lookAsked(said), "photo", said);
+    assert.ok(isDirection(said), said);
+  }
+  /* Refusing it, asking about it, or wanting a real photo of something is none of those. */
+  for (const said of ["not photoreal", "nothing photorealistic", "don't make it look like a photograph", "find a real photo of him", "is this realistic for a weekend", "a photo of the house"]) assert.equal(lookAsked(said), null, said);
+  assert.equal(lookAsked("painted, not photoreal"), "painted");
+  assert.ok(!isDirection("can it be photoreal?"));
+  assert.equal(lookSays("photo"), "Anything generated is photoreal from now on");
 });

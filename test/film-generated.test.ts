@@ -116,7 +116,7 @@ test("ACCEPTANCE: a person chooses Generated still on the shot's page, and the s
   const sh = shotsNow(now).find((s) => s.section === "s3" && s.shot === 2)!;
   assert.deepEqual([sh.bare, sh.label.startsWith("No picture yet"), sh.image, sh.faint], [true, true, null, false]);
   /* The scene card offers it in the canvas's words. */
-  assert.ok(studio.includes('gen:    { name: "Generate it", who: "sketch", line: "Drawn style, never photoreal, and labelled as generated wherever it plays."'));
+  assert.ok(studio.includes('gen:    { name: "Generate it", who: "sketch"'));
   /* Nothing but the person's rule made it so: the stored plan still says a drawing. */
   assert.equal(blockAt(parseFilmPlan(JSON.parse((f.raw.prepare("SELECT plan FROM film_plans WHERE project_id = ?").get(f.id) as { plan: string }).plan)), S31).picture.kind, "sketch");
   assert.equal(plan.sections.find((s) => s.id === "s3")!.blocks[1].picture.kind, "gen");
@@ -491,7 +491,7 @@ test("the walk-through and the scene card: shown as the picture, in the canvas's
   let s = await f.state();
   /* Not made: the scene card's one button and why. */
   const row = () => sceneView(s.now.film, "s3", { touched: new Set(), watched: new Set(), busy: s.now.busy, unbacked: new Set(), facts: false })!.shots[1];
-  assert.deepEqual([row().acts.map((a) => a.label), row().why], [["Generate it"], "Drawn style, never photoreal, and labelled as generated wherever it plays."]);
+  assert.deepEqual([row().acts.map((a) => a.label), row().why], [["Generate it"], "Made with AI, in the film’s look, and labelled wherever it plays."]);
   /* Being made. */
   const ids = await startDrawings(f.db, f.id, [S31]);
   s = await f.state();

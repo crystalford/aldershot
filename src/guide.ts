@@ -19,6 +19,7 @@
  * clip or a way of telling a shot has none. Every example is read by the
  * thing that reads scripts, and has to come out clean.
  */
+import { LOOK_NAME, LOOK_RULE, LOOKS } from "./picture-look.ts";
 import { MUSIC_WORDS } from "./film-cues.ts";
 import { CAMERA_MOVES, type CameraMove } from "./film-plan.ts";
 import { FINISH, FINISHES } from "./film-finish.ts";
@@ -171,8 +172,8 @@ const LINES: AbilityGroup = {
 };
 
 const RULES: AbilityGroup = {
-  id: "rules", name: "Rules for the whole film", line: "Switched on the film's Rules tab, or by asking in the conversation (“captions on”). Each one can be turned off again.",
-  items: [{ id: "finish", name: "The finish", see: "finish", what: `One look over the whole film: its light, its colour, its glow and its grain. Six to choose from. ${FINISHES.map((k) => `${FINISH[k].name}: ${FINISH[k].says}`).join(" ")}`, when: "When the footage is from ten places and should look like one film.", write: "[finish: cold]\n\nIt was the last day anybody saw him.", press: "Rules, under the house look. Or ask in the conversation: “make the film black and white”.", covers: [] }, ...WIDE_RULES.map((r) => ({ id: `rule-${r}`, name: WIDE_TEXT[r].name, what: WIDE_TEXT[r].line, ...(r === "match" ? { write: "[match the clips]\n\nEverybody who worked there says the same thing." } : r === "loop" ? { write: "[loop the film]\n\nIt starts where it ends." } : {}), covers: [`wide:${r}`] }))],
+  id: "rules", name: "Rules for the whole film", line: "Switched on the film's Style tab, by asking in the conversation (“captions on”), or by a connected chat. Each one can be turned off again.",
+  items: [{ id: "finish", name: "The finish", see: "finish", what: `One look over the whole film: its light, its colour, its glow and its grain. Six to choose from. ${FINISHES.map((k) => `${FINISH[k].name}: ${FINISH[k].says}`).join(" ")}`, when: "When the footage is from ten places and should look like one film.", write: "[finish: cold]\n\nIt was the last day anybody saw him.", press: "Rules, under the house look. Or ask in the conversation: “make the film black and white”.", covers: [] }, { id: "generated-look", name: "How generated pictures look", what: `${LOOK_RULE.line} There are ${LOOKS.length}: ${LOOKS.map((l) => LOOK_NAME[l]).join(", ")}. One shot can have its own. A picture already made stays as it is.`, press: "Style, under the pictures. Or say “photoreal pictures” or “painted” under the film.", covers: [] }, ...WIDE_RULES.map((r) => ({ id: `rule-${r}`, name: WIDE_TEXT[r].name, what: WIDE_TEXT[r].line, ...(r === "match" ? { write: "[match the clips]\n\nEverybody who worked there says the same thing." } : r === "loop" ? { write: "[loop the film]\n\nIt starts where it ends." } : {}), covers: [`wide:${r}`] }))],
 };
 
 const FIND: AbilityGroup = {

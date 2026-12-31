@@ -80,7 +80,7 @@ the cut and fills shots (`src/scout-*.ts`). What is left of each is in
 5. Footage is read and charged once; editing is free.
 6. Nothing is deleted; rules switch off; cut moments wait 30 days.
 7. A job is complete only when every item is terminal and none failed silently. Silent partial failure is a P1.
-8. Pictures: own footage → user's documents → open world → generated. Generated is never photoreal and never the proof; over a claim only as a depiction a person chose, labelled so, with the claim's receipt unchanged. Graphics are code, never pixels.
+8. Pictures: own footage → user's documents → open world → generated. Generated is labelled wherever it plays, never shows a real person, and is never the proof; it may be photoreal when a person picks that look (decision 210). Over a claim it is there only as a depiction a person chose, labelled so, with the claim's receipt unchanged. Graphics are code, never pixels.
 9. Scout finds and links; the servers never download audiovisual content from platforms that forbid it. A person's own computer may fetch it for their own use (the home downloader, `src/home-fetch.ts`, the owner's alone until the lawyer's read; decision 51).
 10. The genre word never reaches the writer; the user's own words win where they exist.
 

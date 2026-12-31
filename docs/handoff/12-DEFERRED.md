@@ -720,8 +720,8 @@ nobody can check.
     ask for parallax or a rack focus yet, and the cue sheet doesn't say
     which move a generated shot has.
   - **Nothing here can see whether a picture looks like a photograph.**
-    Every maker is sent the house look, which asks for a flat illustration
-    and says it must not look like one. Whether the maker obeyed is the
+    In every look but Photoreal (decision 210) the maker is told it must not
+    look like one. Whether the maker obeyed is the
     person's eye in the walk-through. The export check therefore does not
     repeat the canvas's "none photoreal".
   - **The limit counts a picture when it is made.** The canvas says

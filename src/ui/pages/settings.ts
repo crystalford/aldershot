@@ -695,7 +695,7 @@ export const OWN_KEY_WHAT =
  * and the job can't disagree.
  */
 export const PICTURES_WHAT =
-  "A generated picture is always drawn, never made to look like a photograph, and always labelled. Your key is used for those pictures only, at the maker’s own rates. A key that fails never falls back to our bill.";
+  "A generated picture can be drawn, painted or photoreal, and is always labelled. Your key is used for those pictures only, at the maker’s own rates. A key that fails never falls back to our bill.";
 
 function picturesBlock(p: SettingsData["pictures"]): string {
   if (!p) return "";

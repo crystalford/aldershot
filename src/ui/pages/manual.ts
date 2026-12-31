@@ -77,7 +77,7 @@ const WAYS: Array<[string, string, string, string]> = [
   ["Yours", "Free", "You on camera, from your phone, your own files and documents. Always first when you have it.", "rgba(236,236,241,0.6)"],
   ["Found", "Free", "Scout’s finds from archives and libraries — linked, credited, checked for use.", "rgba(236,236,241,0.6)"],
   ["Drawn", "On your Claude key", "Diagrams, counters, timelines and words on screen, drawn in code from real numbers.", "rgba(236,236,241,0.6)"],
-  ["Generated", "Planned", "For moments made to be felt, or to depict what’s being said. Never photoreal, always labelled — over a claim, labelled a depiction.", "#B9C6FF"],
+  ["Generated", "Planned", "For moments made to be felt, or to depict what’s being said. Drawn, painted or photoreal, and always labelled. Over a claim, labelled a depiction.", "#B9C6FF"],
 ];
 
 /* The canvas's devices. Built means built HERE: the player holds a shot, and tells a line in words that move. */
@@ -109,7 +109,7 @@ const PROMISES: Array<[string, string]> = [
   ["Your footage is processed once.", "You pay to process a video once. Editing after that is free."],
   ["Deleting can be undone for 30 days.", "Rules switch off instead of disappearing, and anything you remove can be restored for 30 days."],
   ["It won’t hide a partial failure.", "If part of a job fails, it tells you which part. It never reports the job as done."],
-  ["Your own pictures come first.", "Then your documents, then what Scout finds, then generated pictures — never photorealistic, and labelled as a depiction next to a claim."],
+  ["Your own pictures come first.", "Then your documents, then what Scout finds, then generated pictures, always labelled, and labelled as a depiction next to a claim."],
   ["It won’t download what it shouldn’t.", "Clips from other platforms are linked and credited, never downloaded or stored."],
   ["It writes in your voice.", "Picking a format like “documentary” shapes the structure, not how the lines sound. Where you’ve said something yourself, your wording is used."],
 ];

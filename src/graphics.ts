@@ -6,10 +6,9 @@
  * generated tier of the source order is not an image model at all. It is
  * this: a spec in, SVG out, every mark placed by arithmetic.
  *
- * WHICH MAKES "NEVER PHOTOREAL" STRUCTURAL RATHER THAN A POLICY. Decision 26
- * and doc 08 both forbid photoreal generation, and everywhere else in this
- * product that is a rule somebody could break. Here it cannot be broken by
- * accident: there is no pixel in the output, and `hasNoRaster` below proves
+ * SO A GRAPHIC CAN'T BE A PHOTOGRAPH, by how it is made and not by a policy.
+ * A picture maker may be asked for a photoreal picture (decision 210); a
+ * graphic never carries one: there is no pixel in the output, and `hasNoRaster` below proves
  * it on every render rather than trusting that nobody added an <image>.
  *
  * AND THE RECEIPT IS ON SCREEN. Doc 08 calls this the house move:
@@ -293,7 +292,7 @@ export function quoteCard(q: { quote: string; said?: string | null; source?: str
  * The frame every generated picture shares.
  *
  * AND THE LABEL IS PART OF IT, not something a caller may forget. Invariant
- * 8 says generated is "never photoreal and never the proof",
+ * 8 says generated is labelled and never the proof,
  * and doc 09 adds that an export carries the label without user action. A
  * label drawn here cannot be left off by the one code path that builds these
  * pictures. Violet because that accent means exactly this — "generated /
@@ -320,8 +319,7 @@ function frame(inner: string): string {
 /**
  * NO PIXEL EVER GOT IN HERE, checked rather than assumed.
  *
- * "Generated is never photoreal" is a rule somebody could break everywhere
- * else in this product. In an SVG there are exactly three ways a photograph
+ * A graphic is drawn in code. In an SVG there are exactly three ways a photograph
  * could arrive — an `<image>`, a `data:` URI, or a filter fetching one — and
  * this says none of them did. Exported so the render path can assert it on
  * the way out, and so the claim is a measurement rather than a comment.

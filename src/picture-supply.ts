@@ -211,7 +211,7 @@ export async function offerFor(
    *
    * So it is always available and costs nothing: there is no retrieval and
    * no call, just the words the line already has, drawn by src/graphics.ts
-   * from our own tokens. Never photoreal by construction rather than by
+   * from our own tokens. Never a photograph by construction rather than by
    * policy, and `allowed()` refuses it over a claim or its proof whatever
    * it looks like — which is most of the moves, and the refusal says so.
    *

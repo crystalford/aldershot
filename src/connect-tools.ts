@@ -65,6 +65,11 @@ import { putBack, scriptsBefore, seeSwap, swapIn, type SwapSeen } from "./film-s
 import { shotsNow } from "./film-player.ts";
 import { countsSay, standing } from "./film-standing.ts";
 import { setTold, TOLD_FIRST } from "./film-wide.ts";
+import { changeSettings, getSettings, PERSONS_OFF, readSettings, settingsBrief, settingsSay } from "./film-settings.ts";
+import { FINISHES } from "./film-finish.ts";
+import { ROOMS } from "./film-pace.ts";
+import { LOOKS } from "./picture-look.ts";
+import { WIDE_RULES, WIDE_TEXT } from "./film-wide.ts";
 import { looseIn } from "./pile.ts";
 import { makePile } from "./pile-store.ts";
 import { fmt } from "./rules.ts";
@@ -87,6 +92,7 @@ export const INSTRUCTIONS = [
   "manual says everything Aldershot can do and what to write for each: editing moves like freezing somebody or matching faces across cuts, sound, music, rules. Read it when somebody asks what is possible, and before suggesting how a film could be cut better.",
   "You can see a film: look_at_film shows twelve shots at a time by number, check_film shows the same shots as they will come out and what is wrong with them, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
+  "film_style says how the whole film is cut and looks: captions, credits, the music made for it, how much room is left after a line, the finish over it, how generated pictures look. change_film_style changes any of those. When somebody asks for a feeling (tighter, warmer, calmer), read it and choose the settings yourself: say what you will change in plain words, never the names of the switches.",
   "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
   "These tools can't delete, export, record, or run anything that costs money. For those, give the person the film's link.",
 ].join("\n");
@@ -115,6 +121,16 @@ export const TOOLS: readonly ToolDef[] = [
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
   def("keep_on_shelf", "Keep a shot for other films", "Puts what is on a shot (its clips and what is done with them: a cut-in, a run of matched faces, a crop) on the person's shelf under a name, to use in any film. Its words stay with the film.", { film_id: FILM_ID, shot: SHOT, name: str("What to call it. Short, and what somebody would ask for it by.") }, ["film_id", "shot", "name"], true),
   def("change_shot", "Change one shot", "Changes one shot and leaves the rest of the film alone. Give its whole part of the script as it should be: the words said, then what is seen under them, as in script_format. Tell the person what will change first. put_script_back undoes it.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words said on the shot as it is now, or of what is seen when nothing is said, so the right one is changed."), text: str("The shot's whole part of the script as it should be. Several paragraphs make several shots.") }, ["film_id", "shot", "starts", "text"], true),
+  def("film_style", "Read how a film is cut", "Everything set for the whole film: each switch and whether it is on, the finish, the room after a line, how generated pictures look. What each one does is said beside it.", { film_id: FILM_ID }, ["film_id"], false),
+  def("change_film_style", "Change how a film is cut", "Changes settings for the whole film. Give only the ones to change. The answer says what each was before, so it can be put back by calling this again. It costs nothing, and pictures already made stay as they are. Read film_style first, and tell the person what will change.", {
+    film_id: FILM_ID,
+    switches: { type: "object", additionalProperties: false, description: "The switches to change, each true for on or false for off.", properties: Object.fromEntries(WIDE_RULES.map((r) => [r, { type: "boolean", description: `${WIDE_TEXT[r].name}.${PERSONS_OFF.includes(r) ? " Can only be turned on from here." : ""}` }])) },
+    finish: { type: "string", enum: [...FINISHES], description: "The one look over the whole film." },
+    room: { type: "string", enum: [...ROOMS], description: "How long the picture stays after each line." },
+    generated_look: { type: "string", enum: [...LOOKS], description: "How generated pictures look from now on. photo is photoreal." },
+    running_count: str("What a number in the corner counts, in a few words. Empty takes it off."),
+    scene_words: str("How parts told as one scene should look and move, in the person's own words. Empty clears it."),
+  }, ["film_id"], true),
   def("manual", "Read what Aldershot can do", "The manual: everything Aldershot can do, what each thing is for, and what to write in a script to get it. With no topic it lists the names. Read it before saying something can't be done, and before suggesting how a film could be cut.", { topic: str("A thing's name or a part of one, like face lock, music or clips. “all” for the whole manual.") }, [], false),
   def("script_format", "How to write a script", "How a script says what is seen under each line. Read this before writing a script for start_film, add_to_film or change_script.", {}, [], false),
   def("start_film", "Start a film", "Makes a new film from a script and returns its link. The words are laid out as shots exactly as written; nothing is rewritten.", { title: str("What the film is called."), script: SCRIPT, claim: str("What the film argues, in one sentence. Optional.") }, ["title", "script"], true),
@@ -250,7 +266,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const f = await film(a);
       if (!f) return no(NO_FILM);
       const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now), now.abouts), text = filmScript(now);
-      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
+      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
     },
     async look_at_film(a) {
       const f = await film(a);
@@ -427,6 +443,19 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!done) return no(NO_FILM);
       await wrote(db, userId, grant, "change_shot", `Changed shot ${x.n} of “${f.project.title}”`, f.project.id);
       return say([`Shot ${x.n} of “${f.project.title}” is changed. It was:\n${part.was}`, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
+    },
+    async film_style(a) {
+      const f = await film(a);
+      return f ? say(`How “${f.project.title || "Untitled"}” is cut and looks.\n\n${await settingsSay(db, f.project.id)}`) : no(NO_FILM);
+    },
+    async change_film_style(a) {
+      const f = await film(a), ask = readSettings(a);
+      if (!f) return no(NO_FILM);
+      if ("problem" in ask) return no(`${ask.problem} Nothing was changed.`);
+      const done = await changeSettings(db, f.project.id, ask);
+      if (!done.length) return say("It is already that way, so nothing was changed.");
+      await wrote(db, userId, grant, "change_film_style", `Changed how “${f.project.title}” is cut`, f.project.id);
+      return say(`Changed on “${f.project.title}”:\n${done.map((x) => `- ${x.what}: was ${x.was}, now ${x.now}`).join("\n")}\nTo put it back, call this again with what each one was.\n${link(f.project.id)}`);
     },
     async manual(a) {
       const topic = given(a, "topic", 120);
