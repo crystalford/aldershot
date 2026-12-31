@@ -17,7 +17,7 @@ import { checkMakerKey } from "./maker-keys.ts";
 import { isKeyed } from "./picture-makers.ts";
 import { ulid } from "./id.ts";
 
-export const SERVICES = ["pixabay"] as const;
+export const SERVICES = ["pixabay", "elevenlabs"] as const;
 export type Service = (typeof SERVICES)[number];
 export const isService = (v: unknown): v is Service => typeof v === "string" && (SERVICES as readonly string[]).includes(v);
 
@@ -41,7 +41,25 @@ const PIXABAY_SAYS: Record<ServiceCheck["code"], string> = {
   off: "Your Pixabay key is off.",
 };
 
-export const serviceSays = (s: Service, code: string): string | null => (s === "pixabay" ? (PIXABAY_SAYS as Record<string, string>)[code] ?? null : null);
+const ELEVENLABS_SAYS: Record<ServiceCheck["code"], string> = {
+  ok: "It works. Your ElevenLabs voices can read your films now.",
+  empty: "Paste your key first.",
+  shape: "That doesn’t look like an ElevenLabs key. It’s one long run of letters and numbers, usually starting with sk_.",
+  refused: "ElevenLabs turned that key down. Check that it is allowed to read voices and make speech.",
+  unreached: "ElevenLabs couldn’t be asked about that key just now, so it wasn’t saved. Try again in a minute.",
+  off: "Your ElevenLabs key is off.",
+};
+export const serviceSays = (s: Service, code: string): string | null => ((s === "pixabay" ? PIXABAY_SAYS : ELEVENLABS_SAYS) as Record<string, string>)[code] ?? null;
+/** Ask ElevenLabs for the account's voices, which costs nothing and is what the film's page needs of it. */
+export async function checkElevenLabs(key: string, fetchFn: typeof fetch = fetch): Promise<ServiceCheck> {
+  const k = key.trim(), at = (code: ServiceCheck["code"]): ServiceCheck => ({ ok: code === "ok", code, says: ELEVENLABS_SAYS[code] });
+  if (!k) return at("empty");
+  if (!/^(?:sk_)?[a-z0-9]{24,100}$/i.test(k)) return at("shape");
+  let res: Response;
+  try { res = await fetchFn("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": k }, signal: AbortSignal.timeout(8000) }); } catch { return at("unreached"); }
+  return at(res.ok || res.status === 429 ? "ok" : res.status === 400 || res.status === 401 || res.status === 403 ? "refused" : "unreached");
+}
+const checkService = (s: Service, key: string, f: typeof fetch): Promise<ServiceCheck> => (s === "pixabay" ? checkPixabay(key, f) : checkElevenLabs(key, f));
 
 /** Pixabay keys look like 12345678-0a1b2c3d4e5f6a7b8c9d0e1f2: digits, a dash, then hex. */
 export const PIXABAY_SHAPE = /^\d{5,12}-[0-9a-f]{16,40}$/i;
@@ -97,7 +115,7 @@ export async function removeServiceKey(db: D1Database, userId: string, s: Servic
 
 /** Check a key and, when it works, save it in place of the last. Nothing is written for a key that doesn't. */
 export async function saveServiceKey(env: Env, userId: string, s: Service, key: string, fetchFn: typeof fetch = fetch, now = Date.now()): Promise<ServiceCheck> {
-  const checked = await checkPixabay(key, fetchFn);
+  const checked = await checkService(s, key, fetchFn);
   if (!checked.ok) return checked;
   const k = key.trim();
   await removeServiceKey(env.DB, userId, s, now);
@@ -120,5 +138,5 @@ export async function testKey(env: Env, userId: string, which: Testable, fetchFn
   if (!key) return { ok: false, says: "That key can’t be read any more. Save it again." };
   if (which === "anthropic") return checkKey(key, fetchFn);
   if (isKeyed(which)) return checkMakerKey(which, key, fetchFn);
-  return checkPixabay(key, fetchFn);
+  return checkService(which, key, fetchFn);
 }
