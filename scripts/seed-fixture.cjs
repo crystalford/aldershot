@@ -348,6 +348,12 @@ async function main() {
    * what a card says about a shared stretch.
    */
   sql.push(
+    /* The owner's mail (src/mail.ts): one conversation, answered once and written to again, whose draft is there to send. */
+    `INSERT OR REPLACE INTO mail_threads (id,subject,who_addr,who_name,to_addr,state,kind,needs_me,unread,last_way,snippet,last_at,created_at)
+     VALUES ('fix-mail','Money back','sam@example.com','Sam Reed','support@aldershot.io','open','refund',1,0,'in','I was charged twice.',${now},${now});`,
+    ...[["a", "in", "sam@example.com", "How do I export?", "in"], ["b", "out", "support@aldershot.io", "Open the project, then Export.", "sent"], ["c", "in", "sam@example.com", "Thanks. I was charged twice, though.\n\n> Open the project, then Export.", "in"]].map(([k, way, from, body, state], i) => `INSERT OR REPLACE INTO mail_messages (id,thread_id,way,from_addr,from_name,to_addr,subject,body,refs,proven,state,sent_on,at)
+     VALUES ('fix-mail-${k}','fix-mail','${way}','${from}','${way === "in" ? "Sam Reed" : "Aldershot"}','${way === "in" ? "support@aldershot.io" : "sam@example.com"}','Money back','${body}','',1,'${state}',0,${now + i});`),
+    `INSERT OR REPLACE INTO mail_drafts (thread_id,for_message,state,body,why,usd,at) VALUES ('fix-mail','fix-mail-c','ready','Somebody is looking at it now.',NULL,0,${now});`,
     `INSERT OR REPLACE INTO same_sound (a_source,b_source,a_ms,b_ms,dur_ms,user_id,found_at)
      VALUES (${q(SOURCE_ID)},${q(SECOND_ID)},42000,5500,12000,${q(userId)},${now});`,
   );

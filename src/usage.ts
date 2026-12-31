@@ -235,6 +235,8 @@ export type JobType =
   | "hunt"
   /* Claude sorting a pile of notes into a script, or writing one from them, on the person’s own key (src/pile-store.ts). */
   | "pile"
+  /* Claude writing a reply to a letter, on the owner’s own key (src/mail-draft.ts). Nothing of ours is spent. */
+  | "mail-draft"
   | "voice"
   /* Going through an old film shot by shot (src/film-reels.ts): the whole
      film read once on the render machine. */

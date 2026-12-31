@@ -37,6 +37,7 @@ const SAYS: Record<string, string> = {
   frame: "Looking at your photos",
   read: "A voice is reading a film",
   voice: "Making a voice",
+  "mail-draft": "Claude is writing a reply",
 };
 
 export async function inBackground(db: D1Database, userId: string, now = Date.now(), /** The clips coming down are said beside this, by the downloader's own place in the bar (src/home-now.ts). */ clipsSaid = false): Promise<Doing[]> {

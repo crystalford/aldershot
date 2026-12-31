@@ -83,6 +83,8 @@ export interface SettingsData {
   email: string;
   plan: string;
   isOwner: boolean;
+  /** Letters nobody has opened. The owner's alone. */
+  mailNew?: number;
   /**
    * Generated pictures: who makes them for this account now, the picture
    * keys it has connected, and what the last save or removal said.
@@ -1207,18 +1209,22 @@ ${room("storage", storageSays, storage)}
 ${room("connections", connectionsSays, connections)}
 ${room("you", d.name || d.email, you)}
 ${developers ? room("developers", "Sending work elsewhere, and keys for agents", developers) : ""}
-${d.isOwner ? `<div class="set-site"><a href="/settings/site"><span class="set-room-name">${HOUSE_LINK}</span><span class="set-room-state">${ONLY_YOU}</span></a></div>` : ""}
+${d.isOwner ? `${mailLink(d.mailNew ?? 0, 28)}<div class="set-site" style="margin-top:10px"><a href="/settings/site"><span class="set-room-name">${HOUSE_LINK}</span><span class="set-room-state">${ONLY_YOU}</span></a></div>` : ""}
 </div>${OPENS}`;
 }
 
 /* The owner's own footage and sounds that every film can use (src/materials.ts, decision 82). */
 const HOUSE_CARD = `<a href="/house" style="display:block;margin-top:28px;padding:12px 16px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">Our own materials</span><span style="display:block;margin-top:2px;font-size:${SIZE.secondary};color:${C.ink70}">The logo, the Manual, the design canvas, and what we decided. Only you see this.</span></a>`;
 
+/** The way to the site's mail (src/ui/pages/mail.ts), with how many nobody has opened. */
+const mailLink = (n: number, top: number): string => `<div class="set-site" style="margin-top:${top}px"><a href="/mail"><span class="set-room-name">Mail</span><span class="set-room-state" data-content>${n ? `${n} new` : "Letters to support@aldershot.io"}</span></a></div>`;
+
 /** WHAT IT COSTS TO RUN AND WHETHER IT IS WORKING, for whoever runs the site and nobody else: it was in the middle of a page everybody has. */
-export function renderSite(d: Pick<SettingsData, "cost" | "slo" | "errors">): string {
+export function renderSite(d: Pick<SettingsData, "cost" | "slo" | "errors"> & { mail?: { unread: number } }): string {
   return `<div class="set-page"><a href="/settings" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Settings</a>
 <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${HOUSE_LINK}</h1>
 <div style="font-size:${SIZE.body};color:${C.ink70};margin-top:6px">${ONLY_YOU}.</div>
+${mailLink(d.mail?.unread ?? 0, 28)}
 ${HOUSE_CARD}
 ${d.cost ? costPanel(d.cost) : ""}${d.slo ? sloPanel(d.slo) : ""}${d.errors ? errorsPanel(d.errors, Date.now()) : ""}</div>`;
 }

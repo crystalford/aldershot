@@ -65,7 +65,7 @@ export interface Env {
    *   MAIL_FROM is a var, not a secret — it is an address that appears in
    *   every message. The binding is configured in wrangler.jsonc.
    */
-  EMAIL?: { send(message: { to: string; from: string; subject: string; text?: string; html?: string }): Promise<unknown> };
+  EMAIL?: { send(message: { to: string; from: string | { email: string; name: string }; replyTo?: string; subject: string; text?: string; html?: string; headers?: Record<string, string>; attachments?: Array<{ content: ArrayBuffer; filename: string; type: string; disposition: "attachment" }> }): Promise<unknown> };
   MAIL_FROM?: string;
 
   /*

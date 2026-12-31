@@ -544,6 +544,77 @@ CREATE TABLE IF NOT EXISTS connect_log (
 
 CREATE INDEX IF NOT EXISTS connect_log_by_user ON connect_log(user_id, at);
 
+CREATE TABLE IF NOT EXISTS mail_threads (
+    id TEXT PRIMARY KEY,
+    subject TEXT NOT NULL,
+    who_addr TEXT NOT NULL,
+    who_name TEXT NOT NULL DEFAULT '',
+    to_addr TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'open',
+    kind TEXT,
+    needs_me INTEGER NOT NULL DEFAULT 0,
+    unread INTEGER NOT NULL DEFAULT 1,
+    last_way TEXT NOT NULL,
+    snippet TEXT NOT NULL DEFAULT '',
+    last_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS mail_threads_by_state ON mail_threads(state, last_at);
+
+CREATE INDEX IF NOT EXISTS mail_threads_by_who ON mail_threads(who_addr, last_at);
+
+CREATE TABLE IF NOT EXISTS mail_messages (
+    id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL REFERENCES mail_threads(id),
+    way TEXT NOT NULL,
+    from_addr TEXT NOT NULL,
+    from_name TEXT NOT NULL DEFAULT '',
+    to_addr TEXT NOT NULL,
+    reply_to TEXT,
+    subject TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    message_id TEXT,
+    refs TEXT NOT NULL DEFAULT '',
+    proven INTEGER NOT NULL DEFAULT 0,
+    raw_key TEXT,
+    state TEXT NOT NULL DEFAULT 'in',
+    why TEXT,
+    once TEXT,
+    drafted TEXT,
+    sent_on INTEGER NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS mail_messages_by_thread ON mail_messages(thread_id, at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS mail_messages_once ON mail_messages(once);
+
+CREATE INDEX IF NOT EXISTS mail_messages_by_message ON mail_messages(message_id);
+
+CREATE TABLE IF NOT EXISTS mail_files (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES mail_messages(id),
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    r2_key TEXT NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS mail_files_by_message ON mail_files(message_id);
+
+CREATE TABLE IF NOT EXISTS mail_drafts (
+    thread_id TEXT PRIMARY KEY REFERENCES mail_threads(id),
+    for_message TEXT NOT NULL,
+    state TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    why TEXT,
+    usd REAL NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL
+  );
+
+CREATE TABLE IF NOT EXISTS mail_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+
 CREATE TABLE IF NOT EXISTS piles (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
