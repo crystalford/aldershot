@@ -148,3 +148,8 @@ its claim — fix the test, not the breakage.
   that matches its own declarations. `reachable`'s route check did exactly
   that and never fired once; `test/gate-reachable.test.ts` pins the fix.
 - YouTube: 100 `search.list` calls a day per project; store nothing audiovisual; refresh metadata every 30 days.
+- GitHub Actions is not for processing video. The account hit its Actions
+  storage limit (owner, 31 Dec 2026). Jobs that test or deploy the site are
+  fine, including `check:render` and `check:frame`, which encode a fixture on
+  the runner and keep nothing; no workflow uploads an artifact. Real footage
+  is processed in the container, never in CI.
