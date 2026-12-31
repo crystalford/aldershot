@@ -411,7 +411,7 @@ function readRow(projectId: string, l: ReviewLine, claim: Claim | undefined, don
       ${l.why && !done ? `<div data-read-why data-content style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(l.why)}</div>` : ""}
       ${backs && !done ? `<div data-content style="margin-top:2px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${esc(backs)}</div>` : ""}
     </div>
-    <form method="post" action="/p/${esc(projectId)}/film/voiced" style="flex:none;margin:0">
+    <form method="post" action="/p/${esc(projectId)}/film/read" style="flex:none;margin:0">
       <input type="hidden" name="at" value="${esc(`${l.ref.section}:${l.ref.i}`)}"><input type="hidden" name="said" value="${esc(l.text)}"><input type="hidden" name="read" value="${done ? "0" : "1"}">
       <button type="submit" style="font-family:inherit;font-size:${SIZE.meta};font-weight:600;padding:5px 11px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer;white-space:nowrap">${done ? "Not read" : "Read"}</button>
     </form>
