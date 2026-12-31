@@ -117,7 +117,7 @@ import { changedByChat, whereNow } from "./film-moved.ts";
 import { filmPulse } from "./film-touched.ts";
 import { againAll, arrivingReads, arrivingStamp, clipsArriving, queueFinds, tidyList } from "./home-arriving.ts";
 import { inBackground } from "./background.ts";
-import { addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, already, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
+import { type Piece, addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, already, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
 import { youtubeId } from "./find-embed.ts";
 import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from "./material-scout.ts";
 import { fitting, meet, usable, usePiece } from "./material-use.ts";
@@ -182,6 +182,7 @@ import { tintsFor } from "./project-tint.ts";
 import { landedSince } from "./film-away.ts";
 import { sceneFrameAt } from "./ui/pages/film-board.ts";
 import { playerBig } from "./ui/film-room.ts";
+import { isPageView, newPage, type PageView } from "./ui/pages/film-page.ts";
 import { watchFilm } from "./film-watch.ts";
 import { askEdit, editFilm } from "./film-edit-run.ts";
 import { isRoom } from "./film-pace.ts";
@@ -2814,13 +2815,20 @@ app.get("/p/:id/film", async (c) => {
   lap("fits");
   /* The sample's Argument arrives with the canvas's eight doubts, once (src/film-doubts-store.ts). */
   if (lens === "argument") await seedSampleDoubts(c.env.DB, project.id);
+  /* The film's page, or the one before it, as this browser last asked (src/ui/pages/film-page.ts); and for its library, what was collected and isn't in the film. */
+  const isNew = newPage(c.req.header("cookie")), view = isNew && isPageView(c.req.query("lens")) ? c.req.query("lens") as PageView : null;
+  const lib: { pieces?: Piece[]; used?: ReadonlySet<string>; pieceFiles?: ReadonlyMap<string, string> } = {};
+  if (view === "library") {
+    const pieces = await materialOf(c.env.DB, project.id), jobs = await clipJobs(c.env.DB, project.id);
+    Object.assign(lib, { pieces, used: meet(now, pieces, jobs).used, pieceFiles: new Map(pieces.flatMap((p) => (p.r2_key ? [[p.id, `/media/${p.r2_key}`] as const] : []))) });
+  }
   const youtube = await canHunt(c.env, user), chatAt = (await changedByChat(c.env.DB, user.id, project.id, 0))?.at ?? 0;
   lap("asked");
   c.header("server-timing", timing(took, c.env.DB));
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ big: playerBig(c.req.header("cookie")), rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
+      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });

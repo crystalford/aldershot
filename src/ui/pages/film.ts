@@ -82,6 +82,8 @@ import { renderRecorder } from "./film-record.ts";
 import { argumentLens, readLens, scriptLens, todoLens } from "./film-lenses.ts";
 import { card, cardsOf, type Findable, unvoiced } from "./film-board.ts";
 import { filmStrip, timeSide, timeTracks } from "./film-timeline.ts";
+import type { Piece } from "../../material.ts";
+import { blocksList, fixList, libraryList, PAGE_COOKIE, PAGE_SCRIPT, PAGE_WORDS, pageTop, wholeFilm, type PageParts, type PageView } from "./film-page.ts";
 import { PLAYER_SMALLER, PLAYER_BIGGER, ROOM_COOKIE } from "../film-room.ts";
 import { edgeScript } from "./film-edges.ts";
 import type { Grip } from "../../film-edge.ts";
@@ -294,6 +296,13 @@ export interface FilmPageData {
   gone?: boolean;
   /** Clips the home downloader is getting for the film, and where each is (src/home-arriving.ts). */
   arriving?: Arriving | null;
+  /** The new page (src/ui/pages/film-page.ts), and which of its own views is open. Absent: the page before it. */
+  page?: boolean;
+  view?: PageView | null;
+  /** What was collected for the film and isn't in it, for its library: the pieces, which are used, and where a photo is served from. */
+  pieces?: Piece[];
+  used?: ReadonlySet<string>;
+  pieceFiles?: ReadonlyMap<string, string>;
   /** The player is the big one (src/ui/film-room.ts), unless they asked for the list wide. */
   big?: boolean;
   /** Which lens the middle column shows. */
@@ -326,6 +335,8 @@ const LENS_ORDER: Lens[] = ["film", "script", "timeline", "todo", "argument", "r
 /** The press that goes between the two, kept in this browser. */
 const ROOM_SCRIPT = `<script type="module">
 document.addEventListener("click", (e) => {
+  /* Back to the new page (src/ui/pages/film-page.ts). */
+  if (e.target.closest && e.target.closest('[data-film-page="new"]')) { document.cookie = "${PAGE_COOKIE}=new; path=/; max-age=31536000; samesite=lax"; location.reload(); return; }
   const b = e.target.closest && e.target.closest(".film-size");
   if (!b) return;
   const room = document.querySelector(".film-room"), big = room.classList.toggle("film-big");
@@ -501,7 +512,7 @@ function finishRow(projectId: string, on: FinishName): string {
 }
 export const FINISH_HEAD = "The finish", FINISH_LINE = "One look over the whole film: its light, colour, glow and grain. The same in the player and in the file.", FINISH_ON = "on this film";
 
-function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = "", style: string | null = null, ref = "", why: keyof typeof REF_PROBLEMS | null = null): string {
+function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = "", style: string | null = null, ref = "", why: keyof typeof REF_PROBLEMS | null = null, head = "Rules"): string {
   const rows = WIDE_RULES.map((id) => {
     const on = wide[id];
     /* "Generated pictures and the facts" is a choice of two in the canvas, not something that is on or off: two buttons, the one it stands on marked. */
@@ -533,7 +544,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
       </form>
     </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : id === "captions" ? countRow(projectId, wide.count ?? "") : ""}`;
   }).join("");
-  return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">Rules</div>
+  return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">${head}</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
     ${style !== null ? `<div style="margin-top:22px">${styleCard(projectId, style, ref, why)}</div>` : ""}
     ${money ? budgetCard(projectId, money) : ""}
@@ -664,7 +675,7 @@ export function renderFilm(d: FilmPageData): string {
   const top = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <h1 data-content style="flex:1 1 200px;min-width:0;margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;text-wrap:balance">${esc(d.title)}</h1>
       <a href="/p/${esc(d.projectId)}/film/export" style="flex:none;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:5px;background:${C.ink};color:${C.canvas};text-decoration:none;white-space:nowrap">Export</a>
-      <button type="button" class="film-size"><span>${PLAYER_BIGGER}</span><span>${PLAYER_SMALLER}</span></button>
+      <button type="button" class="film-try" data-film-page="new">${PAGE_WORDS.after}</button><button type="button" class="film-size"><span>${PLAYER_BIGGER}</span><span>${PLAYER_SMALLER}</span></button>
     </div>
     <div class="film-views" style="margin-top:10px;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap">
       <span${minutes === 1 ? " data-content" : ""} style="flex:1 1 auto;font-size:${SIZE.secondary};color:${C.ink45}">Video essay, ${minutes} ${minutes === 1 ? "minute" : "minutes"}</span>
@@ -680,7 +691,52 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const now = renderNow(d.projectId, playing, film.totalS, { under: lens !== "timeline" ? `${filmStrip(film, playing, firstAt)}${lens === "film" || scriptOpen ? standsCard : ""}` : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "", music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
+  const player = (under: string): string => renderNow(d.projectId, playing, film.totalS, { under, music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
+  /* What the open way of seeing the film shows, where it isn't the film's own list. The same on both pages. */
+  const panelOf = (): string => lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null, d.page ? PAGE_WORDS.style : undefined) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith);
+  /* Under the last part: adding to the film, and what can be done to all of it. */
+  const foot = `<div style="margin-top:26px">${addPart(d.projectId)}<a href="/p/${esc(d.projectId)}/film/script" data-script style="display:block;margin-top:10px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">${SCRIPT_CHANGE}</span><span style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">${SCRIPT_CHANGE_SAYS}</span></a></div>
+    <div id="ways" style="margin-top:26px">
+      <div style="font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${WAYS_HEAD}</div>
+      ${[
+        wait ? way(`<a href="/p/${esc(d.projectId)}/film/look" style="${wayPress}">Check the new pictures</a>`, LOOK_WHY) : "",
+        sendable.length ? way(`<a href="/p/${esc(d.projectId)}/film/fill" style="${wayPress}">Find pictures for every shot</a>`, FILL_WHY) : "",
+        ((b) => (b ? way(b, d.stage?.running ? "" : DIRECT_WHY) : ""))(directButton(d, film)),
+        way(`<a href="/p/${esc(d.projectId)}/film/scenes" style="${wayPress}">Scene by scene</a>`, SCENES_WHY),
+      ].join("")}
+    </div>`;
+  const tail = `${ROOM_SCRIPT}
+  ${TALK_SCRIPT}
+  ${LOOK_SCRIPT}
+  ${playerScript()}
+  ${renderRecorder(d.projectId)}
+  ${d.watch ? renderWatch(d.projectId) : ""}${d.live ? liveScript() : ""}${quietScript(d.projectId, toListen(film, d.clips ?? []))}`;
+  /* The film's page (decision 209, src/ui/pages/film-page.ts). What is under here is the page before it. */
+  if (d.page) {
+    const takes = new Map<string, number>();
+    for (const t of d.takes ?? []) if (!t.voice) takes.set(`${t.ref.section}:${t.ref.i}`, (takes.get(`${t.ref.section}:${t.ref.i}`) ?? 0) + 1);
+    const secOf = (x: BlockRef): string => film.sections.find((q) => q.id === x.section)?.title ?? x.section;
+    const parts: PageParts = {
+      projectId: d.projectId, title: d.title, film, shots: shotAt, music: Boolean(d.music) || wide.score, findable: scriptWith.findable, ways, takes, findings: stands.findings, waiting: stands.counts.waiting, fits: d.fits?.size ?? d.fresh?.size ?? 0, facts: wide.facts,
+      news: [d.failed ? "Scout’s last look failed before he finished. Send him again and he starts where he stopped." : "", d.missed?.length ? `Scout couldn’t find ${d.missed.length === 1 ? "a picture for one block" : `pictures for ${d.missed.length} blocks`}.` : "", ...(d.drawFailed ?? []).map((x) => `Sketch couldn’t draw a block in “${secOf(x.ref)}”: ${x.why}`), ...film.problems].filter(Boolean),
+    };
+    const view = d.view ?? null, own = lens === "film" || (lens === "script" && !(d.reading && d.reads)), on = view ?? (lens === "rules" ? "rules" : own || lens === "timeline" ? "" : "other");
+    const says = `${d.live ? liveMarker(d.projectId, d.live.stamp, d.live.waiting, d.live.way) : ""}${d.gone ? `<div role="alert" class="fp-say">${SHOT_GONE}</div>` : ""}${watchParts(d.watch, d.at ?? Date.now(), d.chatAt ?? 0)}${arrivingStrip(d.projectId, d.arriving ?? null, d.at ?? Date.now())}`;
+    const inner = view === "whole" ? wholeFilm(parts) : view === "fix" ? fixList(parts) : view === "library" ? libraryList(parts, d.pieces ?? [], d.used ?? new Set(), d.pieceFiles ?? new Map()) : own ? `${filmNotes.length ? `<div class="fp-say">${filmNotes.map(note).join("")}</div>` : ""}${blocksList(parts, `<div class="fp-foot">${foot}</div>`)}` : `<a class="fp-back" href="/p/${esc(d.projectId)}/film">‹ ${PAGE_WORDS.back}</a>${panelOf()}`;
+    const talk = renderTalk({ projectId: d.projectId, film, busy, talk: d.talk ?? [], scope, direction: d.direction ?? null, wide, takesLook: d.takesLook ?? false });
+    const time = lens === "timeline" && !view;
+    return `<div class="film-room film-big fp${time ? " film-time" : ""}${view === "whole" ? " fp-whole" : ""}"${d.rev ? ` data-film-rev="${esc(d.rev)}"` : ""}>
+  ${pageTop(parts, on)}
+  ${talk}
+  ${player(time ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}</div>` : filmStrip(film, playing, firstAt))}
+  <div class="film-main">${says}${(d.atWork ?? []).map((w) => workLine(w.lead, w.job, d.at ?? Date.now(), "data-at-work")).join("")}${time ? `<a class="fp-back" href="/p/${esc(d.projectId)}/film">‹ ${PAGE_WORDS.back}</a>` : inner}</div>
+  ${time ? `<div class="film-tracks">${timeTracks(d.projectId, film, scriptWith, firstAt, d.grips)}</div>` : ""}
+  </div>
+  ${time ? edgeScript(d.projectId) : ""}
+  ${tail}
+  ${PAGE_SCRIPT}`;
+  }
+  const now = player(lens !== "timeline" ? `${filmStrip(film, playing, firstAt)}${lens === "film" || scriptOpen ? standsCard : ""}` : lens === "timeline" ? `<div class="tl-side">${timeSide(d.projectId, film, Boolean(d.music), firstAt)}${standsCard}</div>` : "");
   /* The Timeline lens has a room of its own: the film's name and the ways of seeing it, then the player with the line that is on beside it, then the strip the width of the page (src/ui/pages/film-timeline.ts). */
   if (lens === "timeline") {
     return `<div class="film-room film-time${big}">
@@ -705,7 +761,7 @@ export function renderFilm(d: FilmPageData): string {
   ${now}
   <div class="film-main">
     ${top}
-    ${lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith)}
+    ${panelOf()}
   </div>
   </div>
   ${ROOM_SCRIPT}
@@ -755,17 +811,7 @@ export function renderFilm(d: FilmPageData): string {
     ${filmNotes.length ? `<div style="margin-top:14px">${filmNotes.map(note).join("")}</div>` : ""}
 
     ${acts}
-    <div style="margin-top:26px">${addPart(d.projectId)}<a href="/p/${esc(d.projectId)}/film/script" data-script style="display:block;margin-top:10px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">${SCRIPT_CHANGE}</span><span style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">${SCRIPT_CHANGE_SAYS}</span></a></div>
-    <div id="ways" style="margin-top:26px">
-      <div style="font-size:${SIZE.meta};font-weight:600;color:${C.ink45}">${WAYS_HEAD}</div>
-      ${[
-        wait ? way(`<a href="/p/${esc(d.projectId)}/film/look" style="${wayPress}">Check the new pictures</a>`, LOOK_WHY) : "",
-        sendable.length ? way(`<a href="/p/${esc(d.projectId)}/film/fill" style="${wayPress}">Find pictures for every shot</a>`, FILL_WHY) : "",
-        ((b) => (b ? way(b, d.stage?.running ? "" : DIRECT_WHY) : ""))(directButton(d, film)),
-        way(`<a href="/p/${esc(d.projectId)}/film/scenes" style="${wayPress}">Scene by scene</a>`, SCENES_WHY),
-      ].join("")}
-    </div>
-
+    ${foot}
   </div>
   </div>
   ${ROOM_SCRIPT}

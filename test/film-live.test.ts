@@ -103,7 +103,7 @@ function stage(opts: { waiting?: boolean; saved?: string | null; /** The film's 
     hidden: false,
     getElementById: (id: string) => (id === "film-live" ? live : null),
     querySelector: (q: string) => (q === '.blk-rec[data-recording="1"], #rec-room:not([hidden])' || q === "#rec-room:not([hidden])" ? (rec.on ? {} : null) : q.includes("textarea") ? box : q === ".now-state" ? state : null),
-    querySelectorAll: (q: string) => (q.includes("input") ? [field] : q.includes(".sb-card") ? cards : scenes),
+    querySelectorAll: (q: string) => (q.includes("input") ? [field] : q.includes("data-card") ? cards : scenes),
     createElement: () => made(), body: { append: (n: ReturnType<typeof made>) => { told.push(n); } },
     addEventListener: (k: string, f: (e: unknown) => void) => (fns[k] ??= []).push(f),
     dispatchEvent: (e: { type: string }) => { sent.push(e.type); },

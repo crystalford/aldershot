@@ -60,9 +60,9 @@ if (root) {
     try { film = JSON.parse(el.textContent); shots = JSON.parse(pl.textContent).shots; } catch (e) {}
     if (!film) return null;
     const cards = new Map();
-    for (const c of document.querySelectorAll(".sb-card")) {
-      const f = c.querySelector(".sb-frame");
-      if (f) for (const s of c.querySelectorAll(".film-shot[data-shot]")) cards.set(s.getAttribute("data-shot"), f);
+    for (const c of document.querySelectorAll(".sb-card, .fb")) {
+      const f = c.querySelector(".sb-frame, .fb-pic:not(.fb-none)");
+      if (f) for (const s of c.matches(".film-shot") ? [c] : c.querySelectorAll(".film-shot[data-shot]")) cards.set(s.getAttribute("data-shot"), f);
     }
     return { film, cards, on: new Map(shots.filter((p) => p.look !== "credits").map((p) => [p.section + ":" + (p.shot - 1), p])), at: Number(el.getAttribute("data-at")), chat: Number(el.getAttribute("data-chat")) };
   };
@@ -86,7 +86,7 @@ if (root) {
   const drawn = (f, k) => {
     const c = f.cards.get(k);
     /* Its clip is on the way: where it is in the line is no picture of it. */
-    if (!c || (c.closest(".sb-card") && c.closest(".sb-card").hasAttribute("data-way"))) return null;
+    if (!c || (c.closest("[data-card]") && c.closest("[data-card]").hasAttribute("data-way"))) return null;
     const n = c.cloneNode(true), a = c.querySelectorAll("canvas"), b = n.querySelectorAll("canvas");
     b.forEach((x, i) => { try { x.getContext("2d").drawImage(a[i], 0, 0); } catch (e) {} });
     n.className = "fw-drawn";

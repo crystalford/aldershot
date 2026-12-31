@@ -10,6 +10,7 @@
 import { C, ACCENT, FONT, LAYOUT, MARK_LEAD_DEFAULT, HOVER, RADIUS, SIZE, accentBg } from "./tokens.ts";
 import { FONT_CSS } from "./fontfaces.ts";
 import { FILM_ROOM_CSS } from "./film-room.ts";
+import { FILM_PAGE_CSS } from "./film-page-css.ts";
 import { MAIL_CSS } from "./mail-css.ts";
 
 /** The prototype's `view` strings. Routing maps URLs onto these (10-ROUTES-AND-KEYS.md). */
@@ -922,6 +923,7 @@ details[open]>summary>.set-chev{transform:rotate(180deg)}
   .film-talk-scroll{max-height:300px}
 }
 ${FILM_ROOM_CSS}
+${FILM_PAGE_CSS}
 ${MAIL_CSS}
 /* Export chips. Radio labels, so the selected one is styled by :has() rather
    than by the client setting colours it would have to hardcode. */

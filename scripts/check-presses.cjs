@@ -64,6 +64,8 @@ async function main() {
   /* A camera and a microphone that are always there and never ask: the booth's camera is pressed below (src/ui/pages/film-record.ts). */
   const browser = await chromium.launch(chromeOptions({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }));
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  /* The film's presses were written for the page before the one it opens on now (decision 209), which is kept whole and is a press away. The new page has its own, below, and takes this off. */
+  await page.context().addCookies([{ name: "film_page", value: "before", url: BASE }]);
   /* What was changed plays over the film by itself (src/ui/pages/film-watch.ts): off, but for the press that is about it. */
   await page.addInitScript(() => { try { if (localStorage.getItem("film-watch-auto") === null) localStorage.setItem("film-watch-auto", "false"); } catch (e) {} });
   /* Anything the page throws, with the press it happened under. */
@@ -2589,6 +2591,44 @@ async function main() {
     await until(async () => page.url().includes("said=deleted"), 5000);
     await go(BASE + "/mail?q=" + word);
     return (await page.locator(".ml-row").count()) === 0 || "it is still there";
+  });
+
+  await press("the film's own page: a block opens and says what it is, the film goes there, its words record, what to fix is a sentence with a press, and the page before is one press away and back", async () => {
+    await page.context().clearCookies({ name: "film_page" });
+    await page.setViewportSize({ width: 1500, height: 900 });
+    try {
+      const made = await fetch(BASE + "/film/new", { method: "POST", redirect: "manual", body: new URLSearchParams({ title: "Blocks", script: "# One\n\nThe grass held the soil for a very long time.\n\nThen somebody plowed it.\n\n# Two\n\nThe wind took it away, and nobody could stop it.", asis: "1" }) });
+      const id = (made.headers.get("location") || "").split("/")[2], film = BASE + "/p/" + id + "/film";
+      if (!id) return "no film was made";
+      await go(film);
+      if ((await page.locator(".fb").count()) !== 3 || (await page.locator(".fb.is-open").count()) !== 1) return "it isn't three blocks with one open";
+      const second = page.locator(".fb").nth(1), top = await page.evaluate(() => scrollY);
+      await second.locator("[data-open-block]").click();
+      if (!(await second.locator(".fb-more").isVisible()) || (await page.locator(".fb.is-open").count()) !== 1) return "pressing its words didn't open it alone";
+      if ((await until(async () => (await page.locator(".fb.now").getAttribute("data-shot")) === (await second.getAttribute("data-shot")), 4000)) !== true) return "the film didn't go to the block";
+      if ((await page.locator(".now-play").first().getAttribute("aria-label")).startsWith("Pause")) return "it started playing by itself";
+      await page.locator(".fb").nth(2).locator(".fb-play").click();
+      if ((await until(async () => /[1-9]/.test((await page.locator(".now-clock").textContent()).split("/")[0]), 5000)) !== true) return "pressing a picture didn't play it";
+      if ((await page.evaluate(() => scrollY)) !== top) return "pressing a block moved the page";
+      await go(film);
+      await page.locator('.fb.is-open a[data-record]').first().click();
+      if ((await until(async () => page.locator("#rec-room").isVisible(), 5000)) !== true) return "Record this line didn't open the recorder";
+      await go(film + "?lens=fix");
+      const fix = await page.locator(".film-main").innerText();
+      if (!/3 lines aren’t recorded/.test(fix)) return "what to fix doesn't say its lines aren't recorded";
+      await go(film + "?lens=whole");
+      await page.locator(".fwh-block").nth(2).click();
+      if ((await until(async () => (await page.locator(".fb.is-open").getAttribute("data-shot")) === "s2:0", 6000)) !== true) return "a block pressed in the whole film isn't the one that opens";
+      for (const v of ["library", "rules", "timeline", "todo"]) { await go(film + "?lens=" + v); if (!(await page.locator(".fp-top").isVisible())) return v + " isn't on the page"; }
+      await go(film);
+      await page.locator('[data-film-page="before"]').click();
+      if ((await until(async () => (await page.locator(".film-lenses").count()) === 1, 6000)) !== true) return "the page before didn't come";
+      await page.locator('[data-film-page="new"]').click();
+      return (await until(async () => (await page.locator(".fb").count()) === 3, 6000)) === true || "the new page didn't come back";
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await page.context().addCookies([{ name: "film_page", value: "before", url: BASE }]);
+    }
   });
 
   await browser.close();
