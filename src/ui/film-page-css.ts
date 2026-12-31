@@ -26,6 +26,10 @@ ${P}{margin-top:-22px}
 .fp-top nav .fp-export{margin-left:8px;padding:11px 19px;background:${C.ink};color:${C.canvas};font-weight:600}
 .fp-top nav .fp-export:hover{background:#fff}
 .fp-say{margin:0 14px 14px;font-size:15px;line-height:1.5;color:${C.ink70}}
+/* How the clips are coming, in a line or two: the bar at the top has the rest. */
+.fp [data-arriving]{margin:0 0 18px!important}
+.fp:not(.fp-whole) .way-segs{display:none}
+.fp .way-segs{overflow:hidden}
 .fp-back{display:inline-block;margin:0 0 14px;padding:6px 0;font-size:15px;font-weight:500;color:${C.ink70};text-decoration:none}
 .fp-back:hover{color:${C.ink}}
 .fp button:focus-visible,.fp a:focus-visible{outline:2px solid ${C.ink};outline-offset:2px}

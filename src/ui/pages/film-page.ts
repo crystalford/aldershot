@@ -127,7 +127,7 @@ function block(d: PageParts, x: Spot, open: boolean): string {
       ${row(PAGE_WORDS.picture, none ? (b.sound.mode === "sync" ? PAGE_WORDS.noClip : PAGE_WORDS.noPicture) : kind && kind.toLowerCase() !== name.toLowerCase() ? `${kind}: ${name}` : name, none ? "" : shotHref(d, at))}
       ${row(PAGE_WORDS.voice, v.row, "")}
       ${row(PAGE_WORDS.length, secs(b.dur), shotHref(d, at))}
-      ${p?.credit ? row("Credit", p.credit, "") : ""}
+      ${p?.credit ? row("Credit", p.credit.replace(/^credit:\s*/i, ""), "") : ""}
       ${note ? row("Your note", note, "") : ""}
       <div class="fb-presses">${press}</div>
     </div></article>`;
