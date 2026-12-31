@@ -24,7 +24,7 @@ const OF_A_PROJECT = [
   "beats", "rules", "film_plans", "film_rules", "film_clips", "film_reels", "film_rhythms", "film_points", "film_names", "film_name_hits", "film_name_looks", "film_cutouts", "film_lifts", "film_checks", "film_parts", "film_voices", "film_voice_searches", "film_said_searches", "said_subjects", "film_own_channels", "film_originals", "film_takes", "film_drawings",
   "film_visits", "cut_talk", "film_talk", "film_directions", "film_wide_rules", "film_sittings", "film_watched", "film_doubts", "film_reads", "cut_confirms",
   "film_fits_seen", "film_fits_meant", "film_scenes", "film_fit_no", "film_scripts", "film_faces", "film_keep", "film_claim_no", "film_claim_reads", "film_music",
-  "film_link_checks", "cut_pictures", "film_say", "film_reader", "renders", "short_skips", "passes", "receipt_pages", "scout_watch", "home_fetch_jobs", "film_hunts", "material",
+  "film_link_checks", "cut_pictures", "photo_frames", "film_say", "film_reader", "renders", "short_skips", "passes", "receipt_pages", "scout_watch", "home_fetch_jobs", "film_hunts", "material",
 ] as const;
 
 function projectSteps(P: string): string[] {

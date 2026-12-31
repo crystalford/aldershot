@@ -53,6 +53,7 @@ export const STAGES: Record<string, string> = {
   shorts: "burning captions",
   tts: "speaking it",
   read: "reading your lines",
+  frame: "looking at your photos",
   scout: "looking outside",
 };
 

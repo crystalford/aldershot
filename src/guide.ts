@@ -127,7 +127,7 @@ const MOVES: AbilityGroup = {
 
 const STILLS: AbilityGroup = {
   id: "stills", name: "Move a camera over a still", line: "Chosen on the shot's page, for a photo or a drawn or generated picture.",
-  items: CAMERA_MOVES.map((m) => ({ id: `camera-${m}`, name: MOVE_SAYS[m][0], what: MOVE_SAYS[m][1], covers: [`camera:${m}`] })),
+  items: [{ id: "photo-frame", name: "The part of a photo that’s seen", what: "A tall photo is framed on the faces in it, with the tops of their heads in. Drag it, or bring it closer, to choose the part yourself. The photo isn’t changed.", press: "The shot’s page, under the photo.", covers: [] }, ...CAMERA_MOVES.map((m) => ({ id: `camera-${m}`, name: MOVE_SAYS[m][0], what: MOVE_SAYS[m][1], covers: [`camera:${m}`] }))],
 };
 
 const SOUND: AbilityGroup = {

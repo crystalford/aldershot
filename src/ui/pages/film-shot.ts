@@ -22,6 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { frameTool } from "./photo-frame.ts";
 import { youtubeId } from "../../find-embed.ts";
 import { ORIG_TO } from "./film-originals.ts";
 import { postAt } from "../../film-post-at.ts";
@@ -176,6 +177,8 @@ const outSays = (projectId: string, o: ShotPageData["outs"]): string =>
   o?.why ? `<div role="alert" style="margin-bottom:16px;font-size:${SIZE.secondary};line-height:1.5">${OUT_WHY[o.why] ?? ""}</div>` : o?.was ? `<form method="post" action="/p/${esc(projectId)}/film/script" data-shot-back style="margin:0 0 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:${SIZE.secondary}"><input type="hidden" name="do" value="back"><input type="hidden" name="id" value="${esc(o.was)}"><span role="status">${OUT_DONE}</span><button type="submit" style="font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};border:none;background:rgba(236,236,241,0.09);color:${C.ink};cursor:pointer">${OUT_BACK}</button></form>` : "";
 
 export interface ShotPageData {
+  /** A photo of the film is being looked at for its faces (src/photo-frame.ts). */
+  framing?: boolean;
   /** The film has more shots than this one, so it can be taken out; a shot that has just been, by the script it was in; and why one couldn't be. */
   outs?: { can: boolean; was?: string; why?: string };
   /** What is over its picture (src/film-over.ts). */
@@ -889,7 +892,7 @@ export function clipBar(length: string): string {
 /** What the strip says where several clips run under one line (decision 99). */
 const besideSay = (n: number): string => `${n} clips are on at once under this line, for all of it.`;
 const cutsSay = (n: number, secs: number): string => (n === 1 ? "One of the clips under this line is in." : `${n} clips run under this line, in this order, about ${Math.max(1, Math.round(secs / n))} seconds each.`);
-function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">, keep = "", /** A line's clips on at once, or one after another. Null when they can't be. */ beside: boolean | null = null, /** The clips that start on the best moment of their face. */ best?: readonly BestOn[]): string {
+function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | null, quiet: string, moments = "", shotS = 0, stills: FilmClip[] = [], montage = false, line?: string, faces?: ReadonlyArray<LockWhy | "on">, keep = "", /** A line's clips on at once, or one after another. Null when they can't be. */ beside: boolean | null = null, /** The clips that start on the best moment of their face. */ best?: readonly BestOn[], /** Its photo is being looked at now (src/photo-frame.ts). */ framing = false): string {
   const under = clip?.cut !== undefined;
   /* More than one still on the shot: all of them, in the order a montage cuts through them, each with its own way off. */
   const strip =
@@ -944,7 +947,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
     <div style="font-size:13px;font-weight:600">${CLIP_HEAD[kind] ?? "Your archive"}</div>
     ${
       clip && isPhoto(clip)
-        ? `<img alt="" src="${esc(clipSrc(clip))}" style="${frame}">
+        ? `${frameTool(projectId, at, clip, framing, quiet)}
            ${stockNote}
            <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${PHOTO_SAYS}</div>
            ${strip}
@@ -1443,7 +1446,7 @@ export function renderShot(d: ShotPageData): string {
       ["scout", unheardBlock(d.projectId, at, unheard, quiet)],
       ["material", d.material ? materialBlock(d.projectId, at, d.material) : ""],
       ["gen", d.gen ? genForm(d.projectId, at, b.dur, d.gen, button, b.look ?? d.look ?? LOOK_DEFAULT) : ""],
-      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces, d.shelf && d.clip?.stock && !isPhoto(d.clip) ? keepForm(d.projectId, at, d.shelf.kept ? "" : keptName(b, d.clip), d.shelf) : "", ((x) => (x?.montage && d.clip?.cut !== undefined ? Boolean(x.montage.together) : null))((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)), (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.best) : ""],
+      ["upload", CLIP_KINDS.includes(b.picture.kind) ? clipForm(d.projectId, at, b.picture.kind, d.clip ?? null, quiet, d.moments ? momentList(d.projectId, at, d.moments, field, quiet) : "", b.dur, d.stills ?? [], b.device === "montage", b.sound.said, (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.faces, d.shelf && d.clip?.stock && !isPhoto(d.clip) ? keepForm(d.projectId, at, d.shelf.kept ? "" : keptName(b, d.clip), d.shelf) : "", ((x) => (x?.montage && d.clip?.cut !== undefined ? Boolean(x.montage.together) : null))((d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)), (d.shots ?? []).find((x) => x.section === d.section.id && x.shot === d.i + 1)?.best, Boolean(d.framing)) : ""],
       [
         "lib",
         (libs ? stockBlock(d.projectId, at, stockWords(STOCK_KINDS.includes(b.picture.kind) ? b.picture.what : b.sound.text), d.stock ?? null, d.stockVideo ?? null, d.stockWhy ?? null, field, quiet, d.lib ?? { asks: "NASA and the Internet Archive", q: "", nasa: true }, STOCK_KINDS.includes(b.picture.kind) ? commonsBlock(d.projectId, at, d.commons ?? null, d.stockWhy ?? null, quiet) : "") + (d.lib?.talk ? talkGroup(d.projectId, at, d.lib.q, d.lib.talk.search, d.lib.talk.voices, d.now) : "") : "") +

@@ -40,6 +40,7 @@ import { namesHandler } from "./names.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { shotMeter, FPS as SHOT_FPS, W as SHOT_W, H as SHOT_H } from "./shots.mjs";
+import { framed } from "./frame.mjs";
 import { enhanceArgs, gainFor, loudnessIn, VOICE_CLEAN, VOICE_PLAIN, voiceAsk, voiceFilter, voiceMeasure, whyFailed } from "./voice.mjs";
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
@@ -2779,6 +2780,41 @@ function stopAt(c) {
  */
 const SHOTS_MOST_S = 90 * 60;
 /** One line out of a recording, cleaned, set to one level and faded over its own quiet (voice.mjs). Cut once to PCM, so what is measured is what is moved. */
+/** The part of a photo the film shows (frame.mjs): the faces found, the part chosen, and that part as a JPEG with where it is in a header. 204 for a photo that is the film's shape already. */
+async function framePhoto(body, res) {
+  const url = String(body.url || "");
+  if (!/^https?:\/\//.test(url)) return jsonError(res, 400, { error: "no photo to look at" });
+  const src = `/tmp/photo-${randomUUID()}`, out = `${src}.jpg`, script = (process.env.FACES_SCRIPT || "/app/facemap.py").replace(/[^/]+$/, "frame.py");
+  const ask = (args) => new Promise((resolve) => {
+    const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [script, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    let so = "", se = "";
+    const timer = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 60000);
+    py.stdout.on("data", (d) => (so += d));
+    py.stderr.on("data", (d) => (se = (se + d).slice(-2000)));
+    py.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, error: "looking at the photo could not start: " + e.message }); });
+    py.on("close", (code) => { clearTimeout(timer); try { resolve(JSON.parse(so.trim().split("\n").pop() || "")); } catch { resolve({ ok: false, error: `looking at the photo stopped (code ${code}): ${se.slice(-300)}` }); } });
+  });
+  try {
+    const got = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (!got.ok) return jsonError(res, 502, { error: `the photo could not be read (${got.status})` });
+    await writeFile(src, Buffer.from(await got.arrayBuffer()));
+    const seen = await ask(["faces", src]);
+    if (!seen.ok) return jsonError(res, 500, { error: String(seen.error) });
+    const box = framed(seen.w, seen.h, seen.faces);
+    if (!box) return void res.writeHead(204).end();
+    const cut = await ask(["cut", src, out, ...box.map(String)]);
+    if (!cut.ok) return jsonError(res, 500, { error: String(cut.error) });
+    const bytes = await readFile(out);
+    res.writeHead(200, { "content-type": "image/jpeg", "content-length": String(bytes.length), "x-frame": JSON.stringify(box) });
+    res.end(bytes);
+  } catch (e) {
+    if (!res.headersSent) jsonError(res, 500, { error: "the photo could not be looked at: " + (e && e.message) });
+  } finally {
+    await unlink(src).catch(() => {});
+    await unlink(out).catch(() => {});
+  }
+}
+
 async function voiceLine(body, res) {
   const ask = voiceAsk(body);
   if (!ask) return jsonError(res, 400, { error: "that isn't a stretch of a recording" });
@@ -2992,6 +3028,7 @@ const server = createServer(async (req, res) => {
   if (path === "/tempo") return tempo(body.url, res);
   if (path === "/shots") return shotsIn(body.url, res);
   if (path === "/rhythm") return rhythmIn(body.url, res);
+  if (path === "/frame") return framePhoto(body, res);
   if (path === "/voice") return voiceLine(body, res);
 
   res.writeHead(404).end();
