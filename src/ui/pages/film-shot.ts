@@ -41,6 +41,7 @@ import type { Receipt } from "../../film-plan.ts";
 import { receiptSays, STANDING_ASKS, STANDING_SAYS } from "../../film-claims.ts";
 import { STANDING_INK } from "./film-lenses.ts";
 import { STANDINGS } from "../../film-plan.ts";
+import { isCode } from "./film-page.ts";
 import { esc } from "../shell.ts";
 import { COMMONS_HEAD, COMMONS_NONE, COMMONS_PROBLEMS, COMMONS_SAYS, type CommonsFound, type CommonsProblem } from "../../stock-commons.ts";
 import { iconPause, iconPlay } from "../icons.ts";
@@ -1595,7 +1596,7 @@ export function renderShot(d: ShotPageData): string {
         "picture",
         ROW.picture,
         post ? POST_ROW : scout ? ROW.realNot[scout === "looking" ? "looking" : "not"] : onIt ?? WAY_TEXT[way].name,
-        post ? `<a href="${esc(post)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(post.replace(/^https:\/\//, ""))}</a>` : esc(mapReads(b.picture.what)),
+        post ? `<a href="${esc(post)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(post.replace(/^https:\/\//, ""))}</a>` : isCode(b.picture.what) ? "" : esc(mapReads(b.picture.what)),
         onIt ? "" : recWhy,
         `<div data-content style="font-size:11.5px;color:rgba(236,236,241,0.6)">${esc(wayNow(b))}</div>
       <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>

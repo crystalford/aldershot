@@ -1,79 +1,74 @@
 /**
- * A REAL PAGE, AND THE WORDS ON IT (src/page-words.ts, src/film-page.ts,
- * container/page.mjs, decision 203), with a stand-in for the reading.
+ * THE FILM'S PAGE (src/ui/pages/film-page.ts, decision 209).
+ *
+ * Acceptance in the owner's terms: one list of blocks with every block in it,
+ * no code anywhere he can see, a sentence and a press for each thing to fix,
+ * nothing he has to read too small to read, and the page before it whole.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-// @ts-expect-error The encoder's own file, plain JavaScript.
-import { onPage } from "../container/page.mjs";
-import { connectServer } from "../src/connect-tools.ts";
-import { addFilmClip, wholeSrc } from "../src/film-clips.ts";
-import { pageMarks, type PageLine, type PageShot } from "../src/film-page.ts";
-import { shotsNow } from "../src/film-player.ts";
-import { filmRenderPlan, pushSource } from "../src/film-render.ts";
-import { filmNow, getFilmPlan } from "../src/film-store.ts";
-import { FRAMES_FROM, keepFrame, photosToFrame } from "../src/photo-frame.ts";
-import { askPages, pagesToFind, runPages, setPageSay, tidySay, type ReadPage } from "../src/page-words.ts";
-import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
+import test from "node:test";
+import { computeFilm } from "../src/film-plan.ts";
+import { playerShots } from "../src/film-player.ts";
+import { sampleFilmPlan } from "../src/film-store.ts";
+import { FILM_PAGE_CSS } from "../src/ui/film-page-css.ts";
+import { blockName, fixesOf, isCode, isPageView, longSays, newPage, PAGE_COOKIE, type PageParts } from "../src/ui/pages/film-page.ts";
+import { renderFilm } from "../src/ui/pages/film.ts";
 
-const words = (...lines: string[]) => lines.flatMap((l, y) => l.split(" ").map((t, x) => ({ t, line: `1.${y}`, box: [x * 0.1, y * 0.1, x * 0.1 + 0.09, y * 0.1 + 0.05] })));
-const PAGE = words("The soil is the one", "resource that can not be ex-", "hausted; that can not be", "used up. This is said");
+const plan = sampleFilmPlan(), film = computeFilm(plan), playing = playerShots(film), blocks = film.sections.flatMap((s) => s.blocks);
+const page = (more: object = {}): string => renderFilm({ projectId: "p1", title: "t", plan, rules: [], playing, page: true, ...more } as never);
+const seen = (html: string): string => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]*>/g, " ");
 
-test("words are found where they are printed: over a line's end, in old type misread, and nowhere they aren't", () => {
-  const got = onPage(PAGE, "“that can not be exhausted; that can not be used up”");
-  assert.deepEqual(got.lines, [[0.1, 0.1, 0.59, 0.15], [0, 0.2, 0.49, 0.25], [0, 0.3, 0.19, 0.35]]); assert.equal(got.share, 1);
-  /* One letter wrong in a word is the word. */
-  assert.ok(onPage(words("The foil is the one refource that can not be used up"), "The soil is the one resource that can not be used up"));
-  assert.equal(onPage(PAGE, "The wheat was all they had left that year"), null); assert.equal(onPage(PAGE, "that can not go"), null, "a few words have to be all there"); assert.equal(onPage([], "x"), null);
-  /* The tightest place they are, not the first word of them. */
-  assert.deepEqual(onPage(words("can they not be all used up", "can not be used up"), "can not be used up").lines, [[0, 0.1, 0.49, 0.15]]);
+test("the new page opens unless this browser went back to the one before", () => {
+  assert.deepEqual([null, "a=1", `x=1; ${PAGE_COOKIE}=before; y=2`, `${PAGE_COOKIE}=new`, `${PAGE_COOKIE}=beforehand`].map(newPage), [true, true, false, true, true]);
+  assert.deepEqual(["fix", "library", "whole", "rules", undefined].map(isPageView), [true, true, true, false, false]);
 });
 
-const at = (o: Partial<PageShot> = {}): PageShot => ({ image: "p", w: 1240, h: 1754, lines: [[0.3, 0.45, 0.65, 0.465], [0.1, 0.48, 0.4, 0.495]], from: 3, till: 6, dur: 9, ...o });
-const num = (s: string, k: string): number => Number(new RegExp(`<image[^>]* ${k}="([-\\d.]+)"`).exec(s)![1]);
-test("the page is seen whole, then the words fill the frame and stay in it, and light up as they're said", () => {
-  const first = pageMarks(at(), 0); assert.ok(num(first, "x") > 0 && num(first, "y") > 0 && num(first, "y") + num(first, "height") < 540, "all of it, with room round it"); assert.ok(!first.includes("mask"));
-  let was = 0;
-  for (let t = 0; t <= 9; t += 0.1) {
-    const s = pageMarks(at(), t), w = num(s, "width"); assert.ok(!/NaN|Infinity/.test(s)); assert.ok(w >= was - 0.01, "it only ever comes closer"); was = w;
-    if (t > 3.2) { const x = num(s, "x"), y = num(s, "y"), h = num(s, "height"); for (const l of at().lines) assert.ok(x + l[0] * w >= 0 && x + l[2] * w <= 960 && y + l[1] * h >= 0 && y + l[3] * h <= 540, `words out of frame at ${t.toFixed(1)}`); }
-  }
-  const lit = (t: number) => [...pageMarks(at(), t).matchAll(/width="([\d.]+)"[^>]*fill="#5F8FF0"/g)].map((m) => Number(m[1]));
-  assert.deepEqual(lit(2.9), []); assert.equal(lit(4).length, 1); assert.equal(lit(5.9).length, 2); assert.ok(lit(8.9)[0] > lit(4)[0]);
-  const tall = pageMarks(at({ lines: Array.from({ length: 9 }, (_, i): PageLine => [0.4, 0.3 + i * 0.05, 0.5, 0.31 + i * 0.05]) }), 8), th = num(tall, "height"), ty = num(tall, "y"); assert.ok(ty + 0.3 * th >= 0 && ty + 0.71 * th <= 540, "and a tall block of them");
-  /* One line at the page's edge, and a short shot. */
-  for (const m of [at({ lines: [[0, 0, 0.2, 0.01]] }), at({ dur: 2, from: 0, till: 1 }), at({ w: 1920, h: 1080, lines: [[0.05, 0.1, 0.95, 0.9]] })]) for (const t of [0, 1, 1.9]) assert.ok(!/NaN|Infinity|width="-/.test(pageMarks(m, t)));
+test("ACCEPTANCE: every block of the film is in the one list, in order, once, with one open", () => {
+  const html = page(), at = [...html.matchAll(/<article class="fb [^"]*" data-shot="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(at, film.sections.flatMap((s) => s.blocks.map((_, i) => `${s.id}:${i}`)));
+  assert.equal(html.match(/class="fb film-shot is-open"/g)!.length, 1);
+  assert.equal(page({ lens: "script" }).match(/<article class="fb /g)!.length, blocks.length, "Script is the same list");
+  assert.equal([...page({ view: "whole" }).matchAll(/class="fwh-block"/g)].length, blocks.length);
+  for (const id of ['id="now"', 'id="talk"', 'id="film-strip"']) assert.ok(html.includes(id), id);
 });
 
-async function world(cue: string) {
-  const raw = new DatabaseSync(":memory:"); realSchema(raw); raw.exec("PRAGMA foreign_keys = OFF");
-  const db = fakeD1(raw) as unknown as D1Database; raw.prepare("INSERT INTO v2_users (id, email, plan, is_owner, created_at) VALUES ('ann', 'ann@example.invalid', 'studio', 0, 1)").run();
-  const r = await connectServer(db, "ann", "grant", "https://aldershot.io", null, null, undefined, async () => {}).call("start_film", { title: "F", script: `# One\n\nThey said the soil was the one resource that can not be used up.\n${cue}` } as never), id = /\/p\/([^/]+)\/film/.exec((r.content as Array<{ text: string }>)[0].text)![1];
-  const now = async () => filmNow(db, id, (await getFilmPlan(db, id))!), key = `u/ann/films/${id}/page.jpg`, ref = { section: (await now()).film.sections[0].id, i: 0 };
-  const LINES: PageLine[] = [[0.2, 0.4, 0.6, 0.42]], asked: string[] = [], read: ReadPage = async (_k, say) => { asked.push(say); if (say === "down") throw new Error("no machine"); return { w: 1200, h: 1700, lines: say.includes("used up") ? LINES : [] }; };
-  return { raw, db, id, now, key, ref, asked, LINES, put: (stock?: boolean) => addFilmClip(db, { projectId: id, ref, key, mime: "image/jpeg", durMs: null, ...(stock ? { stock: { credit: "Bureau of Soils", url: "https://example.org/a", licence: "public domain", note: "" } } : {}) }, FRAMES_FROM + 5), run: () => runPages({ DB: db } as never, "ann", id, { read }), shot: async () => shotsNow(await now())[0] };
-}
-
-test("asked for on the shot: found once, shown whole and gone in to, in the player and in the file", async () => {
-  const w = await world("[photo: The bulletin | https://example.org/a | Bureau of Soils | public domain]"); await w.put();
-  assert.equal(pagesToFind((await w.now()).film, (await w.now()).clips, []).length, 0, "nothing is read that nobody asked for");
-  await setPageSay(w.db, w.id, w.key, " “can not be  used up” "); assert.deepEqual((await w.shot()).paging, { say: "can not be used up", there: null });
-  const n0 = await w.now(); assert.equal(photosToFrame(n0.film, n0.clips, n0.finds).length, 0, "a page isn't cut to the frame's shape");
-  assert.deepEqual(await w.run(), { done: 1, left: 0 }); assert.deepEqual(await w.run(), { done: 0, left: 0 }); assert.deepEqual(w.asked, ["can not be used up"]);
-  const s = await w.shot(); assert.deepEqual(s.page?.lines, w.LINES); assert.equal(s.image, wholeSrc((await w.now()).clips[0])); assert.ok(s.page!.from > 0.5, "when the line gets to them"); assert.equal(s.paging?.there, true);
-  const cut = filmRenderPlan([s], { [s.image!]: "data:image/jpeg;base64,AAAA" }).cuts[0], push = cut.push as unknown as PageShot & { move: string; prefix: string; suffix: string }; assert.equal(push.move, "page");
-  const sent = (0, eval)(pushSource().replace(/__name\([^)]*\)/g, "")) as (m: unknown, lt: number) => string; assert.equal(sent(push, 3), pageMarks({ image: "data:image/jpeg;base64,AAAA", dur: s.dur, ...s.page! }, 3), "the encoder draws what the player does"); assert.ok(!push.prefix.includes("<image"));
-  await keepFrame(w.db, w.id, w.key, { copy: "u/ann/part.jpg", box: [0, 0, 1, 0.4], hand: true }); assert.equal((await w.shot()).image, s.image, "whole, whatever part of it was chosen before");
-  /* Not on it: said, and shown as any photo is. */
-  await setPageSay(w.db, w.id, w.key, "the moon"); await w.run(); const no = await w.shot(); assert.equal(no.page, undefined); assert.equal(no.paging?.there, false);
-  await setPageSay(w.db, w.id, w.key, ""); assert.equal((await w.shot()).paging, undefined);
+test("ACCEPTANCE: a label off somebody's own list is never what a block is called", () => {
+  for (const c of ["K4b", "C8", "HC2", "RY3", "KH3 part 1", "B1 part 2", "C27", "12"]) assert.ok(isCode(c), c);
+  for (const c of ["Apollo 11", "The yard", "V-2 rocket", "NASA", "A map of Kansas", "Mars"]) assert.ok(!isCode(c), c);
+  const b = { ...blocks[0], picture: { ...blocks[0].picture, what: "K4b" }, sound: { ...blocks[0].sound, mode: "sync", text: "And luckily, I just bought a new hand cart to help me with this." } } as never;
+  assert.equal(blockName(b, undefined), "“And luckily, I just bought a new hand cart…”");
+  assert.equal(blockName({ ...blocks[0], picture: { ...blocks[0].picture, what: "One" } } as never, undefined, "One") === "One", false, "nor by the name of the part it is in");
+  const coded = structuredClone(plan) as typeof plan;
+  for (const s of coded.sections) for (const x of s.blocks) x.picture.what = "KH3 part 1";
+  const f = computeFilm(coded), shots = playerShots(f);
+  for (const v of [{}, { view: "whole" }, { view: "fix" }, { view: "library" }]) assert.doesNotMatch(seen(renderFilm({ projectId: "p1", title: "t", plan: coded, rules: [], playing: shots, page: true, ...v } as never).replace(/<div class="now-label"[\s\S]*?<\/div>/g, "").replace(/<aside class="film-now"[\s\S]*?<\/aside>/, "")), /KH3/, JSON.stringify(v));
 });
 
-test("asked for in the script, and it goes there and back", async () => {
-  const w = await world('[photo: The bulletin | https://example.org/a | Bureau of Soils | public domain | read "can not be used up"]'); await w.put(true);
-  assert.equal((await w.run()).done, 1); assert.ok((await w.shot()).page);
-  const got = await connectServer(w.db, "ann", "grant", "https://aldershot.io").call("get_film", { film_id: w.id } as never); assert.match(JSON.stringify(got.content), /read \\\\?\\?"can not be used up/);
-  const sent: unknown[] = []; assert.equal(await askPages(w.db, async (m) => void sent.push(m), "ann", w.id, await w.now()), false, "nothing left to ask");
-  assert.equal(tidySay("a".repeat(500)).length, 240);
+const parts = (more: Partial<PageParts> = {}): PageParts => ({ projectId: "p1", title: "t", film, shots: new Map(playing.map((x) => [`${x.section}:${x.shot - 1}`, x])), music: false, findable: new Set(), ways: new Map(), takes: new Map(), findings: [], news: [], waiting: 0, fits: 0, facts: false, ...more });
+test("ACCEPTANCE: each thing to fix is a sentence with somewhere to press, and the bar counts the same things", () => {
+  const ref = "s1:0", was = `${film.sections[1].id}:0`;
+  const f = fixesOf(parts({ news: ["Scout couldn’t find a picture for one block."], waiting: 2, findings: [{ kind: "again", name: "The same moment twice", text: "1 clip uses a moment.", items: [{ ref, was, startS: 0, label: "K4b", note: "the same as scene 8, shot 11" }] }] }));
+  assert.ok(f.length >= 4);
+  assert.ok(f.some((x) => x.name === "2 new pictures to look at" && x.press.includes("/film/look")));
+  assert.ok(f.some((x) => /lines? (?:isn’t|aren’t) recorded/.test(x.name) && x.press.includes("data-record")));
+  const twice = f.find((x) => x.name === "The same moment twice")!;
+  assert.equal(twice.body!.match(/<figure>/g)!.length, 2, "both pictures, side by side");
+  assert.doesNotMatch(twice.body!, /scene 8|K4b/);
+  assert.ok(twice.body!.includes(`/film/shot?at=${encodeURIComponent(ref)}`));
+  const html = page({ view: "fix" }), n = /<h2 data-content>(\d+) things? to fix/.exec(html)![1];
+  assert.ok(html.includes(`aria-current="page" data-content>${n} thing`), "the bar says the same number");
+  assert.equal(html.match(/<article class="fx"/g)!.length, Number(n));
+});
+
+test("nothing drawn for this page is under 13px, and neither of the two pages has lost a way to the rest", () => {
+  const small = [...FILM_PAGE_CSS.replace(/\[style\*="[^"]*"\]/g, "").matchAll(/font-size:([\d.]+)px/g)].map((m) => Number(m[1])).filter((n) => n < 13);
+  assert.deepEqual(small, []);
+  const html = page();
+  for (const to of ["lens=fix", "lens=library", "lens=rules", "lens=whole", "lens=timeline", "/film/export", 'data-film-page="before"', "/film/script", "/film/fill"]) assert.ok(html.includes(to), to);
+  const before = page({ page: false });
+  assert.ok(before.includes('data-film-page="new"') && before.includes("film-lenses") && !before.includes('class="fp-top"'));
+});
+
+test("a length is said the way somebody would say it", () => {
+  assert.deepEqual([4, 1, 60, 125, 6 * 60].map(longSays), ["4 seconds", "1 second", "60 seconds", "2 minutes", "6 minutes"]);
 });

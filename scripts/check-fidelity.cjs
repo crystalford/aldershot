@@ -589,7 +589,7 @@ function checkWiring() {
   /* ln-page, ln-t and ln-s are the front page's type (decision 60): a link or a button there takes its size from one of them and sets none of its own. */
   /* mat-offer, mat-put and mat-line are a row, a form and a line of Material (src/ui/pages/material.ts): each works as the plain form or link it is, and its press is caught by data-swap. */
   /* lib-form and lib-offer are plain forms of Footage's, and a lib-o is pressed by its data-f (src/ui/pages/footage-library.ts). */
-  const PRESENTATIONAL = new Set([/* the Mail page's links and its box for telling Claude what to say: plain links and a form */ 'ml-row', 'ml-back', 'ml-steer', 'lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
+  const PRESENTATIONAL = new Set([/* the film's page: presses that are links, and what the page's script finds by attribute */ 'film-try', 'fb-press', 'fb-quiet', 'fb-solid', 'fwh-block', 'fp-before', 'fp-export', 'fp-back', /* the Mail page's links and its box for telling Claude what to say: plain links and a form */ 'ml-row', 'ml-back', 'ml-steer', 'lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
   const orphanClasses = [...rendered]
     .filter((c) => !PRESENTATIONAL.has(c))
     .filter((c) => !new RegExp(`["'.]${c.replace(/[-]/g, '\\-')}\\b`).test(client));
@@ -675,6 +675,48 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  /* THE FILM'S PAGE (decision 209; the owner, 31 Dec: "do another major overhaul of the system… just go ahead with it. Let's see how it looks"). */
+  ["The page before", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Try the new page", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Library", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Style", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Export", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Nothing to fix", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Back to the film", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["See the whole film", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Record again", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Film myself here", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["More", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Voice", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Change", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["The clip isn't here yet", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Try this clip again", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Use something else", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Look at them", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["They came back and nobody has said yes to them.", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Record it", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Record them", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["It's in your library already.", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["See it", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Find them for me", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Somebody speaks in these, so they need the real footage.", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Something stopped", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Everything left, as a plan for today", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["What the film claims, and what backs it", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Everything", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Not used yet", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Add something", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Find a word", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Nothing is in it yet. Add a link, a photo, a quote or a note, and it waits here until the film uses it.", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Credit", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Your note", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Quote, not used", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Clip, not used", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Link, not used", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Photo, not used", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Figures, not used", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Note, not used", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
+  ["Question, not used", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
   /* THE SITE'S OWN MAILBOX (decision 208; the owner, 31 Dec: "could we build our own little mailbox… in the admin area of the Aldershot system"). */
   ["Mail settings", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],
   ["New message", "The site's own mail, which only the owner has (src/ui/pages/mail.ts, decision 208)."],

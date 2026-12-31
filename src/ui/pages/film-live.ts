@@ -104,13 +104,14 @@ if (live) {
     const length = (el) => { try { return JSON.parse(el.textContent).totalS; } catch (e) { return null; } };
     if (play && np && length(play) !== length(np)) document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: () => { changed = true; act(); } } }));
     else {
-      const cards = new Map(Array.from(doc.querySelectorAll(".sb-card[data-card]")).map((n) => [n.getAttribute("data-card"), n]));
-      for (const o of document.querySelectorAll(".sb-card[data-card]")) {
+      const cards = new Map(Array.from(doc.querySelectorAll("[data-card]")).map((n) => [n.getAttribute("data-card"), n]));
+      for (const o of document.querySelectorAll("[data-card]")) {
         const n = cards.get(o.getAttribute("data-card"));
         if (!n || (n.getAttribute("data-way") || "") === (o.getAttribute("data-way") || "")) continue;
         /* Its clip has just come: said on the picture for a few seconds, so the eye finds it. */
-        const pic = o.hasAttribute("data-way-clip") && !n.hasAttribute("data-way") ? n.querySelector(".sb-frame") : null;
+        const pic = o.hasAttribute("data-way-clip") && !n.hasAttribute("data-way") ? n.querySelector(".sb-frame, .fb-pic") : null;
         if (pic) { const t = document.createElement("span"); t.className = "sb-in"; t.textContent = "Just in"; pic.append(t); }
+        if (o.classList.contains("is-open") !== n.classList.contains("is-open") && n.classList.contains("fb")) n.classList.toggle("is-open");
         o.replaceWith(n);
       }
       /* The timeline's strip, a tile at a time: the marks the player lights in each stay the ones it knows. */
@@ -163,10 +164,10 @@ if (live) {
     } catch (e) { return true; }
   };
   /* WHAT CHANGED, SEEN. The shots that aren't as they were are lit for a few seconds, and a line says who did it, with a way to the first of them where it is off the screen. */
-  const faces = () => new Set(Array.from(document.querySelectorAll(".sb-card")).map(faceOf));
-  const faceOf = (c) => [".sb-says", ".sb-pic"].map((q) => { const n = c.querySelector(q); return n ? n.textContent.replace(/\\s+/g, " ") : ""; }).join("|") + "|" + Array.from(c.querySelectorAll("[data-thumb],img")).map((n) => n.getAttribute("data-thumb") || n.getAttribute("src")).join();
+  const faces = () => new Set(Array.from(document.querySelectorAll("[data-card]")).map(faceOf));
+  const faceOf = (c) => [".sb-says", ".sb-pic", ".fb-words", ".fb-under", ".fb-row"].map((q) => { const n = c.querySelector(q); return n ? n.textContent.replace(/\\s+/g, " ") : ""; }).join("|") + "|" + Array.from(c.querySelectorAll("[data-thumb],img")).map((n) => n.getAttribute("data-thumb") || n.getAttribute("src")).join();
   const tell = (was) => {
-    const fresh = Array.from(document.querySelectorAll(".sb-card")).filter((c) => !was.has(faceOf(c)));
+    const fresh = Array.from(document.querySelectorAll("[data-card]")).filter((c) => !was.has(faceOf(c)));
     fresh.forEach((c) => c.classList.add("sb-fresh"));
     setTimeout(() => fresh.forEach((c) => c.classList.remove("sb-fresh")), 6000);
     const old = document.getElementById("film-told");

@@ -1276,6 +1276,10 @@ if (players.length) {
     /* Past either end is that end: seeking keeps to the film. */
     act(groupOf(first), "seek", ((e.clientX - r.left) / r.width) * total);
   });
+  /* Whether the list and the player are side by side, so neither has to be brought back to see the other: the list has a scroll of its own (src/ui/film-room.ts), or the player is held in place beside it. */
+  const besideList = () => { const l = document.querySelector(".film-main"); return getComputedStyle(first.root).position === "sticky" || Boolean(l && getComputedStyle(l).position === "sticky"); };
+  /* A block opened in the list: the film goes to it, and doesn't start by itself (src/ui/pages/film-page.ts). */
+  document.addEventListener("film-go", (e) => { if (!first.isPlaying()) act(groupOf(first), "seek", e.detail.s + 0.01); });
   /* The shot open beside the film, for the handlers above its own code: which it is, and the way to open another. */
   const shotPanel = { at: () => "", open: (href) => {} };
   /* "Watch it" on a scene: play from its start. */
@@ -1291,7 +1295,7 @@ if (players.length) {
     /* With a shot open beside the film, the shot pressed is the one that is open. */
     const pressed = a.getAttribute("data-shot");
     if (pressed && shotPanel.at() && shotPanel.at() !== pressed) shotPanel.open("/p/" + encodeURIComponent(first.root.getAttribute("data-project")) + "/film/shot?at=" + encodeURIComponent(pressed));
-    if (getComputedStyle(first.root).position !== "sticky") first.root.scrollIntoView({ block: "start" });
+    if (!besideList()) first.root.scrollIntoView({ block: "start" });
   });
   /*
    * A SHOT OPENS BESIDE THE FILM (decision 72). A press on a shot's way in
@@ -1458,7 +1462,7 @@ if (players.length) {
     const r = row.getBoundingClientRect();
     const seen = r.top >= 90 && r.bottom <= (typeof innerHeight === "number" ? innerHeight : 800) - 20;
     /* On a phone the player is above the list: bringing the row up would take the picture off the screen. */
-    const beside = getComputedStyle(first.root).position === "sticky";
+    const beside = besideList();
     if (follow && !seen && beside && Date.now() - scrolledAt > 2500) row.scrollIntoView({ block: "center", behavior: "smooth" });
   };
   document.addEventListener("film-shot-now", (e) => { if (e.detail.root === first.root) light(e.detail.at, true); });
@@ -1496,7 +1500,7 @@ if (players.length) {
     say.setAttribute("data-was", was);
     if (end) end.hidden = true;
     first.watch(items, (i) => { say.textContent = "Watching — " + (i + 1) + " of " + items.length; if (len) len.hidden = true; }, (finished) => { say.textContent = was; if (len) len.hidden = false; if (end) end.hidden = !finished; });
-    if (getComputedStyle(first.root).position !== "sticky") first.root.scrollIntoView({ block: "start" });
+    if (!besideList()) first.root.scrollIntoView({ block: "start" });
   };
   const reels = typeof document.querySelectorAll === "function" ? [...document.querySelectorAll(".talk-reel")] : [];
   for (const a of reels) {

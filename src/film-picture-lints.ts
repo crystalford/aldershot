@@ -62,7 +62,7 @@ export const SAME_RUN = 3;
 export const PICTURE_SHOWS = 4;
 
 export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same" | "untold" | "order" | "undated";
-export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string }
+export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string; /** The other shot it is about, where it is about two. */ was?: string }
 export interface PictureFinding { kind: PictureCheck; name: string; text: string; items: PictureItem[] }
 
 export const PICTURE_CHECKS: Record<PictureCheck, string> = {
@@ -176,7 +176,7 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
     if (was) twice.push([was, u]);
     seen.set(u.video, [...had, u]);
   }
-  if (twice.length) add("again", `${n(twice.length, "clip uses", "clips use")} a moment of a video that is in the film already. Use another part of it.`, twice.map(([was, u]) => item(u.s, was.s === u.s ? "the same as another clip under this line" : `the same as scene ${was.s.sceneN}, shot ${was.s.shot}`)));
+  if (twice.length) add("again", `${n(twice.length, "clip uses", "clips use")} a moment of a video that is in the film already. Use another part of it.`, twice.map(([was, u]) => ({ ...item(u.s, was.s === u.s ? "the same as another clip under this line" : `the same as scene ${was.s.sceneN}, shot ${was.s.shot}`), ...(was.s === u.s ? {} : { was: refOf(was.s) }) })));
 
   /*
    * TASTE (decision 124): the same move too often is what makes an edit look

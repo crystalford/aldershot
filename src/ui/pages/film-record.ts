@@ -540,8 +540,10 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   };
 
   /* ── in and out ──────────────────────────────────────────────────── */
-  const enter = (line) => {
+  const enter = (line, cam) => {
     if (state !== "off") return;
+    /* "Film myself here" asks for the camera this time; which they like for the rest is as they left it. */
+    if (cam) mode = "cam";
     player.stopReel(false); player.pause();
     film = player.shots(); lines = readLines();
     if (!lines.length) return;
@@ -607,7 +609,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     const a = e.target.closest && e.target.closest('a[href*="/film/booth"]');
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    enter(new URL(a.href, location.href).searchParams.get("line"));
+    enter(new URL(a.href, location.href).searchParams.get("line"), a.hasAttribute("data-on-camera"));
   });
   document.addEventListener("film-record", (e) => enter(e.detail && e.detail.line));
   window.addEventListener("beforeunload", (e) => { if (state === "done" || state === "rolling" || busy || sending.length || [...has.values()].some((h) => h.is === "failed")) { e.preventDefault(); e.returnValue = ""; } });

@@ -103,7 +103,7 @@ async function main() {
   const bad = [], fail = (m) => bad.push(m), tap = (n) => new Promise((r) => setTimeout(r, n));
   const browser = await chromium.launch(chromeOptions({ args: ['--autoplay-policy=no-user-gesture-required'] }));
   try {
-    const page = await (await browser.newContext({ viewport: { width: 1440, height: 800 } })).newPage(), sent = [], threw = [];
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 800 }, storageState: { cookies: [{ name: "film_page", value: "before", domain: "localhost", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] } })).newPage(), sent = [], threw = [];
     let refuse = false, loads = 0;
     page.on('pageerror', (e) => threw.push(String(e.stack || e).slice(0, 300)));
     page.on('load', () => loads++);

@@ -228,7 +228,7 @@ test("the page: a row for each place with a yes and a no, the less likely folded
 });
 
 test("the film's own page plays what every other page and the export do", () => {
-  assert.match(readFileSync("src/index.ts", "utf8"), /renderFilm\(\{ big: playerBig\(c\.req\.header\("cookie"\)\), rev: filmRev\(now\), playing: shotsNow\(now\),/);
+  assert.match(readFileSync("src/index.ts", "utf8"), /renderFilm\(\{ big: playerBig\(c\.req\.header\("cookie"\)\), page: isNew, view, \.\.\.lib, rev: filmRev\(now\), playing: shotsNow\(now\),/);
   assert.match(readFileSync("src/ui/pages/film.ts", "utf8"), /const playing = d\.playing \?\? shotsNow\(/);
 });
 
