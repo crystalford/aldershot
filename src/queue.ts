@@ -23,6 +23,7 @@
  * stale copy of a project the user has since edited.
  */
 
+import { runPages } from "./page-words.ts";
 import { runFrames } from "./photo-frame.ts";
 import { runRead } from "./film-voiced.ts";
 import { VoiceError } from "./voice-makers.ts";
@@ -195,6 +196,8 @@ export type JobMessage =
   | { type: "film-lift"; jobId: string; userId: string; projectId: string }
   /* Having a voice read a film's lines (src/film-voiced.ts). */
   | { type: "film-read"; jobId: string; userId: string; projectId: string; /** One line, read over again: "section:block". */ line?: string; /** Every line, those they recorded as well. */ every?: true }
+  /* Finding words on photos of pages (src/page-words.ts). */
+  | { type: "film-page"; jobId: string; userId: string; projectId: string }
   /* Choosing the part of each photo that is shown, or of one (src/photo-frame.ts). */
   | { type: "film-frame"; jobId: string; userId: string; projectId: string; key?: string }
   /* Finding the faces in the clips marked for Face Lock, a few at a time (src/film-faces.ts). */
@@ -587,6 +590,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       /* The rest of a long film, as a job of its own. */
       if (got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "read", ref_id: msg.projectId });
+        await env.JOBS.send({ ...msg, jobId: next.id });
+      }
+      return;
+    }
+    case "film-page": {
+      await startJob(env.DB, msg.jobId, "reading a page");
+      const got = await runPages(env, msg.userId, msg.projectId, { onProgress: (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `read ${n} of ${of} ${of === 1 ? "page" : "pages"}`) });
+      await finishJob(env.DB, msg.jobId);
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "page", ref_id: msg.projectId });
         await env.JOBS.send({ ...msg, jobId: next.id });
       }
       return;

@@ -40,6 +40,7 @@ import { namesHandler } from "./names.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
 import { shotMeter, FPS as SHOT_FPS, W as SHOT_W, H as SHOT_H } from "./shots.mjs";
+import { pageWords } from "./page.mjs";
 import { framed } from "./frame.mjs";
 import { enhanceArgs, gainFor, loudnessIn, VOICE_CLEAN, VOICE_PLAIN, voiceAsk, voiceFilter, voiceMeasure, whyFailed } from "./voice.mjs";
 import { karaoke } from "./captions.mjs";
@@ -2780,6 +2781,26 @@ function stopAt(c) {
  */
 const SHOTS_MOST_S = 90 * 60;
 /** One line out of a recording, cleaned, set to one level and faded over its own quiet (voice.mjs). Cut once to PCM, so what is measured is what is moved. */
+/** Where some words are on a photo of a page (page.mjs). No lines when they aren't on it. */
+async function readPage(body, res) {
+  const url = String(body.url || ""), say = String(body.say || "").slice(0, 400);
+  if (!/^https?:\/\//.test(url) || !say.trim()) return jsonError(res, 400, { error: "no page, or no words to find on it" });
+  const dir = `/tmp/page-${randomUUID()}`;
+  try {
+    mkdirSync(dir, { recursive: true });
+    const got = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (!got.ok) return jsonError(res, 502, { error: `the page could not be read (${got.status})` });
+    await writeFile(`${dir}/photo`, Buffer.from(await got.arrayBuffer()));
+    const out = JSON.stringify(await pageWords(`${dir}/photo`, say, dir));
+    res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(out)) });
+    res.end(out);
+  } catch (e) {
+    if (!res.headersSent) jsonError(res, 500, { error: "the page could not be read: " + (e && e.message) });
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 /** The part of a photo the film shows (frame.mjs): the faces found, the part chosen, and that part as a JPEG with where it is in a header. 204 for a photo that is the film's shape already. */
 async function framePhoto(body, res) {
   const url = String(body.url || "");
@@ -3028,6 +3049,7 @@ const server = createServer(async (req, res) => {
   if (path === "/tempo") return tempo(body.url, res);
   if (path === "/shots") return shotsIn(body.url, res);
   if (path === "/rhythm") return rhythmIn(body.url, res);
+  if (path === "/page") return readPage(body, res);
   if (path === "/frame") return framePhoto(body, res);
   if (path === "/voice") return voiceLine(body, res);
 

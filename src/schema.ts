@@ -458,6 +458,8 @@ const STATEMENTS: string[] = [
   /* Whose a video is and when it was put up, as the person's own computer read it on its page (src/video-about.ts). */
   /* The part of a photo that fills the frame, and the copy of it (src/photo-frame.ts, decision 200). */
   `CREATE TABLE IF NOT EXISTS photo_frames (project_id TEXT NOT NULL REFERENCES v2_projects(id), r2_key TEXT NOT NULL, copy_key TEXT, box TEXT, hand INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, PRIMARY KEY (project_id, r2_key))`,
+  /* Words to be found on a photo of a page, and where they are (src/page-words.ts, decision 203). `lines` is null until it has been read. */
+  `CREATE TABLE IF NOT EXISTS page_words (project_id TEXT NOT NULL REFERENCES v2_projects(id), r2_key TEXT NOT NULL, say TEXT NOT NULL, hand INTEGER NOT NULL DEFAULT 0, w INTEGER, h INTEGER, lines TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (project_id, r2_key, say))`,
   /* How a film's names are said, and who reads it (src/film-voiced.ts, decision 199). */
   `CREATE TABLE IF NOT EXISTS film_say (project_id TEXT NOT NULL REFERENCES v2_projects(id), word_key TEXT NOT NULL, word TEXT NOT NULL, how TEXT NOT NULL, PRIMARY KEY (project_id, word_key))`,
   `CREATE TABLE IF NOT EXISTS film_reader (project_id TEXT PRIMARY KEY REFERENCES v2_projects(id), maker TEXT NOT NULL, voice TEXT NOT NULL, name TEXT NOT NULL)`,

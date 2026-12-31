@@ -41,6 +41,8 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import type { PageShot } from "./film-page.ts";
+import { pageOn, sayOn } from "./page-words.ts";
 import { mapReads } from "./geo-places.ts";
 import { withGeo } from "./geo.ts";
 import type { Tone } from "./film-finish.ts";
@@ -225,6 +227,10 @@ export interface PlayShot {
    * for one copied from a stock library, its page and terms. And the two
    * flags. Absent on every other shot.
    */
+  /** A real page, gone in to at the words on it (src/film-page.ts): where they are, and when they are said. */
+  page?: Omit<PageShot, "image" | "dur">;
+  /** Words to be found on its photo, and whether they were; null until it has been read (src/page-words.ts). */
+  paging?: { say: string; there: boolean | null };
   montage?: { /** All on at once, each in its `place` (decision 119), and whose they are in one line. */ together?: true; credits?: string; cuts: Array<{ image: string; credit: string | null; stock?: { credit: string; url: string; licence: string }; /** Which second of which video it was told to be, for a clip off a link. */ told?: { url: string; atS: number }; /** A video cut, played from `from` seconds into its file (src/film-montage.ts). */ video?: true; /** Of clips on together: when it is on, and how long it waits to start (decision 156). */ shown?: Array<[number, number]>; wait?: number; from?: number; till?: number; /** How long its file is. */ durS?: number; /** The part of its frame shown, and how far it is pushed in by its end. */ view?: ReelLook; /** Where on a black screen it is, and what is in its corner (decision 101). */ place?: [number, number, number, number]; corner?: string; cover?: Array<[number, number, number, number]> }>; glitch?: true; count?: true; beeps?: true; /** When each cut begins, when it cuts on the music's bars. */ edges?: number[] } | null;
   /** For the credits at the end: every credit, in the order the shots appear. */
   roll?: string[];
@@ -589,6 +595,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const untyped = look === "drawing" && kind === "card" && ghost && !drawn && Boolean(b.sound.text) && mode !== "breathe" && mode !== "silence";
       const bare = !cited && !ramp && !embed && (look === "ghost" || look === "framed" || look === "you" || look === "hold" || untyped);
       const line = !bare || mode === "breathe" || mode === "silence" ? "" : b.sound.text;
+      /* A photo of a page, with the words on it found: said when the line says them, or for all of the line when it only talks about them. */
+      const read = photo && !isMontage && b.device !== "kinetic" ? pageOn(photo, f) : null, readAt = read?.lines.length && mode === "vo" ? whenSaid(b.sound.text, read.say, b.readS ?? b.dur, null, take ? sayAt(take) : null) : null;
+      const paged = read?.lines.length ? { w: read.w, h: read.h, lines: read.lines, from: Math.round((readAt ?? 0) * 100) / 100, till: Math.round((readAt === null ? Math.min(whole, 1.5 + read.say.length / 16) : Math.min(whole, readAt + read.say.length / 15)) * 100) / 100 } : null;
       const montageBy = isMontage ? [...new Set(cutCredits.filter((c): c is string => Boolean(c)).map((c) => c.replace(/^Credit: /, "")))] : [];
       /* THE JOINS: a still whose camera nobody chose keeps the eye moving the way the shot before it was (src/film-joins.ts). */
       const carried = wide.joins && look === "picture" && !ramp && !isMontage && !b.camera && drift && !(photo && wide.photos) ? drift : null;
@@ -613,8 +622,10 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         faint: !bare && !filmed && ((ghost && kind !== "card" && !(ramp && kind === "sketch")) || kind === "hold"),
         drawing: bare ? lineDrawing(line, out.length) : cited ?? (drawing && withGeo(drawing)),
         ...(cited ? { cited: true } : {}),
-        image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
+        image: photo ? (paged ? wholeSrc(photo) : clipSrc(photo)) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),
+        ...(paged ? { page: paged } : {}),
+        ...(photo && !isMontage && sayOn(photo, f) !== null ? { paging: { say: sayOn(photo, f)!, there: read ? read.lines.length > 0 : null } } : {}),
         ...(b.apart ? { apart: true as const } : {}),
         ...(file?.stock ? { stock: file.stock } : {}),
         made: (look === "picture" || look === "globe") && picture ? { maker: picture.maker, model: picture.model } : null,

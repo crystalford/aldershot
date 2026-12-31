@@ -10,6 +10,18 @@ import { C, SIZE } from "../tokens.ts";
 
 export const FRAME_SAYS = "Drag the photo to choose the part that’s seen. The photo itself isn’t changed.", FRAME_NEAR = "Closer", FRAME_SAVE = "Use this part", FRAME_FIND = "Find the face", FRAME_LOOKING = "Looking for the face. This page will show it.";
 
+export const PAGE_HEAD = "Words on this page", PAGE_SAYS = "If it’s a photo of a page, type some words that are on it, exactly as printed. The film goes in to them and lights them up as they’re said.", PAGE_FIND = "Find them", PAGE_OFF = "Take them off", PAGE_NONE = "Those words weren’t found on this page. Check them against it, a few words at a time.", PAGE_THERE = "Found. The film goes in to them.", PAGE_LOOKING = "Reading the page. This will show when it’s done.";
+/** Words on a photo of a page: typed here, or said in the script. `there` is null until the page has been read. */
+export function pageTool(projectId: string, at: string, clip: FilmClip, say: string | null, there: boolean | null, looking: boolean, quiet: string): string {
+  const said = say === null ? PAGE_SAYS : there === null ? (looking ? PAGE_LOOKING : PAGE_SAYS) : there ? PAGE_THERE : PAGE_NONE;
+  return `<form id="page-words" method="post" action="/p/${esc(projectId)}/film/shot/clip/page" style="margin:16px 0 0;max-width:560px"${say !== null && there === null && looking ? " data-looking" : ""}>
+      <input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="clip" value="${esc(clip.id)}">
+      <div style="font-size:${SIZE.secondary};font-weight:600">${PAGE_HEAD}</div>
+      <div role="status" style="margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${said}</div>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><input name="say" maxlength="240" value="${esc(say ?? "")}" aria-label="${PAGE_HEAD}" style="flex:1 1 240px;min-width:0;font-family:inherit;font-size:${SIZE.secondary};padding:8px 10px;border-radius:8px;background:${C.pill};color:${C.ink};border:none"><button type="submit" style="${quiet}">${PAGE_FIND}</button>${say !== null ? `<button type="submit" name="do" value="off" style="${quiet}">${PAGE_OFF}</button>` : ""}</div>
+    </form>`;
+}
+
 export function frameTool(projectId: string, at: string, clip: FilmClip, looking: boolean, quiet: string): string {
   return `<div id="photo-frame" data-src="${esc(wholeSrc(clip))}" data-url="/api/films/${esc(projectId)}/frame?clip=${esc(clip.id)}"${clip.framed?.box ? ` data-box="${clip.framed.box.join(",")}"` : ""}${looking ? " data-looking" : ""} style="margin-top:10px;max-width:420px">
       <div class="pf-window" tabindex="0" role="img" aria-label="${FRAME_SAYS}" style="position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;border-radius:8px;background:#000;cursor:grab;touch-action:none"><img alt="" draggable="false" src="${esc(wholeSrc(clip))}" style="position:absolute;max-width:none;user-select:none"></div>
@@ -65,5 +77,5 @@ const FRAME_JS = String.raw`function photoFrame() {
         } catch (e) { says.textContent = "That wasn’t saved. Try again in a minute."; }
         save.disabled = false;
     };
-    if ("looking" in root.dataset) setTimeout(() => { if (!touched) location.reload(); }, 4000);
+    if ("looking" in root.dataset || document.querySelector("#page-words[data-looking]")) setTimeout(() => { if (!touched) location.reload(); }, 4000);
 }`;
