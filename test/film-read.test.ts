@@ -84,7 +84,7 @@ test("the band is kept inside the frame, and a photo that isn't being read has n
   /* The player dims the same band, from the same numbers. */
   const js = readFileSync("src/ui/pages/film-player.ts", "utf8");
   assert.match(js, /const READ_BAND = \$\{READ_BAND\};/);
-  assert.match(js, /const reading = sh\.look === "picture" && sh\.camera && sh\.camera\.move === "read" && !sh\.kinetic;/);
+  assert.match(js, /const reading = sh\.look === "picture" && sh\.camera && sh\.camera\.move === "read" && !sh\.kinetic && !sh\.page;/);
   assert.match(js, /const top = Math\.max\(0, Math\.min\(1 - READ_BAND, sh\.camera\.y - READ_BAND \/ 2\)\);\s+readA\.style\.height = \(top \* 100\)\.toFixed\(2\) \+ "%";\s+readB\.style\.height = \(\(1 - top - READ_BAND\) \* 100\)\.toFixed\(2\) \+ "%";/);
   assert.match(js, /class="now-read-a" hidden style="position:absolute;left:0;right:0;top:0;background:rgba\(0,0,0,\$\{READ_DIM\}\)/);
 });

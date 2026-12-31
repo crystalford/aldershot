@@ -32,7 +32,7 @@ import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them, VOICE_LONGEST_S, type OverVoice } from "./film-over.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { readLink } from "./film-crew.ts";
-import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
+import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, READ_MOST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
 export type CueLink = NonNullable<SectionRule["link"]>;
 export interface Cue {
@@ -47,6 +47,8 @@ export interface Cue {
   secs?: number;
 }
 
+/** Words to be found on a photo of a page. */
+const READ_ON = /^read:?\s+["“”](.+)["“”]$/i;
 /** What each word at the start of a cue means. Several a thing, since a person writes the one that comes. */
 export const KINDS: Record<string, Cue["kind"]> = {
   clip: "wanted", video: "wanted", footage: "wanted", film: "wanted", photo: "wanted", picture: "wanted", image: "wanted", archive: "wanted",
@@ -197,6 +199,10 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       const words = CORNER.exec(p)![1].trim();
       if (words.length > CORNER_MOST) return { problem: `${short} has more in its corner than fits. Keep it to ${CORNER_MOST} letters, like corner 2013.` };
       look.corner = words;
+    } else if (READ_ON.test(p)) {
+      const words = READ_ON.exec(p)![1].replace(/\s+/g, " ").trim();
+      if (words.length > READ_MOST) return { problem: `${short} has more to read on the page than fits on the screen. One sentence is enough.` };
+      look.read = words;
     } else if (ON_WORD.test(p)) {
       const words = ON_WORD.exec(p)![1].trim();
       if (!then) return { problem: `${short} says which word it is cut to on. Only a clip after the first under a line can: write it as [then: …].` };
@@ -272,7 +278,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.carry ? [CARRY_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -545,6 +551,7 @@ Rules:
 - To pick somebody out of a clip, write [outline: them] under it for a line drawn round them that moves as they do, or [lift: them] to have them come forward while everything behind goes dark and soft. Add | on "never" for either to happen on a word. One clip on the line, filling the screen, with one or two people in it. Once or twice in a film.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To come back to one long clip and have it go on from where it last stopped, give the time it starts at where it is first used, and after that write carry on in place of a time: [clip: The call goes on | https://link | carry on | whose it is]. With nothing said over it, say how many seconds: [quiet: The call goes on | https://link | carry on | whose it is | 6 seconds]. Never work the time out yourself.
+- To show a real page and go in to the words on it, use a photo of the page and add read with the words exactly as they are printed: [photo: The Bureau of Soils bulletin, 1909 | https://link | whose it is | public domain | read "can not be used up"]. The page is seen whole, then the picture goes in to those words and they light up. Only words you know are on that page.
 - For a real map, write [map: fill Oklahoma; Kansas; Texas | places Boise City, Oklahoma; New York City | join | caption May 1934] under the line. fill is the countries, states or provinces filled in; places are pinned where they really are, each town with the state or country it is in; join draws the way from one to the next, only when something went that way. Leave out any part you don't need, and give no coordinates. To show how big an area is, write [map: size 5 million acres | of grass plowed | New Jersey]: the area, what it is, and a country, state or province to lay it over at the same scale.
 - To keep a count on the screen through the whole film, write [running count: Times his story changes] once, on a line of its own: what it counts, in a few words. It starts at 0 and goes up where you write [count up] under a line; [count up: on "never"] on a word, [count up: 2] by more than one. Aldershot adds it up. It is for something the film shows happening again and again, and each one has to be on the screen when it goes up.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.

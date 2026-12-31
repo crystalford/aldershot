@@ -668,6 +668,22 @@ async function main() {
       return (Math.abs(px.shape - 16 / 9) < 0.02 && px.top[0] > 150 && px.foot[0] > 150 && px.foot[2] < 60) || "it came out as " + JSON.stringify(px);
     });
 
+    /* WORDS ON A REAL PAGE (src/page-words.ts, decision 203). Nothing here can read a page, so what a press comes to is the words being asked for, and taken off again. */
+    await press("words typed for a photo of a page are kept and looked for, and can be taken off", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, paged", script: "# One\n\nIt can not be used up.\n[photo: The bulletin | https://example.org/a | Somebody | free]", told: "asis", asis: "1" }, maxRedirects: 0 });
+      const id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no film was made: " + made.status();
+      await go(BASE + "/p/" + id + "/film/shot?at=s1%3A0");
+      const jpg = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 400; c.height = 600; return c.toDataURL("image/jpeg").split(",")[1]; });
+      await page.request.post(BASE + "/api/films/" + id + "/clips?at=s1%3A0", { data: Buffer.from(jpg, "base64"), headers: { "content-type": "image/jpeg" } });
+      const at = async () => { await go(BASE + "/p/" + id + "/film/shot?at=s1%3A0"); await page.evaluate(() => { for (let d = document.getElementById("page-words"); d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true; }); };
+      await at(); await page.locator("#page-words [name=say]").fill("can not be used up");
+      await Promise.all([page.waitForNavigation(), page.locator("#page-words button", { hasText: "Find them" }).click()]);
+      await at(); if ((await page.locator("#page-words [name=say]").inputValue()) !== "can not be used up") return "the words weren't kept";
+      await Promise.all([page.waitForNavigation(), page.locator("#page-words button", { hasText: "Take them off" }).click()]);
+      await at(); return (await page.locator("#page-words [name=say]").inputValue()) === "" || "they are still there";
+    });
+
     /* A VOICE THAT ISN'T YOURS, READING IT (src/film-voiced.ts, decision 199). Nothing here can speak, so what a press comes to is the voice, the name and the reason being there after it. */
     await press("having a voice read a film keeps the voice and how a name is said, and says why when it can't", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, voiced", script: "# One\n\nNobody asked Tom Coble about it.\n[draw: A door]", told: "asis", asis: "1" }, maxRedirects: 0 });

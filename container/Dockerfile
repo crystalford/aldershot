@@ -166,6 +166,7 @@ COPY leave.mjs .
 COPY facemap.py .
 COPY frame.py .
 COPY frame.mjs .
+COPY page.mjs .
 COPY crosses.py .
 COPY pointmap.py .
 COPY cutout.py .

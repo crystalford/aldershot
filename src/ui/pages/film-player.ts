@@ -27,6 +27,7 @@
  * section. Within a section a shot cuts in. The server says which shots get
  * which (src/film-player.ts); the script only draws them.
  */
+import { pageMarks } from "../../film-page.ts";
 import { PICKED, picked } from "../../film-cutout.ts";
 import { markSvg, MARK_FONT } from "../../film-mark.ts";
 import { MUSIC_OUT_S, MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
@@ -184,6 +185,7 @@ const kineticAt = ${kineticAt.toString()};
 const rampMarks = ${rampMarks.toString()};
 const RAMP_LOOK = ${JSON.stringify(RAMP_LOOK)};
 const montageMarks = ${montageMarks.toString()};
+const pageMarks = ${pageMarks.toString()};
 const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
 let montageWas = "";
 const montageCuts = ${montageCuts.toString()};
@@ -860,7 +862,7 @@ function mount(root, dataEl, drive) {
       el.pic.style.right = ins && ins.layout === "side" ? "50%" : "0";
     }
     /* An SVG has no "hidden" of its own to set. */
-    el.ramp.style.display = sh.ramp || sh.montage ? "block" : "none";
+    el.ramp.style.display = sh.ramp || sh.montage || sh.page ? "block" : "none";
     if (!sh.kinetic) el.pic.style.transform = "";
     /* A motion graphic told as a speed ramp is the ramp. */
     el.draw.hidden = sh.look !== "drawing" || Boolean(sh.ramp);
@@ -929,13 +931,13 @@ function mount(root, dataEl, drive) {
       }
       el.deep.hidden = !(tex && dep) && !laid;
       /* A montage draws its own pictures, in the picture over the stage. */
-      el.img.hidden = Boolean(tex && dep) || Boolean(laid) || Boolean(sh.montage);
+      el.img.hidden = Boolean(tex && dep) || Boolean(laid) || Boolean(sh.montage) || Boolean(sh.page);
       /* Under the canvas while the two arrive, the picture pushes in: a move stillMove doesn't know is the slow push. */
       const m = stillMove(c.move, c.x, c.y, lt, sh.dur);
       el.img.style.transform = sh.kinetic ? "" : "translate(" + (m.x * 100).toFixed(3) + "%," + (m.y * 100).toFixed(3) + "%) scale(" + m.k.toFixed(4) + ")";
     }
     /* Read it: the band over the passage, as the render dims it (src/film-player.ts, readBand). */
-    const reading = sh.look === "picture" && sh.camera && sh.camera.move === "read" && !sh.kinetic;
+    const reading = sh.look === "picture" && sh.camera && sh.camera.move === "read" && !sh.kinetic && !sh.page;
     if (readA && readB) readA.hidden = readB.hidden = !reading;
     if (reading && readA && readB) {
       const top = Math.max(0, Math.min(1 - READ_BAND, sh.camera.y - READ_BAND / 2));
@@ -1020,6 +1022,12 @@ function mount(root, dataEl, drive) {
       el.pic.style.transform = "scale(" + (playing ? k.push : 1).toFixed(3) + ")";
     }
     /* A speed ramp: the clock where the film's clock has it, playing or stopped. */
+    /* A real page (src/film-page.ts). Its photo is one element, moved: made again thirty times a second it would be read again thirty times a second. */
+    if (sh.page && !sh.ramp && !sh.montage) {
+      const drawn = pageMarks(Object.assign({ dur: sh.dur, image: sh.image }, sh.page), lt), end = drawn.indexOf("/>", drawn.indexOf("<image")) + 2, had = el.ramp.querySelector("image[data-page]");
+      if (!had || had.getAttribute("data-page") !== sh.image) el.ramp.innerHTML = drawn.slice(0, end).replace("<image ", '<image data-page="' + sh.image.replace(/"/g, "") + '" ') + "<g>" + drawn.slice(end) + "</g>";
+      else { for (const [, k, v] of drawn.slice(drawn.indexOf("<image"), end).matchAll(/ (x|y|width|height)="([^"]*)"/g)) had.setAttribute(k, v); el.ramp.querySelector("g").innerHTML = drawn.slice(end); }
+    }
     if (sh.ramp) el.ramp.innerHTML = rampMarks(Object.assign({ dur: sh.dur }, sh.ramp, RAMP_LOOK), lt);
     running(sh, lt);
     /* A ring or an arrow on what is on (src/film-mark.ts), drawn on and then going where the thing goes. */

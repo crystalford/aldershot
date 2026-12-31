@@ -234,6 +234,7 @@ import { renderNames } from "./ui/pages/film-names.ts";
 import { askFaces } from "./film-faces.ts";
 import { ahead, readAhead, timing } from "./read-ahead.ts";
 import { askLight } from "./film-light.ts";
+import { askPages, setPageSay } from "./page-words.ts";
 import { askFrames, copyKey, keepFrame, readFrame } from "./photo-frame.ts";
 import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
@@ -2748,6 +2749,7 @@ app.get("/p/:id/film", async (c) => {
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askFrames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
+  await askPages(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   /* And one that hasn't been gone through for a name the film keeps out is (src/film-names-store.ts). */
   await askNames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   /* And a post its script names is read from where it was posted (src/film-posts.ts): on the film as the page opens, or a moment after when X is slow. */
@@ -3873,6 +3875,20 @@ app.post("/p/:id/film/shot/clip/frame", async (c) => {
   if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
   const now = await filmNow(c.env.DB, project.id, plan), clip = now.clips.find((x) => x.id === f.clip && isPhoto(x));
   if (clip) await askFrames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now, clip.key);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+/** Words to be found on a photo of a page, typed on its shot (src/page-words.ts). None takes them off. */
+app.post("/p/:id/film/shot/clip/page", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined);
+  if (!plan || !ref) return c.redirect(`/p/${project.id}/film`, 303);
+  const clip = (await filmNow(c.env.DB, project.id, plan)).clips.find((x) => x.id === f.clip && isPhoto(x));
+  if (clip) {
+    await setPageSay(c.env.DB, project.id, clip.key, f.do === "off" || typeof f.say !== "string" ? "" : f.say);
+    await askPages(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan), true);
+  }
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 /** The part of a photo somebody dragged into the frame, as their browser cut it out, and where it is in the photo. */
@@ -5438,7 +5454,7 @@ app.get("/p/:id/film/shot", async (c) => {
         voice: ((t) => (t?.voice ? { who: t.voice.who, sub: t.voice.sub, url: t.voice.url, src: `/media/${t.r2Key}` } : null))(now.takes.filter((t) => t.ref.section === ref.section && t.ref.i === ref.i).at(-1)),
         panel, rev: filmRev(now),
         face: await faceOn(c.env.DB, user.id, project.id, now, ref), scout: scoutOn(ref, now), ...(scoutOn(ref, now) === "missed" ? { unheard: await unheardLinks(c.env.DB, project.id, ref, section.blocks[ref.i].picture.what), scoutBack: await cameBack(c.env.DB, project.id, ref) } : {}),
-        projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, framing: ((x) => x?.state === "queued" || x?.state === "running")(shotB.picture.kind && now.clips.some(isPhoto) ? await latestJobFor(c.env.DB, project.id, user.id, ["frame"]) : null), follow: live.waiting ? `${liveMarkerAt(`/p/${project.id}/film/stamp?at=${encodeURIComponent(shotKey)}`, live.stamp, true)}${liveScript()}` : "", hunt: hunted ? { says: huntSays(hunted, fetchOn?.seenAt ?? null), read: huntRead(hunted) } : null, youtube: await canHunt(c.env, user), drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", commons: await commons, stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
+        projectId: project.id, film: now.film, shots: shotsNow(now), section, i: ref.i, fetching, framing: ((x) => x?.state === "queued" || x?.state === "running")(shotB.picture.kind && now.clips.some(isPhoto) ? await latestJobFor(c.env.DB, project.id, user.id, ["frame", "page"]) : null), follow: live.waiting ? `${liveMarkerAt(`/p/${project.id}/film/stamp?at=${encodeURIComponent(shotKey)}`, live.stamp, true)}${liveScript()}` : "", hunt: hunted ? { says: huntSays(hunted, fetchOn?.seenAt ?? null), read: huntRead(hunted) } : null, youtube: await canHunt(c.env, user), drawings: now.drawings, edited: mine.length > 0, oldTake, saved, reworded, rampAsk: c.req.query("ramp") === "no", commons: await commons, stock: stockFound?.[0] ?? null, stockVideo: stockFound?.[1] ?? null, archive: stockFound?.[2] ?? null, reels: STOCK_KINDS.includes(shotB.picture.kind) ? await filmReels(c.env.DB, project.id) : [], stockWhy: c.req.query("stockwhy") ?? null, claim, wide: now.wide, pixabay,
         /* What was collected for this film, the pieces that fit this line first (src/material-use.ts). */
         material: await (async () => {
           const can = (await materialOf(c.env.DB, project.id)).filter((p) => !p.off_at && usable(p)), b = section.blocks[ref.i];

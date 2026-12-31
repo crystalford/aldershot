@@ -25,6 +25,7 @@ import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { ulid } from "./id.ts";
 import { createJob, latestJobFor } from "./jobs.ts";
 import type { JobMessage } from "./queue.ts";
+import { sayOn } from "./page-words.ts";
 import { presignGet } from "./r2sign.ts";
 
 export type FrameBox = [number, number, number, number];
@@ -44,7 +45,8 @@ export function photosToFrame(film: ComputedFilm, clips: FilmClip[], finds: Find
   return film.sections.flatMap((s) => s.blocks.flatMap((b, i) => {
     if (b.camera?.focus || b.own?.over?.marks?.length) return [];
     const ref = { section: s.id, i }, last = clipOf(clips, ref), on = cutsOn(clips, ref, finds.filter((f) => f.ref.section === s.id && f.ref.i === i).at(-1)) ?? (last ? [last] : []);
-    return on.filter((c) => isPhoto(c) && !c.framed && c.at >= from && !seen.has(c.key) && Boolean(seen.add(c.key)));
+    const find = finds.filter((f) => f.ref.section === s.id && f.ref.i === i).at(-1);
+    return on.filter((c) => isPhoto(c) && !c.framed && sayOn(c, find) === null && c.at >= from && !seen.has(c.key) && Boolean(seen.add(c.key)));
   }));
 }
 

@@ -40,6 +40,7 @@
  *     the shot's length, and on past the moment's end if the shot is longer:
  *     the moment says where to come in.
  */
+import { readPages, type PageKept } from "./page-words.ts";
 import { readKeptLight, type KeptLight } from "./film-light.ts";
 import { parseQuiet } from "./clip-quiet.ts";
 import { readCut, type KeptCut } from "./clip-words.ts";
@@ -137,6 +138,8 @@ export interface FilmClip {
   points?: KeptPoint[];
   /** What has been cut out of its file (src/film-cutout.ts), in a film that asks for any. */
   cutouts?: KeptCutout[];
+  /** Words looked for on it, for a photo of a page, and where they are (src/page-words.ts). */
+  pages?: PageKept[];
   /** The part of a photo that is shown (src/photo-frame.ts), once it has been chosen: its copy, or none where the photo is shown as it is. */
   framed?: { copy: string | null; box: [number, number, number, number] | null; hand: boolean };
   /** Its own sound is the shot's sound ("Use its own sound"). */
@@ -230,10 +233,10 @@ export async function setClipFaceTrack(db: D1Database, projectId: string, id: st
 /** Every clip still on a shot, oldest first: the last of a shot's is the one in the film. */
 export async function filmClips(db: D1Database, projectId: string): Promise<FilmClip[]> {
   const { results } = await db
-    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, c.light, r.box AS box, p.r2_key AS seen, p.copy_key AS copy, p.box AS part, p.hand AS hand FROM film_clips c LEFT JOIN photo_frames p ON p.project_id = c.project_id AND p.r2_key = c.r2_key LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
+    .prepare("SELECT c.id, c.section, c.block, c.r2_key, c.mime, c.dur_ms, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, c.light, r.box AS box, p.r2_key AS seen, p.copy_key AS copy, p.box AS part, p.hand AS hand, (SELECT json_group_array(json_object('say', w.say, 'hand', w.hand, 'w', w.w, 'h', w.h, 'lines', w.lines)) FROM (SELECT * FROM page_words x WHERE x.project_id = c.project_id AND x.r2_key = c.r2_key ORDER BY x.created_at) w) AS pages FROM film_clips c LEFT JOIN photo_frames p ON p.project_id = c.project_id AND p.r2_key = c.r2_key LEFT JOIN film_reels r ON r.id = c.reel_id WHERE c.project_id = ? AND c.off = 0 ORDER BY c.created_at, c.rowid")
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null; word_cut: string | null; face: string | null; light: string | null; seen: string | null; copy: string | null; part: string | null; hand: number | null }>();
-  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: insideEdge(readBox(r.box)) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), ...(readFace(r.face) ? { face: readFace(r.face)! } : {}), ...(r.seen ? { framed: { copy: r.copy, box: r.part ? readBox(r.part) : null, hand: !!r.hand } } : {}), ...(readKeptLight(r.light) ? { light: readKeptLight(r.light)! } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
+    .all<{ id: string; section: string; block: number; r2_key: string; mime: string; dur_ms: number | null; created_at: number; source_id: string | null; start_ms: number | null; note: string | null; own_sound: number | null; credit: string | null; from_url: string | null; licence: string | null; reel_id: string | null; box: string | null; cut: number | null; crop: string | null; look: string | null; quiet: string | null; word_cut: string | null; face: string | null; light: string | null; seen: string | null; copy: string | null; part: string | null; hand: number | null; pages: string | null }>();
+  return (results ?? []).map((r) => onWords(readCut(r.word_cut), { id: r.id, ref: { section: r.section, i: r.block }, key: r.r2_key, mime: r.mime, durMs: r.dur_ms, at: r.created_at, fromMs: r.start_ms ?? 0, sourceId: r.source_id ?? null, note: r.note ?? null, ownSound: !!r.own_sound, tillMs: r.reel_id && r.dur_ms && r.dur_ms > (r.start_ms ?? 0) ? r.dur_ms : null, ...(r.reel_id ? { box: insideEdge(readBox(r.box)) } : r.crop ? { box: readBox(r.crop) } : {}), ...(r.cut !== null && r.cut !== undefined ? { cut: r.cut } : {}), ...(r.look ? { look: lookOf(JSON.parse(r.look)) ?? {} } : {}), ...(r.quiet ? { quiet: parseQuiet(r.quiet) ?? [] } : {}), ...(readFace(r.face) ? { face: readFace(r.face)! } : {}), ...(r.pages && r.pages !== "[]" ? { pages: readPages(r.pages) } : {}), ...(r.seen ? { framed: { copy: r.copy, box: r.part ? readBox(r.part) : null, hand: !!r.hand } } : {}), ...(readKeptLight(r.light) ? { light: readKeptLight(r.light)! } : {}), stock: r.credit && r.from_url ? { credit: r.credit, url: r.from_url, licence: r.licence ?? "" } : null }));
 }
 
 /** A clip, put on a shot: the file is already stored when this is written, so a row never points at nothing. */

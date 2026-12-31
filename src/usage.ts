@@ -202,6 +202,8 @@ export type JobType =
   | "read"
   /* Choosing the part of a photo that is shown (src/photo-frame.ts): the same machine, a second a photo. */
   | "frame"
+  /* Finding some words on a photo of a page (src/page-words.ts): the same machine, a few seconds a page. */
+  | "page"
   /* Finding the faces in a film's clips (src/film-faces.ts): the same machine, a few seconds a clip. */
   | "faces"
   /* Listening and looking for a name in a film's clips (src/film-names-store.ts): the same machine, a minute a clip at most. */

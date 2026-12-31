@@ -72,6 +72,11 @@ const ASKS = [
     want: (r) => r.status === 404 && /no poster for that id/.test(r.body),
   },
   {
+    name: "POST /page with no words to find",
+    go: () => post("/page", { url: "nothing" }),
+    want: (r) => r.status === 400 && /no words to find/.test(r.body),
+  },
+  {
     name: "POST /frame with no photo",
     go: () => post("/frame", { url: "nothing" }),
     want: (r) => r.status === 400 && /no photo to look at/.test(r.body),
