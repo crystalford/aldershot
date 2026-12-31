@@ -110,7 +110,9 @@ export function isDirection(text: string): boolean {
     /(feel like|look like|in the style|style of|wherever|everywhere|whole film|every (shot|scene|section)|all the (shots|scenes)|\bact (one|two|three|1|2|3)\b|(first|second|third) act|old documentary|newsreel|vintage|more energy|more dynamic|liven|direct)/.test(t) ||
     (/\b(make|give|turn|use|go)\b/.test(t) && /,| and /.test(t) && t.split(/\s+/).length > 7) ||
     /* Beyond the canvas's test: asking for generated pictures in so many words is a direction, however short — "generate a picture for this", "a depiction here". Never a question. */
-    (/\b(generate|depict|depiction|depictions)\b/.test(t) && !/\?\s*$/.test(t) && !/^(what|why|how|when|where|who|which|is|are|does|do|did|can|could|should|would)\b/.test(t))
+    (/\b(generate|depict|depiction|depictions)\b/.test(t) && !/\?\s*$/.test(t) && !/^(what|why|how|when|where|who|which|is|are|does|do|did|can|could|should|would)\b/.test(t)) ||
+    /* And asking for photoreal pictures (decision 210), which is said in three words. */
+    (lookAsked(t) === "photo" && !/\?\s*$/.test(t))
   );
 }
 

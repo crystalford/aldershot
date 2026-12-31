@@ -18,6 +18,7 @@ import { E, headerValue, LEGACY, mcpAnswer, MODERN, type McpServer, type ToolRes
 import { addPieces, materialOf, putPieceAway } from "../src/material.ts";
 import { usePiece } from "../src/material-use.ts";
 import { connectServer, INSTRUCTIONS, TOOLS } from "../src/connect-tools.ts";
+import { getWide, WIDE_RULES } from "../src/film-wide.ts";
 import { ALLOW, claudeBlock, renderAllow } from "../src/ui/pages/connect.ts";
 import { getFilmPlan, filmNow, listFilms } from "../src/film-store.ts";
 import { pilesOf } from "../src/pile-store.ts";
@@ -247,9 +248,9 @@ const U = "https://archive.org/details/plow", SCRIPT = `# The plough\n\nThe gras
 const said = (r: { content: ToolResult["content"]; isError?: boolean }) => (r.content[0] as { text: string }).text;
 
 test("the tools are the same list every time, each says whether it changes anything, and none of them deletes, exports or spends", () => {
-  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "look_at_film", "check_film", "look_at_shot", "look_at_video", "find_words", "what_they_said", "youtube_description", "suggest_shorts", "find_originals", "find_line", "list_footage", "find_in_footage", "read_shelf", "keep_on_shelf", "change_shot", "manual", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "list_versions", "go_back_to", "copy_film", "keep_name_out", "start_collecting", "read_material", "add_material", "add_notes"]);
+  assert.deepEqual(TOOLS.map((t) => t.name), ["list_films", "get_film", "look_at_film", "check_film", "look_at_shot", "look_at_video", "find_words", "what_they_said", "youtube_description", "suggest_shorts", "find_originals", "find_line", "list_footage", "find_in_footage", "read_shelf", "keep_on_shelf", "change_shot", "film_style", "change_film_style", "manual", "script_format", "start_film", "add_to_film", "preview_script_change", "change_script", "put_script_back", "list_versions", "go_back_to", "copy_film", "keep_name_out", "start_collecting", "read_material", "add_material", "add_notes"]);
   for (const t of TOOLS) assert.ok(/^[a-z_]{1,64}$/.test(t.name) && t.title && t.description && t.annotations.title === t.title && t.annotations.destructiveHint === false && (t.inputSchema as any).type === "object", t.name);
-  assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["find_originals", "keep_on_shelf", "change_shot", "start_film", "add_to_film", "change_script", "put_script_back", "go_back_to", "copy_film", "keep_name_out", "start_collecting", "add_material", "add_notes"]);
+  assert.deepEqual(TOOLS.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name), ["find_originals", "keep_on_shelf", "change_shot", "change_film_style", "start_film", "add_to_film", "change_script", "put_script_back", "go_back_to", "copy_film", "keep_name_out", "start_collecting", "add_material", "add_notes"]);
   assert.match(INSTRUCTIONS, /Before writing or changing any script, call read_material/);
   assert.ok(!/delete|export|render|scout|sort_/.test(TOOLS.map((t) => t.name).join(" ")));
   assert.match(INSTRUCTIONS, /Never make one up/);
@@ -420,4 +421,55 @@ test("what Scout found for the film is read out with the material, and the perso
   }
   assert.match(said(await s.call("read_material", { film_id: film.id })), /2 finds of Scout's[\s\S]*Found by Scout[\s\S]*- for “[^”]+”, shot 1: Man in Space, An archive, https:\S+ at 3:12\. It says: “the newer find”\n- for [\s\S]*“the older find”/);
   assert.ok(!said(await s.call("read_material", { film_id: film.id })).includes("never said"));
+});
+
+test("ACCEPTANCE: a chat reads how the whole film is cut, changes it, and is told what each thing was, so it can put it back (decision 211)", async () => {
+  const { raw, db } = world(), s = connectServer(db, "u1", "g1", SITE);
+  await s.call("start_film", { title: "The plough", script: SCRIPT });
+  const id = (raw.prepare("SELECT project_id AS id FROM film_plans").get() as { id: string }).id;
+  const rows = () => (raw.prepare("SELECT COUNT(*) AS n FROM film_wide_rules").get() as { n: number }).n;
+  const read = said(await s.call("film_style", { film_id: id }));
+  for (const r of WIDE_RULES) assert.match(read, new RegExp(`^- ${r}: (on|off)\\. `, "m"), r);
+  assert.match(read, /^- captions: off\./m);
+  assert.match(read, /generated_look: drawn/);
+  assert.match(read, /What the pictures can cost: .*Only the person can change this/);
+  assert.ok(!/Captions are on/.test(said(await s.call("get_film", { film_id: id }))));
+
+  /* Several at once, each said by what it was. A finish brings the house look back with it, and that is said though nobody asked for it. */
+  await s.call("change_film_style", { film_id: id, switches: { house: false } });
+  const done = said(await s.call("change_film_style", { film_id: id, switches: { captions: true, score: false }, finish: "cold", room: "tight", generated_look: "photo", running_count: "Times it rained", scene_words: "slow, like Dune" }));
+  for (const line of ["- captions (Captions on every spoken line): was off, now on", "- score (Music made for the film): was on, now off", "- house (The house look): was off, now on", "- finish: was house, now cold", "- room: was usual, now tight", "- generated_look: was drawn, now photo", "- running_count: was none, now “Times it rained”", "- scene_words: was none, now “slow, like Dune”"]) assert.ok(done.includes(line), `${line}\n${done}`);
+  const now = said(await s.call("get_film", { film_id: id }));
+  assert.match(now, /Set for the whole film: .*Captions are on for every spoken line\..*The finish is Cold\. Less room after each line\. Generated pictures are photoreal\./);
+
+  /* And back, with what it was told. */
+  await s.call("change_film_style", { film_id: id, switches: { captions: false, score: true }, finish: "house", room: "usual", generated_look: "drawn", running_count: "", scene_words: "" });
+  const again = said(await s.call("film_style", { film_id: id }));
+  assert.ok(/captions: off/.test(again) && /score: on/.test(again) && /finish: house/.test(again) && /room: usual/.test(again) && /generated_look: drawn/.test(again) && /running_count: none/.test(again) && /scene_words: none/.test(again), again);
+  const n = rows();
+  assert.match(said(await s.call("change_film_style", { film_id: id, switches: { captions: false } })), /already that way/);
+  assert.equal(rows(), n);
+});
+
+test("ACCEPTANCE: what stops a film going out can be turned on from a chat and only turned off by the person; one bad thing in a change and none of it is done", async () => {
+  const { raw, db } = world(), s = connectServer(db, "u1", "g1", SITE);
+  await s.call("start_film", { title: "The plough", script: SCRIPT });
+  const id = (raw.prepare("SELECT project_id AS id FROM film_plans").get() as { id: string }).id;
+  await s.call("change_film_style", { film_id: id, switches: { read: true, strict: true } });
+  const stands = async () => JSON.stringify(await getWide(db, id));
+  const was = await stands();
+  assert.match(was, /"strict":true.*"read":true|"read":true.*"strict":true/);
+  for (const bad of [
+    { switches: { captions: true, read: false } }, { switches: { captions: true, strict: false } }, { switches: { captions: true, budget: true } }, { switches: { captions: "yes" } }, { switches: ["captions"] },
+    { switches: { captions: true }, finish: "sepia" }, { switches: { captions: true }, room: "huge" }, { switches: { captions: true }, generated_look: "Photoreal" }, { switches: { captions: true }, running_count: "x".repeat(41) }, { switches: { captions: true }, scene_words: 3 },
+    { switches: { captions: true, house: false }, finish: "cold" }, { switches: { captions: true, pace: false }, room: "loose" }, { switches: { captions: true, dates: true, credits: false } }, {},
+  ]) {
+    const r = await s.call("change_film_style", { film_id: id, ...bad });
+    assert.ok(r.isError && /Nothing was changed/.test(said(r)), JSON.stringify(bad));
+    assert.equal(await stands(), was, JSON.stringify(bad));
+  }
+  /* Somebody else's film is nobody's to read or change. */
+  const other = connectServer(db, "u2", "g2", SITE);
+  for (const t of ["film_style", "change_film_style"]) assert.ok((await other.call(t, { film_id: id, switches: { captions: true } })).isError, t);
+  assert.equal(await stands(), was);
 });

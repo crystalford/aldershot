@@ -9843,7 +9843,7 @@ app.post("/api/projects/:id/beats", async (c) => {
   /*
    * INVARIANT 8, AT THE ONE PLACE IT CAN BITE TODAY.
    *
-   * "Generated is never photoreal and never the proof; over a claim only
+   * "Generated is labelled and never the proof; over a claim only
    * as a depiction a person chose, labelled so." This route is where a
    * person chooses, so it is the one place a depiction can be granted.
    * `generated` and `stock` are two of the five kinds this route accepts,
@@ -9974,7 +9974,7 @@ app.get("/api/projects/:id/pictures", async (c) => {
  * Invariant 8's last clause: "graphics are code, never pixels". Doc 08 is
  * blunt about why — "no diffusion model draws a word or a number (they
  * can't)" — so the generated tier is an SVG built by arithmetic from our
- * own design tokens, and "never photoreal" is structural rather than a
+ * own design tokens, and "never a photograph" is structural rather than a
  * policy somebody could break.
  *
  * SVG OUT, AND CHECKED ON THE WAY. `hasNoRaster` is asserted here rather
@@ -9999,7 +9999,7 @@ app.get("/api/projects/:id/graphic", async (c) => {
   if (!out.svg) return c.json({ error: out.refused[0]?.reason ?? "nothing to draw" }, 422);
   if (!hasNoRaster(out.svg)) {
     /* Unreachable by construction, and the one assertion worth paying for:
-       a raster here would be a photoreal generated picture, which decision
+       a raster here would be a picture inside a graphic, which decision
        26 forbids outright. Louder than a comment. */
     console.error("[graphic] a raster reached a generated picture");
     return c.json({ error: "that picture could not be made" }, 500);

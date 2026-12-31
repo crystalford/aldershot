@@ -59,7 +59,7 @@ Charts, diagrams, type and annotations render as code from design tokens — no 
 
 - The generated **still is the approval checkpoint**; motion comes from the compositor (push-in, drift, parallax over layered stills), at near-zero cost.
 - Video generation only when the subject must *act*, budgeted (≤10% of screen time, ~60 generated seconds per 10 minutes), retry twice then fall back to parallax. Best use: a living plate on the background layer only.
-- **Generated is never photoreal** — AI imagery lowers trust even when labelled; stylisation (vector, posterised, collage) is the design bet.
+- **Generated starts out drawn, and can be photoreal when a person picks it** (decision 210; it used to be never). AI imagery lowers trust even when labelled, so stylisation is where a film starts, and the label stays on whichever look is chosen.
 - Suppliers hand over **layers**, never finished video: vector (the only layer that may carry words or numbers) · evidence (document crops with provenance; never regenerated) · footage · plate (generated stills as RGBA layers + depth) · a harmoniser quantising rasters to the palette.
 - Style belongs to the user: design tokens per project; the Style Card turns taste into parameters; the constructivist look is a preset, not the product.
 - Cost ≈ $2–4 per finished minute against $15–72 all-generated.

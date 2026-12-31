@@ -5,7 +5,7 @@
  * What changed, and what didn't. A generated picture may now sit over a
  * line known to be a claim when somebody chose it for that line, and it
  * goes out labelled as a depiction with the claim's receipt unchanged. It is
- * still never the proof, never photoreal, and never something the product
+ * still never the proof, and never something the product
  * reaches for on its own.
  */
 import { test } from "node:test";
@@ -40,12 +40,6 @@ test("without both halves it is still refused: chosen, and the line known", () =
 test("never the proof, whoever asks", () => {
   const r = allowed("evidence", pic("g", "generated"), { depict: true });
   assert.match(r.reason!, /generated picture cannot carry evidence/);
-  assert.ok(!r.depicts);
-});
-
-test("never photoreal, even as a depiction", () => {
-  const r = allowed("claim", pic("g", "generated", { photoreal: true }), { depict: true });
-  assert.ok(r.reason);
   assert.ok(!r.depicts);
 });
 

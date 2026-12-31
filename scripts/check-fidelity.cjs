@@ -4028,6 +4028,13 @@ const SIGNED_OFF = new Map([
     "Shown here only as its last four characters once saved.",
     "The canvas's Connected row for your own key (design/canvas/Settings.dc.html, SERVICES \"byok\"), built (src/own-key.ts). The canvas holds it inside its own script, which this check does not read.",
   ],
+  /* PHOTOREAL, a sixth look (31 Dec 2026, decision 210). The canvas says "never photoreal"; the owner: "this is wrong… someone should be able to do photoreal stuff". */
+  ...[
+    "This sets the style for the whole film. Whichever you choose, a generated picture is labelled, and never shows a real person.",
+    "Photoreal",
+    "For moments made to be felt, or to depict what's being said. Drawn, painted or photoreal, and always labelled. Over a claim, labelled a depiction.",
+    "Then your documents, then what Scout finds, then generated pictures, always labelled, and labelled as a depiction next to a claim.",
+  ].map((t) => [t, "Decision 210: a generated picture can be photoreal, because the owner said the rule against it was wrong."]),
   /*
    * GENERATED PICTURES IN SETTINGS, signed off 3 Dec 2026. New behaviour the
    * owner asked for by name, on a surface the canvas has no version of. The
@@ -4035,7 +4042,7 @@ const SIGNED_OFF = new Map([
    * with two keys on, which one makes the picture.
    */
   ...[
-    "A generated picture is always drawn, never made to look like a photograph, and always labelled. Your key is used for those pictures only, at the maker's own rates. A key that fails never falls back to our bill. With more than one key on, the one you connected last makes them.",
+    "A generated picture can be drawn, painted or photoreal, and is always labelled. Your key is used for those pictures only, at the maker's own rates. A key that fails never falls back to our bill. With more than one key on, the one you connected last makes them.",
     "Nano Banana Pro",
     "Black Forest Labs",
   ].map((t) => [

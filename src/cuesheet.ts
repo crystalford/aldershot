@@ -131,8 +131,8 @@ export function cueSheet(beats: CueBeat[]): CueEntry[] {
        * the honest shape until then rather than a name invented here.
        */
       how = b.over_claim
-        ? "Generated — not photoreal. A depiction of the claim it sits over, which keeps its own receipt; never the proof."
-        : "Generated — not photoreal, and never the proof of anything.";
+        ? "Made with AI. A depiction of the claim it sits over, which keeps its own receipt; never the proof."
+        : "Made with AI, and never the proof of anything.";
     } else {
       how = b.source_title?.trim()
         ? `Someone else's footage, from ${b.source_title.trim()}.`

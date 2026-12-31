@@ -22,11 +22,11 @@
  * `PictureError` whose sentence a person can read. A maker's error body is
  * never passed on — it can quote the key.
  *
- * NEVER PHOTOREAL (invariant 8) is in the prompt every maker is sent, here,
- * so no caller can leave it out: `picturePrompt` wraps what the shot shows
- * in the house look and the three things a generated picture may not hold —
- * a photograph's look, words or numbers (graphics are code, never pixels),
- * and a real person's likeness. Whether a generated picture may sit over a
+ * WHAT A GENERATED PICTURE MAY NOT HOLD (invariant 8) is in the prompt every
+ * maker is sent, here, so no caller can leave it out: `picturePrompt` wraps
+ * what the shot shows in the look chosen and two refusals — words or numbers
+ * (graphics are code, never pixels), and a real person's likeness. A look
+ * that isn't Photoreal also says it isn't a photograph, or a maker drifts. Whether a generated picture may sit over a
  * given line at all is src/pictures.ts's `allowed`, asked before this.
  *
  * WHAT IT COSTS. Ours is priced from Workers AI's own table: FLUX.2 [dev]
@@ -73,11 +73,10 @@ export function cloudflareCost(width = PICTURE_W, height = PICTURE_H, steps = CF
 /* ── the prompt ─────────────────────────────────────────────────────────── */
 
 /**
- * THE FIVE LOOKS (src/picture-look.ts), each as the one sentence a maker is
+ * THE LOOKS (src/picture-look.ts), each as the one sentence a maker is
  * sent for it. Drawn is the look every picture had before there was a
  * choice, word for word, so a film nobody has changed makes what it made.
- * Each is a way of drawing; none is a way of being a photograph, and the
- * sentence after it says so whichever is chosen.
+ * Five are ways of drawing. The sixth is a photograph's look (decision 210).
  */
 export const LOOK_STYLE: Record<Look, string> = {
   drawn: "a flat, stylised editorial illustration — bold simple shapes, a limited palette, visible texture like a screen print or cut paper.",
@@ -85,14 +84,15 @@ export const LOOK_STYLE: Record<Look, string> = {
   clay: "modelled in clay — rounded, handmade plasticine shapes with thumb marks and soft even light, like a stop-motion set seen as an illustration.",
   paper: "cut paper — layered sheets of coloured paper with crisp cut edges and a thin shadow under each layer, like a paper collage.",
   abstract: "abstract — the idea shown as simple geometric shapes, lines and fields of colour, with nothing drawn literally.",
+  photo: "a photograph — photorealistic, natural light, true colours, real materials and textures, and a real lens's depth of field.",
 };
 
 /** A look, and what a generated picture may never hold whatever its look. One place, sent to every maker. */
 export const pictureLook = (look: Look = LOOK_DEFAULT): string =>
   `Style: ${LOOK_STYLE[look]} ` +
-  "It must not look like a photograph or a film still. " +
+  (look === "photo" ? "" : "It must not look like a photograph or a film still. ") +
   "No words, letters, numbers, captions, logos or watermarks anywhere in the picture. " +
-  "No recognisable real person: any figure is a simplified, anonymous shape. " +
+  (look === "photo" ? "No recognisable real person: anyone in it is an invented, anonymous person. " : "No recognisable real person: any figure is a simplified, anonymous shape. ") +
   "Wide 16:9 composition with one clear subject.";
 
 /** The house look: what a picture is made to when nobody has chosen. */

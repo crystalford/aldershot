@@ -66,15 +66,6 @@ test("a generated picture is fine where the move allows it", () => {
 
 /* ── The other refusals ─────────────────────────────────────────────────── */
 
-test("generated is never photoreal, on any move at all", () => {
-  /* Decision 26, and doc 08: AI imagery lowers trust even when labelled. */
-  for (const move of MOVES) {
-    const r = allowed(move, pic("g", "generated", { photoreal: true }));
-    assert.ok(r.reason, `${move} must refuse a photoreal generation`);
-  }
-  assert.match(allowed("context", pic("g", "generated", { photoreal: true })).reason!, /never photoreal/);
-});
-
 test("evidence has to be evidence, not a picture of the subject", () => {
   /*
    * THE GAVEL PROBLEM IN ONE LINE. A picture merely about the same subject
@@ -177,7 +168,7 @@ test("every refusal is reported with the reason it was refused", () => {
   /* For the receipt: "why am I NOT seeing that" is a question too. */
   const out = place("evidence", [
     pic("g", "generated"),
-    pic("photo", "generated", { photoreal: true }),
+    pic("photo", "generated"),
     pic("d", "documents", { probative: true }),
   ]);
   assert.equal(out.picture?.id, "d");

@@ -617,8 +617,8 @@ function shapeForm(b: ComputedBlock, head: string): string {
 }
 
 /**
- * ITS LOOK — the canvas's "Style — never photoreal" on a generated shot, its
- * five (src/picture-look.ts). The one marked is the shot's own, or the
+ * ITS LOOK — the canvas's "Style" on a generated shot: its five, and
+ * Photoreal (src/picture-look.ts, decision 210). The one marked is the shot's own, or the
  * film's until it has one; saving a different one makes it the shot's own.
  * A picture already made keeps the look it was made in, and the page says
  * so when that isn't the look the next one will be made in.
@@ -627,7 +627,7 @@ function lookForm(b: ComputedBlock, film: Look, made: ShotPicture | null, head: 
   const now = b.look ?? film, was = made ? made.look ?? LOOK_DEFAULT : null;
   const chip = (id: Look) =>
     `<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:5px 10px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);cursor:pointer"><input type="radio" name="look" value="${id}"${id === now ? " checked" : ""} style="margin:0;accent-color:${C.ink}">${LOOK_NAME[id]}</label>`;
-  return `<div id="look" style="${head}"><span style="font-size:13px;font-weight:600">Style — never photoreal</span></div>
+  return `<div id="look" style="${head}"><span style="font-size:13px;font-weight:600">Style</span></div>
       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${LOOKS.map(chip).join("")}</div>
       <input type="hidden" name="look_was" value="${film}">
       ${was && was !== now ? `<div data-content style="margin-top:6px;font-size:11.5px;color:${C.ink45}">This picture is ${LOOK_NAME[was]}. The next one made for this shot will be ${LOOK_NAME[now]}.</div>` : ""}`;
