@@ -175,6 +175,7 @@ async function main() {
   /* Dependents first: renders and beats hang off the project, clips off the
      source, and a re-run trips a foreign key otherwise. */
   for (const sql of [
+    "DELETE FROM cut_pictures WHERE project_id IN (SELECT id FROM v2_projects WHERE source_id='COLOURS')",
     "DELETE FROM renders WHERE project_id IN (SELECT id FROM v2_projects WHERE source_id='COLOURS')",
     "DELETE FROM beats WHERE project_id IN (SELECT id FROM v2_projects WHERE source_id='COLOURS')",
     "DELETE FROM v2_clip_threads WHERE clip_id IN (SELECT id FROM v2_clips WHERE source_id='COLOURS')",
@@ -262,10 +263,55 @@ async function main() {
   console.log(`  in file   ${seq.join(' ')}`);
   if (seq.join() === want.join()) {
     console.log('\n✔ render — the exported video is the cut the editor showed');
+    await pictures(d, project, row.duration_s);
   } else {
     console.log('\n✘ render — the file does not match the edit');
     process.exitCode = 1;
   }
+}
+
+/**
+ * PICTURES ON CUE (src/cut-pictures.ts): a white one and a black one, half a
+ * second each, on the second word of line 6. They have to be over the colours
+ * from that word, in turn, and gone after, in a file no longer than before.
+ */
+async function pictures(d, project, before) {
+  const body = new FormData();
+  body.append('text', 'show these for 0.5 seconds each when I say w61');
+  for (const c of ['white', 'black']) {
+    const f = path.join(ROOT, `${c}.png`);
+    ff(['-f', 'lavfi', '-i', `color=c=${c}:s=200x300:d=1`, '-frames:v', '1', f]);
+    body.append('file', new Blob([readFileSync(f)], { type: 'image/png' }), `${c}.png`);
+  }
+  const put = await fetch(`${BASE}/api/projects/${project.id}/pictures`, { method: 'POST', body });
+  if (!put.ok) { console.log('\n✘ pictures — ' + (await put.text())); process.exitCode = 1; return; }
+  const set = d.prepare('SELECT files FROM cut_pictures WHERE project_id=? ORDER BY created_at DESC LIMIT 1').get(project.id);
+  JSON.parse(set.files).forEach((f, i) => { const to = path.join(ROOT, 'media', f.key); mkdirSync(path.dirname(to), { recursive: true }); copyFileSync(path.join(ROOT, `${['white', 'black'][i]}.png`), to); });
+  const { cuts } = await (await fetch(`${BASE}/api/projects/${project.id}/edl`)).json();
+  let t = 0, at = null;
+  for (const c of cuts) { if (at === null && c.stills) at = t + c.stills[0].from; t += (c.end_ms - c.start_ms) / 1000; }
+  await post(`${BASE}/api/renders`, { projectId: project.id, format: 'mp4_720', aspect: '16:9' });
+  let row;
+  for (let i = 0; i < 90; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    row = d.prepare('SELECT state,r2_key,duration_s,error FROM renders WHERE project_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(project.id);
+    if (row && row.state !== 'queued' && row.state !== 'running') break;
+  }
+  if (!row || row.state !== 'ready') { console.log('\n✘ pictures — ' + ((row && row.error) || 'never finished')); process.exitCode = 1; return; }
+  const out = path.join(ROOT, 'pictures.mp4');
+  writeFileSync(out, Buffer.from(await (await fetch(`${BASE}/media/${row.r2_key}`)).arrayBuffer()));
+  /* The middle of the frame, where the picture itself is, twenty times a second. A part comes back a few hundredths longer than it was asked for, so what is
+     measured is the run of each picture and what is either side of it, and that they are inside line 6. */
+  const px = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', out, '-vf', 'crop=20:20,scale=1:1,fps=20', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 }), runs = [];
+  const six = palette()[6];
+  for (let p = 0; p + 2 < px.length; p += 3) {
+    const c = [px[p], px[p + 1], px[p + 2]], is = Math.min(...c) > 230 ? 'white' : Math.max(...c) < 20 ? 'black' : c.every((v, i) => Math.abs(v - six[i]) < 26) ? 'line 6' : 'else';
+    if (runs.length && runs[runs.length - 1][0] === is) runs[runs.length - 1][1]++; else runs.push([is, 1]);
+  }
+  const w = runs.findIndex(([c]) => c === 'white'), near = (n) => n >= 9 && n <= 11, secs = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]).toString());
+  const ok = at !== null && w > 0 && runs[w - 1][0] === 'line 6' && near(runs[w][1]) && runs[w + 1][0] === 'black' && near(runs[w + 1][1]) && runs.filter(([c]) => c === 'white' || c === 'black').length === 2 && Math.abs(secs - before) < 0.6;
+  console.log(ok ? '✔ pictures — up on the word, in turn, and gone after' : `✘ pictures — asked for at ${at}s, and the file has ${JSON.stringify(runs.slice(Math.max(0, w - 2), w + 4))}, ${secs}s where it was ${before}s`);
+  if (!ok) process.exitCode = 1;
 }
 
 main().catch((e) => {

@@ -524,7 +524,7 @@ function render(plan, res) {
       /* A montage's videos are sources too (src/film-render.ts, montageClips). */
       const montageUrls = (c) => (c.montageClips && Array.isArray(c.montageClips.pieces) ? c.montageClips.pieces.map((p) => p && p.url).filter(Boolean) : []);
       /* And a take laid over its shot (inset), which is usually the voice's own file under a second signature. */
-      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, c.mix && c.mix.url, c.cutout && c.cutout.url, ...montageUrls(c)]).filter(Boolean))];
+      const wanted = [...new Set(cuts.flatMap((c) => [c.url, c.voiceUrl, c.inset && c.inset.url, c.mix && c.mix.url, c.cutout && c.cutout.url, ...(c.stills || []).map((s) => s.url), ...montageUrls(c)]).filter(Boolean))];
       const local = new Map();
       let fetched = 0;
       /* Spent down as each source lands, so ten videos share one disk rather
@@ -1492,6 +1492,30 @@ function render(plan, res) {
             "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", marked,
           ]);
           await rename(marked, out);
+        }
+        /*
+         * PICTURES ON CUE (src/cut-pictures.ts): each over the part for as
+         * long as it is up, whole, on a soft copy of itself where its shape
+         * leaves room at the sides. The person goes on talking underneath, so
+         * the sound is copied and the length doesn't change.
+         */
+        if (Array.isArray(cut.stills) && cut.stills.length) {
+          const len = Math.max(0.1, cut.end_s - cut.start_s), over = cut.stills.filter((s) => s && s.url && Number(s.to) > Number(s.from));
+          const graph = over.map((s, k) =>
+            `[${k + 1}:v]fps=30,setsar=1,split[a${k}][b${k}];[a${k}]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},gblur=sigma=${Math.round(h / 24)},eq=brightness=-0.18[g${k}];` +
+            `[b${k}]scale=${w}:${h}:force_original_aspect_ratio=decrease[p${k}];[g${k}][p${k}]overlay=(W-w)/2:(H-h)/2,format=yuv420p[s${k}];` +
+            `[${k ? "v" + (k - 1) : "0:v"}][s${k}]overlay=0:0:enable='gte(t,${Number(s.from).toFixed(3)})*lt(t,${Number(s.to).toFixed(3)})'[v${k}]`).join(";");
+          const shown = out.replace(/\.mp4$/, "-pics.mp4");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out,
+            ...over.flatMap((s) => ["-loop", "1", "-t", len.toFixed(3), "-i", at(s.url)]),
+            "-filter_complex", graph + `;[v${over.length - 1}]format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a", "-t", len.toFixed(3),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", shown,
+          ]);
+          await rename(shown, out);
         }
         /*
          * A TAKE READ TO CAMERA OVER THE SHOT (src/film-takes.ts, TAKE_LAYOUTS;

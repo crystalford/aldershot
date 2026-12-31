@@ -143,6 +143,7 @@ import { askSearch, askVoice, cutOf, cutVoice, filmVoice, filmVoices, nameVoice,
 import { isLocId } from "./voices-loc.ts";
 import { filmVideos, type FilmVideo } from "./film-footage.ts";
 import { changeGroup, dropGroup, groupToOffer, groupWords, keepLink, library, LINKS_AT_ONCE, linksIn, makeGroup, pickInto, saidInLibrary } from "./footage-library.ts";
+import { cueOf, keepPics, PIC_MAX_BYTES, PIC_TYPES, PICS_MOST, picSets, playsIn, setPicsOff, stillsOver, whereSaid, type PicSet } from "./cut-pictures.ts";
 import { renderLibrary } from "./ui/pages/footage-library.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { IN_FILMS, renderUsed, type Words } from "./ui/pages/footage-films.ts";
@@ -6340,6 +6341,7 @@ app.get("/p/:id/:stagePath", async (c) => {
     page(
       { title: `${project.title} — Aldershot`, view: "cut", screenLabel: "Cutting room", email: user.email },
       renderCut({
+        pictures: await picSets(c.env.DB, project.id),
         projectId: project.id,
         /* Whether the cut has a sentence for Scout to go by (a cut of one video has none): the panel asks for one when it hasn't. */
         hasBrief: Boolean((project.brief ?? "").trim()),
@@ -9685,7 +9687,9 @@ app.get("/api/projects/:id/edl", async (c) => {
      previewKey is the editing copy the preview plays. See src/edl.ts. */
   /* With what a Story or a Supercut puts on screen (src/cut-marks.ts), so the preview draws what the render will. */
   const marks = await marksFor(c.env.DB, user.id, project.id, built.edl.cuts, (c.req.raw as { cf?: { timezone?: string } }).cf?.timezone);
-  return c.json({ cuts: built.edl.cuts.map((x, i) => ({ ...x, ...marks[i] })), durationMs: built.edl.durationMs });
+  /* And the pictures that come up on a word (src/cut-pictures.ts), from the list the render reads. */
+  const stills = built.source ? stillsOver(built.edl.cuts, await picSets(c.env.DB, project.id), built.segments, built.source.r2_key) : [];
+  return c.json({ cuts: built.edl.cuts.map((x, i) => ({ ...x, ...marks[i], ...(stills[i]?.length ? { stills: stills[i] } : {}) })), durationMs: built.edl.durationMs });
 });
 
 /* ── Beats ─────────────────────────────────────────────────────────────
@@ -10638,6 +10642,35 @@ app.post("/api/projects/:id/chat", async (c) => {
   })();
   c.executionCtx.waitUntil(run);
   return new Response(readable, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" } });
+});
+
+/** Pictures, and a sentence that says when: up on the word it names (src/cut-pictures.ts). */
+app.post("/api/projects/:id/pictures", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  if (!project.source_id) return c.json({ error: "Pictures can come up on a word in a cut of one recording. This one is made from several." }, 400);
+  const f = await c.req.parseBody({ all: true }), files = ([] as unknown[]).concat(f.file ?? []).filter((x): x is File => x instanceof File && x.size > 0), cue = cueOf(typeof f.text === "string" ? f.text.slice(0, 500) : "");
+  if (!files.length || files.length > PICS_MOST) return c.json({ error: files.length ? `${PICS_MOST} pictures at a time is the most.` : "Choose the pictures first." }, 400);
+  if (files.some((x) => !PIC_TYPES[x.type] || x.size > PIC_MAX_BYTES)) return c.json({ error: "Each has to be a JPEG, PNG or WebP under 12 MB." }, 400);
+  if (!cue) return c.json({ error: "Say when they come up, like “when I get to the part about the wind”." }, 422);
+  const built = await edlForProject(c.env, project, user.id), at = built?.source ? whereSaid(built.segments, playsIn(built.edl.cuts, built.source.r2_key), cue.words) : null;
+  if (!at) return c.json({ error: `Nobody says “${cue.words}” in this cut. Try the words as they were said.` }, 422);
+  const id = ulid(), kept: PicSet["files"] = [];
+  for (const [n, x] of files.entries()) {
+    const key = `u/${user.id}/films/${project.id}/cue/${id}/${n}.${PIC_TYPES[x.type]}`;
+    await c.env.MEDIA.put(key, await x.arrayBuffer(), { httpMetadata: { contentType: x.type } });
+    kept.push({ key, name: x.name.slice(0, 120) });
+  }
+  await keepPics(c.env.DB, project.id, { id, words: cue.words, eachS: cue.eachS, files: kept, ...at });
+  return c.json({ ok: true, id, line: at.line });
+});
+app.post("/api/projects/:id/pictures/:set/:do{off|on}", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id"), user.id);
+  if (!project) return c.json({ error: "not found" }, 404);
+  await setPicsOff(c.env.DB, project.id, c.req.param("set"), c.req.param("do") === "off");
+  return c.json({ ok: true });
 });
 
 /** An extra instruction against what the pass already found. */

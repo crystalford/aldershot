@@ -101,6 +101,8 @@ export type ProjFootTab = "videos" | "moments" | "made";
 
 export interface CutData {
   projectId: string;
+  /** Pictures that come up on a word (src/cut-pictures.ts). */
+  pictures?: ReadonlyArray<{ id: string; words: string; files: ReadonlyArray<{ key: string }> }>;
   /** Which reading. Defaults to blocks everywhere it is not asked for. */
   view?: CutView;
   /**
@@ -2590,6 +2592,8 @@ function assistant(d: CutData, player: string): string {
           <span id="proposalDiff" data-content style="flex:none;font-size:${SIZE.meta};font-family:${FONT.mono};color:${C.ink45};white-space:nowrap"></span>
         </div>
       </div>
+      ${(d.pictures ?? []).map((p) => `<div class="cue-row" data-set="${esc(p.id)}" style="display:flex;gap:10px;align-items:center;margin-bottom:8px;padding:8px 10px;border-radius:${RADIUS.card};background:${C.surface}"><span style="flex:none;display:flex;gap:3px">${p.files.slice(0, 4).map((f) => `<img src="/media/${esc(f.key)}" alt="" loading="lazy" style="width:34px;height:34px;object-fit:cover;border-radius:5px">`).join("")}</span><span style="flex:1;min-width:0;font-size:${SIZE.meta};line-height:1.45;color:${C.ink70}"><span data-content>${p.files.length === 1 ? "1 picture" : `${p.files.length} pictures`} when you say “${esc(p.words)}”</span></span><button type="button" class="cue-off" data-set="${esc(p.id)}" style="flex:none;padding:5px 9px;border:none;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};font:inherit;font-size:${SIZE.meta};cursor:pointer">Take off</button></div>`).join("")}
+      <div class="cue-picked" hidden style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:${SIZE.meta};line-height:1.45;color:${C.ink70}"></div>
       <form class="pass-form" style="position:relative;background:${C.raised};border-radius:${RADIUS.composer};padding:6px;box-shadow:0 0 0 1px rgba(255,255,255,0.06), 0 12px 40px rgba(0,0,0,0.3)">
         <textarea name="instruction" rows="2" placeholder="Say what to change, or ask about the cut"
           style="display:block;width:100%;box-sizing:border-box;background:transparent;border:none;outline:none;resize:none;padding:9px 10px 4px;color:${C.ink};font-size:${SIZE.body};line-height:1.5;font-family:${FONT.ui}"></textarea>
@@ -2604,6 +2608,8 @@ function assistant(d: CutData, player: string): string {
             blinking red dot is the recorder's, because it means the same
             thing in both places.
           -->
+          <!-- Pictures to put up on a word (src/cut-pictures.ts, decision 198): chosen here, and the sentence says when. -->
+          ${d.sourceId ? `<label style="flex:none;display:flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;color:${C.ink70};cursor:pointer;font-size:${SIZE.meta};font-weight:500;white-space:nowrap">Add pictures<input type="file" class="cue-files" accept="image/jpeg,image/png,image/webp" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ""}
           <!-- The same three things as every other box (decision 56): a microphone, what it is hearing while it listens, and one button. How much it decides is on Settings. -->
           <button type="button" class="asst-mic" aria-label="${BOX_SAY}" title="${BOX_SAY}"
             style="flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;background:transparent;color:${C.ink70};border:none;cursor:pointer;font-family:${FONT.ui};font-size:${SIZE.meta};font-weight:500;white-space:nowrap"><span class="asst-mic-dot" hidden style="width:6px;height:6px;border-radius:50%;background:${ACCENT.red};animation:blip 1.1s ease-in-out infinite"></span>${iconMic({ size: 15 })}<span class="asst-mic-label"></span></button>

@@ -2054,6 +2054,31 @@ async function main() {
     return (/it took all of it/.test(last) && /0:09/.test(last)) || "the line it was for says: " + last.replace(/\s+/g, " ").slice(0, 120);
   });
 
+  /* PICTURES ON CUE (decision 198). */
+  await press("pictures chosen in the cut's box with a sentence that says when come up on that word, words nobody says are refused, and they can be taken off", async () => {
+    const png = { name: "one.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") };
+    /* A cut of one recording: one made from several has no one line of words to come up on. */
+    const pid = "fix-project-kitchen-lines";
+    await go(BASE + "/p/" + pid + "/cut");
+    const { cuts } = await (await page.request.get(BASE + "/api/projects/" + pid + "/edl")).json(), said = cuts.flatMap((c) => c.words || []).map((w) => w.w.trim().replace(/[^A-Za-z]/g, "")).find((w) => w.length > 6);
+    if (!said) return "the fixture's cut has no words";
+    await page.setInputFiles(".cue-files", [png, { ...png, name: "two.png" }]);
+    if (!/2 pictures chosen/.test(await page.locator(".cue-picked").innerText())) return "it doesn't say they were chosen";
+    await page.locator(".pass-form [name=instruction]").fill("flash these when I talk about zanzibar");
+    await page.locator(".pass-form button[type=submit]").click();
+    const no = await until(async () => /Nobody says “zanzibar”/.test(await page.locator(".cue-picked").innerText()) || "it says " + (await page.locator(".cue-picked").innerText()), 8000);
+    if (no !== true) return no;
+    await page.locator(".pass-form [name=instruction]").fill("flash these when I say " + said);
+    await Promise.all([page.waitForNavigation(), page.locator(".pass-form button[type=submit]").click()]);
+    const row = page.locator(".cue-row").last();
+    if (!(await row.innerText()).includes("2 pictures when you say “" + said + "”")) return "the row says " + (await row.innerText());
+    const over = async () => (await (await page.request.get(BASE + "/api/projects/" + pid + "/edl")).json()).cuts.flatMap((c) => c.stills || []);
+    const on = await over();
+    if (on.length < 2 || (await page.request.get(BASE + "/media/" + on[0].key)).status() !== 200) return "the cut has " + JSON.stringify(on);
+    await row.locator(".cue-off").click();
+    return (await until(async () => !(await over()).length || "taken off, they are still over it", 8000));
+  });
+
   /* FOOTAGE AS A LIBRARY (decision 197). */
   await press("Footage is narrowed by a press and by typing, a group fills itself, and what is ticked goes in a film and in a group", async () => {
     const stamp = Date.now().toString(36), word = "Zebra" + stamp, V = "https://www.youtube.com/watch?v=", script = "# One\n\nHe said it.\n[clip: " + word + " walks | " + V + "zzzzzzzzzz1 | 0:10-0:14 | A " + stamp + " | free]\n\nHe said it again.\n[clip: Another thing | " + V + "zzzzzzzzzz2 | 0:10-0:14 | B " + stamp + " | free]";

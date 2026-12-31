@@ -3052,6 +3052,8 @@ const SIGNED_OFF = new Map([
   ["A group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["A film", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["What it is", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Add pictures", "Pictures up on a word, in the cut's box (decision 198, 30 Dec 2026)."],
+  ["Take off", "Pictures up on a word, in the cut's box (decision 198, 30 Dec 2026)."],
   ["Use this key", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
   ["‹ Settings", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
   ["Only you see this.", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
