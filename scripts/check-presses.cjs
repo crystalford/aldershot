@@ -946,6 +946,12 @@ async function main() {
       const card = page.locator(".sb-card").filter({ has: page.locator('.film-shot[data-shot="s1:1"]') }).first();
       if (await card.locator("canvas").count()) return "the clip's card has the scene's empty window over it";
       if ((await until(async () => card.locator(".sb-frame video").evaluate((v) => v.poster.startsWith("data:image/jpeg") && v.poster.length > 400 && !v.getAttribute("src") && v.getBoundingClientRect().width > 100).catch(() => false), 15000)) !== true) return "the clip's card doesn't show the clip";
+      /* Opened again, its picture is the one kept in this browser: not made a second time. */
+      await page.waitForTimeout(400);
+      const kept = await page.evaluate(async (at) => { const v = document.querySelector('.film-shot[data-shot="' + at + '"]').closest(".sb-card").querySelector("video[data-thumb]"), s = await caches.open("film-stills-1"), k = "/film-still?of=" + encodeURIComponent(v.dataset.thumb + "|" + (v.dataset.part || "")), was = await s.match(k); if (!was) return "nothing kept"; const mark = (await was.text()) + "#kept"; await s.put(k, new Response(mark)); return ""; }, "s1:1");
+      if (kept) return "the clip's picture wasn't kept: " + kept;
+      await go(BASE + "/p/" + sid + "/film");
+      if ((await until(async () => card.locator(".sb-frame video").evaluate((v) => v.poster.endsWith("#kept")).catch(() => false), 8000)) !== true) return "the film opened again made its picture again";
       /* Paused at the shot's start the window stands open on the clip's first moment, for as long as a slow machine needs. */
       await page.locator(".now-next").click();
       /* The middle of the window, where the test pattern's colours are, and the scene draws nothing coloured (over a wider area, 0.45 of it with the clip and 0.02 without). */

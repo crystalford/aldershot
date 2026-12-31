@@ -7242,6 +7242,22 @@ if (barWork) {
 {
   const AT_ONCE = 4, NEAR = "700px", TRIES = 4, WIDE = 640;
   const want = [], taken = new Set();
+  /* The still made from a clip is kept in this browser, so a film opened again has its pictures at once and no clip is read twice for one. Its name is the clip's own address, moment and part, so a changed clip is another still. Gone when somebody signs out. */
+  const SHELF = "film-stills-1", KEEP = 1500;
+  const shelf = () => (typeof caches === "undefined" ? Promise.reject(new Error("no shelf")) : caches.open(SHELF));
+  const nameOf = (v) => "/film-still?of=" + encodeURIComponent(v.dataset.thumb + "|" + (v.dataset.part || ""));
+  const fromShelf = async (v) => {
+    try { const r = await (await shelf()).match(nameOf(v)); return r ? await r.text() : ""; } catch (e) { return ""; }
+  };
+  const toShelf = async (v) => {
+    try {
+      const s = await shelf(), name = nameOf(v), still = v.poster;
+      const all = await s.keys();
+      if (all.length >= KEEP) await Promise.all(all.slice(0, 200).map((k) => s.delete(k)));
+      await s.put(name, new Response(still, { headers: { "content-type": "text/plain" } }));
+    } catch (e) {}
+  };
+  document.addEventListener("submit", (e) => { if (e.target.getAttribute && e.target.getAttribute("action") === "/auth/signout" && typeof caches !== "undefined") void caches.delete(SHELF); });
   const reelView = ${reelView.toString()};
   let going = 0;
   const next = () => {
@@ -7264,6 +7280,7 @@ if (barWork) {
             c.width = w; c.height = Math.round(w * sh / sw);
             c.getContext("2d").drawImage(v, r[0] * vw, r[1] * vh, sw, sh, 0, 0, c.width, c.height);
             v.poster = c.toDataURL("image/jpeg", 0.82);
+            void toShelf(v);
           } catch (e) { ok = false; }
         }
         v.removeAttribute("src"); v.load();
@@ -7283,9 +7300,11 @@ if (barWork) {
     for (const e of es) {
       const v = e.target;
       v.dataset.near = e.isIntersecting ? "1" : "";
-      if (e.isIntersecting && !v.poster && !v.getAttribute("src")) { v.dataset.tried = "0"; want.push(v); }
+      if (e.isIntersecting && !v.poster && !v.getAttribute("src")) {
+        v.dataset.tried = "0";
+        void fromShelf(v).then((still) => { if (still.startsWith("data:image/")) { if (!v.poster) v.poster = still; } else { want.push(v); next(); } });
+      }
     }
-    next();
   }, { rootMargin: NEAR });
   const take = () => { for (const v of document.querySelectorAll("video[data-thumb]")) if (!taken.has(v)) { taken.add(v); near.observe(v); } };
   take();
