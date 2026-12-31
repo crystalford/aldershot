@@ -154,7 +154,7 @@ function versions(d: SwapPageData): string {
 }
 /** One version, to be read, gone back to, or made a film of its own. */
 export function renderVersion(d: { projectId: string; title: string; version: Version; newest: string; script: string }): string {
-  return `<div class="swap" style="max-width:760px"><a href="/p/${esc(d.projectId)}/film/script#versions" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the script</a>
+  return `<div class="swap"><a href="/p/${esc(d.projectId)}/film/script#versions" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the script</a>
     <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">The film until <span data-content>${touched(d.version.till)}</span></h1>
     <div data-content style="margin-top:8px;${say}">${versionSays(d.version)}</div>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${versionPost(d.projectId, "version", d.version.id, d.newest, BACK_GO, strong)}${versionPost(d.projectId, "copy", d.version.id, d.newest, VERSION_COPY)}</div>
@@ -164,9 +164,9 @@ export function renderVersion(d: { projectId: string; title: string; version: Ve
 export function renderSwap(d: SwapPageData): string {
   const head = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the film</a>
     <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">${SWAP_HEAD}</h1>`;
-  if (d.seen) return `<div class="swap" style="max-width:760px">${head}${d.since ? sinceSays(d) : ""}${preview(d, d.seen)}</div>`;
+  if (d.seen) return `<div class="swap">${head}${d.since ? sinceSays(d) : ""}${preview(d, d.seen)}</div>`;
   const post = (inner: string, id = ""): string => `<form method="post" action="/p/${esc(d.projectId)}/film/script"${id ? ` id="${id}"` : ""} style="margin:0">${inner}</form>`;
-  return `<div class="swap" style="max-width:760px">${head}
+  return `<div class="swap">${head}
     <div style="margin-top:8px;${say}">${SWAP_SAYS}</div>
     ${d.problem ? `<div data-content role="alert" style="margin-top:16px;font-size:${SIZE.body};line-height:1.6">${esc(d.problem)}</div>` : ""}
     ${d.loose ? loose(d.loose, "swap-form", SWAP_AS_IS, `<input type="hidden" form="swap-form" name="for" value="${esc(d.projectId)}"><input type="hidden" form="swap-form" name="title" value="${esc(d.title)}">`) : ""}

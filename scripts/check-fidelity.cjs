@@ -588,7 +588,8 @@ function checkWiring() {
      exemption, not a way to quiet the check. */
   /* ln-page, ln-t and ln-s are the front page's type (decision 60): a link or a button there takes its size from one of them and sets none of its own. */
   /* mat-offer, mat-put and mat-line are a row, a form and a line of Material (src/ui/pages/material.ts): each works as the plain form or link it is, and its press is caught by data-swap. */
-  const PRESENTATIONAL = new Set(['mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
+  /* lib-form and lib-offer are plain forms of Footage's, and a lib-o is pressed by its data-f (src/ui/pages/footage-library.ts). */
+  const PRESENTATIONAL = new Set(['lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
   const orphanClasses = [...rendered]
     .filter((c) => !PRESENTATIONAL.has(c))
     .filter((c) => !new RegExp(`["'.]${c.replace(/[-]/g, '\\-')}\\b`).test(client));
@@ -3018,6 +3019,39 @@ const SIGNED_OFF = new Map([
   ["Pixabay has nothing for that. Try fewer words.", "Pixabay's empty result on a shot's page."],
   ["Connections", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
   ["Running the site", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
+  ["Upload videos", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Or paste links to videos", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["One or many. They're kept here with their title and channel, ready to use in any film.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Keep them", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Groups and filters", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["New group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Names to look for", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["With commas between them. Any video with one in its title or channel goes in by itself, now and later.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Make the group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Make a group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Where it stands", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Channels", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Also here", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Look in what's said", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Edit this group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Delete the group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Gather by", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Recently added", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Newest video", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Oldest video", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Most used", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Nothing matches that.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Take something off, or look for the words in what's said.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Put them in…", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["A new group…", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Take out of this group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Kept to use again", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["Nothing kept yet. On a shot with a clip, keep it to use in other films.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["No film uses this yet. To use it, tick it on Footage and put it in a film.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["This one plays on its own site.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["A group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["A film", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["What it is", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["Use this key", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
   ["‹ Settings", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
   ["Only you see this.", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
@@ -4508,6 +4542,8 @@ async function checkStrings() {
         );
         return wide;
       });
+    /* A page that stops short of the others (the owner, 30 Dec 2026: "every page has to be matching"): the first thing a page returns has no width of its own. Prose of ours to read (materials.ts) and the key pages keep a line's length. */
+    for (const f of UI_FILES) if (!/(?:materials|settings|legal|landing|manual|guide)\.ts$/.test(f) && /`<div(?: id="[a-z]+"| class="[a-z]+")? style="max-width:[789]\d\dpx"/.test(fs.readFileSync(f, 'utf8'))) rogue.push(f);
     if (rogue.length) fail('layout', 'A page sets its own width. Every surface uses the shell column.', rogue.map((f) => path.relative(ROOT, f)).join('\n'));
     else pass('layout', 'one width for every page, set in the shell; no page overrides it');
   }

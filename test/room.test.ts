@@ -6,6 +6,7 @@
  * state renamed, a row seeded by hand. The failure mode on this surface is
  * not a wrong number, it is a 500 on the page everything else starts from.
  */
+import { libCard } from "../src/ui/pages/footage-library.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -38,14 +39,14 @@ const base: RoomData = {
 
 test("an unknown transcript state renders rather than crashing the page", () => {
   /*
-   * stateChip in footage.ts destructured map[state] directly, so a value
+   * Footage's card destructured map[state] directly, so a value
    * outside the four threw on undefined and took the WHOLE page down — one
    * unexpected string in one column and the library is unreachable. Found by
    * seeding a row with 'done'. The room reads the same column, so it is
    * pinned on both sides.
    */
-  const src = readFileSync(join(import.meta.dirname, "..", "src", "ui", "pages", "footage.ts"), "utf8");
-  assert.match(src, /map\[state\]\s*\?\?/, "footage.ts must fall back, not destructure undefined");
+  const card = libCard({ id: "s:s1", kind: "mine", title: "Tuesday", who: null, day: null, dated: false, secs: null, url: null, picture: null, frame: null, films: [], edits: 0, coming: false, added: 0, groups: [] }, { id: "s1", title: "Tuesday", filename: null, duration_s: null, transcript_state: "something-new" as never, poster_r2_key: null, created_at: 0 });
+  assert.ok(card.includes("Tuesday") && !card.includes("undefined"));
 
   const html = renderRoom({
     ...base,

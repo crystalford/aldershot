@@ -78,7 +78,7 @@ export function renderShorts(d: ShortsData): string {
   const going = d.made.some((m) => shortGoing(m, d.now)), seen = new Set<string>(), made = d.made.filter((m) => { const k = `${m.from}|${m.till}`; return !seen.has(k) && seen.add(k); }), left = d.picks.filter((p) => !seen.has(`${p.from}|${p.till}`));
   const field = `width:100%;min-width:0;font-family:inherit;font-size:${SIZE.secondary};padding:9px 10px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.canvas};color:${C.ink}`;
   const options = (): string => { let on = "", out = ""; for (const s of d.shots) { if (s.scene !== on) { out += `${on ? "</optgroup>" : ""}<optgroup label="${esc(s.scene)}">`; on = s.scene; } out += `<option data-content value="${esc(s.at)}">${s.n}. ${esc(s.text)}</option>`; } return out + (on ? "</optgroup>" : ""); };
-  return `<div id="shorts" style="max-width:860px"${going ? ' data-going="1"' : ""}>
+  return `<div id="shorts"${going ? ' data-going="1"' : ""}>
     <a href="/p/${esc(d.projectId)}/film/export" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the export</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${SHORTS_HEAD}</h1>
     <p style="margin:10px 0 0;max-width:640px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${SHORTS_SAYS} ${SHORTS_HOW}</p>

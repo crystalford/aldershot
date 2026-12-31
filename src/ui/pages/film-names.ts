@@ -70,7 +70,7 @@ function group(d: NamesPage, head: string, rows: NameRow[]): string {
 export function renderNames(d: NamesPage): string {
   const p = esc(d.projectId), going = d.left > 0;
   const status = !d.names.length ? "" : `<div id="names-status" role="status" data-going="${going ? 1 : 0}" style="margin-top:18px;${say}"><span data-content>${going ? `${d.of - d.left} of ${d.of} clips gone through. You can leave this page: it carries on.` : d.rows.length ? `All ${d.of} clips have been gone through.` : ""}</span></div>`;
-  return `<div style="max-width:860px">
+  return `<div>
     <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${NAMES_HEAD}</h1>
     <p style="margin:10px 0 0;max-width:640px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${NAMES_SAYS}</p>

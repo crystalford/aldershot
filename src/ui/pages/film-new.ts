@@ -53,7 +53,7 @@ export const MAKE_IT = "Then direct it and fill it: every shot is decided, Scout
 export function renderFilmNew(d: FilmNewData = {}): string {
   const field = `width:100%;box-sizing:border-box;font-family:${FONT.ui};font-size:${SIZE.body};line-height:1.5;color:${C.ink};background:#141418;border:none;border-radius:8px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)`;
   const name = `display:block;margin:18px 0 6px;font-size:${SIZE.secondary};font-weight:600`;
-  return `<div style="max-width:860px">
+  return `<div>
     <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Start from your script</div>
     <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Paste the words you’ll say. They’re laid out as scenes and shots, each timed by how long it takes to say, and nothing in them is changed.</div>
     ${/* Folded, because the page is for the script somebody has: open when they came with a sentence instead. */""}<details class="film-no-script"${d.topic || d.fromHome || d.drafting || d.topicProblem ? " open" : ""} style="margin-top:14px">

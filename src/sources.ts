@@ -210,10 +210,6 @@ export const SOURCE_SORTS = {
 
 export type SourceSort = keyof typeof SOURCE_SORTS;
 
-export function isSourceSort(v: unknown): v is SourceSort {
-  return typeof v === "string" && v in SOURCE_SORTS;
-}
-
 export async function listSources(
   db: D1Database,
   userId: string,

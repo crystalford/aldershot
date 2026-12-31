@@ -171,7 +171,7 @@ export function renderSource(d: SourceViewData): string {
     </div>
   </div>`;
 
-  const head = `<a href="/footage?tab=sources" style="font-size:${SIZE.secondary};color:${C.ink45}">← Footage</a>
+  const head = `<a href="/footage" style="font-size:${SIZE.secondary};color:${C.ink45}">← Footage</a>
   <div style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;line-height:1.2;margin-top:14px" data-content>${esc(s.title)}</div>
   <div style="font-size:${SIZE.meta};color:${C.ink45};margin-top:6px;font-family:${FONT.mono}" data-content>${esc(meta || s.filename || "")}</div>
   ${actions}`;
