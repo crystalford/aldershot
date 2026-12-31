@@ -206,7 +206,7 @@ export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId:
   const dot = (s: Check["state"]) => (s === "stop" ? ACCENT.red : s === "look" ? WORK : ACCENT.green);
   const stop = d.checks.filter((c) => c.state === "stop").length, look = d.checks.filter((c) => c.state === "look").length;
   const verdict = stop ? `${stop === 1 ? "One thing" : `${stop} things`} to fix before this goes out.` : look ? `Nothing stops it. ${look === 1 ? "One thing is" : `${look} things are`} worth a look first.` : "Nothing stops it.";
-  return `<div style="max-width:860px">
+  return `<div>
     <a href="${p}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back</a>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
       <span data-content style="font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${esc(d.title)}</span>

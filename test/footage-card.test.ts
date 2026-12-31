@@ -13,9 +13,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { filmVideos } from "../src/film-footage.ts";
-import { renderUsed, videoCard, VIDEOS_SHOWN } from "../src/ui/pages/footage-films.ts";
+import { renderUsed } from "../src/ui/pages/footage-films.ts";
+import { libCard } from "../src/ui/pages/footage-library.ts";
+import type { LibItem } from "../src/footage-library.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
-import { FOOT, FOOT_SHOWS, footAll, renderFootageFull, type SourceRow } from "../src/ui/pages/footage.ts";
+import { FOOT, renderFootageFull, type SourceRow } from "../src/ui/pages/footage.ts";
 
 const source = (over: Partial<SourceRow> = {}): SourceRow => ({
   id: "s1",
@@ -30,67 +32,30 @@ const source = (over: Partial<SourceRow> = {}): SourceRow => ({
   ...over,
 });
 
-const videos = (over: Partial<SourceRow> = {}) =>
-  renderFootageFull({
-    tab: "sources",
-    sources: [source(over)],
-    moments: [],
-    momentCount: 0,
-    threads: [],
-    documentCount: 0,
-    mode: "exact",
-    q: "",
-    meaningUnavailable: false,
-    canMean: false,
-    thread: null,
-    sort: "newest",
-    exports: [],
-    exportCount: 0,
-    edits: [],
-    editsCount: 0,
-  });
+const item = (o: Partial<LibItem> = {}): LibItem => ({ id: "s:s1", kind: "mine", title: "Kino Casino #372", who: null, day: "2026-09-06", dated: false, secs: 2880, url: null, picture: "/media/poster.jpg", frame: null, films: [], edits: 0, coming: false, added: 1, groups: [], ...o });
+const videos = (over: Partial<SourceRow> = {}) => libCard(item(), source(over));
 
 test("a card says what has come out of the video and what is being made from it", () => {
   const html = videos();
-  assert.match(html, /11 clips/);
-  assert.match(html, /2 edits/);
+  assert.match(html, /11 clips found, 2 edits/);
+  assert.match(html, />48:00</);
 });
 
-test("one of each is not pluralised", () => {
-  const html = videos({ clip_count: 1, edit_count: 1 });
-  assert.match(html, /1 clip · 1 edit/);
+test("one of each is not pluralised, and none of them is not a verdict on the video", () => {
+  assert.match(videos({ clip_count: 1, edit_count: 1 }), /1 clip found, 1 edit</);
+  /* "0 clips" on a video nobody has scanned reads as the model finding nothing in it, rather than as nobody having looked. */
+  const none = videos({ clip_count: 0, edit_count: 0 });
+  assert.doesNotMatch(none, /0 (?:clip|edit)/);
+  assert.match(none, /Not used yet/);
+  assert.match(none, /Added 6 Sep 2026/);
 });
 
-test("a zero is not a verdict on the video", () => {
-  /* "0 clips" on a video nobody has scanned reads as the model finding
-     nothing in it, rather than as nobody having looked. */
-  const html = videos({ clip_count: 0, edit_count: 0 });
-  assert.doesNotMatch(html, /0 clip/);
-  assert.doesNotMatch(html, /0 edit/);
-  assert.match(html, /6 Sept/);
-});
+const all = (o: object = {}) => renderFootageFull({ tab: "all", moments: [], momentCount: 0, threads: [], documents: [], documentCount: 0, mode: "exact", q: "", meaningUnavailable: false, canMean: false, thread: null, exports: [], exportCount: 0, edits: [], editsCount: 6, ...o } as never);
 
-const all = (o: object = {}) => renderFootageFull({ tab: "all", sources: [], films: [], moments: [], momentCount: 0, threads: [], documents: [], documentCount: 0, mode: "exact", q: "", meaningUnavailable: false, canMean: false, thread: null, exports: [], exportCount: 0, edits: [], editsCount: 6, ...o } as never);
-const inFilm = (n: number, o: object = {}) => ({ id: `video${n}`, title: `Clip <${n}>`, who: "A channel", up: "2019-03-14", url: null, picture: `https://i.ytimg.com/vi/v${n}/mqdefault.jpg`, photo: false, films: [{ projectId: "p1", film: "The moon child", used: [{ at: `s2:${n}`, note: "K7", key: `u/u1/f${n}.mp4`, mime: "video/mp4", fromS: 4 }] }], ...o });
-
-test("Footage opens on what is there: a section for each kind there is some of, no tabs, and never a nought (decision 88)", () => {
-  const html = all({ films: Array.from({ length: 10 }, (_, i) => inFilm(i)) });
-  assert.deepEqual([...html.matchAll(/data-kind="(\w+)"/g)].map((m) => m[1]), ["films"]);
-  assert.ok(html.includes(">In your films</h2>") && html.includes('href="/footage/used?v=video1"') && html.includes("Clip &lt;1&gt;") && html.includes("A channel, 14 Mar 2019") && html.includes("1 clip in The moon child"));
-  assert.equal(html.split('href="/footage/used?').length - 1, FOOT_SHOWS);
-  assert.ok(!html.includes("<video "), "a card is a picture, never a player");
-  assert.ok(html.includes(`<a data-content href="/footage?tab=films"`) && html.includes(footAll(10)));
-  assert.ok(!html.includes("tab-strip") && !/· 0|>0</.test(html) && !html.includes("tab=find") && !html.includes(FOOT.none));
-  /* A search is for what was said in clips: with none, there is nothing to search. */
-  assert.ok(!html.includes('name="q"') && html.split('id="footageUpload"').length === 2);
-  assert.equal(all({ films: [inFilm(1)] }).includes("See all"), false, "all of it is already there");
-});
-
-test("with nothing at all it says so and gives the one thing to do; a kind's own page leads back", () => {
+test("with nothing at all it says so and gives the one thing to do", () => {
   const html = all();
-  assert.ok(html.includes(FOOT.none) && html.includes(FOOT.noneSays) && html.includes('id="footageUpload"') && html.includes('href="/footage?tab=documents"') && !html.includes("data-kind"));
-  const page = all({ tab: "films", films: Array.from({ length: 10 }, (_, i) => inFilm(i)) });
-  assert.ok(page.includes('<a href="/footage"') && page.split('href="/footage/used?').length - 1 === 10 && !page.includes("tab-strip"));
+  assert.ok(html.includes(FOOT.none) && html.includes(FOOT.noneSays) && html.split('id="footageUpload"').length === 2 && html.includes('href="/footage?tab=documents"'));
+  assert.ok(all({ tab: "documents" }).includes('<a href="/footage"'), "and a kind's own page leads back");
 });
 
 test("what is in the films: each video once, with every film and shot it is on, of films still there, and never one that is a video on Footage already", async () => {
@@ -107,25 +72,14 @@ test("what is in the films: each video once, with every film and shot it is on, 
   assert.deepEqual(list.map((v) => [v.id, v.title, v.who, v.up]), [["abcdefghijk", "The stream he meant", "His channel", "2019-03-14"], ["k/a", "A note", "Somebody", null]]);
   assert.deepEqual(list[0].films.map((f) => [f.film, f.used.map((u) => u.at)]), [["Film p1", ["s2:2", "s10:2"]], ["Film p4", ["s1:2"]]], "one video however its link is written, its shots in the film's order");
   assert.equal(list[0].picture, "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg");
-  const card = videoCard(list[0]), page = renderUsed(list[0]), plain = videoCard(list[1]);
-  assert.ok(card.includes("2 clips in Film p1") && card.includes("1 clip in Film p4") && !card.includes("<video"));
-  assert.ok(plain.includes('data-thumb="/media/k/a#t=4.5"') && !/<video[^>]* src=/.test(plain), "a file with no picture gives one when it is near the screen, and isn't opened with the page");
+  const page = renderUsed(list[0]);
   assert.equal(page.split("<video ").length - 1, 1, "one player on a video's own page");
   assert.ok(page.includes('href="/p/p1/film/shot?at=s10%3A2"') && page.includes('href="/p/p4/film"') && page.split("data-used=").length - 1 === 3);
-});
-
-test("ACCEPTANCE: however much is in somebody's films, their page of it opens no videos, and is kept to one film when asked", () => {
-  const many = Array.from({ length: 300 }, (_, i) => inFilm(i, i % 3 ? {} : { films: [{ projectId: "p9", film: "Another", used: [{ at: "s1:0", note: "", key: "k", mime: "video/mp4", fromS: 0 }] }] }));
-  const page = all({ tab: "films", films: many }), one = all({ tab: "films", films: many, ofFilm: "p9" });
-  assert.ok(!/<video[^>]* src=/.test(page) && page.split('href="/footage/used?').length - 1 === VIDEOS_SHOWN);
-  assert.match(page, /href="\/footage\?tab=films&n=120#more"/);
-  assert.ok(one.includes("in Another") && !one.includes("in The moon child") && one.includes('href="/footage?tab=films&film=p9&n=120#more"'));
 });
 
 test("Find is still reachable by URL, so it comes back by flipping one condition", () => {
   const html = renderFootageFull({
     tab: "find",
-    sources: [source()],
     moments: [],
     momentCount: 0,
     threads: [],
@@ -135,7 +89,6 @@ test("Find is still reachable by URL, so it comes back by flipping one condition
     meaningUnavailable: false,
     canMean: false,
     thread: null,
-    sort: "newest",
     exports: [],
     exportCount: 0,
     edits: [],
@@ -143,17 +96,6 @@ test("Find is still reachable by URL, so it comes back by flipping one condition
   });
   assert.match(html, /href="\/footage"/);
   assert.match(html, /Find a moment in a video you don't have yet/);
-});
-
-test("the video grid fills the row rather than stranding the leftover", () => {
-  /* The first version of this banned auto-fill and aimed at the wrong half.
-     The problem is a PIXEL max: capped at 240px, a 960px column fits three
-     cards and leaves 208px dead on every row — "it looks weird having only 3
-     and then blank space". 1fr shares the row out; auto-fill keeps the track
-     count steady so two videos do not balloon to half the page each. */
-  const html = videos();
-  assert.match(html, /repeat\(auto-fill,minmax\(min\(210px,100%\),1fr\)\)/);
-  assert.doesNotMatch(html, /minmax\([^)]*,\s*\d+px\)/, "a px cap is back");
 });
 
 test("a page of a kind there is none of leads to the first page, and a search that found nothing doesn't", () => {

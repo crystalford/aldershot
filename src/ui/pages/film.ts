@@ -172,7 +172,7 @@ const addPart = (projectId: string, script = "", open = false): string =>
       <button type="submit" style="margin-top:10px;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:${C.ink};color:${C.canvas};cursor:pointer">${ADD_GO}</button></form></details>`;
 /** The same box on a page of its own, when what was pasted can't be laid out: the words kept, and why. */
 export const renderAddPart = (d: { projectId: string; title: string; script: string; problem: string }): string =>
-  `<div style="max-width:760px"><a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">${esc(d.title)}</a><div data-content role="alert" style="margin:18px 0 12px;font-size:${SIZE.body};line-height:1.6">${esc(d.problem)}</div>${addPart(d.projectId, d.script, true)}</div>`;
+  `<div><a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">${esc(d.title)}</a><div data-content role="alert" style="margin:18px 0 12px;font-size:${SIZE.body};line-height:1.6">${esc(d.problem)}</div>${addPart(d.projectId, d.script, true)}</div>`;
 
 /**
  * "MAKE THIS A SCENE" on a section (src/scene-write.ts): the press with what it does and costs; for one that has a scene, what should be

@@ -34,7 +34,7 @@ export function renderHear(d: HearPage): string {
     .hear-line.on{background:${C.surface};box-shadow:inset 0 0 0 1px ${C.ink32}} .hear-line.gone .hear-text{text-decoration:line-through;opacity:.45} .hear-line.gone [data-up],.hear-line.gone [data-down],.hear-line.gone [data-play]{visibility:hidden}
     @media (max-width:640px){.hear-line{flex-wrap:wrap}.hear-line .hear-does{width:100%;padding-left:42px;box-sizing:border-box}}
   </style>
-  <div style="max-width:820px">
+  <div>
     <a href="/p/${esc(d.projectId)}/film?lens=script" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${HEAR_TITLE}</h1>
     <p style="margin:8px 0 0;max-width:640px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${HEAR_SAYS}${d.lines.some((l) => l.secs && !l.src && !l.quiet) ? ` <span>${HEAR_WAITS}</span>` : ""}</p>

@@ -109,7 +109,7 @@ export function renderSaid(d: SaidPageData): string {
     : d.read
       ? `<div style="margin-top:20px;${say}"><span data-content>${d.found.length ? `“${esc(d.subject)}” is said in ${count(d.found.length + d.more, "part")}, oldest first.${d.more ? ` These are the ${d.found.length} with the most of it.` : ""}` : ""}</span> ${d.found.length ? SAID_WHO : SAID_NONE}</div>${years(d, d.found)}`
       : "";
-  return `<div id="said" style="max-width:860px"${d.waiting || state === "working" ? ' data-going="1"' : ""}>
+  return `<div id="said"${d.waiting || state === "working" ? ' data-going="1"' : ""}>
     <a href="/p/${p}/material" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the material</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${SAID_HEAD}</h1>
     <p style="margin:10px 0 0;max-width:640px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${SAID_SAYS}</p>

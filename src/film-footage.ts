@@ -32,10 +32,12 @@ export interface FilmVideo {
   /** A picture of it that is a picture already; where there isn't one, a frame of its file is used. */
   picture: string | null;
   photo: boolean;
+  /** When it last went on a shot. */
+  at: number;
   films: Array<{ projectId: string; film: string; used: UsedAt[] }>;
 }
 
-interface Row { key: string; mime: string; start_ms: number | null; note: string | null; credit: string | null; url: string | null; project_id: string; section: string; block: number; film: string }
+interface Row { key: string; mime: string; start_ms: number | null; note: string | null; credit: string | null; url: string | null; project_id: string; section: string; block: number; film: string; at: number }
 /** "s19" after "s2": the order the film plays them in, near enough to read down. */
 const inOrder = (a: UsedAt, b: UsedAt): number => a.at.localeCompare(b.at, "en", { numeric: true });
 
@@ -43,7 +45,7 @@ const inOrder = (a: UsedAt, b: UsedAt): number => a.at.localeCompare(b.at, "en",
 export async function filmVideos(db: D1Database, userId: string): Promise<FilmVideo[]> {
   const [rows, abouts] = await Promise.all([
     db.prepare(
-      `SELECT c.r2_key AS key, c.mime, c.start_ms, c.note, c.credit, c.from_url AS url, c.project_id, c.section, c.block, p.title AS film
+      `SELECT c.r2_key AS key, c.mime, c.start_ms, c.note, c.credit, c.from_url AS url, c.project_id, c.section, c.block, p.title AS film, c.created_at AS at
          FROM film_clips c JOIN v2_projects p ON p.id = c.project_id
         WHERE p.user_id = ? AND p.deleted_at IS NULL AND c.off = 0 AND c.source_id IS NULL
         ORDER BY c.created_at DESC`,
@@ -54,7 +56,10 @@ export async function filmVideos(db: D1Database, userId: string): Promise<FilmVi
   for (const r of rows.results ?? []) {
     const id = r.url ? videoKey(r.url) : r.key, a = about.get(id), yt = r.url ? youtubeId(r.url) : null, photo = r.mime.startsWith("image/"), note = (r.note ?? "").trim();
     let v = by.get(id);
-    if (!v) by.set(id, (v = { id, title: a?.title?.trim() || note || (photo ? "A photo" : "A clip"), who: a?.channel ?? r.credit, up: a?.up ?? null, url: r.url, picture: yt ? `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` : photo ? `/media/${r.key}` : null, photo, films: [] }));
+    if (!v) by.set(id, (v = { id, title: a?.title?.trim() || note || (photo ? "A photo" : "A clip"), who: a?.channel ?? r.credit, up: a?.up ?? null, url: r.url, picture: yt ? `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` : photo ? `/media/${r.key}` : null, photo, at: r.at, films: [] }));
+    /* What one shot leaves out, another says. */
+    if (note && (v.title === "A clip" || v.title === "A photo")) v.title = note;
+    v.who ??= r.credit;
     let f = v.films.find((x) => x.projectId === r.project_id);
     if (!f) v.films.push((f = { projectId: r.project_id, film: r.film || "Untitled", used: [] }));
     f.used.push({ at: `${r.section}:${r.block}`, note, key: r.key, mime: r.mime, fromS: Math.max(0, r.start_ms ?? 0) / 1000 });

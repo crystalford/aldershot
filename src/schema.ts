@@ -456,6 +456,12 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS film_originals_by_user ON film_originals(user_id, state)`,
 
   /* Whose a video is and when it was put up, as the person's own computer read it on its page (src/video-about.ts). */
+  /* A person's footage as one library (src/footage-library.ts, decision 197): groups, what was put in or taken out of one by hand, and videos kept by their link with no film yet. */
+  `CREATE TABLE IF NOT EXISTS footage_groups (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, words TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS footage_groups_by_user ON footage_groups(user_id, off)`,
+  `CREATE TABLE IF NOT EXISTS footage_picks (user_id TEXT NOT NULL, group_id TEXT NOT NULL, item TEXT NOT NULL, is_in INTEGER NOT NULL, PRIMARY KEY (group_id, item))`,
+  `CREATE INDEX IF NOT EXISTS footage_picks_by_user ON footage_picks(user_id)`,
+  `CREATE TABLE IF NOT EXISTS footage_links (user_id TEXT NOT NULL, video TEXT NOT NULL, url TEXT NOT NULL, title TEXT, who TEXT, at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, video))`,
   `CREATE TABLE IF NOT EXISTS video_about (
      user_id TEXT NOT NULL REFERENCES v2_users(id),
      video TEXT NOT NULL,

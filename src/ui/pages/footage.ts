@@ -1,26 +1,19 @@
 /**
- * Footage — the library. Three tabs: Moments (clips), Threads (clips grouped
- * by meaning), Sources (the long videos, clickable straight into the editor).
- *
- * Phase 1 fills Sources, because that is what ingest produces. Moments and
- * Threads need the score pass (Phase 2) and embeddings (Phase 5); until then
- * they show their real empty states rather than a fabricated preview.
+ * Footage's other pages: the clips found in the videos, threads, documents,
+ * finished videos and what is kept to use again. The videos themselves are the
+ * library (src/ui/pages/footage-library.ts), which these lead back to.
  */
 
 import type { Kept } from "../../shelf.ts";
 import { shelfCards } from "./shelf.ts";
-import type { FilmVideo } from "../../film-footage.ts";
-import { filmsTab, IN_FILMS, videoWall } from "./footage-films.ts";
 import type { TranscriptState } from "../../sources.ts";
 import { C, ACCENT, FONT, RADIUS, SIZE, accentBg } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { emptyState, pageHeading } from "./empty.ts";
 import { iconPause, iconPlay, iconSearch } from "../icons.ts";
-import { itemMenu } from "../item-menu.ts";
-import { selectBar, selectBox } from "../select-bar.ts";
 import { editList, type ProjectRow } from "./projects.ts";
 
-export type FootTab = "all" | "films" | "moments" | "threads" | "sources" | "documents" | "edits" | "exports" | "find";
+export type FootTab = "all" | "moments" | "threads" | "documents" | "edits" | "exports" | "find" | "kept";
 
 export interface SourceRow {
   id: string;
@@ -68,58 +61,20 @@ export function hms(totalSeconds: number): string {
 }
 
 /**
- * The state a source is in, in the words the design uses, with the accent that
- * means that thing. Never a raw enum — "pending" is not a word the user said.
- */
-function stateChip(state: SourceRow["transcript_state"]): string {
-  const map: Record<SourceRow["transcript_state"], [string, string]> = {
-    /*
-     * IMPORTED AND NOT READ YET — which is a thing you have, not a thing
-     * that went wrong, and not a thing that is about to cost you money.
-     * Connecting a bucket brings a whole archive across at once; reading is
-     * metered per video and happens the first time you cut with one.
-     */
-    unread: ["Not read yet", C.ink45],
-    pending: ["Queued", C.ink45],
-    running: ["Reading", ACCENT.gold],
-    ready: ["Ready", ACCENT.green],
-    // The prototype's own word for this state, and its own red.
-    failed: ["Failed", ACCENT.red],
-  };
-  /*
-   * A STATE WE DO NOT KNOW IS NOT A CRASH.
-   *
-   * This destructured map[state] directly, so a transcript_state outside the
-   * four — a value written by an older build, a renamed state, a row seeded
-   * by hand — threw on undefined and took the WHOLE Footage page down with a
-   * 500. One unexpected string in one column, and the library is unreachable.
-   *
-   * Found by seeding a local row with 'done'. The honest fallback is the
-   * state's own word: it is at least true, and it cannot be mistaken for one
-   * of the four the product means.
-   */
-  const [label, color] = map[state] ?? [state, C.ink45];
-  return `<span style="flex:none;font-size:${SIZE.pill};font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:${color}">${esc(label)}</span>`;
-}
-
-/**
- * ONE PAGE, AND NO TABS (decision 88). Six tabs, most of them at nought, and
+ * ONE PAGE, AND NO TABS (decision 88; since decision 197 that page is the
+ * library). Six tabs, most of them at nought, and
  * the page opened on whichever was named first: the owner, 25 Dec 2026,
  * "when you hit up footage you are always greeted with blank… and all those
  * little tabs.. it's confusing and empty always bugged me". Footage opens on
  * everything there is, a section for each kind there is some of. A kind with
  * more than fits has a page of all of it, with the way back.
  */
-export const KINDS: Partial<Record<FootTab, string>> = { films: "In your films", moments: "Clips", threads: "Threads", sources: "Videos", documents: "Documents", edits: "Edits", exports: "Finished videos", find: "Find" };
+export const KINDS: Partial<Record<FootTab, string>> = { moments: "Clips", threads: "Threads", documents: "Documents", edits: "Edits", exports: "Finished videos", find: "Find", kept: "Kept to use again" };
 export const FOOT = { says: "Everything you have to make a film from.", none: "Nothing here yet", noneSays: "Add a video of yours. What is said in it becomes words you can search and cut. Clips and photos you put in a film show up here too.", add: "Add a video", addDoc: "Add a document" } as const;
-/** How many of a kind the first page shows before it leads to the rest. */
-export const FOOT_SHOWS = 8;
-export const footAll = (n: number): string => `See all ${n}`;
 
 const back = (tab: FootTab): string => `<a href="/footage" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Footage</a><div style="height:12px"></div>${pageHeading(KINDS[tab] ?? "Footage")}`;
 const uploadPress = (label: string): string => `<label style="flex:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;cursor:pointer;white-space:nowrap">${label}<input type="file" accept="video/*" multiple id="footageUpload" style="display:none"/></label>`;
 
-const wall = (cards: string[], id = ""): string => `<div${id ? ` id="${id}"` : ""} style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:22px 16px">${cards.join("")}</div>`;
 
 /**
  * The thread filter chips above the clip grid — a coloured dot, the thread's
@@ -148,136 +103,6 @@ function threadChips(threads: ThreadRow[], total: number, active: string | null)
         chip(t.name, t.clip_count, THREAD_DOTS[i % THREAD_DOTS.length], `/footage?tab=moments&thread=${encodeURIComponent(t.id)}`, active === t.id),
       )
       .join("")}
-  </div>`;
-}
-
-/**
- * One video in Footage.
- *
- * A CARD, not a row.
- *
- * Footage is a library of videos, and it was rendering as a list of text rows
- * with three buttons on the end of each — 76px of poster and everything else
- * words. Seven videos meant twenty-eight click targets, which is what the
- * owner meant by "it's a nightmare to use". It also made Footage look exactly
- * like Home, Editor and Clipping, which are also a title over a stack of rows:
- * four surfaces that hold four different things and looked like one thing.
- *
- * A library of video looks like video. The poster is the card, the title sits
- * under it, and the whole card opens the editor — so the primary action needs
- * no button at all. "Edit" was dropped for exactly that reason: it duplicated
- * clicking the card. The two that remain are different jobs, not the same one
- * again, and they sit quietly beneath.
- *
- * While it is still being read the card shows real progress instead, since
- * none of those actions can work yet.
- */
-function sourceCard(s: SourceRow): string {
-  /* The duration is stamped on the poster, so repeating it here printed
-     "0:20 · test · 0:20 · 30 Aug" across every card. */
-  /* UTC, as a Worker renders it. Left to the machine's own zone, a test run
-     in Toronto put a video added at midnight UTC on the 5th. */
-  const added = new Date(s.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-
-  /*
-   * WHAT IS IN IT, which is the whole subject of this page.
-   *
-   * A card said its title and the date. Clipping's little picker strip says
-   * "11 clips found"; the library page said less than the picker did — and
-   * with sixteen clips across two videos there was no way to tell which came
-   * from where without leaving. The edits count is the footage/edit
-   * relationship this product is built on, and Footage was the one surface
-   * that never mentioned it.
-   *
-   * A zero is not shown. "0 clips" on a video nobody has scanned reads as a
-   * verdict on the video rather than as the absence of a pass — the same rule
-   * the score badge follows.
-   */
-  const meta = [
-    added,
-    s.clip_count ? `${s.clip_count} clip${s.clip_count === 1 ? "" : "s"}` : "",
-    s.edit_count ? `${s.edit_count} edit${s.edit_count === 1 ? "" : "s"}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-  const ready = s.transcript_state === "ready";
-  const working = s.transcript_state === "running" || s.transcript_state === "pending";
-
-  const poster = s.poster_r2_key
-    ? `<img loading="lazy" src="/media/${esc(s.poster_r2_key)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"/>`
-    : "";
-
-  /* The duration rides on the poster the way it does on every video service,
-     which is one fewer line of text under the card and reads faster. */
-  const stamp = s.duration_s
-    ? `<span style="position:absolute;right:6px;bottom:6px;font-size:${SIZE.meta};font-family:${FONT.mono};background:rgba(0,0,0,.66);color:${C.ink};border-radius:3px;padding:1px 5px">${hms(s.duration_s)}</span>`
-    : "";
-
-  /* Not ready: the card says so over its own poster rather than beside it, so
-     an unusable card reads as unusable at a glance. */
-  const veil = ready
-    ? ""
-    : `<div style="position:absolute;inset:0;background:rgba(11,11,14,0.72);display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:10px">
-        ${
-          working && s.pct
-            ? `<div style="height:3px;border-radius:99px;background:#26262C;overflow:hidden"><div style="width:${Math.max(2, s.pct)}%;height:100%;background:${ACCENT.green};border-radius:99px"></div></div>`
-            : `<div style="align-self:flex-start">${stateChip(s.transcript_state)}</div>`
-        }
-      </div>`;
-
-  const cardStyle = `display:block;position:relative;width:100%;aspect-ratio:16/9;border-radius:${RADIUS.card};overflow:hidden;background:#0B0B0E;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)`;
-
-  const art = `<div style="${cardStyle}">${poster}${ready ? stamp : ""}${veil}</div>`;
-
-  /* Poster AND title in one link. They were separate, so the title — which is
-     what people actually aim at — was not clickable. */
-  const label = `<div style="min-width:0;margin-top:9px">
-      <div data-content style="font-size:${SIZE.secondary};font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</div>
-      <div data-content style="font-size:${SIZE.meta};color:${C.ink45};margin-top:2px;font-family:${FONT.mono}">${esc(meta)}</div>
-    </div>`;
-
-  /* The same sound in another video, said under the card and outside its
-     link: the other video is somewhere to go. Where it starts over there is
-     on the hover, because a card is narrow. */
-  const shared = s.shared
-    ? `<div class="same-sound" title="${esc(`From ${s.shared.from} in “${s.shared.title}”`)}" style="font-size:${SIZE.meta};color:${C.ink70};overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span>Shares</span> <span data-content style="font-family:${FONT.mono}">${esc(s.shared.length)}</span> <span>with</span> <a data-content href="/sources/${esc(s.shared.other)}" style="color:${C.ink};text-decoration:underline">${esc(s.shared.title)}</a>${
-        s.shared.more ? ` <span>and</span> <span data-content>${s.shared.more}</span> <span>more</span>` : ""
-      }</div>`
-    : "";
-
-  return `<div data-item-row style="position:relative;display:flex;flex-direction:column;gap:9px">
-    ${selectBox("sources", s.id)}
-    ${
-      ready
-        ? `<a href="${
-            /*
-             * A video you have already cut opens ITS PAGE, not an edit.
-             *
-             * Straight into /edit is right for footage you have never touched
-             * — one click, start cutting. It is wrong the moment an edit
-             * exists: the card says "2 edits" and then hides both of them,
-             * and the only way to start a fresh cut of that video was to undo
-             * the one you had. The source page lists every edit from this
-             * footage and has New edit on it; that is the choice, so make it
-             * reachable.
-             */
-            s.edit_count ? `/sources/${esc(s.id)}` : `/sources/${esc(s.id)}/edit`
-          }" style="display:block;color:${C.ink}"><div style="${cardStyle}">${poster}${stamp}</div>${label}</a>`
-        : art + label
-    }
-    ${shared}
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-      ${
-        ready
-          ? `<button type="button" class="source-go" data-source="${esc(s.id)}" data-brief="Cut shorts from it" style="font-size:${SIZE.meta};font-weight:500;padding:5px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};cursor:pointer;white-space:nowrap;border:none;font-family:${FONT.ui}">Clip it</button>
-             <button type="button" class="source-go" data-source="${esc(s.id)}" data-brief="React to it" style="font-size:${SIZE.meta};font-weight:500;padding:5px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};cursor:pointer;white-space:nowrap;border:none;font-family:${FONT.ui}">React to it</button>`
-          : ""
-      }
-      <!-- Rename and delete belong on a video too, and a video that failed to
-           read needs them MOST — it is otherwise a permanent broken row. -->
-      <div style="margin-left:auto">${itemMenu("sources", s.id, s.title, "video")}</div>
-    </div>
   </div>`;
 }
 
@@ -524,14 +349,9 @@ export function exportRow(r: ExportRow): string {
 
 export interface FootageData {
   tab: FootTab;
-  sources: SourceRow[];
   /** What they keep to use again (src/shelf.ts), and what went wrong with a new name for one. */
   shelf?: Kept[];
   shelfSays?: string;
-  /** What is on the shots of the person's films (src/film-footage.ts). */
-  films?: FilmVideo[];
-  /** On their own page: the one film they are kept to, and how many are shown. */
-  ofFilm?: string | null; shown?: number;
   /** The moments SHOWN — only loaded on the Clips tab. */
   moments: MomentRow[];
   /**
@@ -563,8 +383,6 @@ export interface FootageData {
   canMean: boolean;
   /** The thread being filtered to, or null for "Everything". */
   thread: string | null;
-  /** How the video grid is ordered. */
-  sort?: string;
   /**
    * Finished exports — the cuts you have actually rendered.
    *
@@ -595,26 +413,6 @@ export interface ExportRow {
   kind: string;
   /** Where it was made, so the day it is given is that day there. */
   tz?: string | null;
-}
-
-/*
- * Sorting. There was no sort control anywhere in the product — every list
- * was newest first and that was the only order available. It carries the
- * current search and mode with it so choosing an order does not silently
- * drop what you had typed.
- */
-function sortBar(current: string, q: string, mode: string): string {
-  const opt = (id: string, label: string) => {
-    const on = current === id;
-    const params = new URLSearchParams({ tab: "sources", sort: id });
-    if (q) params.set("q", q);
-    if (mode) params.set("mode", mode);
-    return `<a href="/footage?${params.toString()}" style="font-size:${SIZE.meta};padding:5px 10px;border-radius:${RADIUS.button};background:${on ? C.active : "transparent"};color:${on ? C.ink : C.ink45};white-space:nowrap">${label}</a>`;
-  };
-  return `<div style="margin-top:16px;display:flex;gap:4px;align-items:center;flex-wrap:wrap">
-    <span style="font-size:${SIZE.meta};color:${C.ink32};margin-right:4px">Sort</span>
-    ${opt("newest", "Newest")}${opt("oldest", "Oldest")}${opt("longest", "Longest")}${opt("name", "Name")}
-  </div>`;
 }
 
 
@@ -718,51 +516,21 @@ function findPanel(): string {
   </div>`;
 }
 
-/** Everything there is, a section for each kind there is some of; with nothing at all, the one thing to do. */
-function firstPage(d: FootageData): string {
-  const films = d.films ?? [], docs = d.documents ?? [];
-  const part = (tab: FootTab, n: number, inner: string): string =>
-    n ? `<section data-kind="${tab}" style="margin-top:38px"><div style="display:flex;align-items:baseline;gap:12px"><h2 style="margin:0;font-size:${SIZE.body};font-weight:600">${KINDS[tab]}</h2>${n > (tab === "moments" ? 6 : FOOT_SHOWS) || tab === "documents" ? `<a data-content href="/footage?tab=${tab}" style="margin-left:auto;font-size:${SIZE.secondary};color:${C.ink70}">${footAll(n)}</a>` : ""}</div>${inner}</section>` : "";
-  const list = (rows: string[]): string => `<div style="margin-top:12px;display:flex;flex-direction:column;gap:6px">${rows.join("")}</div>`;
-  const some = <T>(xs: readonly T[]): T[] => xs.slice(0, FOOT_SHOWS);
-  const parts =
-    shelfCards(d.shelf ?? [], d.shelfSays) +
-    part("sources", d.sources.length, wall(some(d.sources).map(sourceCard), "footage-grid")) +
-    part("films", films.length, videoWall(some(films))) +
-    part("moments", d.momentCount, `<div style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:14px">${/* Two rows of three. */ d.moments.slice(0, 6).map(momentCard).join("")}</div>`) +
-    part("documents", d.documentCount, list(some(docs).map((x) => `<a href="/api/documents/${esc(x.id)}/file" target="_blank" rel="noreferrer" style="display:block;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span data-content style="font-size:${SIZE.body};font-weight:500">${esc(x.title)}</span>${x.note ? `<span data-content style="display:block;margin-top:3px;font-size:${SIZE.secondary};color:${C.ink70}">${esc(x.note)}</span>` : ""}</a>`))) +
-    part("exports", d.exportCount, list(some(d.exports).map(exportRow)));
-  const addDoc = `<a href="/footage?tab=documents" style="flex:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none;white-space:nowrap">${FOOT.addDoc}</a>`;
-  if (!parts)
-    return `${pageHeading("Footage", FOOT.says)}<div style="margin-top:28px;padding:28px 24px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline}">
+/** With nothing at all, the one thing to do. With anything, the first page is the library (src/ui/pages/footage-library.ts). */
+export const nothingYet = (): string => `${pageHeading("Footage", FOOT.says)}<div style="margin-top:28px;padding:28px 24px;border-radius:${RADIUS.card};background:${C.surface};box-shadow:inset 0 0 0 1px ${C.hairline}">
       <div style="font-size:18px;font-weight:600">${FOOT.none}</div><div style="margin:8px 0 18px;max-width:560px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${FOOT.noneSays}</div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">${uploadPress(FOOT.add)}${addDoc}</div></div>`;
-  return `<div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1 1 260px;min-width:0">${pageHeading("Footage", FOOT.says)}</div>${uploadPress(FOOT.add)}${addDoc}</div>
-    ${d.momentCount ? searchBox("moments", d.mode, d.q, d.canMean).replace(uploadPress("Upload"), "") : ""}${parts}${d.sources.length ? selectBar("video") : ""}`;
-}
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${uploadPress(FOOT.add)}<a href="/footage?tab=documents" style="flex:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none;white-space:nowrap">${FOOT.addDoc}</a></div></div>`;
 
 export function renderFootageFull(d: FootageData): string {
-  if (d.tab === "all") return firstPage(d);
+  if (d.tab === "all") return nothingYet();
   /* The search and Upload are over the lists they act on. */
-  const head = back(d.tab) + (d.tab === "moments" || d.tab === "sources" ? searchBox(d.tab, d.mode, d.q, d.canMean) : "");
-
-  if (d.tab === "films") return head + (d.films?.length ? filmsTab(d.films, d.ofFilm ?? null, d.shown) : emptyState(IN_FILMS.none));
+  const head = back(d.tab) + (d.tab === "moments" ? searchBox(d.tab, d.mode, d.q, d.canMean) : "");
 
   if (d.tab === "find") return head + findPanel();
 
-  if (d.tab === "documents") return head + documentsPanel(d.documents ?? []);
+  if (d.tab === "kept") return head + (shelfCards(d.shelf ?? [], d.shelfSays) || emptyState("Nothing kept yet. On a shot with a clip, keep it to use in other films."));
 
-  if (d.tab === "sources") {
-    /* The prototype's "Nothing kept yet — add a clip back" is its line for an
-       empty CLIPS list. On the Videos tab it told someone with no videos at
-       all to restore a clip they never had. Signed off in check-fidelity. */
-    if (!d.sources.length) return head + emptyState("Nothing here yet — upload a video and it starts transcribing.");
-    return (
-      head +
-      sortBar(d.sort ?? "newest", d.q, d.mode) +
-      `<div id="footage-grid" style="margin-top:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:22px 16px">${d.sources.map(sourceCard).join("")}</div>${selectBar("video")}`
-    );
-  }
+  if (d.tab === "documents") return head + documentsPanel(d.documents ?? []);
 
   if (d.tab === "edits") {
     if (!d.edits.length) {

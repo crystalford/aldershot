@@ -534,7 +534,7 @@ async function main() {
       await page.locator("#keep input[name=name]").fill(name);
       await Promise.all([page.waitForNavigation(), page.locator("#keep button").click()]);
       if (!/on your shelf/.test(await page.locator("#keep").innerText())) return "the page doesn't say it was kept: " + (await page.locator("#keep").innerText());
-      await go(BASE + "/footage");
+      await go(BASE + "/footage?tab=kept");
       const card = page.locator(".shelf-one").first();
       if ((await card.locator("input[name=name]").inputValue()) !== name) return "it isn't the first thing on the shelf";
       await card.locator("input[name=name]").fill(name + " two");
@@ -546,7 +546,7 @@ async function main() {
       const clip = await page.evaluate(() => (JSON.parse(document.getElementById("film-play").textContent).shots.find((s) => s.section) || {}).clip);
       if (!clip || !/\/shelf\//.test(clip.src)) return "the next film's shot hasn't got it: " + JSON.stringify(clip);
       if ((await page.request.get(BASE + clip.src)).status() !== 200) return "its file isn't there";
-      await go(BASE + "/footage");
+      await go(BASE + "/footage?tab=kept");
       await Promise.all([page.waitForNavigation(), page.locator(".shelf-one").first().locator("button", { hasText: "Take it off" }).click()]);
       return (await page.locator(".shelf-one code").allInnerTexts()).includes(cue) ? "Take it off left it there" : true;
     });
@@ -2052,6 +2052,42 @@ async function main() {
     await go(film);
     const last = (await page.locator(".sb-card").nth(2).textContent()) || "";
     return (/it took all of it/.test(last) && /0:09/.test(last)) || "the line it was for says: " + last.replace(/\s+/g, " ").slice(0, 120);
+  });
+
+  /* FOOTAGE AS A LIBRARY (decision 197). */
+  await press("Footage is narrowed by a press and by typing, a group fills itself, and what is ticked goes in a film and in a group", async () => {
+    const stamp = Date.now().toString(36), word = "Zebra" + stamp, V = "https://www.youtube.com/watch?v=", script = "# One\n\nHe said it.\n[clip: " + word + " walks | " + V + "zzzzzzzzzz1 | 0:10-0:14 | A " + stamp + " | free]\n\nHe said it again.\n[clip: Another thing | " + V + "zzzzzzzzzz2 | 0:10-0:14 | B " + stamp + " | free]";
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Library " + stamp, script, told: "asis", asis: "1" }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2];
+    if (!id) return "no film was made";
+    await go(BASE + "/p/" + id + "/film");
+    const other = await page.request.post(BASE + "/film/new", { form: { title: "Second " + stamp, script: "Only a line." }, maxRedirects: 0 }), two = String(other.headers()["location"] || "").split("/")[2];
+    await page.request.post(BASE + "/footage/link", { form: { links: "https://example.invalid/" + word }, maxRedirects: 0 });
+    await go(BASE + "/footage");
+    const shown = () => page.locator("#footage-grid .lib-c").count(), whole = await shown();
+    if (whole < 1) return "there is nothing on Footage";
+    await page.locator("#lib-q").fill(word);
+    const typed = await shown();
+    if (!typed || typed >= whole) return "typing left " + typed + " of " + whole;
+    if (!new URL(page.url()).searchParams.get("q")) return "what was typed isn't in the address";
+    await page.locator(".lib-new > summary").click();
+    await page.locator(".lib-new input[name=name]").fill("Group " + stamp);
+    await page.locator(".lib-new input[name=words]").fill(word);
+    await Promise.all([page.waitForNavigation(), page.locator(".lib-new button[value=make]").click()]);
+    if ((await shown()) !== typed) return "the group has " + (await shown()) + " and typing its name found " + typed;
+    await page.locator("#footage-grid .lib-pick").first().check({ force: true });
+    await page.selectOption("#lib-to", "f:" + two);
+    const put = await until(async () => /^1 saved in Second/.test(await page.locator("#lib-pn").innerText()) || "it says " + (await page.locator("#lib-pn").innerText()), 8000);
+    if (put !== true) return put;
+    await page.waitForTimeout(2000);
+    await page.locator("#footage-grid .lib-pick").first().check({ force: true });
+    await page.locator("#lib-out").click();
+    const out = await until(async () => (await shown()) === typed - 1 || "taken out, it is still in the group", 8000);
+    if (out !== true) return out;
+    await page.locator("[data-every]").click();
+    if ((await shown()) !== whole) return "Everything shows " + (await shown()) + " of " + whole;
+    await go(BASE + "/footage");
+    await page.locator('.lib-o[data-f="g"]', { hasText: "Group " + stamp }).click();
+    return (await shown()) === typed - 1 || "it came back into the group";
   });
 
   /* The owner, 30 Dec: "the editor literally refreshes every couple of seconds". The page was drawn with one stamp and told of another for as long as clips were coming. */

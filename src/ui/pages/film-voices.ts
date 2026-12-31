@@ -141,7 +141,7 @@ function openVoice(d: VoicesPageData, v: Voice): string {
 
 export function renderVoices(d: VoicesPageData): string {
   const s = d.search ? searchNow(d.search, d.now) : null, found = d.search?.found ?? [];
-  const wrap = (inner: string): string => `<div style="max-width:860px">
+  const wrap = (inner: string): string => `<div>
     <a href="/p/${esc(d.projectId)}/film/shot?at=${encodeURIComponent(d.at)}#talk" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the shot</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${VOICES_HEAD}</h1>
     <div style="margin-top:8px;max-width:620px;${say}">${VOICES_SAYS}</div>

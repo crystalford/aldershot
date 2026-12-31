@@ -10,7 +10,7 @@ import type { FilmVideo } from "../src/film-footage.ts";
 import { scriptToFilm } from "../src/film-script.ts";
 import { IN_FILMS, renderUsed } from "../src/ui/pages/footage-films.ts";
 
-const URL = "https://www.youtube.com/watch?v=abcdefghijk", v: FilmVideo = { id: "abcdefghijk", title: "The [big] stream | part 2", who: "His \"own\" channel", up: "2019-03-14", url: URL, picture: null, photo: false, films: [{ projectId: "p1", film: "One", used: [{ at: "s1:0", note: "", key: "k", mime: "video/mp4", fromS: 0 }] }] };
+const URL = "https://www.youtube.com/watch?v=abcdefghijk", v: FilmVideo = { id: "abcdefghijk", title: "The [big] stream | part 2", who: "His \"own\" channel", up: "2019-03-14", url: URL, picture: null, photo: false, at: 1, films: [{ projectId: "p1", film: "One", used: [{ at: "s1:0", note: "", key: "k", mime: "video/mp4", fromS: 0 }] }] };
 const said = [0, 28, 56, 90, 3700].map((from, i) => ({ video: "abcdefghijk", from, to: from + 27, text: `Passage "${i}" [music] here` }));
 
 test("ACCEPTANCE: parts next to each other are one clip, one apart is another, and a time nobody said is nothing", () => {

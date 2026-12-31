@@ -870,7 +870,6 @@ p,div{text-wrap:pretty}
  * settings.ts, decision 195). A name and how it stands are at full strength
  * before anything is opened; what is inside is as it was.
  */
-.set-page{max-width:860px}
 .set-room,.set-site{display:block;margin-top:10px;border-radius:14px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.09);scroll-margin-top:84px}
 .set-room>summary,.set-line>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:16px}
 .set-room>summary::-webkit-details-marker,.set-line>summary::-webkit-details-marker{display:none}

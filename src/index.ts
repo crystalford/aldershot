@@ -141,8 +141,11 @@ import { renderReel } from "./ui/pages/film-reel.ts";
 import { renderVoices } from "./ui/pages/film-voices.ts";
 import { askSearch, askVoice, cutOf, cutVoice, filmVoice, filmVoices, nameVoice, scoutVoices, voiceCredit, voiceLines, voiceSearch, voiceSub, wouldRun, VOICE_Q_MAX } from "./film-voices.ts";
 import { isLocId } from "./voices-loc.ts";
-import { filmVideos } from "./film-footage.ts";
-import { IN_FILMS, renderUsed, VIDEOS_SHOWN, type Words } from "./ui/pages/footage-films.ts";
+import { filmVideos, type FilmVideo } from "./film-footage.ts";
+import { changeGroup, dropGroup, groupToOffer, groupWords, keepLink, library, LINKS_AT_ONCE, linksIn, makeGroup, pickInto, saidInLibrary } from "./footage-library.ts";
+import { renderLibrary } from "./ui/pages/footage-library.ts";
+import { ownFootage } from "./own-footage-link.ts";
+import { IN_FILMS, renderUsed, type Words } from "./ui/pages/footage-films.ts";
 import { partPieces, partsOf, partsScript, PICKS_MOST } from "./footage-parts.ts";
 import { isLibrary, librariesOff, librariesSay, setLibrary } from "./libraries.ts";
 import { tellingWords } from "./gdelt-turn.ts";
@@ -314,7 +317,7 @@ import { DRAFT_PROBLEMS, draftFilm, draftNote, TOPIC_MAX } from "./film-draft.ts
 import { refusalsDocument } from "./refusals.ts";
 import { lengthChange, pickProposal } from "./cut-opening.ts";
 import { applyRule, compute, effectLine, fmt as fmtSecs, isOrder, orderText, ruleKey, type Order, type Rule } from "./rules.ts";
-import { aspectOf, clipCountsBySource, createSource, editCountsBySource, getSegments, getSource, listSources, isSourceSort, playableKey, type SourceSort, reapGhostSources } from "./sources.ts";
+import { aspectOf, clipCountsBySource, createSource, editCountsBySource, getSegments, getSource, listSources, playableKey, reapGhostSources } from "./sources.ts";
 import { requeueTransientReads } from "./ingest.ts";
 import { abortUpload, completeUpload, partSizeFor, startUpload, uploadPart } from "./upload.ts";
 import { activeJobs, createJob, getJobs, latestJobFor, recentlyFinished, reReadRefusedBecause, reapStaleJobs } from "./jobs.ts";
@@ -1496,27 +1499,77 @@ async function wordsOf(c: Ctx, user: { id: string; is_owner?: number | boolean |
   const at = await saidSoFar(c.env.DB, user.id, [id], (video, lines) => { passages = passagesOf(lines, video); });
   return { state: at.read.length ? "read" : at.silent.length ? "silent" : at.waiting.length ? "waiting" : at.failed.length ? "failed" : "not", passages };
 }
-/** One video the films use: it plays, where it is used is listed, and what is said in it can be read and clipped from (src/ui/pages/footage-films.ts, decisions 188 and 189). */
+/** Their library, whole, and one video of it whether or not a film uses it yet (src/footage-library.ts, decision 197). */
+const libraryOf = async (db: D1Database, userId: string, videos?: Awaited<ReturnType<typeof filmVideos>>) => library(db, userId, await listSources(db, userId), videos);
+async function videoIn(db: D1Database, userId: string, id: string): Promise<FilmVideo | null> {
+  const used = await filmVideos(db, userId), v = used.find((x) => x.id === id);
+  if (v) return v;
+  const i = (await libraryOf(db, userId, used)).items.find((x) => x.id === id && x.kind === "web");
+  return i ? { id: i.id, title: i.title, who: i.who, up: i.dated ? i.day : null, url: i.url, picture: i.picture, photo: false, at: i.added, films: [] } : null;
+}
+/** One video of theirs: it plays, where it is used is listed, and what is said in it can be read and clipped from (src/ui/pages/footage-films.ts, decisions 188 and 189). */
 app.get("/footage/used", async (c) => {
   await ensureV2Schema(c.env.DB);
-  const user = await requireUser(c), id = c.req.query("v") ?? "", v = (await filmVideos(c.env.DB, user.id)).find((x) => x.id === id);
-  if (!v) return c.redirect("/footage?tab=films", 302);
+  const user = await requireUser(c), v = await videoIn(c.env.DB, user.id, c.req.query("v") ?? "");
+  if (!v) return c.redirect("/footage", 302);
   const [plans, words, projects] = await Promise.all([Promise.all(v.films.slice(0, 12).map(async (f) => [f.projectId, await getFilmPlan(c.env.DB, f.projectId).catch(() => null)] as const)).then((x) => new Map(x)), wordsOf(c, user, v), listProjects(c.env.DB, user.id)]);
   /* The films it is in already come first: the likeliest place for more of it. */
   const has = new Set(v.films.map((f) => f.projectId)), films = projects.filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" })).sort((a, b) => Number(has.has(b.id)) - Number(has.has(a.id)));
   return c.html(surface("archive", "Footage", `${v.title} — Aldershot`, renderUsed(v, (pid, at) => {
     const r = shotRef(at), s = r ? plans.get(pid)?.sections.find((x) => x.id === r.section) : null, b = r && s?.blocks[r.i];
     return s ? { section: s.title, words: (b && b.sound.text) || "" } : null;
-  }, { words, films, says: c.req.query("kept") === "1" ? IN_FILMS.kept : "" }), user.email));
+  }, { words, films, says: c.req.query("kept") === "1" ? IN_FILMS.kept : "", atS: Math.max(0, Math.floor(Number(c.req.query("t")) || 0)) }), user.email));
+});
+/** Where something is said, in all of it. */
+app.get("/footage/said", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  return c.json(await saidInLibrary(c.env.DB, user.id, (await libraryOf(c.env.DB, user.id)).items, c.req.query("q") ?? ""), 200, { "cache-control": "no-store" });
+});
+/** A group: made, changed, or taken away with everything in it left where it is. */
+app.post("/footage/group", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), id = text("id"), words = groupWords(text("words").slice(0, 2000));
+  if (text("do") === "drop") { await dropGroup(c.env.DB, user.id, id); return c.redirect("/footage", 303); }
+  if (text("do") === "change") { await changeGroup(c.env.DB, user.id, id, text("name"), words); return c.redirect(`/footage?g=${encodeURIComponent(id)}`, 303); }
+  const made = await makeGroup(c.env.DB, user.id, text("name"), words);
+  return c.redirect(made ? `/footage?g=${encodeURIComponent(made)}` : "/footage", 303);
+});
+/** Links kept, each asked once what it is called and whose it is. Nothing is downloaded. */
+app.post("/footage/link", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), f = await c.req.parseBody(), links = linksIn(typeof f.links === "string" ? f.links.slice(0, 20_000) : ""), some = links.filter((u) => !ownFootage(u)).slice(0, LINKS_AT_ONCE), at = Date.now();
+  const seen = await Promise.all(some.map(async (url) => ({ url, is: await checkLink(url, null) }))), good = seen.filter((x) => x.is.state !== "gone");
+  for (const [k, x] of good.entries()) await keepLink(c.env.DB, user.id, x.url, { title: x.is.title, who: x.is.who }, at - k);
+  return c.redirect(`/footage?kept=${good.length}${seen.length > good.length ? `&gone=${seen.length - good.length}` : ""}${links.length > some.length ? "&over=1" : ""}`, 303);
+});
+/** What was ticked, into a group or out of one, or saved to a film's own footage. */
+app.post("/footage/picked", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, b = (await c.req.json().catch(() => ({}))) as { items?: unknown; group?: unknown; name?: unknown; film?: unknown; out?: unknown };
+  const asked = new Set(Array.isArray(b.items) ? b.items.filter((x): x is string => typeof x === "string").slice(0, 2000) : []), items = (await libraryOf(db, user.id)).items.filter((i) => asked.has(i.id));
+  if (!items.length) return c.json({ says: "Those aren’t in your footage any more." }, 400);
+  const group = typeof b.group === "string" ? b.group : typeof b.name === "string" ? await makeGroup(db, user.id, b.name, []) : null;
+  if (group) {
+    const n = await pickInto(db, user.id, group, items.map((i) => i.id), b.out !== true);
+    return n === null ? c.json({ says: "That group isn’t there any more." }, 404) : c.json({ says: b.out === true ? `${n} taken out` : `${n} put in`, group });
+  }
+  const project = typeof b.film === "string" ? await getProject(db, b.film, user.id) : null;
+  if (!project) return c.json({ says: "That film isn’t there any more." }, 404);
+  /* A link and not a clip: a clip is asked of his computer whole, and nobody has said which part. */
+  const have = await materialOf(db, project.id), from = new URL(c.req.url).origin, all = items.map((i) => ({ kind: "link" as const, url: i.url ?? (i.id.startsWith("s:") ? `${from}/sources/${i.id.slice(2)}` : null), title: i.title, who: i.who })), fresh = all.filter((p) => p.url && !already(p, have));
+  if (fresh.length && !(await addPieces(db, project.id, user.id, fresh))) return c.json({ says: "That film is holding as much as it can." }, 400);
+  const lost = all.filter((p) => !p.url).length;
+  return c.json({ says: `${fresh.length} saved in ${project.title || "Untitled"}${all.length - lost - fresh.length ? `, ${all.length - lost - fresh.length} already there` : ""}${lost ? `. ${lost} can’t be: ${lost === 1 ? "it has" : "they have"} no link` : ""}` });
 });
 app.post("/footage/used", async (c) => {
   await ensureV2Schema(c.env.DB);
-  const user = await requireUser(c), f = await c.req.parseBody({ all: true }), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "").slice(0, 400), v = (await filmVideos(c.env.DB, user.id)).find((x) => x.id === text("v"));
-  if (!v?.url) return c.redirect("/footage?tab=films", 303);
+  const user = await requireUser(c), f = await c.req.parseBody({ all: true }), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "").slice(0, 400), v = await videoIn(c.env.DB, user.id, text("v"));
+  if (!v?.url) return c.redirect("/footage", 303);
   const db = c.env.DB, id = youtubeId(v.url), back = (more = ""): Response => c.redirect(`/footage/used?v=${encodeURIComponent(v.id)}${more}#said`, 303);
   if (!id || !mayFetch(user)) return back();
   if (text("do") === "read") {
-    if ((await fetcherStatus(db, user.id)).on && ["not", "failed"].includes((await wordsOf(c, user, v)).state)) await askLook(db, user.id, `${WHOLE_PILE}${v.films[0].projectId}`, "words", id);
+    if ((await fetcherStatus(db, user.id)).on && ["not", "failed"].includes((await wordsOf(c, user, v)).state)) await askLook(db, user.id, `${WHOLE_PILE}${v.films[0]?.projectId ?? "footage"}`, "words", id);
     return back();
   }
   const parts = partsOf((await wordsOf(c, user, v)).passages, ([] as unknown[]).concat(f.part ?? []).slice(0, PICKS_MOST).map(Number));
@@ -1540,6 +1593,8 @@ app.get("/footage", async (c) => {
   /* What the page asks for further down, on its way already (src/read-ahead.ts). */
   ahead(() => listThreads(c.env.DB, user.id), () => countMoments(c.env.DB, user.id), () => listFinished(c.env.DB, user.id, ["cut", "short"]), () => sharedSound(c.env.DB, user.id), () => listDocuments(c.env.DB, user.id), () => filmVideos(c.env.DB, user.id), () => shelfOf(c.env.DB, user.id));
   const t = c.req.query("tab");
+  /* Two pages that were walls of one kind each: the library, narrowed to it. */
+  if (t === "films" || t === "sources") return c.redirect(t === "sources" ? "/footage?k=mine" : c.req.query("film") ? `/footage?f=${encodeURIComponent(c.req.query("film")!)}` : "/footage?k=web", 302);
   /* Everything there is (decision 88). It opened on Videos, at the owner's word when his footage was videos; then he made films, and it opened on nothing. */
   const tab: FootTab =
     t === "threads" ? "threads"
@@ -1548,8 +1603,7 @@ app.get("/footage", async (c) => {
     : t === "exports" ? "exports"
     : t === "find" ? "find"
     : t === "documents" ? "documents"
-    : t === "films" ? "films"
-    : t === "sources" ? "sources"
+    : t === "kept" ? "kept"
     : "all";
   /*
    * Default to what actually works.
@@ -1571,8 +1625,7 @@ app.get("/footage", async (c) => {
    * tens of rows — and loading only the active tab left the other two reading
    * "Threads" with no number, which looks like zero.
    */
-  const sort = isSourceSort(c.req.query("sort")) ? (c.req.query("sort") as SourceSort) : "newest";
-  const sources = await listSources(c.env.DB, user.id, sort);
+  const sources = await listSources(c.env.DB, user.id);
   const threads = await listThreads(c.env.DB, user.id);
 
   /* What each video has yielded, and what is being made from it. Two grouped
@@ -1634,10 +1687,20 @@ app.get("/footage", async (c) => {
   /* Same rule again: the count on whatever tab you are on, the list only
      where it is shown. */
   const docs = await listDocuments(c.env.DB, user.id);
-  const films = tab === "all" || tab === "films" ? await filmVideos(c.env.DB, user.id) : [];
+  const films = tab === "all" ? await filmVideos(c.env.DB, user.id) : [];
   /* A page of a kind there is none of is a dead end: the first page says what there is, and with nothing, what to do. A search that found nothing keeps its page, and Documents is where one is added. */
-  const counts: Partial<Record<FootTab, number>> = { films: films.length, moments: momentCount, threads: threads.length, sources: sources.length, edits: edits.length, exports: finished.length };
+  const counts: Partial<Record<FootTab, number>> = { moments: momentCount, threads: threads.length, edits: edits.length, exports: finished.length };
   if (counts[tab] === 0 && !query) return c.redirect("/footage", 302);
+  const cards = sources.map((s) => ({ ...s, pct: pctFor.get(s.id), clip_count: clipsPer.get(s.id) ?? 0, edit_count: editsPer.get(s.id) ?? 0, shared: sharedCard(sharedBy.get(s.id)) }));
+  if (tab === "all") {
+    const { items, groups } = await library(c.env.DB, user.id, cards, films), kept = await shelfOf(c.env.DB, user.id), n = (k: string): number => Math.max(0, Math.floor(Number(c.req.query(k)) || 0));
+    const also = [{ name: "Clips found in them", n: momentCount, href: "/footage?tab=moments" }, { name: "Threads", n: threads.length, href: "/footage?tab=threads" }, { name: "Kept to use again", n: kept.length, href: "/footage?tab=kept" }, { name: "Documents", n: docs.length, href: "/footage?tab=documents" }, { name: "Finished videos", n: finished.length, href: "/footage?tab=exports" }].filter((a) => a.n);
+    if (items.length || also.length) {
+      const theirs = (await listProjects(c.env.DB, user.id)).filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" }));
+      const says = c.req.query("kept") !== undefined ? [n("kept") ? `${n("kept")} ${n("kept") === 1 ? "video" : "videos"} kept.` : "No links were kept.", n("gone") ? `${n("gone")} ${n("gone") === 1 ? "isn’t" : "aren’t"} there any more.` : "", c.req.query("over") ? `Only ${LINKS_AT_ONCE} go in at once. Paste the rest again.` : ""].filter(Boolean).join(" ") : "";
+      return c.html(surface("archive", "Footage", "Footage — Aldershot", renderLibrary({ items, groups, sources: new Map(cards.map((s) => [s.id, s])), films: theirs, offer: groupToOffer(items, groups), also, says }), user.email));
+    }
+  }
 
   return c.html(
     surface(
@@ -1646,15 +1709,13 @@ app.get("/footage", async (c) => {
       "Footage — Aldershot",
       renderFootageFull({
         tab,
-        films,
-        ofFilm: c.req.query("film") ?? null, shown: Math.min(3000, Math.max(VIDEOS_SHOWN, Number(c.req.query("n")) || 0)),
-        ...(tab === "all" ? { shelf: await shelfOf(c.env.DB, user.id), shelfSays: keepSays(c.req.query("shelf")) } : {}),
+        ...(tab === "kept" ? { shelf: await shelfOf(c.env.DB, user.id), shelfSays: keepSays(c.req.query("shelf")) } : {}),
         documentCount: docs.length,
         /* What the library can back, on the tab that is about the library.
            A read over plan beats and one query for which moments survive —
            no retrieval and no model call, see src/standing.ts. */
         ...(tab === "moments" ? { standing: standingLine(await standingFor(c.env.DB, user.id)) } : {}),
-        ...(tab === "documents" || tab === "all"
+        ...(tab === "documents"
           ? {
               documents: docs.map((d) => ({
                 id: d.id,
@@ -1673,14 +1734,8 @@ app.get("/footage", async (c) => {
         edits,
         editsCount: edits.length,
         exportCount: finished.length,
-        sources: sources.map((s) => ({
-          ...s,
-          pct: pctFor.get(s.id),
-          clip_count: clipsPer.get(s.id) ?? 0,
-          edit_count: editsPer.get(s.id) ?? 0,
-          shared: sharedCard(sharedBy.get(s.id)),
-        })),
-        moments, momentCount, threads, mode, q: query, meaningUnavailable, canMean, thread, sort,
+
+        moments, momentCount, threads, mode, q: query, meaningUnavailable, canMean, thread,
       }),
       user.email,
     ),
@@ -4962,9 +5017,9 @@ app.post("/kept/:id/:do{name|off|on}", async (c) => {
   if (what !== "name") await setKeptOff(c.env.DB, user.id, id, what === "off");
   else {
     const f = await c.req.parseBody(), problem = await renameKept(c.env.DB, user.id, id, typeof f.name === "string" ? f.name : "");
-    if (problem) return c.redirect(`/footage?shelf=${problem}#shelf`, 303);
+    if (problem) return c.redirect(`/footage?tab=kept&shelf=${problem}`, 303);
   }
-  return c.redirect("/footage#shelf", 303);
+  return c.redirect("/footage?tab=kept", 303);
 });
 
 /** Hold the faces in a shot's clips on one point, or let them be as they were shot (decision 114). */

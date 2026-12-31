@@ -19,7 +19,8 @@ import { SAME_MIN_S, sameSound } from "../src/same-sound.ts";
 import { matchLibrary, SAME_SOUND_CAP, sharedCard, sharedSound } from "../src/same-sound-store.ts";
 import { PRINT_STEP_S } from "../src/sound.ts";
 import type { Env } from "../src/env.ts";
-import { renderFootageFull, type SourceRow } from "../src/ui/pages/footage.ts";
+import type { SourceRow } from "../src/ui/pages/footage.ts";
+import { libCard } from "../src/ui/pages/footage-library.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 let seed = 20261210;
@@ -203,7 +204,7 @@ test("what each video shares, from its own side, longest first; a deleted video 
 
 test("on the card: how long, with which video as a link to it, and how many more; nothing on a card that shares nothing", () => {
   const source = (over: Partial<SourceRow> = {}): SourceRow => ({ id: "s1", title: "The stream", filename: "a.mp4", duration_s: 300, transcript_state: "ready", poster_r2_key: null, created_at: 0, ...over });
-  const page = (s: SourceRow) => renderFootageFull({ tab: "sources", sources: [s], moments: [], momentCount: 0, threads: [], documentCount: 0, mode: "exact", q: "", meaningUnavailable: false, canMean: false, thread: null, sort: "newest", exports: [], exportCount: 0, edits: [], editsCount: 0 });
+  const page = (s: SourceRow) => libCard({ id: `s:${s.id}`, kind: "mine", title: s.title, who: null, day: null, dated: false, secs: s.duration_s, url: null, picture: null, frame: null, films: [], edits: 0, coming: false, added: 0, groups: [] }, s);
   assert.ok(!page(source()).includes("same-sound"));
   assert.ok(!page(source({ shared: null })).includes("same-sound"));
   const one = page(source({ shared: { other: "s2", length: "0:38", title: "A <clip>", from: "2:00", more: 0 } }));
