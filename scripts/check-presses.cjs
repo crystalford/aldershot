@@ -2526,6 +2526,11 @@ async function main() {
       if (!(list.x > (await box(".now-frame")).x + big)) return "the list isn't beside the player";
       if (!((await box("#film-strip")).y + 66 < 950)) return "the strip is under the bottom of the window";
       if (!(await page.locator("#talk form.film-say textarea").isVisible())) return "there's nowhere to talk to the film";
+      /* Gone down the page in a short window, nothing lies over the strip. */
+      await page.setViewportSize({ width: 1500, height: 640 });
+      const over = await page.evaluate(async () => { for (const y of [60, 160, 9999]) { scrollTo(0, y); await new Promise((r) => requestAnimationFrame(r)); if (document.querySelector(".film-talk").getBoundingClientRect().top < document.querySelector(".film-now").getBoundingClientRect().bottom - 1) return y; } scrollTo(0, 0); return null; });
+      await page.setViewportSize({ width: 1500, height: 950 });
+      if (over !== null) return "scrolled to " + over + ", the conversation lies over the player";
       /* Every way of seeing it is still there, and keeps the player where it was. */
       for (const lens of ["script", "todo", "rules"]) {
         await go(film + "?lens=" + lens);

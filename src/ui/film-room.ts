@@ -69,7 +69,8 @@ export const FILM_ROOM_CSS = `
   /* The page starts higher here: the picture is what the height is for. */
   ${R},${T}{margin-top:-16px}
   ${R}{grid-template-columns:minmax(0,1fr) clamp(360px,30vw,440px);grid-template-areas:"now main" "talk main";grid-template-rows:auto 1fr;gap:18px 30px}
-  ${R} .film-now{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:18px;align-items:center;min-width:0}
+  /* It goes up with the page: held in place, the conversation under it slid over the strip. The list beside it scrolls by itself, so the picture is only out of sight when somebody goes past it. */
+  ${R} .film-now{position:static;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:18px;align-items:center;min-width:0}
   .film-big .film-now>.now-top{display:none!important}
 
   ${R} .film-now>*{grid-column:1/-1;min-width:0}
