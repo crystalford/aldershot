@@ -5,6 +5,7 @@
  * same cards out words first (src/ui/pages/film-lenses.ts), so a line, a
  * picture and a missing one look and work the same in both.
  */
+import { mapReads } from "../../geo-places.ts";
 import { postAt } from "../../film-post-at.ts";
 import type { Stage } from "../../film-staged.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
@@ -241,7 +242,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
   /* In a told section only the shot whose clip the scene has a window for can be without its picture (src/film-store.ts, scenesMade). */
   const missing = need === "empty";
   /* A told section's own words for its clip's empty window, where it wrote some ("McLuhan’s clip plays here"). */
-  const wants = leadB.sound.mode === "sync" ? frame?.empty ?? NEEDS_CLIP : leadB.picture.what.trim() || NEEDS_PICTURE;
+  const wants = leadB.sound.mode === "sync" ? frame?.empty ?? NEEDS_CLIP : mapReads(leadB.picture.what.trim()) || NEEDS_PICTURE;
   const lenTag = `<span data-content class="sb-len">${fmt(dur)}</span>`;
   const pic = coming
     ? `<div class="sb-frame" data-content${coming.state === "failed" ? "" : ` data-play-from="${first.startS}" title="Play from here"`}>${wayFrame(coming, projectId, at(lead))}${lenTag}</div>`
@@ -260,7 +261,7 @@ export function card(s: ComputedSection, idx: number[], projectId: string, shots
   /* What is seen, in words, for a shot with a picture of its own: one nobody speaks over carries its description as its text. A told section's picture is the frame itself, drawn; the plan's words for its quiet stretches belong to moments, and under a picture held across several they would name the wrong one. */
   const t0 = first.sound.text.trim(), spoken0 = isSaid(first);
   const kind = p?.scene ? "" : kindName(leadB, leadP), titled = isTitleCard(leadB);
-  const cap = titled && leadP?.title ? "Set over the clip beside it." : titled ? "" : missing || p?.scene ? "" : first.sound.mode === "words" ? ON_SCREEN : !spoken0 && t0 && !p?.bare ? t0 : first.picture.what.trim();
+  const cap = titled && leadP?.title ? "Set over the clip beside it." : titled ? "" : missing || p?.scene ? "" : first.sound.mode === "words" ? ON_SCREEN : !spoken0 && t0 && !p?.bare ? t0 : mapReads(first.picture.what).trim();
   return `<div class="sb-card" data-card="${esc(at(idx[0]))}"${way ? ` data-way="${esc(way.says)}"` : ""}${coming ? " data-way-clip" : ""}>
     <div class="sb-at" data-content>${fmt(first.startS)}</div>
     <div class="sb-pic">

@@ -26,6 +26,7 @@
  * drawing's shape, and draws it.
  */
 
+import { withGeo } from "./geo.ts";
 import { FONT } from "./ui/tokens.ts";
 
 /** A field: its name in the words, and how the canvas asks for it. `long` takes several lines. */
@@ -70,6 +71,9 @@ export const DESIGNS = {
   headline: { name: "Headline", line: "A newspaper or site's headline, as it ran.", fields: [f("outlet", "Paper or site"), f("headline", "The headline", true), f("deck", "The line under it"), f("when", "When")] },
   document: { name: "Document", line: "A page of a document, with the passage that matters lit and read out.", fields: [f("title", "The document"), f("passage", "The passage", true), f("page", "Page or section")] },
   map: { name: "Map", line: "Places as pins, joined in order. A diagram, not to scale.", fields: [f("places", "The places, one a line", true), f("caption", "Caption")] },
+  /* Real shapes, and real places (src/geo.ts, decision 202). */
+  atlas: { name: "Real map", line: "A true map: countries, states or provinces filled in, and places pinned where they really are.", fields: [f("lit", "Countries, states or provinces to fill in, one a line", true), f("places", "Places to pin, one a line", true), f("joined", "Join the places in order (yes or no)"), f("caption", "Caption")] },
+  scale: { name: "True size", line: "Two sizes at the same scale, one laid over the other: an area of land, or a country, state or province.", fields: [f("a", "An area (5 million acres) or a place"), f("aLabel", "What it is"), f("b", "A country, state or province"), f("caption", "Caption")] },
   person: { name: "Name card", line: "Who someone is: their name and what they are.", fields: [f("name", "Name"), f("role", "What they are"), f("note", "One line about them")] },
   versus: { name: "Two numbers", line: "Two figures side by side, counting up, with bars to compare them.", fields: [f("leftLabel", "Left label"), f("left", "Left figure"), f("rightLabel", "Right label"), f("right", "Right figure"), f("caption", "Caption")] },
   under: { name: "Under the ground", line: "The land cut open: what is on top, and what is stored underneath it, whose level can fall.", fields: [f("top", "On top of the land"), f("store", "What is underneath"), f("caption", "Caption"), f("falls", "Its level falls (yes or no)")] },
@@ -78,7 +82,7 @@ export const DESIGNS = {
 export type DesignId = keyof typeof DESIGNS;
 export const DESIGN_IDS = Object.keys(DESIGNS) as DesignId[];
 /** The essay kit's designs, which are this file's own and not ported from the canvas. */
-export const ESSAY_KIT: DesignId[] = ["post", "headline", "document", "map", "person", "versus", "under"];
+export const ESSAY_KIT: DesignId[] = ["post", "headline", "document", "map", "atlas", "scale", "person", "versus", "under"];
 
 /**
  * The designs Sketch reaches for on his own when a shot just says what it
@@ -87,7 +91,7 @@ export const ESSAY_KIT: DesignId[] = ["post", "headline", "document", "map", "pe
  * receipt in particular says what backs a claim, which is a verdict Sketch
  * has no business drawing.
  */
-export const SKETCH_PICKS: DesignId[] = ["signal", "rings", "count", "noise", "path", "quote", "layers", "print", "timeline", "chart", "wave", "post", "headline", "document", "map", "person", "versus", "under"];
+export const SKETCH_PICKS: DesignId[] = ["signal", "rings", "count", "noise", "path", "quote", "layers", "print", "timeline", "chart", "wave", "post", "headline", "document", "atlas", "scale", "person", "versus", "under"];
 
 /**
  * THE LINE AS THE PICTURE (decision 93): what a shot with no picture shows —
@@ -160,8 +164,12 @@ export const FH = 540;
 interface PathMark { d: string; stroke: string; w: number; fill: string; draw: number; dots: boolean; op: number }
 interface CircleMark { cx: number; cy: number; r: number; fill: string; stroke: string; w: number; op: number }
 interface TextMark { x: number; y: number; t: string; size: number; fill: string; anchor: "start" | "middle" | "end"; serif: boolean; weight: number; op: number; id: string; /** How many of its letters are lit; the rest wait, dim. */ lit?: number; /** How far apart its letters are set, as a share of their size. */ track?: number }
+/** A filled shape: a country, a state, a square of land. Behind everything else. */
+interface GeoLit { n: string; d: string; x: number; y: number; w: number }
+interface GeoPin { n: string; x: number; y: number }
+interface AreaMark { d: string; fill: string; stroke: string; w: number; op: number; x: number; y: number; k: number }
 interface RectMark { x: number; y: number; w: number; h: number; fill: string; op: number; rx: number; stroke: string }
-export interface Shapes { paths: PathMark[]; circles: CircleMark[]; texts: TextMark[]; rects: RectMark[] }
+export interface Shapes { paths: PathMark[]; circles: CircleMark[]; texts: TextMark[]; rects: RectMark[]; areas?: AreaMark[] }
 
 /**
  * THE DRAWING CODE, AS ONE FUNCTION THAT NEEDS NOTHING OUTSIDE IT.
@@ -214,14 +222,14 @@ export function drawingEngine() {
    */
   const EDGE = 28, READS = 28;
   const TYPED = /^(text|claim|passage|title|sub|figure|headline)$/;
-  const GROWS = /^(signal|rings|count|path|layers|chart|wave|compare|print|map|versus|under|timeline)$/;
+  const GROWS = /^(signal|rings|count|path|layers|chart|wave|compare|print|map|atlas|scale|versus|under|timeline)$/;
   function settle(t: string, X: TextMark[]): TextMark[] {
     if (t === "title" || t === "line") return X;
     const box = (m: TextMark, size: number, x = m.x) => { const w = wide(m.t) * size * (m.weight >= 600 ? 1.04 : 1), l = m.anchor === "middle" ? x - w / 2 : m.anchor === "end" ? x - w : x; return { l, r: l + w, t: m.y - size * 0.8, b: m.y + size * 0.26, w }; };
     const out = X.map((m) => ({ ...m })), kin = (m: TextMark) => m.id.replace(/\d+$/, "");
     const skip = (m: TextMark) => !m.t || TYPED.test(m.id);
     /* Labels of one kind grow together, to the biggest that all of them can be. */
-    if (GROWS.test(t)) for (const kind of new Set(out.filter((m) => !skip(m)).map(kin))) {
+    if (GROWS.test(t)) for (const kind of new Set(out.filter((m) => !skip(m) && !(t === "atlas" && kin(m) === "lit")).map(kin))) {
       const us = out.filter((m) => !skip(m) && kin(m) === kind), at = (m: TextMark, size: number) => box(m, us.includes(m) ? Math.max(size, m.size) : m.size);
       for (let size = READS; size > Math.min(...us.map((m) => m.size)); size -= 1) {
         if (us.some((m) => { const b = at(m, size); return b.l < EDGE || b.r > 960 - EDGE || out.some((o) => { if (o === m || !o.t) return false; const c = at(o, size); return b.l < c.r + 10 && c.l < b.r + 10 && b.t < c.b && c.t < b.b; }); })) continue;
@@ -260,8 +268,17 @@ export function drawingEngine() {
    * The marks of drawing `t` with words `w`, `lt` seconds into a shot `d`
    * seconds long. The canvas's `mgDraw`; read it beside that function.
    */
+  /** A map's lines, laid out before they come here (src/geo.ts): read once, not every frame. */
+  const read: Record<string, any> = {};
+  function geoOf(s: string | undefined): any {
+    if (!s) return null;
+    const k = s.length + s.slice(0, 40) + s.slice(-300);
+    if (!(k in read)) { try { read[k] = JSON.parse(s); } catch { read[k] = null; } }
+    return read[k];
+  }
+
   function shapes(t: DesignId | "line" | "title", w: Record<string, string>, lt: number, d: number): Shapes {
-    const P: PathMark[] = [], C: CircleMark[] = [], X: TextMark[] = [], R: RectMark[] = [];
+    const P: PathMark[] = [], C: CircleMark[] = [], X: TextMark[] = [], R: RectMark[] = [], A: AreaMark[] = [];
     const p = (a: number, b: number) => ease((lt - a) / (b - a));
     const yes = (v: unknown) => /^y/i.test(String(v || ""));
     const path = (dd: string, o: Partial<PathMark> = {}) => P.push({ d: dd, stroke: MGI, w: 2.5, fill: "none", draw: 1, dots: false, op: 1, ...o });
@@ -486,6 +503,51 @@ export function drawingEngine() {
         wrap(names[i], n > 2 ? 20 : 26).slice(0, 2).forEach((ln, j) => text(x, y + 46 + j * 32, ln, { id: "place" + i, size: 26, weight: 600, op: k }));
       });
       text(480, 520, fw.caption, { id: "caption", size: 22, ...SERIF, fill: "rgba(236,236,241,0.72)", op: p(0.4, 1.2) });
+    } else if (t === "atlas" || t === "scale") {
+      const geo = geoOf(w && w._geo);
+      const area = (d0: string, o: Partial<AreaMark>) => { if (d0) A.push({ d: d0, fill: "none", stroke: "none", w: 1, op: 1, x: 0, y: 0, k: 1, ...o }); };
+      if (geo && t === "atlas") {
+        /* The land rises out of the dark; what the film is about fills in, one after another; then the places, and the way between them. The whole map comes slowly closer for as long as it is on. */
+        const k = 1 + 0.05 * Math.min(1, lt / Math.max(1, d)), at = (x: number, y: number) => [480 + (x - 480) * k, 270 + (y - 270) * k], big = { x: 480 - 480 * k, y: 270 - 270 * k, k };
+        rect(0, 0, 960, 540, { fill: "#0A1018", op: p(0, 0.6) });
+        area(geo.land, { ...big, fill: "#232833", stroke: "rgba(236,236,241,0.22)", op: p(0, 0.9) });
+        area(geo.line, { ...big, stroke: "rgba(236,236,241,0.13)", w: 0.8, op: p(0.2, 1.1) });
+        const n = geo.lit.length, step = Math.min(0.5, (d * 0.35) / Math.max(1, n));
+        geo.lit.forEach((s: GeoLit, i: number) => { const a = 0.6 + i * step, u = p(a, a + 0.7); area(s.d, { ...big, fill: "#3E5C96", stroke: ACC, w: 1.6, op: u }); });
+        area(geo.lake, { ...big, fill: "#0A1018", stroke: "rgba(236,236,241,0.16)", w: 0.7, op: p(0, 0.9) });
+        const from = 0.6 + n * step + 0.2, each = Math.max(0.45, (d * 0.35) / Math.max(1, geo.pin.length));
+        /* Where each place's name goes: beside its pin on the side with room, or over or under it, the first that covers no other pin and no other name. Worked out on the map as it opens, so nothing jumps as it comes closer. */
+        const taken: number[][] = geo.pin.map((q: GeoPin) => [q.x - 9, q.y - 9, q.x + 9, q.y + 9]);
+        const hits = (q: number[]) => taken.filter((o) => q[0] < o[2] && o[0] < q[2] && q[1] < o[3] && o[1] < q[3]).length + (q[0] < 24 || q[2] > 936 || q[1] < 20 || q[3] > 480 ? 5 : 0);
+        const named = geo.pin.map((s: GeoPin) => {
+          const lw = wide(s.n) * 27, side = s.x > 620 ? [[-16, 9, "end"], [16, 9, "start"]] : [[16, 9, "start"], [-16, 9, "end"]];
+          const ways = [...side, [0, -20, "middle"], [0, 40, "middle"], [14, -18, "start"], [-14, -18, "end"], [14, 36, "start"], [-14, 36, "end"], [16, 62, "start"], [-16, 62, "end"], [16, -46, "start"], [-16, -46, "end"]] as Array<[number, number, "start" | "middle" | "end"]>;
+          const box = ([dx, dy, an]: [number, number, string]) => { const x = s.x + dx - (an === "middle" ? lw / 2 : an === "end" ? lw : 0); return [x, s.y + dy - 22, x + lw, s.y + dy + 7]; };
+          const best = ways.map((o) => ({ o, n: hits(box(o)) })).reduce((m, o) => (o.n < m.n ? o : m)).o;
+          taken.push(box(best));
+          return best;
+        });
+        /* A filled place says its name where its name fits in it, clear of the pins, and one alone says it anyway. */
+        geo.lit.forEach((s: GeoLit, i: number) => { const [x, y] = at(s.x, s.y), size = n > 4 ? 20 : 26, lw = wide(s.n) * size; if ((lw < s.w * k * 0.94 || n === 1) && !hits([s.x - lw / 2 - 6, s.y - size * 0.7, s.x + lw / 2 + 6, s.y + size * 0.6])) text(x, y + size / 3, s.n, { id: "lit" + i, size, weight: 600, fill: "rgba(236,236,241,0.92)", op: p(0.9 + i * step, 1.5 + i * step) }); });
+        geo.pin.forEach((s: GeoPin, i: number) => {
+          const [x, y] = at(s.x, s.y), a = from + i * each, u = p(a, a + 0.45), pulse = (lt * 0.6 + i * 0.3) % 1, [dx, dy, an] = named[i];
+          if (i > 0 && yes(fw.joined)) { const [x0, y0] = at(geo.pin[i - 1].x, geo.pin[i - 1].y); path("M " + x0 + " " + y0 + " Q " + ((x0 + x) / 2) + " " + (Math.min(y0, y) - Math.abs(x - x0) * 0.16) + " " + x + " " + y, { stroke: MGI, w: 2.5, draw: p(a - Math.min(0.4, each * 0.8), a + 0.2) }); }
+          circ(x, y, 6 * u + 0.01, { fill: MGI, stroke: "none", op: u });
+          circ(x, y, 6 + 16 * pulse, { stroke: MGI, w: 1.5, op: u * 0.5 * (1 - pulse) });
+          text(x + dx, y + dy, s.n, { id: "place" + i, size: 26, weight: 600, anchor: an, op: u });
+        });
+      } else if (geo) {
+        /* The place on the right, drawn; the area on the left, growing to its true size; then it is carried over and laid on the place, which is the comparison. */
+        const grown = p(0.8, 1.7), over = p(Math.max(2, d * 0.4), Math.max(3.2, d * 0.62)), ax = 260 + 440 * over, ay = 235;
+        area(geo.b.d, { x: 700, y: ay, fill: "#232833", stroke: MGI, w: 1.8, op: p(0, 0.8) });
+        area(geo.a.d, { x: 260, y: ay, stroke: ACC, w: 1.2, op: 0.4 * over });
+        area(geo.a.d, { x: ax, y: ay, k: 0.02 + 0.98 * grown, fill: ACC, stroke: ACC, w: 2, op: grown * (1 - 0.45 * over) });
+        text(700, Math.min(440, ay + Math.max(geo.a.h, geo.b.h) / 2 + 38), fw.b, { id: "scaleB", size: 28, weight: 600, op: p(0.2, 0.9) });
+        const what = fw.aLabel && fw.aLabel.toLowerCase() !== fw.a.toLowerCase() ? fw.aLabel : "", ty = Math.min(what ? 408 : 440, ay + geo.a.h / 2 + 38);
+        text(260, ty, fw.a, { id: "scaleA", size: 28, weight: 600, fill: ACC, op: p(1, 1.6) });
+        text(260, ty + 32, what, { id: "what", size: 24, fill: "rgba(236,236,241,0.75)", op: p(1.2, 1.8) });
+      }
+      text(480, 515, fw.caption, { id: "caption", size: 26, weight: 600, fill: "rgba(236,236,241,0.9)", op: p(1, 1.8) });
     } else if (t === "person") {
       /* A ring drawn round their initials, their name, what they are, and one line about them. */
       const initials = String(fw.name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
@@ -533,7 +595,7 @@ export function drawingEngine() {
       text(560, Math.min(foot - 18, (top + foot) / 2 + 12), fw.store, { id: "store", size: 32, weight: 600, op: p(1, 1.7) });
       text(480, 515, fw.caption, { id: "caption", size: 26, fill: "rgba(236,236,241,0.8)", op: p(1.6, 2.4) });
     }
-    return { paths: P, circles: C, texts: X, rects: R };
+    return { paths: P, circles: C, texts: X, rects: R, ...(A.length ? { areas: A } : {}) };
   }
 
 
@@ -560,6 +622,10 @@ export function drawingEngine() {
     for (const r of s.rects) {
       if (r.op <= 0.001) continue;
       out.push(`<rect x="${n2(r.x)}" y="${n2(r.y)}" width="${n2(Math.max(0, r.w))}" height="${n2(Math.max(0, r.h))}" rx="${n2(r.rx)}" fill="${r.fill}" fill-opacity="${n2(r.op)}"${r.stroke !== "none" ? ` stroke="${r.stroke}" stroke-width="1.5"` : ""}/>`);
+    }
+    for (const a of s.areas || []) {
+      if (a.op <= 0.001) continue;
+      out.push(`<path d="${a.d}" transform="translate(${n2(a.x)} ${n2(a.y)}) scale(${(Math.round(a.k * 10000) / 10000).toString()})" fill="${a.fill}" fill-rule="evenodd" stroke="${a.stroke}" stroke-width="${n2(a.w / Math.max(0.02, a.k))}" stroke-linejoin="round" opacity="${n2(a.op)}"/>`);
     }
     for (const p of s.paths) {
       const op = p.dots ? p.op * (p.draw > 0 ? 1 : 0) : p.op;
@@ -603,12 +669,13 @@ const escAttr = (v: unknown): string =>
  * shot's last moment, when everything has arrived (`stillAt`). The marks sit
  * in their own group so the page can redraw them in place (`drawingMotion`).
  */
-export function drawingSvg(dr: Shown, lt: number, dur: number): string {
+export function drawingSvg(shown: Shown, lt: number, dur: number): string {
+  const dr = withGeo(shown);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" role="img" aria-label="${escAttr(designName(dr.design))}" style="display:block;width:100%;height:auto"><rect width="${FW}" height="${FH}" fill="#0E0E11"/><g data-marks>${ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui)}</g></svg>`;
 }
 
 /** One moment of a drawing's marks alone, in the product's face: what a rendered frame puts inside its own picture (src/film-render.ts). */
-export const drawingMarks = (dr: Shown, lt: number, dur: number): string => ENGINE.marks(dr.design, dr.words, lt, dur, FONT.ui);
+export const drawingMarks = (shown: Shown, lt: number, dur: number): string => ENGINE.marks(shown.design, withGeo(shown).words, lt, dur, FONT.ui);
 
 /** An empty frame, ready for marks: what the player draws into before a drawing comes up. */
 export function emptyFrameSvg(): string {
@@ -669,5 +736,5 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
 
 /** The attribute value `drawingMotion` reads: everything it needs to draw the shot again. */
 export function drawingMotionData(dr: Drawing, dur: number): string {
-  return escAttr(JSON.stringify({ design: dr.design, words: dr.words, dur }));
+  return escAttr(JSON.stringify({ design: dr.design, words: withGeo(dr).words, dur }));
 }

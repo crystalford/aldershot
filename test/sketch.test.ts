@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { withGeo } from "../src/geo.ts";
 import { ESSAY_KIT, cardDrawing, DESIGN_IDS, DESIGNS, drawingMarks, drawingMotion, drawingMotionData, drawingSvg, DrawingShapeError, parseDrawing, shapes, SKETCH_PICKS, stillAt, type DesignId, type Drawing } from "../src/sketch.ts";
 import { DRAW_SCHEMA, drawSystem, drawUser, readDrawing, unbackedNumbers, type ShotBrief } from "../src/sketch-draw.ts";
 import { briefFor, drawFailures, drawingNow, drawingRules, filmDrawings, runFilmDraw, STALE_MS, startDrawings, type Choose } from "../src/film-drawings.ts";
@@ -57,6 +58,8 @@ const WORDS: Record<DesignId, Record<string, string>> = {
   map: { places: "Jodrell Bank\nManchester\nMoscow", caption: "Where the pictures went" },
   person: { name: "Bernard Lovell", role: "Director, Jodrell Bank", note: "His telescope picked up Luna 9 before anyone else in the West." },
   versus: { leftLabel: "Planned", left: "327.6", rightLabel: "Spent", right: "193.1", caption: "Mars Climate Orbiter, in millions of dollars" },
+  atlas: { lit: "Oklahoma\nKansas", places: "Boise City, Oklahoma = 36.73, -102.51\nNew York City = 40.71, -74", joined: "yes", caption: "Where the dust went" },
+  scale: { a: "5 million acres", aLabel: "of grass plowed", b: "New Jersey", caption: "About the same size" },
   under: { top: "A green field", store: "The Ogallala Aquifer", caption: "The water is pumped out faster than rain puts it back", falls: "yes" },
 };
 
@@ -142,7 +145,7 @@ test("the drawing plays on the page from the code the server drew it with, needi
     for (const d of [4, 45]) {
       for (const lt of [0, 1.3, 2.7, d - 0.01]) {
         const svg = drawingSvg({ design: t, words: WORDS[t] }, lt, d);
-        assert.ok(svg.includes(`<g data-marks>${E.marks(t, WORDS[t], lt, d, FONT.ui)}</g>`), `${t} at ${lt}s of ${d}s`);
+        assert.ok(svg.includes(`<g data-marks>${E.marks(t, withGeo({ design: t, words: WORDS[t] }).words, lt, d, FONT.ui)}</g>`), `${t} at ${lt}s of ${d}s`);
       }
     }
   }
@@ -182,7 +185,7 @@ test("the drawing engine survives the bundler that ships it", async () => {
   assert.match(shipped.src, /__name\(/, "the bundle wraps inner functions, so this test is testing something");
   assert.throws(() => engineFrom(mod.drawingMotion(), SHIM).run(), /__name/, "without its pass-through the page would break");
   const E = shipped.run();
-  for (const t of DESIGN_IDS) assert.ok(drawingSvg({ design: t, words: WORDS[t] }, 2.7, 15).includes(`<g data-marks>${E.marks(t, WORDS[t], 2.7, 15, FONT.ui)}</g>`), t);
+  for (const t of DESIGN_IDS) assert.ok(drawingSvg({ design: t, words: WORDS[t] }, 2.7, 15).includes(`<g data-marks>${E.marks(t, withGeo({ design: t, words: WORDS[t] }).words, 2.7, 15, FONT.ui)}</g>`), t);
 });
 
 test("the designs are the canvas's, in its words", () => {

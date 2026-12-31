@@ -41,6 +41,8 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import { mapReads } from "./geo-places.ts";
+import { withGeo } from "./geo.ts";
 import type { Tone } from "./film-finish.ts";
 import { matched } from "./film-light.ts";
 import { postAt } from "./film-post-at.ts";
@@ -603,13 +605,13 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(b.readS !== undefined ? { breath: Math.max(0, Math.round((whole - b.readS) * 100) / 100) } : b.breath ? { breath: b.breath } : {}),
         look: bare ? "drawing" : look,
         ...(bare ? { bare: true as const } : {}),
-        what: b.picture.what,
+        what: mapReads(b.picture.what),
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
         ...(posted?.drawing && posted.post ? { post: posted.post } : {}),
         label: posted?.drawing && posted.post ? "" : kind === "sketch" && !drawn && postAt(b.picture.what) ? posted?.state === "failed" ? POST_MISSING : POST_COMING : kind === "card" && ghost && !bare ? "Title card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : (clip ?? under?.[0])?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: !bare && !filmed && ((ghost && kind !== "card" && !(ramp && kind === "sketch")) || kind === "hold"),
-        drawing: bare ? lineDrawing(line, out.length) : cited ?? drawing,
+        drawing: bare ? lineDrawing(line, out.length) : cited ?? (drawing && withGeo(drawing)),
         ...(cited ? { cited: true } : {}),
         image: photo ? clipSrc(photo) : (look === "picture" || look === "globe") && picture ? pictureSrc(picture) : null,
         photo: Boolean(photo),

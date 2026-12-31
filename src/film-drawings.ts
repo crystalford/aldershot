@@ -39,6 +39,7 @@ import type { ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { isTitleCard } from "./film-title.ts";
 import { cardDrawing, DESIGNS, FIELD_MAX, LONG_FIELD_MAX, parseDrawing, type DesignField, type Drawing } from "./sketch.ts";
+import { mapSaid, mapWhy, placed } from "./geo-places.ts";
 import { chooseDrawing, type ShotBrief } from "./sketch-draw.ts";
 import type { Env } from "./env.ts";
 import { cloudflareCost, makePicture, PictureError, type Maker, type PictureMade, type PictureMime, type PictureShape } from "./picture-makers.ts";
@@ -180,7 +181,7 @@ export const BY_HAND = "by hand";
  * Answers the new drawing's id, "same" when nothing was changed, and null
  * when it was refused.
  */
-export async function rewordDrawing(db: D1Database, projectId: string, ref: BlockRef, from: string, typed: Record<string, string>, now = Date.now()): Promise<string | "same" | null> {
+export async function rewordDrawing(db: D1Database, projectId: string, ref: BlockRef, from: string, typed: Record<string, string>, now = Date.now(), /** Finds where a map's places are (src/geo-places.ts). */ find: (d: Drawing) => Promise<Drawing> = async (d) => d): Promise<string | "same" | null> {
   const row = await db
     .prepare("SELECT drawing FROM film_drawings WHERE id = ? AND project_id = ? AND section = ? AND block = ? AND state = 'done' AND drawing IS NOT NULL")
     .bind(from, projectId, ref.section, ref.i)
@@ -202,6 +203,7 @@ export async function rewordDrawing(db: D1Database, projectId: string, ref: Bloc
   }
   if (!Object.values(next.words).some((w) => w.trim())) return null;
   if (Object.keys(next.words).every((k) => next.words[k] === was.words[k])) return "same";
+  next = await find(next);
   const id = ulid();
   await db
     .prepare("INSERT INTO film_drawings (id, project_id, section, block, state, drawing, model, created_at) VALUES (?, ?, ?, ?, 'done', ?, ?, ?)")
@@ -443,6 +445,10 @@ async function generate(env: Pick<Env, "DB"> & Partial<Env>, userId: string, pro
   return { picture: { key, mime: made.mime, maker: made.maker, model: made.model, look } };
 }
 
+/** The maps a script says outright that haven't been drawn, or tried: one that failed says why on its shot, and waits to be asked. */
+export const mapsToDraw = (film: ComputedFilm, drawings: readonly FilmDrawing[]): BlockRef[] =>
+  film.sections.flatMap((s) => s.blocks.flatMap((b, i) => (b.picture.kind === "sketch" && mapSaid(b.picture.what) && !drawings.some((d) => d.ref.section === s.id && d.ref.i === i) ? [{ section: s.id, i }] : [])));
+
 /** How many shots Sketch draws at once. */
 export const DRAW_AT_ONCE = 4;
 
@@ -467,6 +473,7 @@ export async function runFilmDraw(
   choose: Choose = chooseDrawing,
   gen: GenDeps = GEN,
   say: Say = quiet,
+  find: (d: Drawing) => Promise<Drawing> = placed,
 ): Promise<{ drawn: number; failed: number }> {
   const owned = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(projectId, userId).first();
   if (!owned) throw new Error("that film isn't here any more");
@@ -514,8 +521,9 @@ export async function runFilmDraw(
       }
     } else if (b.picture.kind === "card") out = { drawing: cardDrawing(b.picture.what), model: "" };
     else {
-      const brief = briefFor(film, row.ref, all)!;
-      try {
+      const brief = briefFor(film, row.ref, all)!, said = mapSaid(b.picture.what);
+      if (said) out = { drawing: said, model: "" };
+      else try {
         out = await choose(env as Env, brief);
         /*
          * ASKED ONCE MORE when what came back can't be used. On the real
@@ -535,6 +543,11 @@ export async function runFilmDraw(
       } catch (e) {
         out = { why: plainWhy(e, SKETCH_UNREACHED, "Sketch"), model: "" };
       }
+    }
+    /* A map's places are found before it is drawn, and one with nothing on it isn't one. */
+    if ("drawing" in out && (out.drawing.design === "atlas" || out.drawing.design === "scale")) {
+      const map = await find(out.drawing).catch(() => (out as { drawing: Drawing }).drawing), why = mapWhy(map);
+      out = why ? { why, model: out.model } : { ...out, drawing: map };
     }
     if ("picture" in out) {
       const p = out.picture;

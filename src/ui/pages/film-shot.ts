@@ -22,6 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { mapReads, notOnMap } from "../../geo-places.ts";
 import { frameTool } from "./photo-frame.ts";
 import { youtubeId } from "../../find-embed.ts";
 import { ORIG_TO } from "./film-originals.ts";
@@ -737,8 +738,10 @@ function drawAs(projectId: string, quiet: string, drawn: Drawing | null, receipt
     ${stale ? `<div data-content class="receipt-stale" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.55;color:${ACCENT.red}">${esc(staleSays(stale))}</div>` : ""}`;
 }
 
+/** What isn't on a map, and how to put it there. */
+export const offMap = (off: string[]): string => `Not on the map, because it couldn’t be found: ${off.join(", ")}. For a town, add the state or country it’s in, or where it is, like “Dalhart = 36.06, -102.52”.`;
 function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
-  const dz = DESIGNS[drawing.drawing!.design];
+  const dz = DESIGNS[drawing.drawing!.design], off = notOnMap(drawing.drawing!);
   return `<div id="words" style="${head};scroll-margin-top:96px"><span style="font-size:11.5px;color:rgba(236,236,241,0.6)">Design</span><span data-content style="font-size:12.5px;font-weight:600">${esc(dz.name)}</span></div>
     <input type="hidden" name="words_of" value="${esc(drawing.id)}">
     <div style="margin-top:8px;display:flex;flex-direction:column;gap:9px">${dz.fields
@@ -751,6 +754,7 @@ function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
         }</label>`;
       })
       .join("")}</div>
+    ${off.length ? `<div data-content role="status" style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink}">${esc(offMap(off))}</div>` : ""}
     <div style="margin-top:8px;font-size:11.5px;color:rgba(236,236,241,0.6)">Drawn in code — redraws free, every time.</div>`;
 }
 
@@ -1590,7 +1594,7 @@ export function renderShot(d: ShotPageData): string {
         "picture",
         ROW.picture,
         post ? POST_ROW : scout ? ROW.realNot[scout === "looking" ? "looking" : "not"] : onIt ?? WAY_TEXT[way].name,
-        post ? `<a href="${esc(post)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(post.replace(/^https:\/\//, ""))}</a>` : esc(b.picture.what),
+        post ? `<a href="${esc(post)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(post.replace(/^https:\/\//, ""))}</a>` : esc(mapReads(b.picture.what)),
         onIt ? "" : recWhy,
         `<div data-content style="font-size:11.5px;color:rgba(236,236,241,0.6)">${esc(wayNow(b))}</div>
       <div style="margin-top:8px;font-size:12.5px;color:${C.ink70}">Every shot starts as a sketch. Make it…</div>

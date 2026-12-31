@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DESIGNS, ESSAY_KIT, SKETCH_PICKS, drawingSvg, parseDrawing, shapes, stillAt, type DesignId } from "../src/sketch.ts";
 import { DRAW_SCHEMA, QUOTE_FIELDS, refuseDrawing, unbackedQuote } from "../src/sketch-draw.ts";
+import { withGeo } from "../src/geo.ts";
 import { hasNoRaster } from "../src/graphics.ts";
 
 const WORDS: Record<string, Record<string, string>> = {
@@ -17,15 +18,19 @@ const WORDS: Record<string, Record<string, string>> = {
   map: { places: "Jodrell Bank\nManchester\nMoscow", caption: "Where the pictures went" },
   person: { name: "Bernard Lovell", role: "Director, Jodrell Bank", note: "His telescope picked up Luna 9 first." },
   versus: { leftLabel: "Planned", left: "327.6", rightLabel: "Spent", right: "193.1", caption: "In millions of dollars" },
+  atlas: { lit: "Oklahoma\nKansas", places: "Boise City, Oklahoma = 36.73, -102.51\nNew York City = 40.71, -74", joined: "yes", caption: "Where the dust went" },
+  scale: { a: "5 million acres", aLabel: "of grass plowed", b: "New Jersey", caption: "About the same size" },
   under: { top: "A green field", store: "The Ogallala Aquifer", caption: "Pumped out faster than the rain fills it", falls: "yes" },
 };
 
 const said = (t: DesignId, lt: number, d: number) =>
-  shapes(t, WORDS[t], lt, d).texts.filter((x) => x.op > 0.001 && x.t).map((x) => x.t).join(" ");
+  shapes(t, withGeo({ design: t, words: WORDS[t] }).words, lt, d).texts.filter((x) => x.op > 0.001 && x.t).map((x) => x.t).join(" ");
 
 test("the designs of their own, each one Sketch can reach for", () => {
-  assert.deepEqual(ESSAY_KIT, ["post", "headline", "document", "map", "person", "versus", "under"]);
+  assert.deepEqual(ESSAY_KIT, ["post", "headline", "document", "map", "atlas", "scale", "person", "versus", "under"]);
   for (const t of ESSAY_KIT) {
+    /* The map that was a diagram is still drawn where one was made, and no longer picked: there is a real one (decision 202). */
+    if (t === "map") { assert.ok(!SKETCH_PICKS.includes(t)); continue; }
     assert.ok(SKETCH_PICKS.includes(t), t);
     assert.ok((DRAW_SCHEMA.properties.design.enum as readonly string[]).includes(t), t);
     assert.deepEqual(Object.keys(WORDS[t]).sort(), DESIGNS[t].fields.map((f) => f.id).sort(), `${t} is tried with every field`);
@@ -37,7 +42,7 @@ test("by the end, every word is on screen; at the start, the drawing hasn't arri
     for (const d of [5, 12]) {
       const end = said(t, stillAt(d), d).toLowerCase();
       for (const [k, v] of Object.entries(WORDS[t])) {
-        if (k === "platform" || k === "places" || k === "falls") continue;
+        if (k === "platform" || k === "places" || k === "falls" || k === "lit" || k === "joined") continue;
         for (const word of v.split(/\s+/)) assert.ok(end.includes(word.toLowerCase()), `${t}.${k} "${word}" by the end of ${d}s`);
       }
       assert.notEqual(said(t, 0, d).toLowerCase(), end, `${t} moves`);
@@ -57,7 +62,7 @@ test("by the end, every word is on screen; at the start, the drawing hasn't arri
 test("inside the frame, code only, and its words escaped", () => {
   for (const t of ESSAY_KIT) {
     for (const lt of [0.3, 1.5, stillAt(10)]) {
-      const s = shapes(t, WORDS[t], lt, 10);
+      const s = shapes(t, withGeo({ design: t, words: WORDS[t] }).words, lt, 10);
       for (const r of s.rects.filter((r) => r.op > 0.001)) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= 960 && r.y + r.h <= 540, `${t} rect at ${lt}s: ${JSON.stringify(r)}`);
       for (const c of s.circles.filter((c) => c.op > 0.001)) assert.ok(c.cx - c.r >= 0 && c.cy - c.r >= 0 && c.cx + c.r <= 960 && c.cy + c.r <= 540, `${t} circle`);
       for (const x of s.texts.filter((x) => x.op > 0.001)) assert.ok(x.x >= 0 && x.x <= 960 && x.y > 0 && x.y <= 540, `${t} text "${x.t}" at ${x.x},${x.y}`);

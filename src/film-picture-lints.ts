@@ -46,6 +46,7 @@
  *
  * PURE.
  */
+import { pinsOf } from "./geo.ts";
 import { COLD_OPEN } from "./film-cold-open.ts";
 import { montageCuts } from "./film-montage.ts";
 import { dayOf, videoKey, type Abouts } from "./video-about.ts";
@@ -96,7 +97,8 @@ const item = (s: PlayShot, note: string): PictureItem => ({ ref: refOf(s), start
 const drawn = (s: PlayShot) => s.look === "drawing" && !s.faint && !s.bare && !s.scene && !!s.drawing && s.drawing.design !== "captions" && !s.post;
 /** A picture that does not move by itself and is made: a still, or a drawing. */
 const still = (s: PlayShot) => !s.scene && (s.look === "picture" || drawn(s));
-const wordsOf = (s: PlayShot) => Object.values(s.drawing?.words ?? {}).join(" ").replace(/\s+/g, " ").trim();
+/* A map is read by its names: where each place is, and the lines of the map, are for drawing it. */
+const wordsOf = (s: PlayShot) => (s.drawing?.design === "atlas" ? [...s.drawing.words.lit.split("\n"), ...pinsOf(s.drawing.words.places).map((p) => p.name), s.drawing.words.caption] : Object.entries(s.drawing?.words ?? {}).filter(([k]) => !k.startsWith("_")).map(([, v]) => v)).join(" ").replace(/\s+/g, " ").trim();
 
 /** Each stretch of the list where `same(a, b)` holds from one to the next, among those `keep` lets in. A shot it doesn't let in ends a stretch only when `breaks` is set. */
 function runs(shots: ReadonlyArray<PlayShot>, keep: (s: PlayShot) => boolean, same: (a: PlayShot, b: PlayShot) => boolean, breaks: boolean): PlayShot[][] {

@@ -219,7 +219,8 @@ import { clipsOfFind, isReal, readLink, scoutOn, saysWhereItEnds } from "./film-
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { MAX_SHOT_S, MIN_BLOCK_S, strictShots } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
-import { designDrawing, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords } from "./film-drawings.ts";
+import { placed } from "./geo-places.ts";
+import { designDrawing, mapsToDraw, runFilmDraw, startDrawings, isHandDesign, offerFits, pictureOffer, rewordDrawing, seedWords } from "./film-drawings.ts";
 import { askDepth } from "./film-depth.ts";
 import { askWords } from "./film-words.ts";
 import { askTakes } from "./film-take-run.ts";
@@ -2754,6 +2755,14 @@ app.get("/p/:id/film", async (c) => {
     const reading = readPosts(c.env.DB, project.id, now.film, now.drawings).catch(() => 0);
     c.executionCtx.waitUntil(reading);
     await Promise.race([reading, new Promise((r) => setTimeout(r, 1500))]);
+    now = await filmNow(c.env.DB, project.id, plan);
+  }
+  /* And a map its script says outright, which needs nobody asked and costs nothing (src/geo-places.ts): on the film as the page opens, or a moment after when a place is slow to be found. */
+  const maps = mapsToDraw(now.film, now.drawings);
+  if (maps.length) {
+    const drawing = startDrawings(c.env.DB, project.id, maps).then((ids) => runFilmDraw(c.env, user.id, project.id, ids, now.film)).catch((e) => console.error("[film] the maps weren't drawn", e));
+    c.executionCtx.waitUntil(drawing);
+    await Promise.race([drawing, new Promise((r) => setTimeout(r, 2500))]);
     now = await filmNow(c.env.DB, project.id, plan);
   }
   lap("film");
@@ -5532,7 +5541,7 @@ app.post("/p/:id/film/shot", async (c) => {
   if (text("words_of")) {
     const typed: Record<string, string> = {};
     for (const [k, v] of Object.entries(f)) if (k.startsWith("w_") && typeof v === "string") typed[k.slice(2)] = v;
-    const did = await rewordDrawing(c.env.DB, project.id, ref, text("words_of") as string, typed);
+    const did = await rewordDrawing(c.env.DB, project.id, ref, text("words_of") as string, typed, Date.now(), placed);
     words = did === "same" ? "" : did ? "&words=yes" : "&words=no";
   }
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${n ? `&saved=${n}` : ""}${words}${text("device") === "ramp" && !spanIn(text("ramp_span") ?? "") ? "&ramp=no" : ""}`, 303);
