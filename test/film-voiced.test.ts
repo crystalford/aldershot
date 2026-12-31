@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { connectServer } from "../src/connect-tools.ts";
-import { askRead, costToRead, hearWord, leftToRead, linesToRead, namesIn, READ_FOR_MS, readerOf, refOf, runRead, saysOf, setReader, setSay, spokenAs } from "../src/film-voiced.ts";
+import { askRead, costToRead, everyLine, hearWord, leftToRead, linesToRead, namesIn, putBackMine, READ_FOR_MS, readerOf, refOf, runRead, saysOf, setReader, setSay, spokenAs } from "../src/film-voiced.ts";
 import { addFilmTake } from "../src/film-takes.ts";
 import { filmNow, getFilmPlan } from "../src/film-store.ts";
 import { checkElevenLabs, saveServiceKey } from "../src/service-keys.ts";
@@ -38,7 +38,7 @@ async function world(plan = "studio") {
   }) as unknown as typeof speak;
   const now = async () => filmNow(db, id, (await getFilmPlan(db, id))!);
   const lines = async () => { const n = await now(); return linesToRead(n.film, n.takes, await readerOf(db, id), await saysOf(db, id)); };
-  return { raw, db, id, env, files, sent, asked, now, lines, run: (line?: string, tick = 1) => runRead(env, "ann", id, { say, line, clock: () => (t += tick) }), ask: async (line?: string) => askRead(env, async (m) => void sent.push(m as never), "ann", id, await now(), line), fail: (w: string) => { fails = w; }, say };
+  return { raw, db, id, env, files, sent, asked, now, lines, run: (line?: string, tick = 1, every = false) => runRead(env, "ann", id, { say, line, every, clock: () => (t += tick) }), ask: async (line?: string) => askRead(env, async (m) => void sent.push(m as never), "ann", id, await now(), line), fail: (w: string) => { fails = w; }, say };
 }
 const is = (l: Array<{ is: string }>) => l.map((x) => x.is).join(" ");
 
@@ -143,4 +143,19 @@ test("the page: names to hear and write, the voices, and the button says how man
   const html = renderRead(base);
   assert.ok(html.includes("Read 3 lines") && html.includes("Thalia, about 2 credits") && html.includes("KOH-&lt;bull") && html.includes("/settings#sk-elevenlabs"));
   const going = renderRead({ ...base, going: "It’s being read now. 2 left." }); assert.ok(!going.includes("Read 3 lines") && going.includes("2 left"));
+});
+
+test("the voice goes on a line they recorded only when asked, and their recording comes back as it was", async () => {
+  const w = await world(), ls = await w.lines();
+  const mine = async (k: number, mime: string, at: number) => addFilmTake(w.db, { projectId: w.id, ref: ls[k].ref, r2Key: `u/ann/films/x/mine${k}.webm`, durMs: 900, mime, heard: { in: 100, out: 800 } }, at);
+  await mine(0, "audio/webm", 5); await mine(1, "video/webm", 6); w.raw.prepare("UPDATE film_takes SET verdict = 'matches', measured_ms = 700, words = '[]'").run();
+  await w.run(refOf(ls[0])); assert.equal(is(await w.lines()), "read yours none"); assert.deepEqual((await w.lines()).map((l) => Boolean(l.under)), [true, false, false]);
+  assert.equal(await putBackMine(w.db, w.id, await w.now(), refOf(ls[0]), 1_000_500), 1);
+  const back = (await w.now()).takes.filter((t) => t.ref.i === ls[0].ref.i).at(-1)!; assert.deepEqual([back.r2Key, back.verdict, back.measuredMs, back.heard], ["u/ann/films/x/mine0.webm", "matches", 700, { in: 100, out: 800 }]);
+  assert.equal(is(await w.lines()), "yours yours none"); assert.equal((await w.lines())[0].under, undefined);
+  /* All at once: the filmed one is left, and the reading there already was isn't paid for again. */
+  assert.deepEqual(everyLine(await w.lines()).map(refOf), [refOf(ls[0]), refOf(ls[2])]);
+  const paid = w.asked.length;
+  await w.run(undefined, 1000, true); assert.equal(is(await w.lines()), "read yours read"); assert.equal(w.asked.length, paid + 1);
+  assert.equal(await putBackMine(w.db, w.id, await w.now(), undefined, 9_000_000), 1); assert.equal(is(await w.lines()), "yours yours read");
 });
