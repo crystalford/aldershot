@@ -100,7 +100,7 @@ export async function draftsSpent(db: D1Database): Promise<{ n: number; usd: num
 
 /** Say one is being written, for the page. False where it won't be, with why kept for the page to say. */
 export async function askDraft(db: D1Database, threadId: string, o: { hasKey: boolean; pressed?: boolean }, now = Date.now()): Promise<boolean> {
-  const last = await db.prepare("SELECT id FROM mail_messages WHERE thread_id = ? AND way = 'in' ORDER BY at DESC, id DESC LIMIT 1").bind(threadId).first<{ id: string }>();
+  const last = await db.prepare("SELECT id FROM mail_messages WHERE thread_id = ? AND way = 'in' ORDER BY at DESC, rowid DESC LIMIT 1").bind(threadId).first<{ id: string }>();
   if (!last) return false;
   const put = (state: string, why: string | null) => db.prepare("INSERT INTO mail_drafts (thread_id, for_message, state, body, why, at) VALUES (?, ?, ?, '', ?, ?) ON CONFLICT(thread_id) DO UPDATE SET for_message = excluded.for_message, state = excluded.state, why = excluded.why, at = excluded.at").bind(threadId, last.id, state, why, now).run();
   if (!o.hasKey) { await put("failed", DRAFT_WHY.key); return false; }

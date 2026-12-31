@@ -214,7 +214,7 @@ export async function mailCounts(db: D1Database): Promise<{ open: number; unread
 }
 export const getThread = (db: D1Database, id: string): Promise<MailThread | null> => db.prepare("SELECT * FROM mail_threads WHERE id = ?").bind(id).first<MailThread>();
 export async function messagesOf(db: D1Database, threadId: string): Promise<MailMessage[]> {
-  const [m, f] = await db.batch([db.prepare("SELECT * FROM mail_messages WHERE thread_id = ? ORDER BY at, id").bind(threadId), db.prepare("SELECT f.* FROM mail_files f JOIN mail_messages m ON m.id = f.message_id WHERE m.thread_id = ? ORDER BY f.id").bind(threadId)]);
+  const [m, f] = await db.batch([db.prepare("SELECT * FROM mail_messages WHERE thread_id = ? ORDER BY at, rowid").bind(threadId), db.prepare("SELECT f.* FROM mail_files f JOIN mail_messages m ON m.id = f.message_id WHERE m.thread_id = ? ORDER BY f.id").bind(threadId)]);
   const files = (f.results ?? []) as unknown as MailFile[];
   return ((m.results ?? []) as unknown as MailMessage[]).map((x) => ({ ...x, files: files.filter((y) => y.message_id === x.id) }));
 }
