@@ -1929,6 +1929,7 @@ async function main() {
         };
       });
       await go(BASE + "/p/" + fid + "/film?record=");
+      await page.locator("#rec-room [data-way=one]").click();
       await page.locator("#rec-room [data-mode=cam]").click();
       const seen = await until(() => page.evaluate(() => { const v = document.querySelector(".rr-you video"); return Boolean(v && !v.closest("[hidden]") && v.videoWidth > 0); }));
       if (seen !== true) return "On camera was pressed and no picture of the camera is on the page";
@@ -2430,7 +2431,7 @@ async function main() {
     if (!(await page.locator('[data-row="picture"]').innerText().catch(() => "")).includes("A Person")) return "the shot's own page doesn't show the quote as its picture";
     await page.goBack();
     await page.waitForSelector(".mat-meets");
-    await page.locator('.mat-script a:text-is("Open the film")').click();
+    await page.locator('.mat-script a:text-is("Back to the video")').click();
     await page.waitForURL(/\/film$/);
     await page.locator('.film-lenses a:text-is("Material")').click();
     await page.waitForSelector("#material");
