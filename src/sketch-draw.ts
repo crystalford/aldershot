@@ -31,7 +31,7 @@ import { DESIGNS, DrawingShapeError, parseDrawing, SKETCH_PICKS, type Drawing } 
 
 /* draw-2: the first version's answers were cut off at 800 tokens and stored;
    a new version leaves every one of them behind. */
-export const DRAW_VERSION = "draw-3";
+export const DRAW_VERSION = "draw-4";
 
 /**
  * ROOM FOR THE THINKING AS WELL AS THE ANSWER. The answer is a design and a
@@ -96,7 +96,8 @@ export function drawSystem(): string {
     "- For a timeline or a chart, put one item per line in the items field, as `year: what` or `label: number`.",
     "- A chart's unit is a symbol or one word, like % or km: it sits after every number.",
     "- A post, a headline or a document's passage shows words as somebody wrote them. Use one only when the shot or its line gives those words, and copy them as given.",
-    "- A map's places go one per line. It is a diagram of the order, not a map to scale.",
+    "- Anything about where something is or was, or how far it went, is a real map. Fill in the countries, states or provinces it is about, one a line, by their plain names. Pin towns and cities one a line, each with the state or country it is in: Dalhart, Texas. Give no coordinates; they are looked up. Only join the places when something went from one to the next.",
+    "- An amount of land against a place, or one place's size against another's, is true size: the area as a number and a unit, or a place, on one side, and a country, state or province on the other.",
     "- Two numbers needs a figure on each side. With only one figure, use a counter and put what it is as big as in the caption.",
     "- Water, oil, gas or anything else stored below the land is under the ground.",
     "- Fill every field the design needs. Leave a field out rather than invent something for it.",

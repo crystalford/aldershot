@@ -154,7 +154,7 @@ test("the route saves the boxes the page posted, against the drawing it showed",
   const route = index.slice(index.indexOf('app.post("/p/:id/film/shot", async'), index.indexOf('async function sendDepth'));
   assert.match(route, /if \(text\("words_of"\)\) \{/);
   assert.match(route, /if \(k\.startsWith\("w_"\) && typeof v === "string"\) typed\[k\.slice\(2\)\] = v;/);
-  assert.match(route, /rewordDrawing\(c\.env\.DB, project\.id, ref, text\("words_of"\) as string, typed\)/);
+  assert.match(route, /rewordDrawing\(c\.env\.DB, project\.id, ref, text\("words_of"\) as string, typed, Date\.now\(\), placed\)/);
   assert.match(route, /did === "same" \? "" : did \? "&words=yes" : "&words=no"/);
   assert.match(index, /const reworded = c\.req\.query\("words"\) === "yes" \? "yes" : c\.req\.query\("words"\) === "no" \? "no" : null;/);
 });

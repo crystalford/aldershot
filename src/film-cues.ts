@@ -21,6 +21,7 @@
  * model's of this app's (invariant 2). Nothing is fetched here: a link is a
  * link (invariant 9).
  */
+import { MAP_HEAD, mapSaid } from "./geo-places.ts";
 import { countIn } from "./film-count.ts";
 import { CARRY, CARRY_SAID } from "./film-carry.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
@@ -140,6 +141,13 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (word === "post" || word === "tweet") {
     const all = body.split("|").map((x) => x.trim()).filter(Boolean), at = all.map(postAt).find(Boolean), secs = all.map((x) => SECS.exec(x)?.[1]).find(Boolean);
     return at ? { kind: "sketch", what: at, ...(secs ? { secs: secsOf(secs) } : {}) } : { problem: `${short} needs the address of a post on X, like [post: https://x.com/name/status/123]. What it says is read from there.` };
+  }
+  /* A map said outright (src/geo-places.ts, mapSaid): kept whole, since its parts are the map's. */
+  const mapped = word === "map" ? body : KINDS[word] === "sketch" && /^\s*map:\s/i.test(body) ? body.replace(/^\s*map:\s+/i, "") : null;
+  if (mapped !== null && /^\s*(?:fill|places?|size)\b/i.test(mapped)) {
+    const all = mapped.split("|").map((x) => x.trim()).filter(Boolean), secs = all.map((x) => SECS.exec(x)?.[1]).find(Boolean), what = MAP_HEAD + all.filter((x) => !SECS.test(x)).join(" | ");
+    if (mapSaid(what)) return { kind: "sketch", what: what.slice(0, 400), ...(secs ? { secs: secsOf(secs) } : {}) };
+    return { problem: `${short} can’t be read as a map. Write it like [map: fill Oklahoma; Kansas | places Boise City, Oklahoma; New York City | join | caption May 1934], or [map: size 5 million acres | New Jersey].` };
   }
   const [first, ...rest] = body.split("|").map((x) => x.trim()), cutin = word === "cut in";
   const look: ClipLook = cutin ? { cutin: true } : {}, bleeps: Array<[number, number]> = [];
@@ -537,6 +545,7 @@ Rules:
 - To pick somebody out of a clip, write [outline: them] under it for a line drawn round them that moves as they do, or [lift: them] to have them come forward while everything behind goes dark and soft. Add | on "never" for either to happen on a word. One clip on the line, filling the screen, with one or two people in it. Once or twice in a film.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To come back to one long clip and have it go on from where it last stopped, give the time it starts at where it is first used, and after that write carry on in place of a time: [clip: The call goes on | https://link | carry on | whose it is]. With nothing said over it, say how many seconds: [quiet: The call goes on | https://link | carry on | whose it is | 6 seconds]. Never work the time out yourself.
+- For a real map, write [map: fill Oklahoma; Kansas; Texas | places Boise City, Oklahoma; New York City | join | caption May 1934] under the line. fill is the countries, states or provinces filled in; places are pinned where they really are, each town with the state or country it is in; join draws the way from one to the next, only when something went that way. Leave out any part you don't need, and give no coordinates. To show how big an area is, write [map: size 5 million acres | of grass plowed | New Jersey]: the area, what it is, and a country, state or province to lay it over at the same scale.
 - To keep a count on the screen through the whole film, write [running count: Times his story changes] once, on a line of its own: what it counts, in a few words. It starts at 0 and goes up where you write [count up] under a line; [count up: on "never"] on a word, [count up: 2] by more than one. Aldershot adds it up. It is for something the film shows happening again and again, and each one has to be on the screen when it goes up.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a film. A plain cut is nearly always better.
 - To have the shot before run off to the side and this one come in after it, as if the camera had been swung round, write [whip pan] under this shot's line. To have the shot before go in on somebody's eye and this shot be what is inside it, write [through the eye]; the shot before has to end on one clip of somebody with an open eye you can see. Each is for one change of place, or of what is in somebody's head, once or twice in a film.
