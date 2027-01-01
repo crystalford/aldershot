@@ -52,6 +52,7 @@ import { shotCues } from "../../film-captions.ts";
 import { SMEAR, crossAt } from "../../film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
 import { goneAt } from "../../film-fade.ts";
+import { SOFT_WIDE, softnessAt } from "../../film-soft.ts";
 import { colourAt } from "../../film-tone.ts";
 import { BIG_FROM } from "../film-room.ts";
 import { OPEN_TIMELINE, RECORD_AGAIN, RECORD_LINE } from "./film-timeline.ts";
@@ -59,6 +60,7 @@ import { atMoment } from "./look.ts";
 import { phoneChain, PHONE_HZ } from "../../phone-speaker.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import type { FinishName } from "../../film-finish.ts";
+import { signSvg } from "../../film-sign.ts";
 import { GRAIN_SVG, housePlan, type HousePlan } from "../../house.ts";
 
 
@@ -85,7 +87,7 @@ function finishLayers(h: HousePlan): string {
  */
 /** A line of the narrator's that can be recorded: said, and not lent by a video of theirs. The same as the recorder reads through. */
 const sayable = (s: PlayShot): boolean => s.look !== "credits" && s.sound.mode === "vo" && !s.voice && Boolean((s.sound.text || "").trim());
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** The name in the corner (src/film-sign.ts). */ sign?: string; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -124,6 +126,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || ((first.look === "ghost" || first.look === "hold") && !first.kinetic) ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
+        <div class="now-soft" hidden style="position:absolute;inset:0;z-index:1;pointer-events:none"></div>
         <div class="now-gone" hidden style="position:absolute;inset:0;z-index:1;pointer-events:none"></div>
       </div>
       ${shots.some((x) => x.leave || x.enter) ? `<canvas class="now-inside" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none"></canvas>${SMEAR}` : ""}
@@ -140,7 +143,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-read-b" hidden style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
       ${house && o.finish ? finishLayers(house) : ""}
-      ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div><div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:${o.finish ? Math.min(0.24, house.grain * 0.014).toFixed(3) : "0.07"};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
+      ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div>${o.sign ? `<div data-sign aria-hidden="true" style="position:absolute;inset:0;pointer-events:none">${signSvg(o.sign)}</div>` : ""}<div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:${o.finish ? Math.min(0.24, house.grain * 0.014).toFixed(3) : "0.07"};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
       ${rough ? `<video class="now-done" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>`.repeat(2) : ""}
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;right:4%;bottom:6%;width:10cqw;height:10cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:3.6cqw;cursor:pointer;padding-left:0.5cqw">▶</button>
@@ -207,7 +210,7 @@ const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
 let montageWas = "";
 const montageCuts = ${montageCuts.toString()};
 const crossAt = ${crossAt.toString()};
-const sayable = ${sayable.toString()}, colourAt = ${colourAt.toString()}, goneAt = ${goneAt.toString()}, stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
+const sayable = ${sayable.toString()}, colourAt = ${colourAt.toString()}, goneAt = ${goneAt.toString()}, softnessAt = ${softnessAt.toString()}, SOFT_WIDE = ${SOFT_WIDE}, stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
 const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
 /* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts). Nothing goes through it until it is first asked for. From then whatever is played goes through one place, where it is the speaker or nothing at all. */
 const phoneChain = ${phoneChain.toString()}, PHONE_HZ = ${JSON.stringify(PHONE_HZ)};
@@ -650,6 +653,17 @@ function mount(root, dataEl, drive) {
     const f = sh.tone ? "saturate(" + colourAt(lt, sh.tone).toFixed(3) + ")" : "", next = (f + " " + picPlain).trim();
     if (next !== picFilter) { picFilter = next; el.pic.style.filter = next; el.ramp.style.filter = (f + " " + rampPlain).trim(); if (insetBox) insetBox.style.filter = f; }
   };
+  /* INTO FOCUS, AND OUT OF IT (src/film-soft.ts): what is under it, blurred, edge to edge. */
+  const softEl = q("now-soft");
+  const soft = (sh, lt) => {
+    if (!softEl) return;
+    const d = sh.soft ? softnessAt(lt, sh.soft) : 0, by = d > 0.003 ? "blur(" + (d * SOFT_WIDE * 100).toFixed(3) + "cqw)" : "";
+    if (softEl.hidden !== !by) softEl.hidden = !by;
+    if (softEl.style.backdropFilter !== by) softEl.style.backdropFilter = by;
+    if (insetBox && (by || softWas)) insetBox.style.filter = by;
+    softWas = by;
+  };
+  let softWas = "";
   /* TO WHITE OR TO BLACK (src/film-fade.ts): over the picture, and under what is written on it. Inside the picture, so the film's own look is over it too, as it is in the file. */
   const goneEl = q("now-gone");
   const gone = (sh, lt) => { if (!goneEl) return; const d = sh.fade ? goneAt(lt, sh.fade) : 0; if (goneEl.hidden !== !d) goneEl.hidden = !d; if (d) { goneEl.style.background = sh.fade.to === "white" ? "#fff" : "#000"; goneEl.style.opacity = d.toFixed(3); } if (insetBox) insetBox.style.opacity = d ? (1 - d).toFixed(3) : ""; };
@@ -1208,6 +1222,7 @@ function mount(root, dataEl, drive) {
     /* Only while the film plays: a page that is only looked at opens nothing ahead. */
     if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = sh.mix.hold ? "1" : (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
     if (playing && clipEl) openNext(k, lt);
+    soft(sh, lt);
     gone(sh, lt);
     tones(sh, lt);
     crossing(sh, lt);
@@ -1411,6 +1426,8 @@ const groupOf = (p) => (p.pair ? players.filter((x) => x.pair === p.pair) : [p])
 const act = (group, op, arg) => {
   /* A press on the player is the person taking over: the reel is finished with. */
   players.forEach((x) => x.stopReel(false));
+  /* Two videos on one page that aren't in step (src/ui/pages/film-beside.ts): one starting stops the other. */
+  if (op !== "seek") players.forEach((x) => { if (!group.includes(x)) x.pause(); });
   if (op === "toggle") { const any = group.some((x) => x.isPlaying()); group.forEach((x) => (any ? x.pause() : x.play())); }
   else if (op === "play") group.forEach((x) => { if (!x.isPlaying()) x.play(); });
   else if (op === "seek") group.forEach((x) => x.seek(arg));

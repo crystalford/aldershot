@@ -2853,6 +2853,70 @@ async function main() {
     } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* TWO VERSIONS SIDE BY SIDE (src/ui/pages/film-beside.ts): each plays by itself, one stopping the other, and a difference takes both to where it is. */
+  await press("an earlier version plays beside the video as it is, and a difference takes both to it", async () => {
+    const say = (x) => "# The plow\n\nThe grass held the soil for ten thousand years.\n\n" + x + "\n\nThe wind did the rest of it.";
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, beside", claim: "", script: say("Then came the plow."), told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    try {
+      await page.request.post(BASE + "/p/" + id + "/film/script", { form: { script: say("Then came the plow, and a whole lot more of it than anybody had seen."), do: "use", on: "", asis: "1" }, maxRedirects: 0 });
+      await go(BASE + "/p/" + id + "/film/script");
+      const see = page.locator("a", { hasText: "See it beside this one" }).first();
+      if (!(await see.count())) return "no earlier version is listed";
+      await Promise.all([page.waitForNavigation(), see.click()]);
+      const at = () => page.evaluate(() => [...document.querySelectorAll("#beside .film-now")].map((r) => [r.player.at(), r.player.isPlaying()]));
+      if ((await at()).length !== 2) return "there aren't two players";
+      const play = page.locator("#beside .now-big");
+      await play.nth(0).click(); await page.waitForTimeout(300);
+      if (!(await at())[0][1] || (await at())[1][1]) return "pressed, the first isn't the only one playing";
+      await page.evaluate(() => document.querySelectorAll("#beside .film-now")[1].querySelector(".now-big").click());
+      await page.waitForTimeout(300);
+      if ((await at())[0][1] || !(await at())[1][1]) return "the second started and the first went on";
+      await page.locator("#beside-list button").first().click();
+      const s = await at();
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+      return (!s[0][1] && !s[1][1] && s[0][0] > 2 && Math.abs(s[0][0] - s[1][0]) < 1) || "after a difference: " + JSON.stringify(s);
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
+  /* A SHORTER ONE (src/film-shorter.ts): a length picked, a line unticked, and what is made is a video of its own with the lines left in. */
+  await press("a shorter one is made from the lines ticked, as a video of its own, and the first isn't changed", async () => {
+    const line = (n) => "Number " + n + " of the things the plow did to the prairie soil was to leave it bare in the year " + (1900 + n) + ".", script = "# The plow\n\n" + [1, 2, 3, 4, 5, 6, 7, 8].map(line).join("\n\n");
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, long", claim: "", script, told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    let copy = "";
+    try {
+      await go(BASE + "/p/" + id + "/film/shorter");
+      const on = () => page.locator("#shorter input[name=keep]:checked").count(), long = () => page.locator("[data-long]").innerText();
+      const n = await on(), was = await long();
+      if (!(n > 1 && n < 8)) return n + " lines are ticked";
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      await page.locator("#shorter input[name=keep]:checked").nth(1).click();
+      if ((await long()) === was) return "the length didn't change with a tick";
+      await Promise.all([page.waitForNavigation(), page.locator("#shorter button", { hasText: "Make this one" }).click()]);
+      copy = (/\/p\/([^/]+)\/film/.exec(page.url()) || [])[1] || "";
+      if (!copy || copy === id) return "it went to " + page.url().replace(BASE, "");
+      const lines = async (p) => (await (await page.request.get(BASE + "/p/" + p + "/film/hear")).text()).split("things the plow did").length - 1;
+      const [a, b] = [await lines(copy), await lines(id)], each = b / 8;
+      return (b % 8 === 0 && a === (n - 1) * each) || "lines: " + a + " in the short one, " + b + " in the long one";
+    } finally { for (const p of [id, copy]) if (p) await page.request.post(BASE + "/p/" + p + "/delete").catch(() => {}); }
+  });
+
+  /* A NAME IN THE CORNER (src/film-sign.ts): written on the Style page, it is in the picture, and comes off. */
+  await press("a name written on the Style page is small in the corner of the picture, and comes off", async () => {
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, signed", claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+      await go(BASE + "/p/" + id + "/film?lens=rules");
+      if (await page.locator("[data-sign]").count()) return "there is one before it was asked for";
+      await page.locator("#sign input[name=sign]").fill("The Crystal Ford");
+      await Promise.all([page.waitForNavigation(), page.locator("#sign button", { hasText: "Put it on" }).click()]);
+      const at = await page.evaluate(() => { const t = document.querySelector("[data-sign] text:last-of-type"), s = document.querySelector("[data-sign]"); if (!t) return null; const a = t.getBoundingClientRect(), b = s.getBoundingClientRect(); return { said: t.textContent, right: (b.right - a.right) / b.width, low: (b.bottom - a.bottom) / b.height, tall: a.height / b.height }; });
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      if (!at || at.said !== "The Crystal Ford" || at.right < 0 || at.right > 0.05 || at.low < 0 || at.low > 0.05 || at.tall > 0.05) return "where it is: " + JSON.stringify(at);
+      await Promise.all([page.waitForNavigation(), page.locator("#sign button", { hasText: "Take it off" }).click()]);
+      return (await page.locator("[data-sign]").count()) === 0 || "taken off, it is still there";
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* HOW YOU LIKE YOUR VIDEOS (src/own-style.ts): the same change in two videos is asked about on the Style page, yes starts the next one that way, and the rule is in Settings with its switch. */
   await press("the same change in two videos is asked about, yes starts a new one that way, and Settings switches it off", async () => {
     const made = [], make = async (title) => { const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title, claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1]; made.push(id); return id; };

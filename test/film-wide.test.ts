@@ -196,8 +196,8 @@ test("the Rules lens: each rule with its switch, a form that says where it shoul
     const on = id === "voice" || id === "camera" || id === "credits" || id === "house" || id === "score" || id === "joins" || id === "pace" || id === "touches" || id === "photos";
     assert.deepEqual([form![1], form![2], form![3]], on ? ["0", "true", "On — switch off"] : ["1", "false", "Off — switch on"], id);
   }
-  /* And four more forms: how anything generated looks, a choice of five (test/picture-look.test.ts), the finish, a choice of six (test/film-match.test.ts), and how much room is left after a line, a choice of three (test/film-rhythm.test.ts), and what a running count counts (test/film-count.test.ts). */
-  assert.equal((main.match(/<form /g) ?? []).length, WIDE_RULES.length + 4, "the film-wide rules, the look, the finish, the room after a line, the running count, and no switch for one that does nothing yet");
+  /* And five more forms: the name in the corner (test/film-sign.test.ts), how anything generated looks, a choice of five (test/picture-look.test.ts), the finish, a choice of six (test/film-match.test.ts), and how much room is left after a line, a choice of three (test/film-rhythm.test.ts), and what a running count counts (test/film-count.test.ts). */
+  assert.equal((main.match(/<form /g) ?? []).length, WIDE_RULES.length + 5, "the film-wide rules, the look, the finish, the name in the corner, the room after a line, the running count, and no switch for one that does nothing yet");
   /* The lens bar says which is open, and the film's scenes are not under Rules. */
   assert.match(main, /<a href="\/p\/p1\/film\?lens=rules"[^>]*aria-current="page"[^>]*>Rules<\/a>/);
   assert.doesNotMatch(main, /<details/);

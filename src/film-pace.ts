@@ -91,7 +91,7 @@ export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheW
 
 /** Colour that comes in on one of the last words of a line, or a picture that goes to black on one, isn't done when the line is over: the picture stays until it is. So does the last shot there is, which is where most of them are. */
 const COLOUR_S = 1.6;
-const colouring = (b: ComputedBlock): boolean => { const on = b.own?.over?.tone?.on ?? b.own?.over?.fade?.on, at = on ? placeOf(b.sound.text, on) : null; return at !== null && at >= quoteWords(b.sound.text).length - 4; };
+const colouring = (b: ComputedBlock): boolean => { const on = b.own?.over?.tone?.on ?? b.own?.over?.fade?.on ?? (b.own?.over?.soft?.way === "out" ? b.own.over.soft.on : undefined), at = on ? placeOf(b.sound.text, on) : null; return at !== null && at >= quoteWords(b.sound.text).length - 4; };
 
 /** Before one of those the picture stays a little longer than a breath: long enough to notice there is nothing. */
 const dead = (next: ComputedBlock | undefined, b: ComputedBlock, own: number): number => Math.max(own, quietly(next) && said(b) ? DEAD_S : 0, colouring(b) ? COLOUR_S : 0);

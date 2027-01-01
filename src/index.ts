@@ -49,7 +49,7 @@ import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
 import { HEARD_FAILED, plainWhy, shownWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
 import { dropRecipe, NO_MOMENTS, NO_RULES, NOTHING_KEPT, recipeOf, recipesOf, saveRecipe, useRulesOn } from "./recipe.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
-import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
+import { musicSrc, addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { addressOf, clearSpam, deleteMail, draftOf, getThread, listMail, MAIL_STATES, mailCounts, mailSettings, messagesOf, moveMail, ownersAddress, saveMailSettings, seenMail, sendMail, sendOn, takeMail, writerOf, type MailState } from "./mail.ts";
 import { afterMail, askDraft, draftsSpent } from "./mail-draft.ts";
 import { MAIL_WORDS, renderMail, renderMailNew, renderMailSettings, type MailPage } from "./ui/pages/mail.ts";
@@ -123,7 +123,7 @@ import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from ".
 import { fitting, meet, usable, usePiece } from "./material-use.ts";
 import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
-import { getWide, setCount, setRoom, setWide, isWideRule } from "./film-wide.ts";
+import { getWide, setCount, setSign, setRoom, setWide, isWideRule } from "./film-wide.ts";
 import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
 /** The way of telling a form or the box asked for, or the first choice when it asked for none. */
 const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
@@ -212,7 +212,7 @@ import { latestFilmRender, filmRenders, filmStands, SECTION_KIND, sectionRenders
 import { letGoParts } from "./film-long.ts";
 import type { ComputedFilm, FilmPlan, Receipt } from "./film-plan.ts";
 import { askFinished, letGoLooks, looksOf } from "./film-looks.ts";
-import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
+import { ScriptError, SCRIPT_MAX, scriptToFilm } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
 import { looseIn, type PileDoc } from "./pile.ts";
 import { allow, ASK_MS, askMark, askMarked, backWith, challenge, connections, didLately, disconnect, keyUser, MCP_PATH, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, registerClient, serverMetadata, token } from "./connect-auth.ts";
@@ -255,7 +255,13 @@ import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
 import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
-import { answerNoticed, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
+import { signLabel } from "./film-sign.ts";
+import { lengthsFor, scriptWith, shorter, thoughts } from "./film-shorter.ts";
+import type { FilmNow } from "./film-store.ts";
+import { playerScript } from "./ui/pages/film-player.ts";
+import { besideScript, renderBeside, type Side } from "./ui/pages/film-beside.ts";
+import { renderShorter, SHORTER_WHY } from "./ui/pages/film-shorter.ts";
+import { answerNoticed, keepOwn, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
 import { isOwnSaid, type OWN_SAID } from "./ui/pages/own-style.ts";
 import { namesOf, styleFrom, stylePutBack } from "./film-style-from.ts";
 import { getRef, getStyle, pictureKind, refGiven, refKey, refProblem, REF_BYTES, REF_PROBLEMS, REF_SAID, setRef, setStyle, type SceneRoom } from "./film-style.ts";
@@ -3091,8 +3097,14 @@ app.get("/p/:id/film/script/:version", async (c) => {
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id"), user.id), v = project ? (await versionsOf(c.env.DB, project.id)).find((x) => x.id === c.req.param("version")) : null, then = v ? await filmThen(c.env.DB, project!.id, v.id) : null;
   if (!project || !v || !then) return c.notFound();
-  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email: user.email }, renderVersion({ projectId: project.id, title: project.title, version: v, newest: (await scriptsBefore(c.env.DB, project.id))[0].id, script: filmScript(then) })));
+  const then_ = await sideOf(c.env.DB, project.id, then), now_ = await sideOf(c.env.DB, project.id, await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id))!));
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email: user.email }, renderVersion({ projectId: project.id, title: project.title, version: v, newest: (await scriptsBefore(c.env.DB, project.id))[0].id, script: filmScript(then), beside: renderBeside(project.id, then_, now_) }) + playerScript() + besideScript()));
 });
+/** One version of a film, to be played beside another (src/ui/pages/film-beside.ts). */
+async function sideOf(db: D1Database, projectId: string, now: FilmNow): Promise<Side> {
+  const music = await filmMusic(db, projectId), w = now.wide;
+  return { film: watchFilm(now), shots: shotsNow(now), secs: now.film.totalS, look: { music: music ? musicSrc(music) : null, house: w.house, finish: w.finish, sign: w.house ? w.sign : undefined, loop: w.loop, score: w.score && !music, touches: w.touches } };
+}
 /** The film as voice and pauses, its lines moved and taken out before there is anything to look at (src/film-hear.ts). */
 /** The page for listening to a film's words, with what can be trimmed of them (src/film-hear.ts, src/film-trim.ts). */
 async function hearPage(c: Ctx, userId: string, email: string, project: { id: string; title: string }, plan: FilmPlan, more: { problem?: HearProblem; says?: string; saved?: boolean } = {}): Promise<string> {
@@ -3566,6 +3578,17 @@ app.post("/p/:id/film/count", async (c) => {
   const f = await c.req.parseBody(), clear = f.do === "clear";
   if (clear || (typeof f.count === "string" && f.count.trim())) await setCount(c.env.DB, project.id, clear ? "" : String(f.count));
   return c.redirect(`/p/${project.id}/film?lens=rules#count`, 303);
+});
+
+/** The name in the corner (src/film-sign.ts, decision 228), here and, when it is asked for, on every new one (src/own-style.ts). */
+app.post("/p/:id/film/sign", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), label = f.do === "clear" || typeof f.sign !== "string" ? "" : signLabel(f.sign);
+  if (f.do === "clear" || label) await setSign(c.env.DB, project.id, label);
+  if (label && f.all === "1") await keepOwn(c.env.DB, user.id, "sign", label, project.title || "Untitled video");
+  return c.redirect(`/p/${project.id}/film?lens=rules#sign`, 303);
 });
 
 /** Which finish is over the film (src/film-finish.ts, decision 126). */
@@ -5936,6 +5959,33 @@ app.post("/p/:id/film/section", async (c) => {
 });
 
 /** Shorts out of it (src/film-shorts.ts, decision 175): what would stand by itself, the ones made, and one asked for. */
+/** A shorter one of the same video (src/film-shorter.ts, decision 229). */
+app.get("/p/:id/film/shorter", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), all = thoughts(watchFilm(now)), total = all.reduce((n, t) => n + t.secs, 0), lengths = all.length > 2 ? lengthsFor(total) : [], why = c.req.query("why");
+  const on = lengths.find((l) => l.id === c.req.query("to")) ?? lengths.find((l) => l.id === "half") ?? lengths[0], got = shorter(all, `${project.title ?? ""} ${plan.claim ?? ""}`, on?.secs ?? total);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Shorter", email: user.email }, renderShorter({ projectId: project.id, total, lengths, on: on?.id ?? "", all, keep: got.keep, why: got.why, ...(why && Object.hasOwn(SHORTER_WHY, why) ? { problem: why as keyof typeof SHORTER_WHY } : {}) })));
+});
+app.post("/p/:id/film/shorter", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? ""), db = c.env.DB;
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const f = await c.req.parseBody({ all: true }), ticked = new Set([f.keep ?? []].flat().filter((x): x is string => typeof x === "string")), to = typeof f.to === "string" ? f.to.slice(0, 20) : "";
+  const no = (why: keyof typeof SHORTER_WHY) => c.redirect(`/p/${project.id}/film/shorter?to=${encodeURIComponent(to)}&why=${why}`, 303);
+  const film = watchFilm(await filmNow(db, project.id, plan)), all = thoughts(film), kept = all.filter((t) => ticked.has(t.at[0]));
+  if (!kept.some((t) => t.said.length)) return no("none");
+  if (kept.length === all.length) return no("all");
+  const title = `${(project.title || "Untitled").slice(0, 120)}, ${fmtSecs(kept.reduce((n, t) => n + t.secs, 0))}`, script = scriptWith(film, new Set(kept.flatMap((t) => t.at)));
+  /* Laid out once before anything is made, so a script that can't be leaves nothing behind. */
+  try { scriptToFilm({ script, title }); } catch (x) { if (!(x instanceof ScriptError)) throw x; return no("bad"); }
+  const copy = await duplicateProject(db, project.id, user.id, { title });
+  if (!copy || !(await swapIn(db, copy.id, script, title, Date.now(), true))) return no("bad");
+  return c.redirect(`/p/${copy.id}/film`, 303);
+});
 app.get("/p/:id/film/shorts", async (c) => {
   readFilmAhead(c);
   const x = await filmExport(c);

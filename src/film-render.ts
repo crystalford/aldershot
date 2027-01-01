@@ -55,6 +55,7 @@ import { PICKED } from "./film-cutout.ts";
 import { crossFrames, type CrossFrame } from "./film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
 import type { FadeAt } from "./film-fade.ts";
+import { SOFT_WIDE, type SoftAt } from "./film-soft.ts";
 import type { ToneAt } from "./film-tone.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
@@ -340,6 +341,8 @@ export interface FilmCut {
   tone?: ToneAt;
   /** It goes to white or to black (src/film-fade.ts). */
   fade?: FadeAt;
+  /** It comes into focus or goes out of it, and how soft that is (src/film-soft.ts). */
+  soft?: SoftAt & { wide: number };
   /** Its first frames play over before it goes on (src/film-stutter.ts): how many, and how many times. */
   stutter?: { frames: number; plays: number };
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
@@ -465,7 +468,7 @@ export const PUSH_FPS = 30;
 /** How long the file is: the film, and the run back into its start when it has one. */
 export const fileS = (p: Pick<FilmRenderPlan, "durationS" | "loop">): number => p.durationS + (p.loop ? p.loop.hold + p.loop.turn : 0);
 
-export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean; finish?: FinishName }, scored = false, loop = false, sounds?: { score: boolean; track: boolean; touches: boolean }): FilmRenderPlan {
+export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean; finish?: FinishName; sign?: string }, scored = false, loop = false, sounds?: { score: boolean; track: boolean; touches: boolean }): FilmRenderPlan {
   const scenes: NonNullable<FilmRenderPlan["scenes"]> = {};
   for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])), ...(s.stage.clips ? { clips: Object.fromEntries(Object.entries(s.stage.clips).map(([line, c]) => [line, { cut: c.shot, from: c.fromS, at: c.at, dur: c.dur, shown: c.shown }])) } : {}) };
   const staged = Object.keys(scenes).length > 0;
@@ -521,6 +524,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.tone ? { tone: s.tone } : {}),
       ...(s.fade ? { fade: s.fade } : {}),
+      ...(s.soft ? { soft: { ...s.soft, wide: SOFT_WIDE } } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
       ...(s.count || s.notes?.some((n) => !n.behind) ? { notes: [...(s.notes ?? []).filter((n) => !n.behind), ...(s.count ?? [])].map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
       ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), ...(s.cutout.them ? { them: { ...s.cutout.them, comes: PICKED.comes, ...PICKED[s.cutout.them.as] } } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
@@ -562,7 +566,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(captions.length ? { captions, captionStyle: "Film" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
-    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, finish: house.finish, scored, sounds: Boolean(sounds) }) } : {}),
+    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, finish: house.finish, sign: house.sign, scored, sounds: Boolean(sounds) }) } : {}),
   };
 }
 
@@ -695,7 +699,7 @@ export async function filmForEncoder(env: Env, projectId: string, now: FilmNow, 
 export async function planNow(env: Pick<Env, "DB">, projectId: string, now: FilmNow, shots: PlayShot[], pictures: Pictures): Promise<FilmRenderPlan> {
   /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
   const track = await filmMusic(env.DB, projectId);
-  const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
+  const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish, sign: now.wide.sign } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
   /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
   return { ...built, ...(track ? { music: { key: track.key, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}) };
 }

@@ -28,6 +28,7 @@
 import { FINISH, FINISH_DEFAULT, isFinish } from "./film-finish.ts";
 import { isRoom, ROOM_SAYS } from "./film-pace.ts";
 import { STYLE_SWITCHES } from "./film-style-from.ts";
+import { signLabel } from "./film-sign.ts";
 import { standsAs, WIDE_DEFAULT, type WideRule } from "./film-wide.ts";
 import { ulid } from "./id.ts";
 import { isLook, LOOK_DEFAULT, LOOK_NAME } from "./picture-look.ts";
@@ -42,8 +43,8 @@ export interface Offer { key: string; value: string; says: string; seen: string[
 const isSwitch = (k: string): k is WideRule => (STYLE_SWITCHES as readonly string[]).includes(k);
 /** A setting and where it stands, as a row of film_wide_rules has it. Null for anything that isn't one of these. */
 const settingOf = (rule: string, on: number, value: string | null): string | null =>
-  isSwitch(rule) ? (on ? "on" : "off") : rule === "finish" && isFinish(value) ? value : rule === "room" && isRoom(value) ? value : rule === "look" && isLook(value) ? value : null;
-const usual = (key: string): string => (isSwitch(key) ? (WIDE_DEFAULT[key] ? "on" : "off") : key === "finish" ? FINISH_DEFAULT : key === "room" ? "usual" : LOOK_DEFAULT);
+  isSwitch(rule) ? (on ? "on" : "off") : rule === "finish" && isFinish(value) ? value : rule === "room" && isRoom(value) ? value : rule === "look" && isLook(value) ? value : rule === "sign" ? signLabel(value ?? "") : null;
+const usual = (key: string): string => (isSwitch(key) ? (WIDE_DEFAULT[key] ? "on" : "off") : key === "finish" ? FINISH_DEFAULT : key === "room" ? "usual" : key === "sign" ? "" : LOOK_DEFAULT);
 const real = (key: string, value: string): boolean => settingOf(key, value === "on" ? 1 : 0, value) === value;
 
 /** One of them as a sentence. */
@@ -52,6 +53,7 @@ export function ownSays(key: string, value: string): string {
   if (isSwitch(key)) return standsAs(key, value === "on");
   if (key === "finish" && isFinish(value)) return `The finish over the whole video is ${FINISH[value].name}.`;
   if (key === "room" && isRoom(value)) return `${ROOM_SAYS[value]}.`;
+  if (key === "sign") return value ? `“${value}” is in the corner, small and faint.` : "";
   return isLook(value) ? `Generated pictures are ${LOOK_NAME[value].toLowerCase()}.` : "";
 }
 
@@ -92,6 +94,12 @@ export async function answerNoticed(db: D1Database, userId: string, key: string,
   const o = (await offers(db, userId)).find((x) => x.key === key && x.value === value);
   if (!o) return false;
   await db.prepare("INSERT INTO own_style (id, user_id, key, value, state, seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(ulid(now), userId, key, value, yes ? "on" : "no", JSON.stringify(o.seen.slice(-6)), now).run();
+  return true;
+}
+/** One he asked for outright, without it being noticed first: the one there is for that setting becomes this. */
+export async function keepOwn(db: D1Database, userId: string, key: string, value: string, from: string, now = Date.now()): Promise<boolean> {
+  if (key === "say" || !real(key, value) || !ownSays(key, value)) return false;
+  await db.batch([db.prepare("DELETE FROM own_style WHERE user_id = ? AND key = ?").bind(userId, key), db.prepare("INSERT INTO own_style (id, user_id, key, value, state, seen, created_at) VALUES (?, ?, ?, ?, 'on', ?, ?)").bind(ulid(now), userId, key, value, JSON.stringify([from]), now)]);
   return true;
 }
 /** One in his own words. The same words twice is the one there is, on. */
