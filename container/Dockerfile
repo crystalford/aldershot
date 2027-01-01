@@ -177,6 +177,7 @@ COPY moves.mjs .
 COPY trim.mjs .
 COPY mix.mjs .
 COPY music.mjs .
+COPY pieces.mjs .
 COPY names.mjs .
 COPY parts.mjs .
 COPY leave.mjs .

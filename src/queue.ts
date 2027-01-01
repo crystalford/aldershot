@@ -47,6 +47,7 @@ import { runTake } from "./take-run.ts";
 import { askTakes, runFilmTake } from "./film-take-run.ts";
 import { runFilmWords } from "./film-words.ts";
 import { runLifts } from "./film-lift.ts";
+import { earsOn, runStraight, StraightNothing } from "./film-straight-store.ts";
 import { runTrims, type TrimWant } from "./film-trim.ts";
 import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
@@ -215,6 +216,8 @@ export type JobMessage =
   | { type: "film-light"; jobId: string; userId: string; projectId: string }
   /* Looking at what place each of a film's clips is (src/film-place.ts). */
   | { type: "film-places"; jobId: string; userId: string; projectId: string }
+  /* A whole script read in one go, sorted onto its lines (src/film-straight-store.ts). */
+  | { type: "film-straight"; jobId: string; userId: string; projectId: string; straightId: string }
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
@@ -676,6 +679,15 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "light", ref_id: msg.projectId });
         await sendJob(env, { ...msg, jobId: next.id });
       }
+      return;
+    }
+    case "film-straight": {
+      await startJob(env.DB, msg.jobId, "listening to it");
+      try { await runStraight(env, msg.userId, msg.projectId, msg.straightId, earsOn(env, msg.userId, msg.jobId), (m) => sendJob(env, m), (pct, what) => advance(env.DB, msg.jobId, pct, what)); } catch (e) {
+        if (e instanceof StraightNothing) return void (await failJob(env.DB, msg.jobId, e.message));
+        throw e;
+      }
+      await finishJob(env.DB, msg.jobId);
       return;
     }
     case "film-places": {

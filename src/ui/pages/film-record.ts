@@ -42,6 +42,8 @@ import { WORDS_PER_S } from "../../film-plan.ts";
 export const COUNT_S = 2.4;
 /** The two ways to go through the lines. */
 export const REC_WAYS = [["roll", "Read straight through"], ["one", "One line at a time"]] as const;
+/** And the third, which needs nobody at the screen (src/ui/pages/film-straight.ts). */
+const WHOLE_TO = "Bring in a recording";
 /** Sound only, or you on camera as well. */
 export const REC_MODES = [["mic", "Voice only"], ["cam", "On camera"]] as const;
 
@@ -67,6 +69,9 @@ export function renderRecorder(projectId: string): string {
 .rr-seg{display:inline-flex;gap:2px;padding:2px;border-radius:${RADIUS.input};background:rgba(236,236,241,0.06)}
 #rec-room .rr-seg button{background:none;color:${C.ink70};font-weight:500;font-size:${SIZE.secondary};padding:6px 11px;border-radius:${RADIUS.button}}
 #rec-room .rr-seg button[aria-pressed=true]{background:rgba(236,236,241,0.14);color:${C.ink}}
+[data-bring]{font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none;padding:6px 4px}
+[data-bring]:hover{color:${C.ink}}
+[data-bring]:focus-visible{outline:2px solid ${ACCENT.gold};outline-offset:2px}
 .rr-bar{display:flex;align-items:center;gap:3px;margin-top:10px;height:16px}
 #rec-room .rr-bar button{flex:1;min-width:2px;height:16px;padding:0;border-radius:2px;background:none;display:flex;align-items:center}
 .rr-bar button::before{content:"";display:block;width:100%;height:4px;border-radius:2px;background:rgba(236,236,241,0.16);transition:height .2s,background .2s}
@@ -118,7 +123,7 @@ export function renderRecorder(projectId: string): string {
     <div style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">
       <span class="rr-title" data-content style="font-size:16px;font-weight:600"></span>
       <span class="rr-count" data-content style="font-size:${SIZE.secondary};color:${C.ink70};font-variant-numeric:tabular-nums"></span>
-      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg("way", "How to go through the lines", REC_WAYS, "roll")}${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a data-bring href="/p/${projectId}/film/straight">${WHOLE_TO}</a>${seg("way", "How to go through the lines", REC_WAYS, "roll")}${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
     </div>
     <div class="rr-bar" role="group" aria-label="Every line"></div>
   </div>

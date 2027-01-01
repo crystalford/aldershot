@@ -241,6 +241,9 @@ import { askTakes } from "./film-take-run.ts";
 import { askRead, costToRead, everyLine, hearWord, putBackMine, leftToRead, linesToRead, namesIn, readerOf, saysOf, setReader, setSay } from "./film-voiced.ts";
 import { elevenVoices, FIRST_READER, nameOf, VoiceError, type Reader, type VoiceOffered } from "./voice-makers.ts";
 import { renderRead } from "./ui/pages/film-voiced.ts";
+import { askStraight, keepStraight, latestStraight, straightExt, straightGoing, straightStamp, STRAIGHT_MOST_BYTES } from "./film-straight-store.ts";
+import { renderStraight, STRAIGHT_BIG, STRAIGHT_ODD } from "./ui/pages/film-straight.ts";
+import { linesOf as yourLines } from "./film-takes.ts";
 import { AIRS, askTrims, pausesIn, readWant, toTrim, trimGoing, trimProblem, TRIM_NO, TRIM_WRONG, type ToTrim } from "./film-trim.ts";
 import { askLifts, liftOn, liftsWrong } from "./film-lift.ts";
 import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesToLook, namesWaiting } from "./film-names-store.ts";
@@ -4323,6 +4326,43 @@ const goThroughRhythm = async (c: Ctx, userId: string, projectId: string, id: st
  */
 /** Its clips by the place each looks to be (src/film-place.ts, decision 235). Looking is asked for and never done by opening the page. */
 const placesStamp = (j: { id: string; state: string } | null, left: number): string => (j ? `${j.id}:${j.state}:${left}` : "");
+/** The whole script read in one go (src/film-straight.ts, decision 241): the page, whether it has moved on, and the recording as it is sent. */
+app.get("/p/:id/film/straight", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), mine = yourLines(now.film), [job, last] = await Promise.all([straightGoing(c.env.DB, user.id, project.id), latestStraight(c.env.DB, user.id, project.id)]);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Read it in one go", email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/straight/stamp`, straightStamp(job, last), Boolean(job?.going))}${renderStraight({
+    projectId: project.id, sections: now.film.sections.map((s) => ({ title: s.title, lines: mine.filter((l) => l.ref.section === s.id).map((l) => l.block.sound.text.trim()).filter(Boolean) })),
+    going: job?.going ? { pct: job.pct, says: job.says } : null, failed: job?.error ?? null, done: last?.done ?? null,
+  })}${liveScript()}`));
+});
+app.get("/p/:id/film/straight/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  const [job, last] = await Promise.all([straightGoing(c.env.DB, user.id, project.id), latestStraight(c.env.DB, user.id, project.id)]);
+  return c.json({ stamp: straightStamp(job, last), waiting: Boolean(job?.going) }, 200, { "cache-control": "no-store" });
+});
+app.put("/p/:id/film/straight", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "That video isn’t here any more." }, 404);
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase(), ext = straightExt(mime, c.req.query("name") ?? "");
+  if (!ext) return c.json({ error: STRAIGHT_ODD }, 415);
+  if (Number(c.req.header("content-length")) > STRAIGHT_MOST_BYTES) return c.json({ error: STRAIGHT_BIG }, 413);
+  if ((await straightGoing(c.env.DB, user.id, project.id))?.going) return c.json({ error: "One is being listened to now. Wait for it, then send this one." }, 409);
+  const id = ulid(), key = `u/${user.id}/films/${project.id}/straight-${id.toLowerCase()}.${ext}`;
+  const bytes = await c.req.arrayBuffer();
+  if (!bytes.byteLength) return c.json({ error: "The file was empty." }, 400);
+  if (bytes.byteLength > STRAIGHT_MOST_BYTES) return c.json({ error: STRAIGHT_BIG }, 413);
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime || "application/octet-stream" } });
+  await keepStraight(c.env.DB, { id, userId: user.id, projectId: project.id, key });
+  await askStraight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, id);
+  return c.json({ go: `/p/${project.id}/film/straight` });
+});
+
 app.get("/p/:id/film/places", async (c) => {
   await ensureV2Schema(c.env.DB);
   const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");

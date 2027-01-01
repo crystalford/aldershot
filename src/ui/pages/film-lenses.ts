@@ -18,6 +18,7 @@
  *
  * No script of their own: the times are the player's `data-play-from` links.
  */
+import { STRAIGHT } from "./film-straight.ts";
 import { HEAR_TITLE } from "./film-hear.ts";
 import { READ_TITLE } from "./film-voiced.ts";
 import type { OnItsWay } from "../../home-arriving.ts";
@@ -472,6 +473,7 @@ export function scriptLens(projectId: string, film: ComputedFilm, review?: Revie
       </div>
       ${review && review.left.length + review.read.length ? `<a data-read-through href="/p/${esc(projectId)}/film?lens=script&amp;read=1#read" style="flex:none;display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:${C.pill};color:${C.ink};text-decoration:none">${READ_THROUGH}<span data-content style="font-size:${SIZE.meta};font-weight:400;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(reviewSays(review).count)}</span></a>` : ""}
       <a href="/p/${esc(projectId)}/film/booth${rec.next ? `?line=${at(rec.next)}` : ""}" style="flex:none;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:rgba(239,91,79,0.14);color:#F6A79F;text-decoration:none"><span style="width:8px;height:8px;border-radius:50%;background:${ACCENT.red}"></span>${rec.btn}</a>
+      ${rec.next ? `<a href="/p/${esc(projectId)}/film/straight" style="flex:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:${C.pill};color:${C.ink};text-decoration:none">${STRAIGHT.to}</a>` : ""}
       <a href="/p/${esc(projectId)}/film/hear" style="flex:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:${C.pill};color:${C.ink};text-decoration:none">${HEAR_TITLE}</a>
       <a href="/p/${esc(projectId)}/film/voiced" style="flex:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:${C.pill};color:${C.ink};text-decoration:none">${READ_TITLE}</a>
     </div>

@@ -51,6 +51,7 @@ import { cropX, pan, track } from "./follow.mjs";
 import { atCuts, fillOf, readTall, tallGraph, WORDS_UP } from "./tall.mjs";
 import { holdFilter } from "./hold.mjs";
 import { screenMoves } from "./moves.mjs";
+import { pieceAsk, pieceOut } from "./pieces.mjs";
 import { joined, TRIM_RATE, trimAsk, wavOf } from "./trim.mjs";
 import { houseSound, laySounds } from "./mix.mjs";
 import { softAsk, softCommands } from "./soft.mjs";
@@ -2996,6 +2997,19 @@ async function voiceLine(body, res) {
   }
 }
 
+/** One line out of a recording of the whole script (pieces.mjs). */
+async function pieceLine(body, res) {
+  const ask = pieceAsk(body);
+  if (!ask) return jsonError(res, 400, { error: "that isn't a piece of a recording" });
+  try {
+    const bytes = await pieceOut(ask);
+    res.writeHead(200, { "content-type": "audio/wav", "content-length": String(bytes.length) });
+    res.end(bytes);
+  } catch (e) {
+    jsonError(res, 500, { error: `couldn't cut the recording: ${String(e?.message ?? e).replace(/https?:\/\/\S+/g, "the recording").slice(-400)}` });
+  }
+}
+
 /** Words out of a recorded line, and its long pauses shortened (trim.mjs). Opened once to PCM; the joining is done here and not by ffmpeg. */
 async function trimLine(body, res) {
   const parts = trimAsk(body);
@@ -3192,6 +3206,7 @@ const server = createServer(async (req, res) => {
   if (path === "/frame") return framePhoto(body, res);
   if (path === "/voice") return voiceLine(body, res);
   if (path === "/trim") return trimLine(body, res);
+  if (path === "/piece") return pieceLine(body, res);
 
   res.writeHead(404).end();
 /* 8080 is what the Container binding expects (defaultPort in src/render.ts).

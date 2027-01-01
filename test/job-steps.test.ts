@@ -210,6 +210,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   "film-words": { in: "src/queue.ts" },
   "film-lift": { in: "src/queue.ts" },
   "film-trim": { in: "src/queue.ts" },
+  "film-straight": { in: "src/queue.ts" },
   "film-page": { in: "src/queue.ts" },
   "film-frame": { in: "src/queue.ts" },
   "film-read": { in: "src/queue.ts" },
