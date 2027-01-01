@@ -21,8 +21,8 @@
  * there isn't one yet, and the page says it is a rough look until there is. An
  * old copy is never shown for a new shot.
  *
- * ONE AT A TIME for a film, the shot somebody is looking at first, on one
- * machine that is warm already. Only when somebody is looking.
+ * ONLY WHEN IT IS PRESSED FOR, and one at a time for a film: each is a
+ * machine's time, and watching shouldn't cost anything by itself.
  */
 import { Cancelled, encode, encoderFor } from "./encode.ts";
 import type { Env } from "./env.ts";

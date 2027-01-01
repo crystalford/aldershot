@@ -226,6 +226,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   "film-original": { quick: "captions that are here already are compared, a second or two for a whole film; the page says which step each clip is on (src/ui/pages/film-originals.ts)" },
   "film-voice": { in: "src/film-voices.ts" },
   "film-reel-see": { in: "src/film-reel-see.ts" },
+  "film-look": { quick: "one shot of a few seconds, under a minute; the line under the picture says it is being made (src/ui/pages/film-player.ts)" },
   "film-tempo": { quick: "one music file listened to once" },
   reactions: { quick: "one model call over a transcript already read" },
   outline: { quick: "one model call over a transcript already read" },

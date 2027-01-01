@@ -5,7 +5,8 @@
  *   - a made-up film with three clips side by side, a clip slowed down, cuts
  *     every second, and a plain clip;
  *   - opened in a browser, the page says which of those is a rough look and
- *     why, has a copy of each made by itself, and then plays the copy;
+ *     why, makes a copy of one when it is pressed for and of nothing before
+ *     that, and then plays the copy;
  *   - every copy, frame for frame, is the same as that stretch of the exported
  *     film;
  *   - the plain clip has none, and nothing is said about it.
@@ -93,12 +94,21 @@ async function main() {
   const says = () => page.evaluate(() => document.querySelector('.now-how-says')?.textContent ?? null), seek = (t) => page.evaluate((x) => document.getElementById('now').player.seek(x), t);
   await seek(0.5);
   const first = await says();
-  if (!/^Rough look, because of several clips at once\./.test(first || '')) bad.push(`it should say it is rough before there is a copy, not “${first}”`);
+  if (!/^This shot is a rough look here, because of several clips at once\./.test(first || '')) bad.push(`it should say it is rough before there is a copy, not “${first}”`);
   const all = async () => (await (await fetch(`${BASE}/p/${id}/film/looks`)).json()).looks;
   let looks = [];
-  for (let i = 0; i < 180; i++) { looks = await all(); if (looks.length && looks.every((l) => l.state === 'ready' || l.state === 'failed')) break; await new Promise((ok) => setTimeout(ok, 1000)); }
+  await new Promise((ok) => setTimeout(ok, 6000));
+  if ((await all()).some((l) => l.state !== 'none')) bad.push('nothing should be made until it is pressed for');
+  for (const s of rough) {
+    await seek(s.startS + 0.5);
+    await page.locator('.now-how-again').waitFor({ state: 'visible', timeout: 8000 }).catch((e) => bad.push(`shot ${s.shot} has no way to see it finished: ${JSON.stringify(looks)} ${e.message.slice(0, 80)}`));
+    if (s === rough[0]) await page.screenshot({ path: path.join(ROOT, 'look-page.png') });
+    /* Pressed by the page and not the mouse: the button goes the moment it is pressed, which a driver takes for a miss. */
+    await page.evaluate(() => document.querySelector('.now-how-again').click());
+    for (let i = 0; i < 120; i++) { looks = await all(); if (['ready', 'failed'].includes(looks.find((l) => l.at === `${s.section}:${s.shot - 1}`)?.state)) break; await new Promise((ok) => setTimeout(ok, 1000)); }
+  }
   console.log(`  copies: ${looks.map((l) => `${l.at.split(':')[1]} ${l.state}`).join(', ')}`);
-  if (looks.length !== rough.length || looks.some((l) => l.state !== 'ready')) bad.push('a copy of each rough shot, made by the page being open');
+  if (looks.length !== rough.length || looks.some((l) => l.state !== 'ready')) bad.push('a copy of each rough shot, once it was pressed for');
   for (const s of rough) {
     await seek(s.startS + 1.2);
     await page.waitForFunction(() => /^Finished look/.test(document.querySelector('.now-how-says')?.textContent ?? ''), null, { timeout: 40_000 }).catch(() => bad.push(`shot ${s.shot} should be playing its finished copy`));
@@ -121,7 +131,7 @@ async function main() {
   for (let i = 0; i < 300; i++) { await new Promise((ok) => setTimeout(ok, 1000)); r = d.prepare("SELECT state, r2_key, error FROM renders WHERE project_id=? AND kind='film' ORDER BY created_at DESC LIMIT 1").get(id); if (r && r.state !== 'queued' && r.state !== 'running') break; }
   if (!r || r.state !== 'ready') bad.push(`the film should export: ${r?.error}`);
   else {
-    const get = async (p, n) => { const f = path.join(ROOT, n); writeFileSync(f, Buffer.from(await (await fetch(BASE + p)).arrayBuffer())); return f; }, whole = await get(`/media/${r.r2_key}`, 'look-film.mp4');
+    const get = async (p, n) => { const f = path.join(ROOT, n); const got = async () => Buffer.from(await (await fetch(BASE + p)).arrayBuffer()); writeFileSync(f, await got().catch(async () => { await new Promise((ok) => setTimeout(ok, 1500)); return got(); })); return f; }, whole = await get(`/media/${r.r2_key}`, 'look-film.mp4');
     for (const s of rough) {
       const l = looks.find((x) => x.at === `${s.section}:${s.shot - 1}`);
       if (!l?.src) continue;

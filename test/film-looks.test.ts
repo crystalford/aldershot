@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { askFinished, letGoLooks, LOOK_KEPT_MS, LOOK_LOST_MS, looksOf, LOOKS_A_DAY, runFilmLook, type LookAsk } from "../src/film-looks.ts";
+import { askFinished, letGoLooks, lookPlan, LOOK_KEPT_MS, LOOK_LOST_MS, looksOf, LOOKS_A_DAY, runFilmLook, type LookAsk } from "../src/film-looks.ts";
 import { whyRough } from "../src/film-rough.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -25,6 +25,9 @@ test("which shots a browser plays roughly, and what is on them that makes it so"
   assert.equal(whyRough(shot({ look: "picture", dur: 4, montage: { cuts: cuts(4, { video: undefined }) } })), null, "stills are drawn, and land when they should");
   assert.equal(whyRough(shot({ clip: { src: "a", fromS: 0, view: { box: [0, 0, 1, 1], push: 0, rate: 0.6 } } })), "a change of speed");
   assert.equal(whyRough(shot({ clip: { src: "a", fromS: 0 }, stutter: true })), "a stutter");
+  const held = (hold: object) => shot({ clip: { src: "a", fromS: 0, view: { box: [0, 0, 1, 1], push: 0, hold } } });
+  assert.equal(whyRough(held({ at: [] })), "a face held still");
+  assert.equal(whyRough(held({ at: [], z: [1, 2] })), "going in close", "a screen that goes in close has no face in it");
   assert.equal(whyRough(shot({ scene: { key: "s1", at: 0 }, montage: { together: true, cuts: cuts(3) } })), null, "a section drawn as one scene is drawn by the same code either way");
 });
 
@@ -35,9 +38,9 @@ async function world() {
   raw.prepare("INSERT INTO v2_users (id,email,plan,created_at) VALUES ('u1','a@example.com','free',1)").run();
   const db = fakeD1(raw) as unknown as D1Database, files = new Map<string, string>(), sent: LookAsk[] = [];
   const env = { DB: db, MEDIA: { put: async (k: string, v: string) => void files.set(k, v), get: async (k: string) => (files.has(k) ? { text: async () => files.get(k)! } : null), delete: async (k: string) => void files.delete(k) } } as never;
-  const id = await createFilmFromScript(db, "u1", { title: "t", claim: "", script: `# One\n\nThey all said it.\n[clip: A | ${Y(0)} | 0:02-0:06 | A | free]\n[then: B | ${Y(1)} | 0:02-0:06 | A | free]\n[side by side]\n\nNobody stopped him.\n[clip: C | ${Y(2)} | 0:02-0:06 | A | free | slow 60]\n\nAnd outside.\n[clip: D | ${Y(3)} | 0:02-0:06 | A | free]` });
+  const id = await createFilmFromScript(db, "u1", { title: "t", claim: "", script: `# One\n\nThey all said it on the same day, in rooms that were nowhere near each other, and nobody noticed.\n[clip: A | ${Y(0)} | 0:02-0:06 | A | free]\n[then: B | ${Y(1)} | 0:02-0:06 | A | free]\n[side by side]\n\nNobody stopped him.\n[clip: C | ${Y(2)} | 0:02-0:06 | A | free | slow 60]\n\nAnd outside.\n[clip: D | ${Y(3)} | 0:02-0:06 | A | free]` });
   const now = async () => filmNow(db, id, (await getFilmPlan(db, id))!), sec = (await now()).film.sections[0].id;
-  const put = raw.prepare("INSERT INTO film_clips (id,project_id,section,block,r2_key,mime,dur_ms,off,created_at,start_ms,own_sound,from_url,cut,look) VALUES (?,?,?,?,?,'video/mp4',12000,0,?,2000,0,?,?,?)");
+  const put = raw.prepare("INSERT INTO film_clips (id,project_id,section,block,r2_key,mime,dur_ms,off,created_at,start_ms,own_sound,credit,licence,from_url,cut,look) VALUES (?,?,?,?,?,'video/mp4',12000,0,?,2000,0,'A','free',?,?,?)");
   put.run("c0", id, sec, 0, "k/0.mp4", 1, Y(0), 0, null); put.run("c1", id, sec, 0, "k/1.mp4", 2, Y(1), 1, null); put.run("c2", id, sec, 1, "k/2.mp4", 3, Y(2), null, '{"rate":0.6}'); put.run("c3", id, sec, 2, "k/3.mp4", 4, Y(3), null, null);
   return { raw, db, env, id, sec, now, files, sent, who: { userId: "u1", projectId: id }, send: async (m: LookAsk) => void sent.push(m) };
 }
@@ -87,4 +90,6 @@ test("a copy has nothing heard in it, and everything seen", async () => {
   assert.ok(plan.cuts.length === 1 && plan.cuts[0].montageClips.pieces.length === 2 && plan.format === "mp4_720");
   assert.ok(!plan.music && !plan.carries && !plan.scores && !plan.enhance && !plan.cuts[0].voiceKey && (!plan.house || (plan.house.bed === null && plan.house.whooshes.length === 0)));
   assert.ok(shotsNow(await w.now())[0].montage?.together);
+  const loud = lookPlan({ ...plan, cuts: [{ ...plan.cuts[0], voiceKey: "v", clip: { key: "k", sound: true } }] }, 0);
+  assert.ok(loud.cuts[0].clip?.sound === false && !loud.cuts[0].voiceKey, "a clip heard in the video is not heard twice");
 });

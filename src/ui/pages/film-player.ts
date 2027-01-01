@@ -161,7 +161,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <button type="button" class="now-full" style="flex:none;height:30px;padding:0 11px;border-radius:6px;border:none;background:#17171B;color:${C.ink};font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">Full screen</button>
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
-    ${rough ? `<div class="now-how" role="status" style="margin-top:10px;min-height:17px;font-size:12px;line-height:1.4;color:rgba(236,236,241,0.7)"><span class="now-how-says" data-content></span><button type="button" class="now-how-again" hidden style="margin-left:8px;padding:0;border:none;background:none;color:${C.ink};font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer">Try again</button></div>` : ""}
+    ${rough ? `<div class="now-how" role="status" style="margin-top:10px;min-height:19px;font-size:13px;line-height:1.4;color:rgba(236,236,241,0.7)"><span class="now-how-says" data-content></span><button type="button" class="now-how-again" hidden style="margin-left:8px;padding:0;border:none;background:none;color:${C.ink};font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer">See it finished</button></div>` : ""}
     <div class="now-place" style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
       <span style="margin-left:auto"></span>${id === "now" ? `<a data-lane href="/p/${esc(projectId)}/film?lens=timeline">${OPEN_TIMELINE}</a><a class="now-rec" href="/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}"${sayable(first) ? "" : " hidden"}>${first.sound.take ? RECORD_AGAIN : RECORD_LINE}</a>` : ""}
@@ -925,10 +925,10 @@ function mount(root, dataEl, drive) {
   /*
    * THE FINISHED COPY OF A SHOT (src/film-looks.ts): on a shot this page can only play roughly, that shot as the export
    * makes it, over everything the page draws, in step with the clock. The sound goes on being the page's own. Which it is
-   * playing is said under the player. Asked for by the shot that is on, then the next two within a minute.
+   * playing is said under the player. Made when somebody presses for it and never by itself: each is a machine's time.
    */
   const doneEls = root.querySelectorAll ? [...root.querySelectorAll(".now-done")] : [], howEl = q("now-how-says"), howAgain = q("now-how-again");
-  let looks = {}, looksNo = 0, lookFull = false, howWas = "", doneOn = null;
+  let looks = {}, looksNo = 0, lookFull = false, lookBusy = false, howWas = "", doneOn = null;
   const lookAt = (s) => s.section + ":" + (s.shot - 1);
   const doneFor = (src, not) => {
     const have = doneEls.find((v) => v.getAttribute("src") === src);
@@ -953,8 +953,10 @@ function mount(root, dataEl, drive) {
     /* The next one is opened before its cut, on the other player. */
     const nx = playing && sh.startS + sh.dur - T < 3 ? shots[k + 1] : null, nl = nx && nx.rough ? looks[lookAt(nx)] : null;
     if (nl && nl.src && nl.src !== (l && l.src)) { const w = doneFor(nl.src, v); if (w !== v && w.currentTime > 0.05) { try { w.currentTime = 0; } catch (e) {} } }
-    const says = !sh.rough || lent ? "" : on ? "Finished look: this is how the shot will come out." : "Rough look, because of " + sh.rough + "." + (l && l.state === "failed" ? " The finished one couldn’t be made." : l && l.state === "making" ? " The finished one is being made." : l && l.state === "ready" ? " The finished one is opening." : lookFull ? " No more finished ones can be made today." : "");
-    if (howEl && says !== howWas) { howWas = says; howEl.textContent = says; howAgain.hidden = !(l && l.state === "failed" && !on); }
+    const says = !sh.rough || lent ? "" : on ? "Finished look: this is how the shot will come out." : "This shot is a rough look here, because of " + sh.rough + "." + (l && l.state === "failed" ? " The finished one couldn’t be made." : l && l.state === "making" ? " The finished one is being made. It takes about a minute." : l && l.state === "ready" ? " The finished one is opening." : lookFull ? " No more finished ones can be made today." : lookBusy ? " Another shot is being finished first. Press again in a minute." : "");
+    /* Said again when what there is to press changes, though the words are the same. */
+    const how = says + "|" + (l ? l.state : "");
+    if (howEl && how !== howWas) { howWas = how; howEl.textContent = says; howAgain.textContent = l && l.state === "failed" ? "Try again" : "See it finished"; howAgain.hidden = on || lookFull || !l || (l.state !== "failed" && l.state !== "none"); }
     return on;
   };
   const looksGet = async () => {
@@ -975,21 +977,18 @@ function mount(root, dataEl, drive) {
       if (!r.ok || no !== looksNo) return;
       const s = (await r.json()).state;
       if (s === "many") lookFull = true;
-      else if (s !== "busy" && looks[at]) { if (s === "ready") await looksGet(); else looks[at].state = s; }
+      else if (s === "busy") { lookBusy = true; howWas = ""; }
+      else if (looks[at]) { if (s === "ready") await looksGet(); else looks[at].state = s; }
       if (!playing) render();
     } catch (e) {}
   };
   const looksGo = async () => {
     if (!lent && !document.hidden && shots.some((s) => s.rough)) {
       if (Object.values(looks).some((x) => x.state === "making")) await looksGet();
-      else if (!lookFull) {
-        const want = shots.slice(shotAt(shots, T)).filter((s) => s.rough && s.startS < T + 60).slice(0, 3).find((s) => (looks[lookAt(s)] || {}).state === "none");
-        if (want) await lookAsk(lookAt(want), false);
-      }
     }
     setTimeout(looksGo, 4000);
   };
-  if (howAgain) howAgain.addEventListener("click", () => { const s = shots[shotAt(shots, T)]; howWas = ""; lookAsk(lookAt(s), true); });
+  if (howAgain) howAgain.addEventListener("click", () => { const s = shots[shotAt(shots, T)]; howWas = ""; const l = looks[lookAt(s)]; lookBusy = false; void lookAsk(lookAt(s), Boolean(l && l.state === "failed")); });
   if (doneEls.length) looksGet().then(looksGo);
   const render = () => {
     const k = shotAt(shots, T), sh = shots[k], lt = T - sh.startS;

@@ -16,6 +16,7 @@ export function whyRough(s: PlayShot): string | null {
   if (clip && s.stutter) return "a stutter";
   if (clip && s.rewind) return "a run back";
   if (clip && s.cutout) return "somebody cut out of their clip";
-  if ([clip?.view, ...vids.map((c) => c.view)].some((v) => v?.hold)) return "a face held still";
+  const held = [clip?.view, ...vids.map((c) => c.view)].filter((v) => v?.hold);
+  if (held.length) return held.every((v) => v!.hold!.z) ? "going in close" : "a face held still";
   return null;
 }

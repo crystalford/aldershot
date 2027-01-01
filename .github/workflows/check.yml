@@ -302,6 +302,16 @@ jobs:
             exit 1
           fi
 
+      # A shot's finished copy is the export, frame for frame, and only when pressed for.
+      - name: npm run check:film-looks
+        run: |
+          set -euo pipefail
+          npm run check:film-looks 2>&1 | tee /tmp/film-looks-check.out
+          if grep -q "SKIPPED" /tmp/film-looks-check.out; then
+            echo "::error::check:film-looks skipped, and CI is the only place it runs."
+            exit 1
+          fi
+
       # Face Lock: the eyes on one point of the screen in the saved file.
       - name: npm run check:film-faces
         run: |
