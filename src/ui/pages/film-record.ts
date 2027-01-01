@@ -23,8 +23,14 @@
  * reading: when you finish a line it is kept and the next one is up, to the
  * end of the film. That you have finished is told from how much of the line
  * you have had a voice for, at your own pace, and how long you have been
- * quiet since: a breath in the middle of a line is waited through. Space goes
+ * quiet since: a breath in the middle of a line is waited through. Enter goes
  * on at once, and R takes the line again from its start.
+ *
+ * STOP IS STOP, AND IT IS SAID WHICH WAY YOU ARE READING (decision 246; the
+ * owner, after recording a whole film in it: "it wouldn't really let me just
+ * stop", "i didn't notice that until like way later"). The red button only
+ * ever stops. The two ways are beside it, and it starts on one line at a time.
+ * The words of a line are changed here, and a long one is made to fit.
  *
  * SOUND IS SENT AS WAV. A browser's own recording has no index, so it can't be
  * started on the first word; this can. Read to camera, the file is the
@@ -34,14 +40,14 @@
  */
 import { ACCENT, C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { montageCuts } from "../../film-montage.ts";
-import { forReading, TAKE_ROOM, voiceEnds, withRough } from "../../film-record.ts";
+import { forReading, PLAIN_MIC, TAKE_ROOM, voiceEnds, withRough, withWords } from "../../film-record.ts";
 import { TAKE_LAYOUT_FIRST, TAKE_LAYOUTS } from "../../film-takes.ts";
 import { WORDS_PER_S } from "../../film-plan.ts";
 
 /** How long the clip before the line plays before you start, in seconds. */
 export const COUNT_S = 2.4;
 /** The two ways to go through the lines. */
-export const REC_WAYS = [["roll", "Read straight through"], ["one", "One line at a time"]] as const;
+export const REC_WAYS = [["one", "One line at a time"], ["roll", "Read straight through"]] as const;
 /** And the third, which needs nobody at the screen (src/ui/pages/film-straight.ts). */
 const WHOLE_TO = "Bring in a recording";
 /** Sound only, or you on camera as well. */
@@ -80,18 +86,27 @@ export function renderRecorder(projectId: string): string {
 .rr-bar button[aria-current=true]::before{height:10px;background:${C.ink}}
 .rr-bar button[data-first]{margin-left:7px}
 .rr-body{position:relative;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) minmax(240px,320px);gap:clamp(20px,3vw,48px);padding:14px clamp(16px,3vw,36px) 20px}
-.rr-work{min-height:0;display:flex;flex-direction:column;align-items:center;--rr-w:min(100%,calc((100vh - 446px) * 1.7778))}
+.rr-work{min-height:0;display:flex;flex-direction:column;align-items:center;--rr-w:min(100%,calc((100vh - 490px) * 1.7778))}
 .rr-stage{position:relative;width:var(--rr-w);min-width:min(100%,300px);aspect-ratio:16/9;border-radius:12px;transition:box-shadow .12s linear}
 .rr-stage .now-frame{margin:0!important;border-radius:12px!important;box-shadow:none!important}
 .rr-stage .now-big,.rr-stage .now-bar,.rr-stage .now-label,.rr-stage .now-caps{display:none!important}
 .rr-you{position:absolute;overflow:hidden;background:#15151A;pointer-events:none}
 .rr-you video{display:block;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .rr-wave{display:block;width:var(--rr-w);min-width:min(100%,300px);height:74px;margin-top:10px}
-.rr-line{width:min(100%,900px);margin:16px 0 0;min-height:84px;display:grid;place-items:center;text-align:center;font-size:clamp(20px,2.5vh + 6px,31px);line-height:1.34;font-weight:500;letter-spacing:-0.012em;text-wrap:balance}
+.rr-line{width:min(100%,900px);margin:14px 0 0;flex:1 1 0;min-height:60px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.2) transparent;display:grid;place-items:center;align-content:safe center;text-align:center;font-size:clamp(20px,2.5vh + 6px,31px);line-height:1.34;font-weight:500;letter-spacing:-0.012em;text-wrap:balance}
 .rr-line p{margin:0}
+.rr-line textarea{display:block;box-sizing:border-box;width:100%;height:100%;min-height:60px;padding:12px 14px;border:none;border-radius:12px;background:${C.raised};color:${C.ink};font:inherit;letter-spacing:inherit;text-align:left;text-wrap:wrap;resize:none}
+.rr-line textarea:focus-visible{outline:2px solid ${ACCENT.gold};outline-offset:-2px}
+[data-tight] .rr-stage{min-width:0}
+[data-tight] .rr-wave{display:none}
+#rec-room[data-state=editing] .rr-line{font-size:20px;line-height:1.5;place-items:stretch;align-content:stretch}
+#rec-room[data-state=editing] .rr-next{display:none}
+.rr-ways{grid-column:1/-1;display:flex;justify-content:center}
+#rec-room:not([data-state=ready]) .rr-ways{visibility:hidden}
+.rr-stage,.rr-wave,.rr-next,.rr-dock{flex:none}
 .rr-next{width:min(100%,760px);min-height:24px;margin-top:4px;text-align:center;font-size:${SIZE.body};line-height:1.5;color:${C.ink45};overflow:hidden;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
 .rr-line span{transition:color .18s linear}
-.rr-dock{margin-top:auto;padding-top:14px;width:min(100%,760px);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;min-height:88px}
+.rr-dock{padding-top:14px;width:min(100%,760px);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;min-height:88px}
 .rr-left{display:flex;gap:8px;flex-wrap:wrap}
 .rr-right{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .rr-ring{position:relative;width:74px;height:74px}
@@ -110,11 +125,11 @@ export function renderRecorder(projectId: string): string {
 .rr-is{display:block;margin-top:3px;font-size:${SIZE.meta};color:${C.ink45}}
 .rr-pick{max-width:210px;font-family:inherit;font-size:${SIZE.secondary};color:${C.ink70};background:rgba(236,236,241,0.06);border:none;border-radius:${RADIUS.input};padding:8px 9px}
 .rr-pick option{background:${C.surface};color:${C.ink}}
-@media (width<=1000px){.rr-body{grid-template-columns:minmax(0,1fr)}.rr-side{display:none}.rr-work{--rr-w:min(100%,calc((100vh - 446px) * 1.7778))}}
+@media (width<=1000px){.rr-body{grid-template-columns:minmax(0,1fr)}.rr-side{display:none}.rr-work{--rr-w:min(100%,calc((100vh - 490px) * 1.7778))}}
 @media (width<=640px){.rr-top{padding-top:max(12px,env(safe-area-inset-top))}.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:8px 8px}.rr-body{padding:12px 16px max(12px,env(safe-area-inset-bottom))}.rr-work{--rr-w:min(100%,calc(30dvh * 1.7778))}.rr-stage,.rr-wave{min-width:0;flex:none}.rr-line{flex:1 1 0;min-height:0;margin:8px 0;overflow-y:auto;align-content:safe center;place-items:center;font-size:clamp(21px,3.1dvh,28px)}.rr-next{flex:none}.rr-dock{flex:none;margin-top:0;padding-top:8px;min-height:0;grid-template-columns:1fr auto 1fr;gap:6px 10px}.rr-dock.done{display:flex;flex-direction:column}.rr-says{min-height:38px}.rr-key,.rr-pick{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child .rr-seg{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child{width:auto;margin-left:auto!important}}
 @media (width<=640px) and (height<=700px){.rr-wave{display:none}.rr-work{--rr-w:min(100%,calc(26dvh * 1.7778))}}
 /* A phone on its side: the picture on the left, and what is read with its button beside it. */
-@media (height<=500px) and (width>500px){[data-bring]{display:none}.rr-top{padding:10px max(16px,env(safe-area-inset-left)) 0}.rr-top>div:first-child{flex-wrap:nowrap!important}.rr-count{display:none}.rr-top>div:first-child>span:last-child{width:auto!important;margin-left:auto!important;flex-wrap:nowrap!important}.rr-bar{margin-top:4px}.rr-body{padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}.rr-work{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);grid-template-rows:minmax(0,1fr) auto;gap:0 20px;--rr-w:100%}.rr-stage{grid-row:1/-1;align-self:center;min-width:0}.rr-wave,.rr-next{display:none!important}.rr-line{margin:0;min-height:0;overflow-y:auto;align-content:safe center;font-size:22px}.rr-dock{margin:0;padding:0;min-height:0;width:100%;gap:0 10px}.rr-dock.done{display:grid;flex-direction:initial}.rr-key,.rr-pick{display:none}}
+@media (height<=500px) and (width>500px){[data-bring]{display:none}.rr-top{padding:10px max(16px,env(safe-area-inset-left)) 0}.rr-top>div:first-child{flex-wrap:nowrap!important}.rr-count{display:none}.rr-top>div:first-child>span:last-child{width:auto!important;margin-left:auto!important;flex-wrap:nowrap!important}.rr-bar{margin-top:4px}.rr-body{padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}.rr-work{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);grid-template-rows:minmax(0,1fr) auto;gap:0 20px;--rr-w:100%}.rr-stage{grid-row:1/-1;align-self:center;min-width:0}.rr-wave,.rr-next{display:none!important}.rr-line{margin:0;min-height:0;height:100%;align-self:stretch;overflow-y:auto;align-content:safe center;font-size:22px}.rr-dock{margin:0;padding:0;min-height:0;width:100%;gap:0 10px}.rr-dock.done{display:grid;flex-direction:initial}.rr-key,.rr-pick{display:none}}
 @media (hover:none){.rr-key{display:none}}
 @media (prefers-reduced-motion:reduce){#rec-room{animation:none}.rr-line{animation:none!important}.rr-dot,.rr-line span,.rr-stage{transition:none}}
 </style>
@@ -124,7 +139,7 @@ export function renderRecorder(projectId: string): string {
     <div style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">
       <span class="rr-title" data-content style="font-size:16px;font-weight:600"></span>
       <span class="rr-count" data-content style="font-size:${SIZE.secondary};color:${C.ink70};font-variant-numeric:tabular-nums"></span>
-      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a data-bring href="/p/${projectId}/film/straight">${WHOLE_TO}</a>${seg("way", "How to go through the lines", REC_WAYS, "roll")}${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a data-bring href="/p/${projectId}/film/straight">${WHOLE_TO}</a>${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
     </div>
     <div class="rr-bar" role="group" aria-label="Every line"></div>
   </div>
@@ -139,6 +154,7 @@ export function renderRecorder(projectId: string): string {
         <div class="rr-ring"><button type="button" class="rr-go" aria-label="Record"><span class="rr-dot"></span></button></div>
         <div class="rr-right"></div>
         <div class="rr-says" data-content aria-live="polite"></div>
+        <div class="rr-ways">${seg("way", "How to go through the lines", REC_WAYS, "one")}</div>
       </div>
     </div>
     <div class="rr-side">
@@ -156,6 +172,8 @@ const __name = (f) => f;
 const montageCuts = ${montageCuts.toString()};
 const forReading = ${forReading.toString()};
 const withRough = ${withRough.toString()};
+const withWords = ${withWords.toString()};
+const PLAIN = ${JSON.stringify(PLAIN_MIC)};
 const voiceEnds = ${voiceEnds.toString()};
 const ROOM = ${JSON.stringify(TAKE_ROOM)}, WPS = ${WORDS_PER_S}, COUNT_S = ${COUNT_S};
 const INK = "${C.ink}", DIM = "rgba(236,236,241,0.34)", BLUE = "${ACCENT.gold}", RED = "${ACCENT.red}", GREEN = "${ACCENT.green}";
@@ -171,7 +189,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   /* Out to the page itself: inside the column it would sit under the bar at the top. */
   document.body.appendChild(room);
   /* state: off, ready, count, rolling, thinking, done, hearing. */
-  let passed = 0, quietest = 1, state = "off", film = [], lines = [], at = 0, way = kept("way") === "one" ? "one" : "roll", hush = 0, pace = Math.max(0.4, Math.min(1.3, Number(kept("pace")) || 0.75)), mode = kept("mode") === "cam" ? "cam" : "mic", sits = kept("sits") || "${TAKE_LAYOUT_FIRST}", back = null;
+  let passed = 0, quietest = 1, state = "off", film = [], lines = [], at = 0, way = kept("way") === "roll" ? "roll" : "one", hush = 0, pace = Math.max(0.4, Math.min(1.3, Number(kept("pace")) || 0.75)), mode = kept("mode") === "cam" ? "cam" : "mic", sits = kept("sits") || "${TAKE_LAYOUT_FIRST}", back = null;
   let stream = null, ac = null, ear = null, buf = null, wants = 0, live = null, take = null, wave = [], spoke = 0, level = 0, frame = 0, last = 0, hearTo = 0, warned = false, changed = false, wide = 0, toTurn = false;
   /* What each line has now: its state, its take, and what was said about it once it was checked. */
   const has = new Map(), sending = [];
@@ -207,7 +225,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   const letGo = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; ear = null; if (ac) { ac.close().catch(() => {}); ac = null; } el.you.hidden = true; el.you.firstElementChild.srcObject = null; };
   const listen = async () => {
     const mine = ++wants, id = kept("mic");
-    const sound = id ? { deviceId: { ideal: id } } : true;
+    const sound = id ? { ...PLAIN, deviceId: { ideal: id } } : { ...PLAIN };
     letGo();
     let got = null;
     try { got = await navigator.mediaDevices.getUserMedia(mode === "cam" ? { audio: sound, video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } } : { audio: sound }); }
@@ -326,7 +344,22 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
 
   /* ── what is on the page ─────────────────────────────────────────── */
   const words = () => { const t = lines[at].text.trim().split(/\\s+/); el.line.firstElementChild.replaceChildren(...t.flatMap((w) => [make("span", "", w), document.createTextNode(" ")])); el.line.style.animation = "none"; void el.line.offsetWidth; el.line.style.animation = "rr-line .26s ease-out both"; const n = way === "roll" ? after(at) : -1; el.next.textContent = n < 0 ? "" : "Next: " + lines[n].text; };
-  const light = (n) => { const w = el.line.querySelectorAll("span"); for (let i = 0; i < w.length; i++) w[i].style.color = n < 0 || i < n ? INK : DIM; };
+  /* A LONG LINE FITS: between the picture and the button there is a set height, and the words are made to go in it. Smaller first, then the picture gives up room, and what still won't go is scrolled to as it is read. */
+  const over = () => el.line.scrollHeight > el.line.clientHeight + 1;
+  const fit = () => {
+    const work = el.line.parentElement; el.line.style.fontSize = ""; work.style.removeProperty("--rr-w"); el.line.scrollTop = 0;
+    const small = (on) => work.toggleAttribute("data-tight", on); small(state === "editing");
+    if (state === "editing") { work.style.setProperty("--rr-w", "210px"); return; }
+    let size = parseFloat(getComputedStyle(el.line).fontSize), w = el.stage.clientWidth;
+    while (over() && size > 20) el.line.style.fontSize = --size + "px";
+    const column = getComputedStyle(work).display === "flex";
+    while (over() && w > 320 && column) work.style.setProperty("--rr-w", (w -= 24) + "px");
+    if (over() && column) small(true);
+    while (over() && w > 150 && column) work.style.setProperty("--rr-w", (w -= 24) + "px");
+    while (over() && size > 17) el.line.style.fontSize = --size + "px";
+  };
+  window.addEventListener("resize", () => { if (state !== "off") fit(); });
+  const light = (n) => { const w = el.line.querySelectorAll("span"); for (let i = 0; i < w.length; i++) w[i].style.color = n < 0 || i < n ? INK : DIM; if (n > 0 && w[n - 1] && over()) { const a = w[n - 1].getBoundingClientRect(), b = el.line.getBoundingClientRect(); if (a.bottom > b.bottom - 30) el.line.scrollTop += a.top - b.top - 12; } };
   const wordsAt = (s) => { const w = lines[at].text.trim().split(/\\s+/), all = w.join(" ").length + 1, by = (s * WPS) / w.length * all; let run = 0, n = 0; while (n < w.length && run <= by) { run += w[n].length + 1; n++; } return n; };
   const press = () => {
     for (const [n, v] of [["way", way], ["mode", mode], ["sits", sits]]) room.querySelectorAll("[data-" + n + "]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-" + n) === v)));
@@ -360,16 +393,18 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   const button = (text, key, fn, cls) => { const b = make("button", cls || "", text); b.type = "button"; if (key) b.append(make("span", "rr-key", key)); b.addEventListener("click", fn); return b; };
   const dock = () => {
     const ended = state === "done";
+    room.setAttribute("data-state", state);
     el.dock.classList.toggle("done", ended);
     const busy = state === "count" || state === "rolling" || state === "hearing" || state === "thinking";
-    el.ring.style.visibility = ended || state === "hearing" || state === "thinking" ? "hidden" : "";
-    el.go.setAttribute("aria-label", state === "rolling" ? (way === "roll" ? "Next line" : "Stop") : state === "count" ? "Cancel" : "Record");
+    el.ring.style.visibility = ended || state === "hearing" || state === "thinking" || state === "editing" ? "hidden" : "";
+    el.go.setAttribute("aria-label", state === "rolling" ? "Stop" : state === "count" ? "Cancel" : "Record");
     if (state !== "count") { el.go.replaceChildren(el.dot); }
     const sq = state === "rolling";
     el.dot.style.borderRadius = sq ? "4px" : "50%";
     const x = lines[at], recorded = done(x) && !take;
-    el.left.replaceChildren(...(ended ? [button("Hear it in the video", "H", play), button("Again", "R", again)] : state === "hearing" ? [button("Stop", "Space", halt)] : state === "rolling" && way === "roll" ? [button("Say it again", "R", () => redo(at)), ...(at > 0 ? [button("Back one", "←", () => redo(at - 1), "rr-bare")] : [])] : busy ? [button("Cancel", "Esc", cancel, "rr-bare")] : [...(at > 0 ? [button("Back", "←", () => to(at - 1), "rr-bare")] : []), ...(recorded ? [button("Hear it", "H", play, "rr-bare")] : [])]));
-    el.right.replaceChildren(...(ended ? [button(open(at) < 0 ? "Keep it" : "Keep, next line", "Enter", keepIt, "rr-main")] : busy ? (state === "rolling" && way === "roll" ? [button("Stop here", "S", () => stop(true), "rr-bare")] : []) : at < lines.length - 1 ? [button(recorded ? "Next" : "Skip", "→", () => to(at + 1), "rr-bare")] : []));
+    el.left.replaceChildren(...(state === "editing" ? [button("Cancel", "Esc", () => reword(false), "rr-bare")] : ended ? [button("Hear it in the video", "H", play), button("Again", "R", again), button("Change the words", "E", edit, "rr-bare")] : state === "hearing" ? [button("Stop", "Space", halt)] : state === "rolling" && way === "roll" ? [button("Say it again", "R", () => redo(at)), ...(at > 0 ? [button("Back one", "←", () => redo(at - 1), "rr-bare")] : [])] : busy ? [button("Cancel", "Esc", cancel, "rr-bare")] : [...(at > 0 ? [button("Back", "←", () => to(at - 1), "rr-bare")] : []), ...(recorded ? [button("Hear it", "H", play, "rr-bare")] : []), button("Change the words", "E", edit, "rr-bare")]));
+    el.right.replaceChildren(...(state === "editing" ? [button("Save the words", "Enter", () => reword(true), "rr-main")] : ended ? [button(open(at) < 0 ? "Keep it" : "Keep, next line", "Enter", keepIt, "rr-main")] : busy ? (state === "rolling" && way === "roll" ? after(at) >= 0 ? [button("Next line", "Enter", () => stop(false))] : [] : []) : at < lines.length - 1 ? [button(recorded ? "Next" : "Skip", "→", () => to(at + 1), "rr-bare")] : []));
+    fit();
   };
   /* The next to read on from a line, to the end of the film and no further. */
   const after = (i) => { for (let n = i + 1; n < lines.length; n++) if (!done(lines[n])) return n; return -1; };
@@ -383,14 +418,44 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     player.lend(film, true); player.pause(); player.seek(lines[at].s.startS + 0.01);
     el.stage.style.boxShadow = ""; ring(0);
     words(); light(-1); list(); dock(); press();
-    say(said || (done(lines[at]) ? "You have this one. Record it again and the new one is used." : way === "roll" ? "Press " + KEY + " and read. When you finish a line, the next one comes up by itself." : "Press " + KEY + ". You'll hear what comes before, then it's you."));
+    say(said || (done(lines[at]) ? "You have this one. Record it again and the new one is used." : way === "roll" ? "Press " + KEY + " and read. When you finish a line the next one starts by itself. Press it again to stop." : "Press " + KEY + ". You'll hear what comes before, then it's you."));
   };
   const to = (i) => {
-    if (state === "count" || state === "rolling" || state === "thinking" || i < 0 || i >= lines.length) return;
+    if (state === "count" || state === "rolling" || state === "thinking" || state === "editing" || i < 0 || i >= lines.length) return;
     if (state === "done" && !warned) { warned = true; say("This take isn't kept. Keep it, or press that again to leave it."); return; }
     if (state === "hearing") player.pause();
     if (lines[i].s.section !== lines[at].s.section || i !== at) wide = 0;
     at = i; ready();
+  };
+
+  /* ── the words of a line, changed where it is read ───────────────── */
+  let box = null, before = null;
+  const edit = () => {
+    if (state !== "ready" && state !== "done") return;
+    const h = has.get(lines[at].key);
+    if (h && h.is === "sending") { say("Saving what you just recorded first. Press it again in a moment."); return; }
+    before = { take, state }; player.pause(); state = "editing";
+    box = make("textarea"); box.value = lines[at].text.trim(); box.maxLength = 2000; box.setAttribute("aria-label", "The words of this line");
+    el.line.replaceChildren(box); dock(); say("Write it the way you would say it.");
+    box.focus(); box.setSelectionRange(box.value.length, box.value.length);
+  };
+  const reword = async (save) => {
+    if (state !== "editing" || box.disabled) return;
+    const x = lines[at], text = box.value.replace(/\\s+/g, " ").trim(), was = x.text;
+    const back = (said, color) => { el.line.replaceChildren(make("p")); el.line.firstElementChild.setAttribute("data-content", ""); box = null; if (before.take) { take = before.take; state = "done"; words(); light(-1); list(); dock(); press(); say(said || "", color); } else { state = "ready"; ready(said); } room.focus(); };
+    if (!save || !text || text === was.trim()) return back(save && !text ? "A line needs words. This one is as it was." : "");
+    box.disabled = true; say("Saving the words.");
+    let why = "That didn't save. Press Save the words to try again.";
+    try {
+      const r = await fetch("/p/" + encodeURIComponent(project) + "/film/booth/words", { method: "POST", body: new URLSearchParams({ line: x.key, was: was, words: text }) }), j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) {
+        const had = Boolean(x.s.sound.take) && !before.take;
+        film = withWords(film, x.k, text, WPS); has.delete(x.key); changed = true; lines = readLines(); at = Math.max(0, lines.findIndex((l) => l.key === x.key));
+        return back(before.take ? "The words are changed. Keep this take if it says them, or record it again." : had ? "The words are changed, so this line needs recording again." : "The words are changed.");
+      }
+      if (j.why) why = j.why;
+    } catch (e) {}
+    if (state === "editing") { box.disabled = false; box.focus(); say(why, RED); }
   };
 
   /* ── recording ───────────────────────────────────────────────────── */
@@ -447,12 +512,18 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   const stop = async (end) => {
     if (state !== "rolling") return;
     const me = live;
-    if (way === "roll") {
+    /* STOP IS STOP (the owner, 1 Jan 2027: "it wouldn't really let me just stop. It goes to the next one"). Nothing said yet on the line that came up by itself is nothing to keep; anything said is a take like any other, to be heard, kept or done again. */
+    if (way === "roll" && end && spoke < 0.35) {
+      live = null; if (me.r.state !== "inactive") me.r.stop();
+      const left = lines.filter((x) => !done(x)).length;
+      ready(left ? "Stopped. " + (left === 1 ? "One line is left." : left + " lines are left.") : ALL);
+      return;
+    }
+    if (way === "roll" && !end) {
       /* Straight on: the next line is being recorded before this one is even a file. */
       const saved = () => settle(me).then((t) => { if (t) hold(t); else { say(NOTHING); has.delete(lines[me.line].key); list(); } }).catch(() => { say(NOTHING, RED); });
       has.set(lines[me.line].key, { is: "sending", secs: (performance.now() - me.cut) / 1000, key: lines[me.line].key });
-      let next = -1;
-      if (!end) next = after(at);
+      const next = after(at);
       if (next < 0) {
         live = null; state = "thinking"; dock(); await saved();
         if (state === "off") return;
@@ -577,7 +648,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
         ring(1 - left / COUNT_S);
         const n = String(Math.max(1, Math.ceil((left / COUNT_S) * 3)));
         if (el.go.textContent !== n) el.go.textContent = n;
-        if (t >= 0) { state = "rolling"; room.setAttribute("data-rolling", ""); dock(); say(way === "roll" ? "You're on. Just read." : "You're on. Press " + KEY + " when you're done."); }
+        if (t >= 0) { state = "rolling"; room.setAttribute("data-rolling", ""); dock(); say(way === "roll" ? "You're on. Just read. Press " + KEY + " to stop." : "You're on. Press " + KEY + " when you're done."); }
       }
       if (state === "rolling") {
         const j = Math.floor(Math.max(0, t) / 0.04);
@@ -630,6 +701,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   };
   const leave = () => {
     if (state === "count" || state === "rolling") { cancel(); return; }
+    if (state === "editing") { void reword(false); return; }
     if (state === "done" && !warned) { warned = true; say("This take isn't kept. Keep it, or press Close again to leave it."); return; }
     state = "off"; if (awake) { awake.release().catch(() => {}); awake = null; } cancelAnimationFrame(frame); wants++; letGo(); clearTimeout(checking); checking = 0;
     player.pause(); player.giveBack();
@@ -644,12 +716,12 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     const after = () => { if (busy || sending.length) { setTimeout(after, 250); return; } if (state === "off") document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: () => location.reload() } })); };
     after();
   };
-  const go = () => { if (state === "ready") void start(); else if (state === "count") cancel(); else if (state === "rolling") void stop(false); else if (state === "hearing") halt(); };
+  const go = () => { if (state === "ready") void start(); else if (state === "count") cancel(); else if (state === "rolling") void stop(true); else if (state === "hearing") halt(); };
   el.go.addEventListener("click", go);
   q("rr-close").addEventListener("click", leave);
   room.addEventListener("click", (e) => {
     const b = e.target.closest("[data-way],[data-mode],[data-sits]");
-    if (!b || state === "count" || state === "rolling" || state === "thinking") return;
+    if (!b || state === "count" || state === "rolling" || state === "thinking" || state === "editing") return;
     if (b.hasAttribute("data-way")) { way = b.getAttribute("data-way"); keep("way", way); if (state === "ready") ready(); }
     else if (b.hasAttribute("data-mode")) { if (mode === b.getAttribute("data-mode")) return; mode = b.getAttribute("data-mode"); keep("mode", mode); void listen(); }
     else {
@@ -670,7 +742,9 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   document.addEventListener("keydown", (e) => {
     if (state === "off" || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest && e.target.closest("select")) return;
-    const k = e.key, on = { " ": go, Escape: leave, Enter: state === "done" ? keepIt : null, r: state === "rolling" ? () => redo(at) : again, R: state === "rolling" ? () => redo(at) : again, h: play, H: play, ArrowRight: () => to(at + 1), ArrowLeft: () => (state === "rolling" ? redo(at - 1) : to(at - 1)), s: way === "roll" && state === "rolling" ? () => void stop(true) : null }[k];
+    /* Writing: the keys are the words', but for the two that end it. */
+    if (state === "editing") { if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) { e.preventDefault(); e.stopImmediatePropagation(); void reword(e.key === "Enter"); } return; }
+    const k = e.key, on = { " ": go, Escape: leave, Enter: state === "done" ? keepIt : state === "rolling" && way === "roll" && after(at) >= 0 ? () => void stop(false) : null, e: edit, E: edit, r: state === "rolling" ? () => redo(at) : again, R: state === "rolling" ? () => redo(at) : again, h: play, H: play, ArrowRight: () => (state === "rolling" ? (way === "roll" && after(at) >= 0 ? void stop(false) : null) : to(at + 1)), ArrowLeft: () => (state === "rolling" ? redo(at - 1) : to(at - 1)) }[k];
     if (!on) return;
     /* Enter on a button somebody has moved to is that button. */
     if (k === "Enter" && e.target.closest && e.target.closest("button") && e.target !== el.go) return;

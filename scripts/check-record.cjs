@@ -148,7 +148,7 @@ async function main() {
     if (!(await until(async () => /Got it|quiet|crackle/.test(await says())))) fail(`stopped, it says “${await says()}”`);
     await tap(500); await shot('4-done');
     if (sent.length) fail('a take was sent before it was kept');
-    const read = Number(/([\d.]+) seconds/.exec(await says())?.[1]);
+    let read = Number(/([\d.]+) seconds/.exec(await says())?.[1]);
     const spoke = await page.evaluate(() => window.__spoke);
     if (!(Math.abs(read - spoke - 0.2) < 0.2)) fail(`${spoke.toFixed(2)} seconds were read and it says “${await says()}”`);
 
@@ -173,6 +173,28 @@ async function main() {
     }
     await until(async () => /Recorded/.test(await page.locator('.rr-lines button').first().textContent()));
 
+    /* THE WORDS, CHANGED HERE (the owner, 1 Jan 2027: "I'd have to close it, go into the video, find that scene"), and a long line kept off the button ("they would go over the text at the bottom"). Cancelled, nothing changes; what was recorded says the old words, so it is to be recorded again. */
+    await page.keyboard.press('ArrowLeft'); await tap(150);
+    const line0 = async () => (await page.locator('.rr-line p').textContent()).trim(), old = await line0(), LONG = Array.from({ length: 7 }, (_, i) => `This is part ${i + 1} of a line that goes on for a good long while before it stops.`).join(' ');
+    await page.keyboard.press('e'); await page.locator('.rr-line textarea').fill('Something else r h s'); await page.keyboard.press('Escape'); await tap(100);
+    if ((await line0()) !== old || (await page.evaluate(() => document.getElementById('rec-room').hidden))) fail('Cancel should leave the words as they were, and the recorder open');
+    const clash = () => page.evaluate(() => { const L = document.querySelector('.rr-line'), l = L.getBoundingClientRect(), d = document.querySelector('.rr-dock').getBoundingClientRect(), n = document.querySelector('.rr-next').getBoundingClientRect(), s = document.querySelector('.rr-stage').getBoundingClientRect(); return { over: Math.round(Math.max(l.bottom - d.top, n.height ? l.bottom - n.top : -9, d.bottom - innerHeight, s.bottom - l.top > 1 && s.right > l.left + 1 ? s.bottom - l.top : -9)), hidden: L.scrollHeight - L.clientHeight, size: parseFloat(getComputedStyle(L).fontSize) }; });
+    await page.locator('.rr-dock button', { hasText: 'Change the words' }).click(); await page.locator('.rr-line textarea').fill(LONG); await shot('5b-words'); await page.keyboard.press('Enter');
+    if (!(await until(async () => (await line0()) === LONG))) fail(`the new words aren’t on the line: “${await says()}”`);
+    await tap(200); await shot('5c-long');
+    for (const [w, h] of [[1440, 800], [1280, 640], [1024, 700], [390, 780], [320, 568], [844, 390]]) {
+      await page.setViewportSize({ width: w, height: h }); await tap(150); const c = await clash();
+      if (c.over > 1) fail(`a long line runs into what is under it on ${w} by ${h}: ${JSON.stringify(c)}`);
+      if (w >= 1000 && c.hidden > 1) fail(`a long line doesn’t fit on ${w} by ${h}: ${JSON.stringify(c)}`);
+      await shot(`5d-long-${w}x${h}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 800 });
+    if ((await film()).shots[1].sound.text !== LONG || (await film()).shots[1].sound.take) fail('the film should have the new words, and no recording of the old ones');
+    await page.keyboard.press('e'); await page.locator('.rr-line textarea').fill(old); await page.keyboard.press('Enter'); await until(async () => (await line0()) === old);
+    await page.keyboard.press('Space'); await rolling(); await tap(300); await voice(true); await tap(1500); await voice(false); await tap(300); await page.keyboard.press('Space');
+    await until(async () => /Got it|quiet|crackle/.test(await says())); await page.keyboard.press('Enter'); if (!(await until(() => sent.length === 2))) fail('a line whose words were changed can’t be recorded');
+    sent.shift(); read = Number(/([\d.]+) s/.exec(await page.locator('.rr-lines button').first().locator('.rr-is').textContent())?.[1]);
+
     /* Straight through: one press, then only a voice. Each line is kept and the next is up when he has finished it, to the end of the film; a breath in the middle of one is waited through; said again, what was said first is let go of. */
     await page.locator('[data-way=roll]').click(); await page.locator('#rec-room').focus();
     const up = () => page.locator('.rr-line p').textContent().then((t) => t.trim()), need = async () => Math.max(1.2, (await up()).split(/\s+/).length / 2.5 * 0.8) * 1000;
@@ -185,6 +207,13 @@ async function main() {
     if ((await up()) !== one) fail('a breath in the middle of a line was taken for the end of it');
     await voice(true); await tap(500); await page.keyboard.press('r'); await voice(false); await tap(500);
     if ((await up()) !== one || !(await page.locator('#rec-room[data-rolling]').count()) || sent.length !== had) fail('Say it again should stay on the line, still recording, with nothing kept');
+    /* STOP IS STOP: with a line half said it is there to be heard, and nothing else starts; with nothing said yet, it has only stopped. */
+    await voice(true); await tap(900); await voice(false); await tap(200); await page.locator('.rr-go').click();
+    if (!(await until(async () => /Got it|quiet|crackle/.test(await says()))) || (await page.locator('#rec-room[data-rolling]').count()) && (await page.locator('#rec-room').getAttribute('data-state')) !== 'done' || (await up()) !== one || sent.length !== had) fail(`Stop, reading straight through, should stop on this line with its take to hear: “${await says()}”`);
+    await page.keyboard.press('r'); await rolling();
+    await tap(400); await page.keyboard.press('Space');
+    if (!(await until(async () => /^Stopped/.test(await says()), 1500)) || (await up()) !== one) fail(`stopped with nothing said, it says “${await says()}”`);
+    await page.keyboard.press('Space'); await rolling(); await tap(200);
     await voice(true); await tap(await need()); await voice(false);
     if (!(await until(async () => (await up()) !== one, 4000))) fail('a line read to its end should be kept and the next one up, with nothing pressed');
     await tap(300); refuse = false;

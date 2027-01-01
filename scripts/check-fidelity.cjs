@@ -4178,6 +4178,7 @@ const SIGNED_OFF = new Map([
   /* YOUR TURN (31 Dec 2026, decision 214): a page no canvas draws, from the owner's words and the drawing he was shown: "Cool, looks good." */
   ...["Your turn", "Decide for me", "Or say what you want", "Send it", "Start recording", "Nothing needs you right now", "Watch it", "See everything left as a list", "The video has changed since, so that can't be undone by itself.", "The video changed while you were looking. Here is what's different now.", "Look at them", "Say yes or no to each.", "See what changed", "Keep it", "Put it all back"].map((t) => [t, "Decision 214: Your turn, which the owner asked for and was shown."]),
   ...["Use this one", "As it is now", "Leave it like this", "Recommended"].map((t) => [t, "Decision 245: three versions of a scene, tap one, from the owner's list of 1 Jan 2027."]),
+  ...["Change the words", "Save the words"].map((t) => [t, "Decision 246: a line's words changed in the recorder, from the owner's words of 1 Jan 2027."]),
   /* ONE PAGE, AND ONE PRESS TO RECORD (31 Dec 2026, decision 213). The owner: "calling it a film i think is problematic too", "it also needs to be easier to just record all my voiceover stuff". */
   ...["Back to the video", "See it all at once", "Read straight through"].map((t) => [t, "Decision 213: the owner's words over the prototype's, on a page he said was confusing."]),
   /* PHOTOREAL, a sixth look (31 Dec 2026, decision 210). The canvas says "never photoreal"; the owner: "this is wrong… someone should be able to do photoreal stuff". */

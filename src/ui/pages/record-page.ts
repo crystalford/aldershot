@@ -13,6 +13,7 @@
  * No backticks in the script body.
  */
 import { ACCENT, C, FONT, HUE, RADIUS, SIZE } from "../tokens.ts";
+import { PLAIN_MIC } from "../../film-record.ts";
 
 export const REC = {
   title: "Record",
@@ -74,7 +75,8 @@ const canScreen = Boolean(navigator.mediaDevices && navigator.mediaDevices.getDi
 let what = canScreen ? "screen" : "camera", state = "ready", streams = [], recorder = null, bits = [], began = 0, secs = 0, file = null, src = "", ac = null, ear = null, clock = 0, turn = 0, awake = null;
 const say = (t, bad) => { says.textContent = t; says.style.color = bad ? "${ACCENT.red}" : ""; };
 const clockOf = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-const sound = () => (mic.value ? { deviceId: { ideal: mic.value } } : true);
+const PLAIN = ${JSON.stringify(PLAIN_MIC)};
+const sound = () => (mic.value ? { ...PLAIN, deviceId: { ideal: mic.value } } : { ...PLAIN });
 const letGo = () => { streams.forEach((s) => s.getTracks().forEach((t) => t.stop())); streams = []; ear = null; if (ac) { ac.close().catch(() => {}); ac = null; } if (awake) { awake.release().catch(() => {}); awake = null; } };
 const show = () => {
   root.querySelectorAll("[data-what]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.what === what)));

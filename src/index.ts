@@ -3988,6 +3988,16 @@ app.get("/p/:id/film/booth", (c) => {
  * take: the newest take of that line sits that way from now on, in the
  * player and the render. Nothing is recorded again.
  */
+/** The words of a line, changed from the recorder. Only over the words that were on it: what another page has since made of it isn't written over. */
+app.post("/p/:id/film/booth/words", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ ok: false }, 404);
+  const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), flat = (t: string): string => t.replace(/\s+/g, " ").trim(), ref = shotRef(text("line"));
+  const here = ref ? plan.sections.find((s) => s.id === ref.section)?.blocks[ref.i] : undefined;
+  if (!ref || !here || flat(here.sound.text) !== flat(text("was"))) return c.json({ ok: false, why: "This line was changed somewhere else since you opened this. Close it and press Record again." }, 409);
+  return c.json({ ok: (await editShot(c.env.DB, project.id, plan, ref, { line: text("words") })) > 0 });
+});
 app.post("/p/:id/film/booth/layout", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);

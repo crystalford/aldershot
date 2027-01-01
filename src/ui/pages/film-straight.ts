@@ -7,6 +7,7 @@
  * What is recorded here is on this page only until it is sent, so if sending
  * fails it can be tried again or saved as a file. No backticks in the script.
  */
+import { PLAIN_MIC } from "../../film-record.ts";
 import { STRAIGHT_MIMES, STRAIGHT_MOST_BYTES, type StraightDone } from "../../film-straight-store.ts";
 import { esc } from "../shell.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
@@ -85,7 +86,7 @@ document.addEventListener("visibilitychange", () => void stayUp());
 /* Left with a recording that hasn't been sent, the browser asks first. */
 addEventListener("beforeunload", (e) => { if (state === "rolling" || state === "have" || state === "sending") e.preventDefault(); });
 const record = async () => {
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { say("Aldershot can't reach your microphone. Allow it for this page in the browser, and press it again.", true); return; }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: ${JSON.stringify(PLAIN_MIC)} }); } catch (e) { say("Aldershot can't reach your microphone. Allow it for this page in the browser, and press it again.", true); return; }
   const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find((t) => MediaRecorder.isTypeSupported(t));
   recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 160000 });
   bits = []; recorder.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); };
