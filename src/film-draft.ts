@@ -36,6 +36,7 @@
  * has the argument for shipping the draft-in-a-box without it.
  */
 
+import { ownBrief } from "./own-style.ts";
 import type { Env } from "./env.ts";
 import { callRouted } from "./breaker.ts";
 import { assistantText, usageTokens } from "./grounding.ts";
@@ -172,9 +173,10 @@ export async function draftFilmWith(ask: Ask, topic: string): Promise<Drafted> {
 
 /** Ask the director model, metered. */
 export async function draftFilm(env: Env, userId: string, topic: string): Promise<Drafted> {
+  const own = await ownBrief(env.DB, userId);
   return draftFilmWith(async (system, user) => {
     const model = resolveFor("direct", env);
-    const out = await callRouted(env, "direct", model, { system, user, maxTokens: FILM_DRAFT_TOKENS, schema: FILM_DRAFT_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: FILM_DRAFT_VERSION, where: "film-draft" });
+    const out = await callRouted(env, "direct", model, { system: own ? `${system}\n\n${own}` : system, user, maxTokens: FILM_DRAFT_TOKENS, schema: FILM_DRAFT_SCHEMA as unknown as Record<string, unknown> }, { promptVersion: FILM_DRAFT_VERSION, where: "film-draft" });
     const used = usageTokens(out.raw);
     await meter(env.DB, { user_id: userId, job_type: "pass", tokens_in: used.tokensIn, tokens_out: used.tokensOut, provider: model.provider === "anthropic" ? "anthropic" : "workers-ai", outcome: "found" }).catch(() => undefined);
     return out.raw;

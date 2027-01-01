@@ -2853,6 +2853,41 @@ async function main() {
     } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* HOW YOU LIKE YOUR VIDEOS (src/own-style.ts): the same change in two videos is asked about on the Style page, yes starts the next one that way, and the rule is in Settings with its switch. */
+  await press("the same change in two videos is asked about, yes starts a new one that way, and Settings switches it off", async () => {
+    const made = [], make = async (title) => { const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title, claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1]; made.push(id); return id; };
+    const turn = (id, on) => page.request.post(BASE + "/p/" + id + "/film/wide/captions", { form: { on }, maxRedirects: 0 });
+    const caps = () => page.evaluate(() => document.querySelector("form[action$='/wide/captions'] [role=switch]").getAttribute("aria-checked"));
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+      const a = await make("Presses, habit one"), b = await make("Presses, habit two");
+      await turn(a, "1"); await turn(b, "1");
+      await go(BASE + "/p/" + b + "/film?lens=rules");
+      const ask = page.locator("[data-offer]", { hasText: "habit" });
+      if (!(await ask.count())) return "it isn't asked";
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      await Promise.all([page.waitForNavigation(), ask.locator("button", { hasText: "Yes" }).click()]);
+      if (!/Every new video will start that way/.test(await page.locator("#own-style [role=status]").innerText())) return "yes isn't said back";
+      await go(BASE + "/p/" + (await make("Presses, habit three")) + "/film?lens=rules");
+      if ((await caps()) !== "true") return "the new one didn't start that way";
+      await go(BASE + "/settings#own-style");
+      const rule = page.locator(".own-rule", { hasText: "habit two" });
+      if (!(await rule.isVisible())) return "the rule isn't open in Settings";
+      if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
+      await Promise.all([page.waitForNavigation(), rule.locator("[role=switch]").click()]);
+      await page.locator("#own-style input[name=text]").fill("Presses: never a whip pan");
+      await Promise.all([page.waitForNavigation(), page.locator("#own-style button", { hasText: "Add it" }).click()]);
+      if (!(await page.locator(".own-rule", { hasText: "never a whip pan" }).count())) return "his own words weren't kept";
+      await go(BASE + "/p/" + (await make("Presses, habit four")) + "/film?lens=rules");
+      return (await caps()) === "false" || "switched off, a new one still starts that way";
+    } finally {
+      await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
+      for (const id of made) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {});
+      await go(BASE + "/settings#own-style");
+      for (const id of await page.evaluate(() => [...document.querySelectorAll(".own-rule")].filter((x) => /Presses/.test(x.textContent)).map((x) => x.dataset.own))) await page.request.post(BASE + "/settings/own-style", { form: { do: "set", id, to: "no" }, maxRedirects: 0 });
+    }
+  });
+
   /* THE STYLE OF ANOTHER VIDEO (src/film-style-from.ts): taken on the Style page, said what changed, and put back. */
   await press("the style of another video is taken, what changed is said, and one press puts it back", async () => {
     const make = async (title) => (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title, claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];

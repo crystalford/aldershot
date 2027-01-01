@@ -28,6 +28,7 @@
  * What a tool answers is sentences and the film's own link, short, because a
  * chat pays for every word of it.
  */
+import { ownBrief } from "./own-style.ts";
 import { OVER_SAYS } from "./film-over.ts";
 import { toldSays } from "./film-told.ts";
 import { askCheck, checkSeen } from "./film-check.ts";
@@ -501,7 +502,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     },
     async film_style(a) {
       const f = await film(a);
-      return f ? say(`How “${f.project.title || "Untitled"}” is cut and looks.\n\n${await settingsSay(db, f.project.id)}`) : no(NO_FILM);
+      const own = f ? await ownBrief(db, userId) : "";
+      return f ? say(`How “${f.project.title || "Untitled"}” is cut and looks.\n\n${await settingsSay(db, f.project.id)}${own ? `\n\n${own}` : ""}`) : no(NO_FILM);
     },
     async change_film_style(a) {
       const f = await film(a), ask = readSettings(a);
@@ -517,7 +519,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       return say(/^\s*(?:all|everything)\s*$/i.test(topic) ? guideText(TOOLS) : guideFor(topic));
     },
     async script_format() {
-      return say(HANDOFF);
+      const own = await ownBrief(db, userId);
+      return say(own ? `${HANDOFF}\n\n${own}` : HANDOFF);
     },
     async start_film(a) {
       const title = given(a, "title", 140).trim(), s = await written(a);

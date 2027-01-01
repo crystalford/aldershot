@@ -43,6 +43,7 @@ import { pointsAt, withPoints } from "./film-follow.ts";
 import { breathe, exactIn, ROOM_OF, spaces, SPACE_MOST_S, type Exact } from "./film-pace.ts";
 import { DOES, DOES_SAID, leastFor, MONTAGE_LEAST, MONTAGE_MOST } from "./film-montage.ts";
 import { filmMusic } from "./film-music.ts";
+import { startAs } from "./own-style.ts";
 import { barS, beatOf, type Beat } from "./film-tempo.ts";
 
 /**
@@ -140,15 +141,18 @@ export async function createFilmFromScript(db: D1Database, userId: string, input
   const project: Project = await createProject(db, { user_id: userId, title: input.title.trim(), kind: "essay", brief: plan.claim });
   await saveFilmPlan(db, project.id, plan);
   await putSaid(db, project.id, plan, { links, music, over, told });
+  /* How they like their videos, and then what this one's script asks for, which has the last word. */
+  await startAs(db, userId, project.id);
   await keepAsks(db, project.id, asksIn(input.script));
   return project.id;
 }
 
 /** The first part of a script, onto a project that has been collecting (src/material.ts): the same project, a film from here on. Throws ScriptError with nothing written. */
 export async function writeOnto(db: D1Database, project: Pick<Project, "id" | "title">, script: string): Promise<void> {
-  const { plan, links, music, over, told } = scriptToFilm({ title: project.title || "Untitled", script });
+  const { plan, links, music, over, told } = scriptToFilm({ title: project.title || "Untitled", script }), whose = await db.prepare("SELECT user_id FROM v2_projects WHERE id = ?").bind(project.id).first<{ user_id: string }>();
   await saveFilmPlan(db, project.id, plan);
   await putSaid(db, project.id, plan, { links, music, over, told });
+  if (whose) await startAs(db, whose.user_id, project.id);
   await keepAsks(db, project.id, asksIn(script));
 }
 

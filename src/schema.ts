@@ -745,6 +745,17 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_said_searches_by_shot ON film_said_searches(project_id, at, asked_at)`,
 
+  /* How somebody likes their videos (src/own-style.ts): a setting every new one starts with, or a rule in their own words. */
+  `CREATE TABLE IF NOT EXISTS own_style (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES v2_users(id),
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    state TEXT NOT NULL,
+    seen TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS own_style_by_user ON own_style(user_id, created_at)`,
   `CREATE TABLE IF NOT EXISTS film_takes (
      id TEXT PRIMARY KEY,
      project_id TEXT NOT NULL REFERENCES v2_projects(id),

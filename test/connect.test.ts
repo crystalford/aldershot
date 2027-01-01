@@ -7,6 +7,7 @@
  * and it stops at once. Nothing here can be reached with a cookie, a code
  * used twice, a key somebody copied, or a name an app merely claims.
  */
+import { sayRule } from "../src/own-style.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -260,6 +261,10 @@ test("ACCEPTANCE: a chat starts a film from a script and it is that person's fil
   const { db } = world(), s = connectServer(db, "u1", "g1", SITE);
   assert.match(said(await s.call("list_films", {})), /no films yet/);
   assert.match(said(await s.call("script_format", {})), /\[clip: /);
+  assert.ok(!said(await s.call("script_format", {})).includes("HOW THIS PERSON LIKES"));
+  /* What they have said about how they like their videos is read before one is written (src/own-style.ts). */
+  await sayRule(db, "u1", "Never use a whip pan");
+  assert.match(said(await s.call("script_format", {})), /\[clip: [\s\S]*HOW THIS PERSON LIKES THEIR VIDEOS[^\n]*\n- Never use a whip pan$/);
   assert.match(said(await s.call("manual", {})), /Editing moves: Face Lock/);
   assert.match(said(await s.call("manual", { topic: "freeze" })), /### Freeze[\s\S]*\[freeze\]/);
   assert.match(said(await s.call("manual", { topic: "All" })), /## From a connected chat[\s\S]*\*\*find_words\*\*/);
