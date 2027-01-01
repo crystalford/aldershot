@@ -150,10 +150,11 @@ async function main() {
     const get = async (p, n) => { const f = path.join(ROOT, n); const got = async () => Buffer.from(await (await fetch(BASE + p)).arrayBuffer()); writeFileSync(f, await got().catch(async () => { await new Promise((ok) => setTimeout(ok, 1500)); return got(); })); return f; }, whole = await get(`/media/${r.r2_key}`, 'look-film.mp4');
     /* The middle of it, clear of the credit: how bright, against just before it starts to go. */
     const bright = (t) => middle(frame(whole, shots[3].startS + t));
+    /* Within an eighth: the finish over it is CSS here and ffmpeg's eq there, which part by up to 0.05 in the middle greys on 6.1 and 0.09 on 8.0. A fade four frames early or late is past it, and so is one that doesn't reach black. */
     if (gone.length) {
       const full = bright(gone[0][0]), left = gone.map(([t, ...g]) => [g[1] / gone[0][2], bright(t) / full]);
       console.log(`  to black, the page and the export: ${left.map(([a, b]) => `${a.toFixed(2)} ${b.toFixed(2)}`).join(', ')} of the picture left`);
-      if (gone[0][1] !== 0 || gone[3][1] !== 1 || left.some(([a, b]) => Math.abs(a - b) > 0.07)) bad.push('the picture should go to black in the export as it does on the page');
+      if (gone[0][1] !== 0 || gone[3][1] !== 1 || left.some(([a, b]) => Math.abs(a - b) > 0.12)) bad.push('the picture should go to black in the export as it does on the page');
     }
     for (const s of rough) {
       const l = looks.find((x) => x.at === `${s.section}:${s.shot - 1}`);
