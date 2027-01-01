@@ -236,6 +236,21 @@ test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot fro
   assert.equal((await connectServer(w.db, "u2", "g2", "https://x.test", null, null, undefined, w.send as never).call("check_film", { film_id: w.id })).isError, true, "nobody else's film");
 });
 
+test("ACCEPTANCE: a chat watches it: told to come back while the copy is made, then a picture from the copy with what is heard in seconds, from a time or a shot, and nobody else's", async () => {
+  const w = await world(), asked: Array<{ key: string; from: number; long: number }> = [], box = (u: string) => connectServer(w.db, u, "g1", "https://x.test", null, null, undefined, w.send as never, async (_id, key, x) => { asked.push({ key, from: x.from, long: x.long }); return { jpg: new Uint8Array([255, 216]), moves: Array(60).fill(0.1) }; });
+  const say = async (a: object) => { const r = await box("u1").call("watch_film", { film_id: w.id, ...a }); return [r.content.map((c) => ("text" in c ? c.text : `[${c.type}]`)).join("\n"), Boolean(r.isError)] as const; };
+  assert.match((await say({}))[0], /being made to watch/);
+  const n = await w.now(), total = Math.round(n.film.totalS * HZ);
+  await w.run(w.sent[0], { hz: HZ, said: Array(total).fill(-20), all: Array(total).fill(-20), ends: [], cuts: [] });
+  const [got] = await say({});
+  assert.match(got, /from 0:00 to .*as it will come out\.\nShot 1, 0:00 to/);
+  assert.match(got, /standing still/);
+  assert.match(got, /\[image\]$/);
+  await say({ shot: 2, close: true });
+  assert.ok(asked.every((x) => x.key.includes("/checks/")) && asked[1].from > 0 && asked[1].long <= 5);
+  assert.deepEqual([(await say({ shot: 99 }))[1], (await say({ from: "soon" }))[1], (await box("u2").call("watch_film", { film_id: w.id })).isError], [true, true, true]);
+});
+
 test("the export page: a button, how far it has got, what is wrong by its shot, and that the film has changed since", async () => {
   const page = (check: Partial<CheckSeen> | null, checkMany = false): string => renderFilmExport({ projectId: "p1", title: "T", length: "1:00", checks: [], files: [], zipName: "t.zip", check: check as CheckSeen | null, checkMany });
   assert.match(page(null), /action="\/p\/p1\/film\/check"[\s\S]*>Check it</);

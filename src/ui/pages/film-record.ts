@@ -42,6 +42,8 @@ import { WORDS_PER_S } from "../../film-plan.ts";
 export const COUNT_S = 2.4;
 /** The two ways to go through the lines. */
 export const REC_WAYS = [["roll", "Read straight through"], ["one", "One line at a time"]] as const;
+/** And the third, which needs nobody at the screen (src/ui/pages/film-straight.ts). */
+const WHOLE_TO = "Bring in a recording";
 /** Sound only, or you on camera as well. */
 export const REC_MODES = [["mic", "Voice only"], ["cam", "On camera"]] as const;
 
@@ -67,6 +69,10 @@ export function renderRecorder(projectId: string): string {
 .rr-seg{display:inline-flex;gap:2px;padding:2px;border-radius:${RADIUS.input};background:rgba(236,236,241,0.06)}
 #rec-room .rr-seg button{background:none;color:${C.ink70};font-weight:500;font-size:${SIZE.secondary};padding:6px 11px;border-radius:${RADIUS.button}}
 #rec-room .rr-seg button[aria-pressed=true]{background:rgba(236,236,241,0.14);color:${C.ink}}
+[data-bring]{font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none;padding:6px 4px}
+#rec-room[data-rolling] [data-bring]{display:none}
+[data-bring]:hover{color:${C.ink}}
+[data-bring]:focus-visible{outline:2px solid ${ACCENT.gold};outline-offset:2px}
 .rr-bar{display:flex;align-items:center;gap:3px;margin-top:10px;height:16px}
 #rec-room .rr-bar button{flex:1;min-width:2px;height:16px;padding:0;border-radius:2px;background:none;display:flex;align-items:center}
 .rr-bar button::before{content:"";display:block;width:100%;height:4px;border-radius:2px;background:rgba(236,236,241,0.16);transition:height .2s,background .2s}
@@ -108,7 +114,7 @@ export function renderRecorder(projectId: string): string {
 @media (width<=640px){.rr-top{padding-top:max(12px,env(safe-area-inset-top))}.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:8px 8px}.rr-body{padding:12px 16px max(12px,env(safe-area-inset-bottom))}.rr-work{--rr-w:min(100%,calc(30dvh * 1.7778))}.rr-stage,.rr-wave{min-width:0;flex:none}.rr-line{flex:1 1 0;min-height:0;margin:8px 0;overflow-y:auto;align-content:safe center;place-items:center;font-size:clamp(21px,3.1dvh,28px)}.rr-next{flex:none}.rr-dock{flex:none;margin-top:0;padding-top:8px;min-height:0;grid-template-columns:1fr auto 1fr;gap:6px 10px}.rr-dock.done{display:flex;flex-direction:column}.rr-says{min-height:38px}.rr-key,.rr-pick{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child .rr-seg{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child{width:auto;margin-left:auto!important}}
 @media (width<=640px) and (height<=700px){.rr-wave{display:none}.rr-work{--rr-w:min(100%,calc(26dvh * 1.7778))}}
 /* A phone on its side: the picture on the left, and what is read with its button beside it. */
-@media (height<=500px) and (width>500px){.rr-top{padding:10px max(16px,env(safe-area-inset-left)) 0}.rr-top>div:first-child{flex-wrap:nowrap!important}.rr-count{display:none}.rr-top>div:first-child>span:last-child{width:auto!important;margin-left:auto!important;flex-wrap:nowrap!important}.rr-bar{margin-top:4px}.rr-body{padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}.rr-work{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);grid-template-rows:minmax(0,1fr) auto;gap:0 20px;--rr-w:100%}.rr-stage{grid-row:1/-1;align-self:center;min-width:0}.rr-wave,.rr-next{display:none!important}.rr-line{margin:0;min-height:0;overflow-y:auto;align-content:safe center;font-size:22px}.rr-dock{margin:0;padding:0;min-height:0;width:100%;gap:0 10px}.rr-dock.done{display:grid;flex-direction:initial}.rr-key,.rr-pick{display:none}}
+@media (height<=500px) and (width>500px){[data-bring]{display:none}.rr-top{padding:10px max(16px,env(safe-area-inset-left)) 0}.rr-top>div:first-child{flex-wrap:nowrap!important}.rr-count{display:none}.rr-top>div:first-child>span:last-child{width:auto!important;margin-left:auto!important;flex-wrap:nowrap!important}.rr-bar{margin-top:4px}.rr-body{padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}.rr-work{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);grid-template-rows:minmax(0,1fr) auto;gap:0 20px;--rr-w:100%}.rr-stage{grid-row:1/-1;align-self:center;min-width:0}.rr-wave,.rr-next{display:none!important}.rr-line{margin:0;min-height:0;overflow-y:auto;align-content:safe center;font-size:22px}.rr-dock{margin:0;padding:0;min-height:0;width:100%;gap:0 10px}.rr-dock.done{display:grid;flex-direction:initial}.rr-key,.rr-pick{display:none}}
 @media (hover:none){.rr-key{display:none}}
 @media (prefers-reduced-motion:reduce){#rec-room{animation:none}.rr-line{animation:none!important}.rr-dot,.rr-line span,.rr-stage{transition:none}}
 </style>
@@ -118,7 +124,7 @@ export function renderRecorder(projectId: string): string {
     <div style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">
       <span class="rr-title" data-content style="font-size:16px;font-weight:600"></span>
       <span class="rr-count" data-content style="font-size:${SIZE.secondary};color:${C.ink70};font-variant-numeric:tabular-nums"></span>
-      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg("way", "How to go through the lines", REC_WAYS, "roll")}${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a data-bring href="/p/${projectId}/film/straight">${WHOLE_TO}</a>${seg("way", "How to go through the lines", REC_WAYS, "roll")}${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
     </div>
     <div class="rr-bar" role="group" aria-label="Every line"></div>
   </div>

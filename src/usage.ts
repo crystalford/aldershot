@@ -200,6 +200,8 @@ export type JobType =
   | "words"
   /* A line's voice taken out of one of their videos (src/film-lift.ts): the same machine, a few seconds a line. */
   | "lift"
+  /* A whole script read in one go, listened to once (src/film-straight-store.ts): the small speech model, by the minute, and seconds of a machine. */
+  | "straight"
   /* Words taken out of a recorded line, and its pauses shortened (src/film-trim.ts): the same machine, a second or two a line. */
   | "trim"
   /* A film's lines read by a voice (src/film-voiced.ts); each line is metered as "tts". */

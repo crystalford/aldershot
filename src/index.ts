@@ -130,6 +130,7 @@ const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
 import { askSubject, inOrder, passagesOf, plainSubject, saidCents, SAID_VIDEOS, searchSaid, SHOWN_MOST, subjectsOf, type Passage } from "./said-by-year.ts";
+import { ALL_OF_IT, clashCents } from "./said-clash.ts";
 import { keptKey, renderSaid, saidRests, SAID_AWAY } from "./ui/pages/said-by-year.ts";
 import { askSaid, saidSearch, tidy as tidySaid, SAID_MAX, SAID_PROBLEMS, WHO_MAX } from "./said-find.ts";
 import { spanIn } from "./film-ramp.ts";
@@ -241,6 +242,9 @@ import { askTakes } from "./film-take-run.ts";
 import { askRead, costToRead, everyLine, hearWord, putBackMine, leftToRead, linesToRead, namesIn, readerOf, saysOf, setReader, setSay } from "./film-voiced.ts";
 import { elevenVoices, FIRST_READER, nameOf, VoiceError, type Reader, type VoiceOffered } from "./voice-makers.ts";
 import { renderRead } from "./ui/pages/film-voiced.ts";
+import { askStraight, keepStraight, latestStraight, straightExt, straightGoing, straightStamp, STRAIGHT_MOST_BYTES } from "./film-straight-store.ts";
+import { renderStraight, STRAIGHT_BIG, STRAIGHT_ODD } from "./ui/pages/film-straight.ts";
+import { linesOf as yourLines } from "./film-takes.ts";
 import { AIRS, askTrims, pausesIn, readWant, toTrim, trimGoing, trimProblem, TRIM_NO, TRIM_WRONG, type ToTrim } from "./film-trim.ts";
 import { askLifts, liftOn, liftsWrong } from "./film-lift.ts";
 import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesToLook, namesWaiting } from "./film-names-store.ts";
@@ -253,6 +257,7 @@ import { askPages, setPageSay } from "./page-words.ts";
 import { askFrames, copyKey, keepFrame, readFrame } from "./photo-frame.ts";
 import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
+import { watchSheet } from "./film-eyes.ts";
 import { numbered, lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { isCapsLook } from "./film-captions.ts";
@@ -387,7 +392,7 @@ import { LEGACY_LABELLER, isVerdict, labellerName, setProgress, type Verdict } f
 import { findMaterial } from "./assemble.ts";
 import { claimPassUndo, passLog, recordPass } from "./passes.ts";
 
-export { AudioContainer, RenderContainer } from "./render.ts";
+export { AlignContainer, AudioContainer, RenderContainer } from "./render.ts";
 export { JobGate, JobRunner } from "./job-objects.ts";
 
 const app = new Hono<{ Bindings: Env }>();
@@ -2616,7 +2621,7 @@ app.get("/p/:id/said", async (c) => {
   return c.html(page({ title: project.title, view: "room", screenLabel: "What they said", email: user.email }, renderSaid({
     projectId: project.id, subject, videos, read: got.read.length, silent: got.silent.length, waiting: got.waiting.length, failed: got.failed.length, not: got.not.length,
     rests: !got.waiting.length ? null : !st?.on || !online(st.seenAt) ? SAID_AWAY : got.until ? saidRests(got.until) : null, computer: Boolean(st?.on), abouts, found, more: got.found.length - found.length, one,
-    others: rows.filter((r) => r.rows && r.id !== one?.id).map((r) => r.subject).slice(0, 12), key, cents: saidCents(got.read.length * 8),
+    others: rows.filter((r) => r.rows && r.id !== one?.id && r.subject !== ALL_OF_IT).map((r) => r.subject).slice(0, 12), all: rows.find((r) => r.subject === ALL_OF_IT) ?? null, clash: clashCents(got.read.length), key, cents: saidCents(got.read.length * 8),
     kept: new Set(pieces.flatMap((p) => { const id = p.url && !p.off_at && p.from_s !== null ? youtubeId(p.url) : null; return id ? [keptKey({ video: id, from: p.from_s! })] : []; })),
   })));
 });
@@ -2638,11 +2643,14 @@ app.post("/p/:id/said", async (c) => {
       for (const id of [...at.not, ...at.failed]) await askLook(db, user.id, `${WHOLE_PILE}${project.id}`, "words", id);
       return back();
     }
+    case "clash":
     case "meaning": {
-      if (!subject || !(await scoutKeyed(c, user.id))) return back();
+      /* What clashes in all of it is kept as a subject of its own, which nobody can type (src/said-clash.ts). */
+      const all = f.do === "clash";
+      if ((!subject && !all) || !(await scoutKeyed(c, user.id))) return back();
       const videos = (await saidVideos(db, project.id)).videos.map((v) => v.id), read = (await saidSoFar(db, user.id, videos, () => undefined)).read;
       if (!read.length) return back();
-      const ask = await askSubject(db, user.id, project.id, subject, read.length);
+      const ask = await askSubject(db, user.id, project.id, all ? ALL_OF_IT : subject, read.length);
       if (ask.send) {
         const job = await createJob(db, { user_id: user.id, type: "said-subject", ref_id: ask.id });
         await dispatch(c.env, c.executionCtx, { type: "said-subject", jobId: job.id, userId: user.id, projectId: project.id, id: ask.id, videos: read });
@@ -4323,6 +4331,43 @@ const goThroughRhythm = async (c: Ctx, userId: string, projectId: string, id: st
  */
 /** Its clips by the place each looks to be (src/film-place.ts, decision 235). Looking is asked for and never done by opening the page. */
 const placesStamp = (j: { id: string; state: string } | null, left: number): string => (j ? `${j.id}:${j.state}:${left}` : "");
+/** The whole script read in one go (src/film-straight.ts, decision 241): the page, whether it has moved on, and the recording as it is sent. */
+app.get("/p/:id/film/straight", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), mine = yourLines(now.film), [job, last] = await Promise.all([straightGoing(c.env.DB, user.id, project.id), latestStraight(c.env.DB, user.id, project.id)]);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Read it in one go", email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/straight/stamp`, straightStamp(job, last), Boolean(job?.going))}${renderStraight({
+    projectId: project.id, sections: now.film.sections.map((s) => ({ title: s.title, lines: mine.filter((l) => l.ref.section === s.id).map((l) => l.block.sound.text.trim()).filter(Boolean) })),
+    going: job?.going ? { pct: job.pct, says: job.says } : null, failed: job?.error ?? null, done: last?.done ?? null,
+  })}${liveScript()}`));
+});
+app.get("/p/:id/film/straight/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  const [job, last] = await Promise.all([straightGoing(c.env.DB, user.id, project.id), latestStraight(c.env.DB, user.id, project.id)]);
+  return c.json({ stamp: straightStamp(job, last), waiting: Boolean(job?.going) }, 200, { "cache-control": "no-store" });
+});
+app.put("/p/:id/film/straight", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "That video isn’t here any more." }, 404);
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase(), ext = straightExt(mime, c.req.query("name") ?? "");
+  if (!ext) return c.json({ error: STRAIGHT_ODD }, 415);
+  if (Number(c.req.header("content-length")) > STRAIGHT_MOST_BYTES) return c.json({ error: STRAIGHT_BIG }, 413);
+  if ((await straightGoing(c.env.DB, user.id, project.id))?.going) return c.json({ error: "One is being listened to now. Wait for it, then send this one." }, 409);
+  const id = ulid(), key = `u/${user.id}/films/${project.id}/straight-${id.toLowerCase()}.${ext}`;
+  const bytes = await c.req.arrayBuffer();
+  if (!bytes.byteLength) return c.json({ error: "The file was empty." }, 400);
+  if (bytes.byteLength > STRAIGHT_MOST_BYTES) return c.json({ error: STRAIGHT_BIG }, 413);
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime || "application/octet-stream" } });
+  await keepStraight(c.env.DB, { id, userId: user.id, projectId: project.id, key });
+  await askStraight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, id);
+  return c.json({ go: `/p/${project.id}/film/straight` });
+});
+
 app.get("/p/:id/film/places", async (c) => {
   await ensureV2Schema(c.env.DB);
   const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
@@ -6614,7 +6659,7 @@ app.post(MCP_PATH, async (c) => {
   if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
-  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m)));
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w)));
   return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */

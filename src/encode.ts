@@ -87,6 +87,8 @@ export class StillEncoding extends Error {
   }
 }
 
+interface Machines { idFromName(name: string): DurableObjectId; get(id: DurableObjectId): unknown }
+
 /** How many times a render whose machine was lost is begun again before it is called failed. */
 const BEGUN_AGAIN = 2;
 
@@ -141,12 +143,14 @@ export async function encode(
     /* What is being made, by a sum of what it is made from, less the signatures on its links, which are new each time. Asked for twice, by a job that was cut off and begun again, it is one piece of work on the machine and not two side by side. */
     const key = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(plan).replace(/\?X-Amz-[^"\\]*/g, ""))))].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join("");
     const body = JSON.stringify(plan && typeof plan === "object" ? { ...plan, key } : plan);
-    const started = await whenThereIsOne(() => encoder.fetch("http://container/render", {
+    const ask = (): Promise<Response> => whenThereIsOne(() => encoder.fetch("http://container/render", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body,
       signal: AbortSignal.timeout(60_000),
     }), sleep);
+    /* A machine that has never run this has the whole of it to fetch first, which can be longer than one ask waits. Asked again it is the same piece of work (`key`), so nothing is begun twice. */
+    const started = await ask().catch((e: unknown) => (isTimeout(e) ? ask().catch((e2: unknown) => (isTimeout(e2) ? ask() : Promise.reject(e2))) : Promise.reject(e)));
     if (!started.ok) {
       const detail = await started.text().catch(() => "");
       throw new EncodeError(detail.slice(0, 200) || `The encoder wouldn't start it (${started.status})`);
@@ -245,6 +249,7 @@ export const OUT_OF_REACH_MS = [2_000, 4_000, 8_000, 12_000, 15_000, 20_000, 30_
  * That last one may have been begun, and everything a machine is asked for
  * here is a sum: done twice, it comes to the same.
  */
+const isTimeout = (e: unknown): boolean => e instanceof Error && (e.name === "TimeoutError" || /aborted due to timeout/i.test(e.message));
 const NOT_BEGUN = /no container instance|maximum number of running container instances|failed to start container|container instances exceeded|code was updated|no longer active/i;
 
 /** Ask until there is a machine to ask. Only what was never begun is asked again; any other answer, good or bad, is handed back as it came. */
@@ -290,7 +295,7 @@ export function encoderFor(
   /* Structurally typed rather than `Env`, so the tests can hand it a stub —
      but `RENDER` is the DO namespace as declared, not a widened one, because
      a namespace parameterised on its class does not assign to a bare one. */
-  env: { RENDER?: { idFromName(name: string): DurableObjectId; get(id: DurableObjectId): unknown }; RENDER_URL?: string },
+  env: { RENDER?: Machines; ALIGN?: Machines; RENDER_URL?: string },
   name: string,
 ): Encoder | null {
   if (env.RENDER_URL) {
@@ -300,8 +305,10 @@ export function encoderFor(
         fetch(`${base}${new URL(u).pathname}${new URL(u).search}`, init),
     };
   }
-  if (!env.RENDER) return null;
-  const stub = env.RENDER.get(env.RENDER.idFromName(name)) as unknown as Encoder & {
+  /* What lines words up is on a machine of its own kind, the only one with the model for it. */
+  const on = (name.startsWith("align-") ? env.ALIGN : undefined) ?? env.RENDER;
+  if (!on) return null;
+  const stub = on.get(on.idFromName(name)) as unknown as Encoder & {
     sleepNow?(): Promise<void>;
   };
   return {

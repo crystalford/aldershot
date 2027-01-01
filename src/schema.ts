@@ -1064,6 +1064,16 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS clip_places_by_file ON clip_places(user_id, r2_key, from_s)`,
+  /* A recording of the whole script read in one go, and what came of sorting it onto the lines (src/film-straight-store.ts). */
+  `CREATE TABLE IF NOT EXISTS film_straights (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES v2_users(id),
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     r2_key TEXT NOT NULL,
+     done TEXT,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_straights_by_film ON film_straights(project_id, created_at)`,
   /* Which shot a film is known by on the Projects page, when the person has chosen one (src/film-face.ts). The newest stands. */
   `CREATE TABLE IF NOT EXISTS film_faces (
      id TEXT PRIMARY KEY,

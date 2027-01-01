@@ -5,15 +5,16 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { encoderFor } from "../src/encode.ts";
 // @ts-expect-error a script, with no types
-import { imageFor, keyOf, pointedAt } from "../scripts/deploy-image.mjs";
+import { IMAGES, imageFor, keyOf, pointedAt } from "../scripts/deploy-image.mjs";
 
 const box = (): string => { const d = mkdtempSync(`${tmpdir()}/image-`); cpSync("container", d, { recursive: true }); return d; };
 const go = async (o: { there: boolean; running?: string[] | Error }) => {
   const did: string[] = [];
-  const r = await imageFor({ dir: "container", account: "acc", login: async () => { did.push("login"); }, quiet: (...a: [string, string[]]) => { did.push(a[1][0]); return o.there; }, run: (_p: string, a: string[]) => { did.push(a[0] === "build" ? `build${a.includes("--cache-from") ? ` on ${a[a.indexOf("--cache-from") + 1]}` : ""}` : a[0]); }, running: async () => { if (o.running instanceof Error) throw o.running; return o.running ?? []; } });
+  const r = await imageFor({ dir: "container", account: "acc", ...IMAGES[0], login: async () => { did.push("login"); }, quiet: (...a: [string, string[]]) => { did.push(a[1][0]); return o.there; }, run: (_p: string, a: string[]) => { did.push(a[0] === "build" ? `build${a.includes("ON=base") ? "" : " all of it"}${a.includes("--cache-from") ? ` on ${a[a.indexOf("--cache-from") + 1]}` : ""}` : a[0]); }, running: async () => { if (o.running instanceof Error) throw o.running; return o.running ?? []; } });
   return { did, ...r } as { did: string[]; ref: string; built: boolean };
 };
 
@@ -37,11 +38,18 @@ test("one that is there already is used as it is, and one that isn't is built on
   assert.deepEqual((await go({ there: false, running: new Error("no") })).did, ["login", "manifest", "build", "login", "push"]);
 });
 
-test("both kinds of machine are put on it, and a config that isn't as expected is left alone", () => {
-  const w = readFileSync("wrangler.jsonc", "utf8"), put = pointedAt(w, "r/x:1");
-  assert.equal(put.match(/"image": "r\/x:1"/g)?.length, 2);
-  assert.ok(!put.includes("./container/Dockerfile"));
-  assert.throws(() => pointedAt(w.replace('"image": "./container/Dockerfile"', '"image": "other"'), "r"), /found 1/);
+test("ACCEPTANCE: each kind of machine is put on its image: only the aligner carries the model, and everything that needs it goes there; a config that isn't as expected is left alone", () => {
+  const w = readFileSync("wrangler.jsonc", "utf8"), put = pointedAt(w, "r/light:1", "r/full:1"), of = (name: string): string => new RegExp(`"image": "([^"]+)",[^{}]*"name": "${name}"`).exec(put)![1];
+  assert.deepEqual(["aldershot-ffmpeg", "aldershot-ffmpeg-audio", "aldershot-aligner"].map(of), ["r/light:1", "r/light:1", "r/full:1"]);
+  assert.ok(!put.includes("./container/Dockerfile") && !put.includes("image_vars"));
+  assert.throws(() => pointedAt(w.replace('"image": "./container/Dockerfile"', '"image": "other"'), "r", "s"), /found 1 and/);
+  const docker = readFileSync("container/Dockerfile", "utf8"), light = docker.slice(0, docker.indexOf("FROM base AS aligns")) + docker.slice(docker.indexOf("FROM ${ON} AS app"));
+  assert.ok(!/^[^#\n]*(torch|MMS_FA)/m.test(light), "nothing the light one is built with asks for torch");
+  /* What listens for given words is asked of a machine named for it, wherever it is asked from. */
+  for (const f of readdirSync("src").filter((x) => x.endsWith(".ts"))) { const t = readFileSync(`src/${f}`, "utf8"); if (/http:\/\/container\/(align|names)"/.test(t)) assert.match(t, /encoderFor\(env, `align-/, f); }
+  const went: string[] = [], ns = (k: string) => ({ idFromName: (x: string) => x as never, get: () => ({ fetch: async () => { went.push(k); return new Response(""); } }) });
+  for (const name of ["align-takes-u1", "parts-p-0"]) void encoderFor({ RENDER: ns("encoder"), ALIGN: ns("aligner") }, name)!.fetch("http://container/x");
+  assert.deepEqual(went, ["aligner", "encoder"]);
   /* The deploy goes on without it when it can't be done. */
   assert.match(readFileSync(".github/workflows/deploy.yml", "utf8"), /node scripts\/deploy-image\.mjs \|\| echo/);
 });

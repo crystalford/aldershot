@@ -24,7 +24,9 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const HOST = "registry.cloudflare.com", NAME = "aldershot-encoder", DOCKERFILE = '"image": "./container/Dockerfile"';
+const HOST = "registry.cloudflare.com", DOCKERFILE = '"image": "./container/Dockerfile"', LIGHT = /"image": "\.\/container\/Dockerfile",\s*"image_vars": \{ "ON": "base" \}/g;
+/** The two images out of the one Dockerfile (decision 243): what makes videos, and what has the aligner's model as well. */
+export const IMAGES = [{ name: "aldershot-encoder", on: "base" }, { name: "aldershot-aligner", on: "aligns" }];
 
 /** A sum of every file the image is built from: where it is, and what is in it. */
 export function keyOf(dir) {
@@ -34,21 +36,21 @@ export function keyOf(dir) {
   return sum.digest("hex").slice(0, 20);
 }
 
-/** wrangler.jsonc with both kinds of machine on `ref`. */
-export function pointedAt(text, ref) {
-  const n = text.split(DOCKERFILE).length - 1;
-  if (n !== 2) throw new Error(`expected two machines built from the Dockerfile in wrangler.jsonc, found ${n}`);
-  return text.replaceAll(DOCKERFILE, `"image": ${JSON.stringify(ref)}`);
+/** wrangler.jsonc with each kind of machine on its image: the two built without the model on `light`, and the aligner on `full`. */
+export function pointedAt(text, light, full) {
+  const n = text.match(LIGHT)?.length ?? 0, all = text.split(DOCKERFILE).length - 1;
+  if (n !== 2 || all !== 3) throw new Error(`expected two machines without the model and one with it in wrangler.jsonc, found ${n} and ${all - n}`);
+  return text.replace(LIGHT, `"image": ${JSON.stringify(light)}`).replace(DOCKERFILE, `"image": ${JSON.stringify(full)}`);
 }
 
-/** The image to use, built and pushed if it isn't there yet. `run` does a program, `quiet` one whose failing is an answer. */
-export async function imageFor({ dir, account, run, quiet, login, running }) {
-  const ref = `${HOST}/${account}/${NAME}:c-${keyOf(dir)}`;
+/** One image, built and pushed if it isn't there yet. `run` does a program, `quiet` one whose failing is an answer. */
+export async function imageFor({ dir, account, name, on, run, quiet, login, running }) {
+  const ref = `${HOST}/${account}/${name}:c-${keyOf(dir)}`;
   await login();
   if (quiet("docker", ["manifest", "inspect", ref])) return { ref, built: false };
   /* What is on the machines now, for the layers they have in common. Only one this made itself: others don't say how they were built. */
-  const now = ((await running().catch(() => [])) ?? []).find((x) => String(x).includes(`/${NAME}:c-`));
-  run("docker", ["build", "--platform", "linux/amd64", "--build-arg", "BUILDKIT_INLINE_CACHE=1", ...(now ? ["--cache-from", now] : []), "-t", ref, dir]);
+  const now = ((await running().catch(() => [])) ?? []).find((x) => String(x).includes(`/${name}:c-`));
+  run("docker", ["build", "--platform", "linux/amd64", "--build-arg", `ON=${on}`, "--build-arg", "BUILDKIT_INLINE_CACHE=1", ...(now ? ["--cache-from", now] : []), "-t", ref, dir]);
   /* The building can take a while and a login doesn't last. */
   await login();
   run("docker", ["push", ref]);
@@ -68,9 +70,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   };
   const running = async () => {
     const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/containers/applications`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
-    return ((await r.json()).result ?? []).filter((a) => a.name === "aldershot-ffmpeg").map((a) => a.configuration?.image);
+    return ((await r.json()).result ?? []).filter((a) => a.name.startsWith("aldershot-")).map((a) => a.configuration?.image);
   };
-  const began = Date.now(), { ref, built } = await imageFor({ dir: "container", account, run, quiet, login, running });
-  writeFileSync("wrangler.jsonc", pointedAt(readFileSync("wrangler.jsonc", "utf8"), ref));
-  console.log(`  ${built ? "built and pushed" : "already there, nothing to build"}: ${NAME}:${ref.split(":").pop()} (${Math.round((Date.now() - began) / 1000)}s)`);
+  const refs = [];
+  for (const image of IMAGES) {
+    const began = Date.now(), { ref, built } = await imageFor({ dir: "container", account, ...image, run, quiet, login, running });
+    refs.push(ref);
+    console.log(`  ${built ? "built and pushed" : "already there, nothing to build"}: ${image.name}:${ref.split(":").pop()} (${Math.round((Date.now() - began) / 1000)}s)`);
+  }
+  writeFileSync("wrangler.jsonc", pointedAt(readFileSync("wrangler.jsonc", "utf8"), refs[0], refs[1]));
 }

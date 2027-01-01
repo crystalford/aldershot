@@ -31,6 +31,9 @@ export const SAID_HEAD = "What they said, by year", SAID_TO = "What they said ab
   SAID_PAIRS = "These don’t seem to agree", SAID_PAIRS_SAYS = "Claude picked these by reading the captions. Watch both before you say so in a video.",
   SAID_UNDATED = "Day not known yet", SAID_UNDATED_SAYS = "Your computer finds the day out when it reads or fetches a video.",
   SAID_WHO = "Captions don’t say who is talking, and they get words wrong. Listen to a part before you use it.",
+  SAID_CLASH = "Find what clashes", SAID_CLASH_SAYS = "No subject needed. Everything they claim in these videos is put beside everything else they claim, and you get the pairs that don’t fit: two amounts for one thing, or a never and a when.",
+  SAID_CLASH_WORKING = "Going through everything they’ve said. This takes a few minutes, and you can leave the page.", SAID_CLASH_NONE = "Nothing in the videos read so far plainly clashes. More videos give it more to compare.",
+  SAID_CLASH_HEAD = "What clashes", SAID_CLASH_FEW = "It needs at least two videos that have been read.", SAID_CLASH_KEYLESS = "This runs on your own Claude key. Add it in Settings.",
   SAID_KEEP = "Keep this clip", SAID_KEPT = "In your material";
 
 export const saidRests = (until: number, now = Date.now()): string => `YouTube has asked your computer to slow down. It starts again by itself in about ${Math.max(1, Math.round((until - now) / 60_000))} minutes.`;
@@ -48,6 +51,9 @@ export interface SaidPageData {
   found: Array<Passage & { exact: boolean; marks: number[] }>;
   more: number;
   one: SubjectRow | null;
+  /** What clashes in all of it, when that was asked for, and about what asking costs, in cents (src/said-clash.ts). */
+  all: SubjectRow | null;
+  clash: number;
   /** The other subjects gone through by meaning. */
   others: string[];
   key: boolean;
@@ -86,9 +92,20 @@ function years(d: SaidPageData, rows: ReadonlyArray<Passage & { marks: readonly 
   for (const r of rows) { const y = yearOf(d, r.video); if (by.at(-1)?.year !== y) by.push({ year: y, rows: [] }); by.at(-1)!.rows.push(r); }
   return by.map((g) => `<section style="margin-top:28px"><h2 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-0.015em"><span data-content>${g.year ?? SAID_UNDATED}</span></h2>${g.year ? "" : `<div style="margin-top:4px;${say}">${SAID_UNDATED_SAYS}</div>`}<div style="margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px">${g.rows.map((r) => part(d, r)).join("")}</div></section>`).join("");
 }
-function pairs(d: SaidPageData, rows: readonly SaidRow[], all: readonly Pair[]): string {
+/** What clashes in all of it: the press, what it costs, and what it found. Shown while no subject is being looked at. */
+function clashes(d: SaidPageData): string {
+  if (d.subject || !d.read) return "";
+  const r = d.all, state = r ? subjectNow(r, d.now) : null, more = r?.rows ? d.read - r.videos : 0;
+  if (state === "working") return `<div id="said-wait" role="status" style="margin-top:22px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};font-size:${SIZE.body}">${SAID_CLASH_WORKING}</div>`;
+  const press = r?.rows && more <= 0 ? "" : `<div id="said-clash" style="margin-top:22px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface}">
+      ${state === "failed" ? `<div data-content role="alert" style="margin-bottom:10px;font-size:${SIZE.body}">${esc(r!.why ?? "It didn’t come back. Try again.")}</div>` : ""}${r?.rows ? `<div data-content style="margin-bottom:10px;font-size:${SIZE.body}">${count(more, "more video has", "more videos have")} been read since.</div>` : `<div style="font-size:17px;font-weight:600">${SAID_CLASH}</div><div style="margin:6px 0 12px;max-width:640px;${say}">${SAID_CLASH_SAYS}</div>`}
+      ${d.read < 2 ? `<div style="${say}">${SAID_CLASH_FEW}</div>` : d.key ? `<form method="post" action="/p/${esc(d.projectId)}/said" style="margin:0;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap"><input type="hidden" name="do" value="clash"><button type="submit" style="${strong}">${state ? SAID_AGAIN : SAID_CLASH}</button><span data-content style="${say}">Up to about ${d.clash}¢ on your Claude key.</span></form>` : `<div style="${say}">${SAID_CLASH_KEYLESS}</div>`}
+    </div>`;
+  return `${press}${r?.rows ? (r.pairs.length ? pairs(d, r.rows, r.pairs, SAID_CLASH_HEAD) : `<div style="margin-top:20px;${say}">${SAID_CLASH_NONE}</div>`) : ""}`;
+}
+function pairs(d: SaidPageData, rows: readonly SaidRow[], all: readonly Pair[], head: string = SAID_PAIRS): string {
   if (!all.length) return "";
-  return `<section id="said-pairs" style="margin-top:28px"><h2 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-0.015em">${SAID_PAIRS}</h2><div style="margin-top:4px;${say}">${SAID_PAIRS_SAYS}</div>
+  return `<section id="said-pairs" style="margin-top:28px"><h2 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-0.015em">${head}</h2><div style="margin-top:4px;${say}">${SAID_PAIRS_SAYS}</div>
     ${all.map((p) => `<div style="margin-top:16px"><div data-content style="font-size:${SIZE.body};line-height:1.5">${esc(p.why)}</div><div style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px;align-items:start">${part(d, rows[p.a], true)}${part(d, rows[p.b], true)}</div></div>`).join("")}</section>`;
 }
 
@@ -109,7 +126,7 @@ export function renderSaid(d: SaidPageData): string {
     : d.read
       ? `<div style="margin-top:20px;${say}"><span data-content>${d.found.length ? `“${esc(d.subject)}” is said in ${count(d.found.length + d.more, "part")}, oldest first.${d.more ? ` These are the ${d.found.length} with the most of it.` : ""}` : ""}</span> ${d.found.length ? SAID_WHO : SAID_NONE}</div>${years(d, d.found)}`
       : "";
-  return `<div id="said"${d.waiting || state === "working" ? ' data-going="1"' : ""}>
+  return `<div id="said"${d.waiting || state === "working" || (!d.subject && d.all && subjectNow(d.all, d.now) === "working") ? ' data-going="1"' : ""}>
     <a href="/p/${p}/material" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the material</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${SAID_HEAD}</h1>
     <p style="margin:10px 0 0;max-width:640px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${SAID_SAYS}</p>
@@ -117,7 +134,7 @@ export function renderSaid(d: SaidPageData): string {
     ${d.others.length ? `<div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">${d.others.map((o) => `<a data-content href="/p/${p}/said?q=${encodeURIComponent(o)}" style="padding:6px 11px;border-radius:999px;background:${C.pill};color:${C.ink70};font-size:${SIZE.meta};text-decoration:none">${esc(o)}</a>`).join("")}</div>` : ""}
     ${reading}
     ${all ? `<details style="margin-top:10px"><summary style="cursor:pointer;padding:4px 0;font-size:${SIZE.secondary};color:${C.ink70}">${SAID_ADD}</summary>${add}</details>` : ""}
-    ${meaning}
+    ${meaning}${clashes(d)}
     <div id="said-found">${results}</div>
   </div>
 <script type="module">

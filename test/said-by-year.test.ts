@@ -16,6 +16,7 @@ import { saidSoFar } from "../src/film-said-where.ts";
 import { createFilmFromScript } from "../src/film-store.ts";
 import { answerLook, askLook, claimLook, failLook, WHOLE_PILE } from "../src/home-look.ts";
 import { about, askSubject, inOrder, passagesOf, READ_MOST, READ_OF_ONE, readRead, readWays, root, runSubject, saidCents, searchSaid, subjectNow, subjectsOf, SUBJECT_PROBLEMS, tells, toRead, type Found, type SubjectAsk } from "../src/said-by-year.ts";
+import { ALL_OF_IT } from "../src/said-clash.ts";
 import { keepAbout } from "../src/video-about.ts";
 import { keptKey, marked, renderSaid, SAID_KEEP, SAID_KEPT, SAID_MEANING, SAID_PAIRS, SAID_UNDATED, type SaidPageData } from "../src/ui/pages/said-by-year.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
@@ -143,9 +144,31 @@ test("a connected chat gets the same, by date, with its own other words, and wha
   assert.match(text(await ask({ subject: "…" })), /needs a subject/);
 });
 
+test("ACCEPTANCE: what clashes with no subject given: only the likeliest pairs are read, both sides are kept by the day, it works with no model of meaning, and a wrong answer keeps nothing", async () => {
+  const w = await world(), all = ["a", "b"].map(vid), asked: string[] = [];
+  await w.read("a", caps([5, "when i opened the bakery i put in forty thousand dollars of my own money"], [200, "the dog slept on the porch all summer and i fixed the gate"]));
+  await w.read("b", caps([61, "people ask how i paid for the bakery and it was twelve thousand dollars of my own money"]));
+  await keepAbout(w.db, "u1", url("a"), { title: "Later", channel: "Her", page: null, up: "2021-05-04", secs: 60 });
+  await keepAbout(w.db, "u1", url("b"), { title: "Earlier", channel: "Her", page: null, up: "2018-02-01", secs: 60 });
+  const go = async (ask: SubjectAsk, means: (t: string[]) => Promise<number[][] | null>) => { const { id } = await askSubject(w.db, "u1", w.id, ALL_OF_IT, 2); await runSubject({ DB: w.db } as never, { userId: "u1", projectId: w.id, id, jobId: "j" }, all, undefined, ask, means); return (await subjectsOf(w.db, w.id)).find((r) => r.id === id)!; };
+  const ask: SubjectAsk = async (what, _s, user) => { assert.equal(what, "clash"); asked.push(user); return says({ clash: [{ pair: 1, one_says: "She put in $40,000.", other_says: "She put in $12,000.", why: "The amounts aren't the same." }] }); };
+  const got = await go(ask, async () => { throw new Error("no model"); });
+  assert.deepEqual([got.pairs, got.rows!.map((r) => [r.video, r.says])], [[{ a: 0, b: 1, why: "The amounts aren't the same." }], [[vid("b"), "She put in $12,000."], [vid("a"), "She put in $40,000."]]], "the earlier day is first");
+  assert.ok(asked.length === 1 && !asked[0].includes("dog"), "what nothing clashes with isn't read");
+  const bad = await go(async () => says({ clash: [{ pair: 44, one_says: "x", other_says: "y", why: "z" }] }), async () => null);
+  assert.deepEqual([bad.rows, bad.why], [null, SUBJECT_PROBLEMS.unread]);
+  /* On the page with no subject, and not among the subjects to look at again. */
+  const d: SaidPageData = { projectId: "p1", subject: "", videos: [{ id: vid("a"), name: "A" }, { id: vid("b"), name: "B" }], read: 2, silent: 0, waiting: 0, failed: 0, not: 0, rests: null, computer: true, abouts: new Map(), found: [], more: 0, one: null, all: null, clash: 9, others: [], key: true, cents: 5, kept: new Set() };
+  assert.ok(renderSaid(d).includes("Up to about 9¢ on your Claude key."));
+  const full = renderSaid({ ...d, all: got });
+  assert.ok(full.includes("The amounts aren&#39;t the same.") || full.includes("The amounts aren't the same."));
+  assert.ok(!full.includes("Up to about 9¢") && renderSaid({ ...d, read: 5, all: got }).includes("3 more videos have been read since."));
+  assert.ok(!renderSaid({ ...d, subject: "bread", all: got }).includes("The amounts"));
+});
+
 test("the page: years in order, both sides of a pair with their clips and dates, what is kept says so, and nothing somebody said is markup", () => {
   const p = (video: string, from: number, t: string) => ({ video: vid(video), from, to: from + 4, text: t, exact: true, marks: [0] }), rows = [{ ...p("a", 5, "<b>never</b> drove"), says: "He never drove." }, { ...p("b", 61, "i drove"), says: "He drove." }, { ...p("c", 1, "a car"), says: "A car." }];
-  const d: SaidPageData = { projectId: "p1", subject: "drive", videos: ["a", "b", "c", "d"].map((v) => ({ id: vid(v), name: `Name ${v}` })), read: 3, silent: 0, waiting: 0, failed: 0, not: 1, rests: null, computer: true, abouts: new Map([[vid("a"), { title: "T", channel: null, page: null, up: "2018-02-01", secs: null }], [vid("b"), { title: null, channel: null, page: null, up: "2021-05-04", secs: null }]]), found: rows, more: 0, one: null, others: ["school"], key: true, cents: 9, kept: new Set([keptKey(p("b", 61.4, ""))]) };
+  const d: SaidPageData = { all: null, clash: 12, projectId: "p1", subject: "drive", videos: ["a", "b", "c", "d"].map((v) => ({ id: vid(v), name: `Name ${v}` })), read: 3, silent: 0, waiting: 0, failed: 0, not: 1, rests: null, computer: true, abouts: new Map([[vid("a"), { title: "T", channel: null, page: null, up: "2018-02-01", secs: null }], [vid("b"), { title: null, channel: null, page: null, up: "2021-05-04", secs: null }]]), found: rows, more: 0, one: null, others: ["school"], key: true, cents: 9, kept: new Set([keptKey(p("b", 61.4, ""))]) };
   const free = renderSaid(d);
   const at = ["2018", "2021", SAID_UNDATED].map((y) => free.indexOf(`<span data-content>${y}</span></h2>`));
   assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], String(at));
