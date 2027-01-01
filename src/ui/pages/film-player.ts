@@ -52,6 +52,7 @@ import { shotCues } from "../../film-captions.ts";
 import { SMEAR, crossAt } from "../../film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
 import { goneAt } from "../../film-fade.ts";
+import { SOFT_WIDE, softnessAt } from "../../film-soft.ts";
 import { colourAt } from "../../film-tone.ts";
 import { BIG_FROM } from "../film-room.ts";
 import { OPEN_TIMELINE, RECORD_AGAIN, RECORD_LINE } from "./film-timeline.ts";
@@ -125,6 +126,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || ((first.look === "ghost" || first.look === "hold") && !first.kinetic) ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
+        <div class="now-soft" hidden style="position:absolute;inset:0;z-index:1;pointer-events:none"></div>
         <div class="now-gone" hidden style="position:absolute;inset:0;z-index:1;pointer-events:none"></div>
       </div>
       ${shots.some((x) => x.leave || x.enter) ? `<canvas class="now-inside" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none"></canvas>${SMEAR}` : ""}
@@ -208,7 +210,7 @@ const MONTAGE_LOOK = ${JSON.stringify(MONTAGE_LOOK)};
 let montageWas = "";
 const montageCuts = ${montageCuts.toString()};
 const crossAt = ${crossAt.toString()};
-const sayable = ${sayable.toString()}, colourAt = ${colourAt.toString()}, goneAt = ${goneAt.toString()}, stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
+const sayable = ${sayable.toString()}, colourAt = ${colourAt.toString()}, goneAt = ${goneAt.toString()}, softnessAt = ${softnessAt.toString()}, SOFT_WIDE = ${SOFT_WIDE}, stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
 const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
 /* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts). Nothing goes through it until it is first asked for. From then whatever is played goes through one place, where it is the speaker or nothing at all. */
 const phoneChain = ${phoneChain.toString()}, PHONE_HZ = ${JSON.stringify(PHONE_HZ)};
@@ -651,6 +653,17 @@ function mount(root, dataEl, drive) {
     const f = sh.tone ? "saturate(" + colourAt(lt, sh.tone).toFixed(3) + ")" : "", next = (f + " " + picPlain).trim();
     if (next !== picFilter) { picFilter = next; el.pic.style.filter = next; el.ramp.style.filter = (f + " " + rampPlain).trim(); if (insetBox) insetBox.style.filter = f; }
   };
+  /* INTO FOCUS, AND OUT OF IT (src/film-soft.ts): what is under it, blurred, edge to edge. */
+  const softEl = q("now-soft");
+  const soft = (sh, lt) => {
+    if (!softEl) return;
+    const d = sh.soft ? softnessAt(lt, sh.soft) : 0, by = d > 0.003 ? "blur(" + (d * SOFT_WIDE * 100).toFixed(3) + "cqw)" : "";
+    if (softEl.hidden !== !by) softEl.hidden = !by;
+    if (softEl.style.backdropFilter !== by) softEl.style.backdropFilter = by;
+    if (insetBox && (by || softWas)) insetBox.style.filter = by;
+    softWas = by;
+  };
+  let softWas = "";
   /* TO WHITE OR TO BLACK (src/film-fade.ts): over the picture, and under what is written on it. Inside the picture, so the film's own look is over it too, as it is in the file. */
   const goneEl = q("now-gone");
   const gone = (sh, lt) => { if (!goneEl) return; const d = sh.fade ? goneAt(lt, sh.fade) : 0; if (goneEl.hidden !== !d) goneEl.hidden = !d; if (d) { goneEl.style.background = sh.fade.to === "white" ? "#fff" : "#000"; goneEl.style.opacity = d.toFixed(3); } if (insetBox) insetBox.style.opacity = d ? (1 - d).toFixed(3) : ""; };
@@ -1209,6 +1222,7 @@ function mount(root, dataEl, drive) {
     /* Only while the film plays: a page that is only looked at opens nothing ahead. */
     if (mixing) { if (playing && sh.mix && lt < sh.mix.dur) mixing.style.opacity = sh.mix.hold ? "1" : (1 - lt / sh.mix.dur).toFixed(3); else endMix(); }
     if (playing && clipEl) openNext(k, lt);
+    soft(sh, lt);
     gone(sh, lt);
     tones(sh, lt);
     crossing(sh, lt);

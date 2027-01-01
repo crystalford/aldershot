@@ -175,6 +175,7 @@ COPY pointmap.py .
 COPY cutout.py .
 COPY models/ models/
 RUN /opt/venv/bin/python -c "import cutout, facemap, pointmap; facemap.detector(); facemap.Marks(); cutout.net()"
+COPY soft.mjs .
 COPY render.mjs .
 EXPOSE 8080
 # The programs that do the work, each behind steady.sh under its own name, so an

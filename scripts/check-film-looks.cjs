@@ -42,13 +42,20 @@ ${then(6)}
 
 And the street went by outside.
 ${clip(7)}
-[to black: on "street"]`;
+[to black: on "street"]
+
+Nobody could see what it was until it was close.
+${clip(8)}
+[into focus: on "close"]`;
 
 const frame = (file, t) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', t.toFixed(3), '-i', file, '-frames:v', '1', '-vf', 'scale=320:180', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 24 });
 const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) n += Math.abs(a[i] - b[i]); return n / Math.max(1, a.length); };
 
 /** The middle of a frame, clear of the credit and the label: how bright it is. */
 const middle = (a) => { let n = 0, k = 0; for (let y = 50; y < 110; y++) for (let x = 200; x < 300; x++) { n += a[(y * 320 + x) * 3 + 1]; k++; } return n / k; };
+
+/** How sharp a frame is: the hardest step between two pixels side by side, across the middle of it. */
+const hardest = (a) => { let n = 0; for (let y = 40; y < 140; y++) for (let x = 70; x < 250; x++) n = Math.max(n, Math.abs(a[(y * 320 + x + 1) * 3] - a[(y * 320 + x) * 3])); return n; };
 
 async function main() {
   for (const bin of ['ffmpeg', 'rsvg-convert']) if (spawnSync(bin, [bin === 'rsvg-convert' ? '--version' : '-version']).status !== 0) return console.log(`\n⚠ SKIPPED — ${bin} isn't installed.`);
@@ -64,12 +71,12 @@ async function main() {
   const film = async () => JSON.parse(/id="film-play">([\s\S]*?)<\/script>/.exec(await (await fetch(`${BASE}/p/${id}/film`)).text())[1]);
   const sec = (await film()).shots[0].section, cols = d.prepare('PRAGMA table_info(film_clips)').all().map((c) => c.name);
   const put = d.prepare(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, cut${cols.includes('look') ? ', look' : ''}) VALUES (?,?,?,?,?,'video/mp4',12000,0,?,2000,0,'A',?,'public domain',?${cols.includes('look') ? ',?' : ''})`);
-  const on = [[0, 0], [0, 1], [0, 2], [1, null], [2, 0], [2, 1], [2, 2], [3, null]];
+  const on = [[0, 0], [0, 1], [0, 2], [1, null], [2, 0], [2, 1], [2, 2], [3, null], [4, null]];
   on.forEach(([block, cut], k) => {
     const key = `u/${user.id}/films/${id}/clips/look${k}.mp4`, file = path.join(ROOT, 'media', key);
     mkdirSync(path.dirname(file), { recursive: true });
-    /* A colour of its own, and a block that crosses the picture, so a frame says which clip and when. */
-    execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=${['0x803030', '0x308030', '0x303080', '0x806030', '0x603080', '0x308080', '0x808030', '0x505050'][k]}:s=1280x720:r=30`, '-f', 'lavfi', '-i', 'color=c=white:s=160x720:r=30', '-t', '12', '-filter_complex', "[0][1]overlay=x='mod(t*200,1120)':y=0,format=yuv420p", '-c:v', 'libx264', '-preset', 'veryfast', '-g', '15', file]);
+    /* A colour of its own, and a block that crosses the picture, so a frame says which clip and when. The last one's stays where it is, for its edges. */
+    execFileSync('ffmpeg', ['-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=${['0x803030', '0x308030', '0x303080', '0x806030', '0x603080', '0x308080', '0x808030', '0x505050', '0x304050'][k]}:s=1280x720:r=30`, '-f', 'lavfi', '-i', 'color=c=white:s=160x720:r=30', '-t', '12', '-filter_complex', `[0][1]overlay=x='${k === 8 ? 560 : 'mod(t*200,1120)'}':y=0,format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-g', '15', file]);
     put.run(...[`look-${k}-${id}`, id, sec, block, key, Date.now() + k, v(k), cut, ...(cols.includes('look') ? [k === 3 ? JSON.stringify({ rate: 0.6 }) : null] : [])]);
   });
   await new Promise((ok) => setTimeout(ok, 250));
@@ -134,6 +141,17 @@ async function main() {
     await page.locator('.now-frame').screenshot({ path: shot });
     gone.push([at, await page.evaluate(() => { const e = document.querySelector('.now-gone'); return e.hidden ? 0 : Number(e.style.opacity); }), middle(frame(shot, 0))]);
   }
+  /* INTO FOCUS ON A WORD (src/film-soft.ts): how sharp the page is as it turns, against once it has. */
+  const turn = shots[4].soft, turned = [];
+  if (!turn || turn.way !== 'in') bad.push('shot 5 should come into focus on its word');
+  else for (const t of [turn.till + 0.1, turn.till - 0.9, turn.till - 0.5, turn.till - 0.2]) {
+    const at = Math.round(t * 30) / 30 + 1 / 60, shot = path.join(ROOT, `turned-${turned.length}.png`);
+    await seek(shots[4].startS + at);
+    await page.waitForTimeout(700);
+    await page.locator('.now-big').evaluate((e) => { e.style.visibility = 'hidden'; });
+    await page.locator('.now-frame').screenshot({ path: shot });
+    turned.push([at, hardest(frame(shot, 0))]);
+  }
   /* Played through from the top, each comes on and goes. */
   const seen = await page.evaluate(async () => { const p = document.getElementById('now').player, out = {}; p.seek(0); p.play(); const t0 = performance.now(); while (p.isPlaying() && performance.now() - t0 < 40_000) { const s = p.shots(), k = s.findLastIndex((x) => x.startS <= p.at()), on = [...document.querySelectorAll('.now-done')].find((x) => !x.hidden), o = (out[k + 1] ||= { n: 0, on: 0, off: 0 }); o.n++; if (on) { o.on++; o.off = Math.max(o.off, Math.abs(on.currentTime - (p.at() - s[k].startS))); } await new Promise((r) => setTimeout(r, 50)); } return out; });
   console.log(`  played through: ${Object.entries(seen).map(([k, o]) => `shot ${k} finished ${Math.round((100 * o.on) / o.n)}% of the time, ${o.off.toFixed(2)}s off at most`).join('; ')}`);
@@ -156,6 +174,11 @@ async function main() {
       console.log(`  to black, the page and the export: ${left.map(([a, b]) => `${a.toFixed(2)} ${b.toFixed(2)}`).join(', ')} of the picture left`);
       if (gone[0][1] !== 0 || gone[3][1] !== 1 || left.some(([a, b]) => Math.abs(a - b) > 0.12)) bad.push('the picture should go to black in the export as it does on the page');
     }
+    if (turned.length) {
+      const now = (t) => hardest(frame(whole, shots[4].startS + t)), full = now(turned[0][0]), as = turned.map(([t, n]) => [n / turned[0][1], now(t) / full]);
+      console.log(`  into focus, the page and the export: ${as.map(([a, b]) => `${a.toFixed(2)} ${b.toFixed(2)}`).join(', ')} as sharp`);
+      if (as[1][0] > 0.35 || as.some(([a, b]) => Math.abs(a - b) > 0.12)) bad.push('the picture should come into focus in the export as it does on the page');
+    }
     for (const s of rough) {
       const l = looks.find((x) => x.at === `${s.section}:${s.shot - 1}`);
       if (!l?.src) continue;
@@ -165,6 +188,6 @@ async function main() {
     }
   }
   if (bad.length) { console.log(`\n✘ film looks — ${bad.join('; ')}`); process.exitCode = 1; }
-  else console.log('\n✔ film looks — each shot a browser plays roughly is said to be, gets a copy that is the export frame for frame, and plays it; and a picture that goes to black goes the same in both');
+  else console.log('\n✔ film looks — each shot a browser plays roughly is said to be, gets a copy that is the export frame for frame, and plays it; and a picture that goes to black, and one that comes into focus, go the same in both');
 }
 main().catch((e) => { console.error(e.stack || e.message); process.exitCode = 1; });

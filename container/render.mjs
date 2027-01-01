@@ -53,6 +53,7 @@ import { holdFilter } from "./hold.mjs";
 import { screenMoves } from "./moves.mjs";
 import { joined, TRIM_RATE, trimAsk, wavOf } from "./trim.mjs";
 import { houseSound, laySounds } from "./mix.mjs";
+import { softAsk, softCommands } from "./soft.mjs";
 import { joinParts, pictures } from "./parts.mjs";
 
 /**
@@ -1651,6 +1652,18 @@ function render(plan, res) {
             "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", toned,
           ]);
           await rename(toned, out);
+        }
+        /* INTO FOCUS, AND OUT OF IT (src/film-soft.ts, decision 231): how soft, told to one blur again for each frame. Only the stretch that is soft goes through it. */
+        const sf = softAsk(cut.soft);
+        if (sf) {
+          const told = `${out}.soft.txt`, turned = out.replace(/\.mp4$/, "-soft.mp4"), c = softCommands(sf, 30, Number(w), sf.wide);
+          await writeFile(told, c.text);
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS), "-i", out,
+            "-filter_complex", `[0:v]sendcmd=f=${told},gblur=sigma=${c.first}:sigmaV=${c.first}:steps=2:enable='${sf.way === "in" ? `lt(t,${sf.till.toFixed(3)})` : `gte(t,${sf.from.toFixed(3)})`}',format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", turned,
+          ]);
+          await rename(turned, out);
         }
         /* TO WHITE OR TO BLACK (src/film-fade.ts, decision 223): after its own colour, and before what is written over it, which stays to be read. In RGB: how dark black is in YUV has changed between versions of ffmpeg, and it is the same colour here in all of them. */
         const fd = cut.fade;

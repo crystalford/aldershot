@@ -52,6 +52,7 @@ import { stopsDead } from "./film-music.ts";
 import { CROSS_NEEDS_S, CROSS_S, eyePath, type CrossKind, type CrossWhy, type Entering, type Leaving } from "./film-cross.ts";
 import { STUTTER_NEEDS_S } from "./film-stutter.ts";
 import { fadeAt, type FadeAt } from "./film-fade.ts";
+import { softAt, type SoftAt } from "./film-soft.ts";
 import { toneAt, type ToneAt } from "./film-tone.ts";
 import { coverMark, drawnMark, faceKnown, placeFollowed, RING_WIDE, sweepOf, type DrawnMark, type Mark, type MarkedOn } from "./film-mark.ts";
 import { behindAt, behindSvg, cutoutFor, wantsCutout, type CutoutAsked, type CutoutWhy, type ShotCutout } from "./film-cutout.ts";
@@ -157,6 +158,8 @@ export interface PlayShot {
   tone?: ToneAt;
   /** The picture goes to white or to black (src/film-fade.ts): from when, and by when it is gone. */
   fade?: FadeAt;
+  /** It comes into focus, or goes out of it (src/film-soft.ts). */
+  soft?: SoftAt;
   /** Its clip catches as it starts (src/film-stutter.ts). */
   stutter?: true;
   /** Rings and arrows on it (src/film-mark.ts), and how one that is to go round a face got on: the face still being looked for, or not there. */
@@ -691,6 +694,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         if (over.stutter && canStutter(shot)) shot.stutter = true;
         /* A word that isn't said any more leaves it as it was: grey for good would be a guess. */
         if (over.tone) { const at = over.tone.on ? when(over.tone.on) : null; if (!over.tone.on || at !== null) shot.tone = toneAt(over.tone, whole, at); }
+        if (over.soft) { const at = over.soft.on ? when(over.soft.on) : null; if (!over.soft.on || at !== null) shot.soft = softAt(over.soft, whole, at); }
         if (over.fade) { const at = over.fade.on ? when(over.fade.on) : null; if (!over.fade.on || at !== null) shot.fade = fadeAt(over.fade, whole, at); }
         if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = m.on ? when(m.on) : m.after ?? 0; return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
         const at = [...(twice ? [0] : []), ...jumps(over, whole, when)], put = (v: ReelLook | undefined, c: FilmClip | null, l: number[]): ReelLook | undefined => (l.length && (!v?.place || tiles) ? { ...(v ?? { box: c?.box ?? [0, 0, 1, 1], push: 0 }), closer: l } : v);
