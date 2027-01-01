@@ -867,6 +867,9 @@ p,div{text-wrap:pretty}
 /* Full screen (src/ui/pages/film-player.ts): the frame over everything, as big as its shape allows, its controls gone while it plays untouched. */
 .now-still{overflow:hidden}
 .now-theatre.now-wide{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center}
+/* On a phone it already is one. */
+.now-phone[aria-pressed="true"]{color:#ECECF1!important}
+@media (hover:none),(max-width:600px){.now-phone{display:none!important}}
 .now-wide .now-frame{margin:0!important;width:min(100vw,177.78vh);width:min(100dvw,177.78dvh);border-radius:0!important;box-shadow:none!important;flex:none}
 .now-bar[hidden]{display:none}
 .now-bar{position:absolute;left:0;right:0;bottom:0;z-index:10;display:flex;align-items:center;gap:12px;padding:34px max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));background:linear-gradient(transparent,rgba(0,0,0,0.78));transition:opacity 0.25s}

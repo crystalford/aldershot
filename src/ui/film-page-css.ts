@@ -187,9 +187,6 @@ ${P}{margin-top:-22px}
   ${L} .now-prev,${L} .now-next{width:38px!important;height:44px!important;background:none!important;font-size:18px!important}
   ${L} .now-full{background:none!important;height:44px!important;font-size:15px!important;font-weight:500!important;color:${C.ink70}!important}
   ${L} .now-phone{height:44px!important;font-size:15px!important;font-weight:500!important}
-  .now-phone[aria-pressed="true"]{color:${C.ink}!important}
-  /* On a phone it already is. */
-  @media (hover:none){.now-phone{display:none}}
   ${L} .now-clock{margin-left:2px!important;font-size:15px!important}
   ${L} .now-place>a[data-lane]{font-size:15px;font-weight:500}
   ${L} .film-strip{margin-top:12px}
