@@ -335,6 +335,9 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/originals") {
       /* The same moment in their own videos (src/film-original-store.ts): one channel chosen, one found with something left out, one being looked for and one that couldn't be. Looking asks nobody for anything. */
       add(route, filmId ? [`/p/${filmId}/film/originals`, ...(fromOthers ? [`/p/${fromOthers}/film/originals`] : [])] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/shorter") {
+      /* A shorter one (src/film-shorter.ts): the lengths and the lines, and a tick too few. Looking makes nothing. */
+      add(route, filmId ? [`/p/${filmId}/film/shorter`, `/p/${filmId}/film/shorter?to=minute&why=none`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/shorts") {
       /* Shorts out of the film (src/film-shorts.ts): what would stand by itself, and the fixture's own: one made, one being made, one that couldn't be. Looking makes nothing. */
       add(route, filmId ? [`/p/${filmId}/film/shorts`, `/p/${filmId}/film/shorts?why=long`, ...(fromOthers ? [`/p/${fromOthers}/film/shorts`] : [])] : [], filmId ? null : "no film in this account");

@@ -2853,6 +2853,28 @@ async function main() {
     } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* A SHORTER ONE (src/film-shorter.ts): a length picked, a line unticked, and what is made is a video of its own with the lines left in. */
+  await press("a shorter one is made from the lines ticked, as a video of its own, and the first isn't changed", async () => {
+    const line = (n) => "Number " + n + " of the things the plow did to the prairie soil was to leave it bare in the year " + (1900 + n) + ".", script = "# The plow\n\n" + [1, 2, 3, 4, 5, 6, 7, 8].map(line).join("\n\n");
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, long", claim: "", script, told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    let copy = "";
+    try {
+      await go(BASE + "/p/" + id + "/film/shorter");
+      const on = () => page.locator("#shorter input[name=keep]:checked").count(), long = () => page.locator("[data-long]").innerText();
+      const n = await on(), was = await long();
+      if (!(n > 1 && n < 8)) return n + " lines are ticked";
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      await page.locator("#shorter input[name=keep]:checked").nth(1).click();
+      if ((await long()) === was) return "the length didn't change with a tick";
+      await Promise.all([page.waitForNavigation(), page.locator("#shorter button", { hasText: "Make this one" }).click()]);
+      copy = (/\/p\/([^/]+)\/film/.exec(page.url()) || [])[1] || "";
+      if (!copy || copy === id) return "it went to " + page.url().replace(BASE, "");
+      const lines = async (p) => (await (await page.request.get(BASE + "/p/" + p + "/film/hear")).text()).split("things the plow did").length - 1;
+      const [a, b] = [await lines(copy), await lines(id)], each = b / 8;
+      return (b % 8 === 0 && a === (n - 1) * each) || "lines: " + a + " in the short one, " + b + " in the long one";
+    } finally { for (const p of [id, copy]) if (p) await page.request.post(BASE + "/p/" + p + "/delete").catch(() => {}); }
+  });
+
   /* A NAME IN THE CORNER (src/film-sign.ts): written on the Style page, it is in the picture, and comes off. */
   await press("a name written on the Style page is small in the corner of the picture, and comes off", async () => {
     const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, signed", claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];

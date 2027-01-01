@@ -212,7 +212,7 @@ import { latestFilmRender, filmRenders, filmStands, SECTION_KIND, sectionRenders
 import { letGoParts } from "./film-long.ts";
 import type { ComputedFilm, FilmPlan, Receipt } from "./film-plan.ts";
 import { askFinished, letGoLooks, looksOf } from "./film-looks.ts";
-import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
+import { ScriptError, SCRIPT_MAX, scriptToFilm } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
 import { looseIn, type PileDoc } from "./pile.ts";
 import { allow, ASK_MS, askMark, askMarked, backWith, challenge, connections, didLately, disconnect, keyUser, MCP_PATH, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, registerClient, serverMetadata, token } from "./connect-auth.ts";
@@ -256,6 +256,8 @@ import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff,
 import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { signLabel } from "./film-sign.ts";
+import { lengthsFor, scriptWith, shorter, thoughts } from "./film-shorter.ts";
+import { renderShorter, SHORTER_WHY } from "./ui/pages/film-shorter.ts";
 import { answerNoticed, keepOwn, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
 import { isOwnSaid, type OWN_SAID } from "./ui/pages/own-style.ts";
 import { namesOf, styleFrom, stylePutBack } from "./film-style-from.ts";
@@ -5948,6 +5950,33 @@ app.post("/p/:id/film/section", async (c) => {
 });
 
 /** Shorts out of it (src/film-shorts.ts, decision 175): what would stand by itself, the ones made, and one asked for. */
+/** A shorter one of the same video (src/film-shorter.ts, decision 229). */
+app.get("/p/:id/film/shorter", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), all = thoughts(watchFilm(now)), total = all.reduce((n, t) => n + t.secs, 0), lengths = all.length > 2 ? lengthsFor(total) : [], why = c.req.query("why");
+  const on = lengths.find((l) => l.id === c.req.query("to")) ?? lengths.find((l) => l.id === "half") ?? lengths[0], got = shorter(all, `${project.title ?? ""} ${plan.claim ?? ""}`, on?.secs ?? total);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Shorter", email: user.email }, renderShorter({ projectId: project.id, total, lengths, on: on?.id ?? "", all, keep: got.keep, why: got.why, ...(why && Object.hasOwn(SHORTER_WHY, why) ? { problem: why as keyof typeof SHORTER_WHY } : {}) })));
+});
+app.post("/p/:id/film/shorter", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? ""), db = c.env.DB;
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const f = await c.req.parseBody({ all: true }), ticked = new Set([f.keep ?? []].flat().filter((x): x is string => typeof x === "string")), to = typeof f.to === "string" ? f.to.slice(0, 20) : "";
+  const no = (why: keyof typeof SHORTER_WHY) => c.redirect(`/p/${project.id}/film/shorter?to=${encodeURIComponent(to)}&why=${why}`, 303);
+  const film = watchFilm(await filmNow(db, project.id, plan)), all = thoughts(film), kept = all.filter((t) => ticked.has(t.at[0]));
+  if (!kept.some((t) => t.said.length)) return no("none");
+  if (kept.length === all.length) return no("all");
+  const title = `${(project.title || "Untitled").slice(0, 120)}, ${fmtSecs(kept.reduce((n, t) => n + t.secs, 0))}`, script = scriptWith(film, new Set(kept.flatMap((t) => t.at)));
+  /* Laid out once before anything is made, so a script that can't be leaves nothing behind. */
+  try { scriptToFilm({ script, title }); } catch (x) { if (!(x instanceof ScriptError)) throw x; return no("bad"); }
+  const copy = await duplicateProject(db, project.id, user.id, { title });
+  if (!copy || !(await swapIn(db, copy.id, script, title, Date.now(), true))) return no("bad");
+  return c.redirect(`/p/${copy.id}/film`, 303);
+});
 app.get("/p/:id/film/shorts", async (c) => {
   readFilmAhead(c);
   const x = await filmExport(c);
