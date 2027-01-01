@@ -216,6 +216,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   "film-faces": { in: "src/queue.ts" },
   "film-names": { in: "src/queue.ts" },
   "film-light": { in: "src/queue.ts" },
+  "film-places": { in: "src/queue.ts" },
   "film-reel": { in: "src/film-reels.ts" },
   "film-rhythm": { in: "src/film-rhythm-store.ts" },
   "film-voice-search": { quick: "one question to the Library of Congress; the page says it is being asked (src/ui/pages/film-voices.ts, VOICES_WAIT)" },

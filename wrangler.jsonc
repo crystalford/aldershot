@@ -84,6 +84,17 @@
   // captions, reframing, export) renders client-side via ffmpeg.wasm instead.
   // Requires the account on Workers Paid with Containers enabled. Built by the
   // GitHub Action (Docker on the runner).
+  /*
+   * WHERE IT RUNS: beside the database, which is in Virginia. Left alone it
+   * runs beside whoever is asking, and every question it then puts to the
+   * database goes there and back. A video's page asks many, most one after
+   * another, and from Toronto took six tenths of a second of which under two
+   * tenths was work (1 Jan 2027). One trip for the person and none for the
+   * questions is the better trade for every page here. Said outright and not
+   * left to "smart", which needs more visitors than this has to decide.
+   */
+  "placement": { "region": "aws:us-east-1" },
+
   "containers": [
     /*
      * HEADROOM. This was 5, against a queue consumer also set to 5, so every

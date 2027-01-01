@@ -253,9 +253,11 @@ import { askPages, setPageSay } from "./page-words.ts";
 import { askFrames, copyKey, keepFrame, readFrame } from "./photo-frame.ts";
 import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
-import { lookSheet } from "./film-see.ts";
+import { numbered, lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { isCapsLook } from "./film-captions.ts";
+import { askPlaces, clipsPlayed, cutThere, lookKey, placeLooks, places, placesGoing, sameStart, toLook, twice, type OnShot } from "./film-place.ts";
+import { KEEPS, renderPlaces, type PlaceShot } from "./ui/pages/film-place.ts";
 import { signLabel } from "./film-sign.ts";
 import { lengthsFor, scriptWith, shorter, thoughts } from "./film-shorter.ts";
 import type { FilmNow } from "./film-store.ts";
@@ -4318,6 +4320,43 @@ const goThroughRhythm = async (c: Ctx, userId: string, projectId: string, id: st
  * A NAME KEPT OUT OF A FILM (src/film-names-store.ts, decision 166): the page,
  * a name given to it, and a yes or a no to each place it is found.
  */
+/** Its clips by the place each looks to be (src/film-place.ts, decision 235). Looking is asked for and never done by opening the page. */
+const placesStamp = (j: { id: string; state: string } | null, left: number): string => (j ? `${j.id}:${j.state}:${left}` : "");
+app.get("/p/:id/film/places", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), on = clipsPlayed(now), have = await placeLooks(c.env.DB, user.id, on), looks = on.map((x) => have.get(lookKey(x))), all = places(looks), left = toLook(on, have).length, job = await placesGoing(c.env.DB, user.id, project.id), keep = Number(c.req.query("keep"));
+  const shots = new Map(numbered(now).map((x) => [`${x.section}:${x.i}`, x])), nOf = (r: BlockRef): number => shots.get(`${r.section}:${r.i}`)?.n ?? 0;
+  const tile = (x: OnShot): PlaceShot => { const at = `${x.ref.section}:${x.ref.i}`, s = shots.get(at); return { at, n: s?.n ?? 0, startS: s?.play?.startS ?? 0, src: `/media/${x.clip.key}`, fromS: x.clip.fromMs / 1000, photo: isPhoto(x.clip) }; };
+  const still = sameStart(now, on, all);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Places", email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/places/stamp`, placesStamp(job, left), Boolean(job?.going))}${renderPlaces({
+    projectId: project.id, of: new Set(on.map(lookKey)).size, left, going: Boolean(job?.going), failed: job?.state === "failed", places: all.map((p) => p.at.map((i) => tile(on[i]))), alike: twice(on, looks, nOf).slice(0, 12).map((g) => g.map((i) => tile(on[i]))),
+    still: still.flatMap((r) => { const x = on.find((y) => y.ref.section === r.section && y.ref.i === 0); return x ? [tile(x)] : []; }), keep: (KEEPS as readonly number[]).includes(keep) ? keep : null, cut: c.req.query("cut") === "1",
+  })}${liveScript()}`));
+});
+app.get("/p/:id/film/places/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.notFound();
+  const job = await placesGoing(c.env.DB, user.id, project.id), on = clipsPlayed(await filmNow(c.env.DB, project.id, plan));
+  return c.json({ stamp: placesStamp(job, toLook(on, await placeLooks(c.env.DB, user.id, on)).length), waiting: Boolean(job?.going) }, 200, { "cache-control": "no-store" });
+});
+app.post("/p/:id/film/places", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  const here = `/p/${project.id}/film/places`, f = await c.req.parseBody();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  if (f.do === "cut") {
+    const now = await filmNow(c.env.DB, project.id, plan), on = clipsPlayed(now), have = await placeLooks(c.env.DB, user.id, on);
+    const n = await cutThere(c.env.DB, project.id, sameStart(now, on, places(on.map((x) => have.get(lookKey(x))))));
+    return c.redirect(n ? `${here}?cut=1` : here, 303);
+  }
+  await askPlaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id);
+  return c.redirect(here, 303);
+});
 app.get("/p/:id/film/names", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);

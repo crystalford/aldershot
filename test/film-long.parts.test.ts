@@ -84,6 +84,11 @@ test("ACCEPTANCE: a part is the same part wherever in the film it is and whateve
   q.carries = q.carries!.map((c) => ({ ...c, cut: c.cut + 1, at: c.at === 29 ? 39 : at(c.at) }));
   q.house = { ...q.house!, chapters: q.house!.chapters.map((c) => ({ ...c, start: at(c.start) })) };
   assert.equal(await name(q, 4, 7), b);
+  /* Slowed clips come out smooth now (decision 236): one in a part makes it a new one, whoever made the old. */
+  const slow = whole(), was = async (x: FilmRenderPlan): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([1, partPlan(x, { from: 3, till: 6 })]))))].slice(0, 16).map((n) => n.toString(16).padStart(2, "0")).join("");
+  assert.equal(await was(p), b, "one with nothing slowed in it keeps the file it has");
+  slow.cuts[4] = { ...slow.cuts[4], clip: { over: "", from: 0, sound: false, view: { rate: 0.5 } } } as never;
+  assert.notEqual(await was(slow), await name(slow, 3, 6));
   assert.notEqual(await name(q, 0, 4), await name(p, 0, 3));
   for (const change of [(x: FilmRenderPlan) => { x.cuts[4].end_s = 11; }, (x: FilmRenderPlan) => { x.captions![1].text = "three"; }, (x: FilmRenderPlan) => { x.house!.grain = 2; }, (x: FilmRenderPlan) => { x.cuts[3].clipKey = "u/z.mp4"; }]) { const x = whole(); change(x); assert.notEqual(await name(x, 3, 6), b); }
   /* The music is over all of it and in none of it. */

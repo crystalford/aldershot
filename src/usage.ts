@@ -214,6 +214,8 @@ export type JobType =
   | "names"
   /* Measuring the light in a film's clips (src/film-light.ts): the same machine, a second a clip. */
   | "light"
+  /* Looking at where a film's clips were filmed (src/film-place.ts): the same machine, a second or two a clip. */
+  | "places"
   /* Sketch drawing a film's shots: one small model call a shot, and none for
      a card. Free to the person, as the canvas prices it. */
   | "draw"

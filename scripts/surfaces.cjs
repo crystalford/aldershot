@@ -344,6 +344,9 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/names") {
       /* A name kept out of the film (src/film-names-store.ts): the fixture's, found in some places and answered in one. Looking at it asks a machine for nothing the film has already been gone through for. */
       add(route, filmId ? [`/p/${filmId}/film/names`, `/p/${filmId}/film/names?name=Perry`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/places") {
+      /* The video's clips by place (src/film-place.ts): nothing looked at yet, or what was. Looking at the page asks a machine for nothing. */
+      add(route, filmId ? [`/p/${filmId}/film/places`, `/p/${filmId}/film/places?keep=3`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/export") {
       /* The check before it goes out, and the package (src/film-export.ts). Looking at it makes nothing. */
       add(route, filmId ? [`/p/${filmId}/film/export`] : [], filmId ? null : "no film in this account");
