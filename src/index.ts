@@ -261,6 +261,8 @@ import { lengthsFor, scriptWith, shorter, thoughts } from "./film-shorter.ts";
 import type { FilmNow } from "./film-store.ts";
 import { playerScript } from "./ui/pages/film-player.ts";
 import { besideScript, renderBeside, type Side } from "./ui/pages/film-beside.ts";
+import { bankScript, bankView, lineBank } from "./line-bank.ts";
+import { BANK_HEAD, renderBank } from "./ui/pages/line-bank.ts";
 import { renderShorter, SHORTER_WHY } from "./ui/pages/film-shorter.ts";
 import { answerNoticed, keepOwn, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
 import { isOwnSaid, type OWN_SAID } from "./ui/pages/own-style.ts";
@@ -1552,6 +1554,23 @@ app.get("/footage/used", async (c) => {
     const r = shotRef(at), s = r ? plans.get(pid)?.sections.find((x) => x.id === r.section) : null, b = r && s?.blocks[r.i];
     return s ? { section: s.title, words: (b && b.sound.text) || "" } : null;
   }, { words, films, says: c.req.query("kept") === "1" ? IN_FILMS.kept : "", atS: Math.max(0, Math.floor(Number(c.req.query("t")) || 0)) }), user.email));
+});
+/** Their best lines (src/line-bank.ts, decision 234), and a video started from the ones picked. */
+app.get("/footage/lines", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), why = c.req.query("why");
+  return c.html(surface("archive", "Footage", `${BANK_HEAD} — Aldershot`, renderBank((await lineBank(c.env.DB, user.id)).lines, bankView(c.req.query("show"), c.req.query("about")), why === "none" || why === "lost" ? why : null), user.email));
+});
+app.post("/footage/lines", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), f = await c.req.parseBody({ all: true }), want = new Set([f.line ?? []].flat().filter((x): x is string => typeof x === "string")), db = c.env.DB;
+  const picked = (await lineBank(db, user.id)).lines.filter((l) => want.has(l.id));
+  if (!picked.length) return c.redirect("/footage/lines?why=none", 303);
+  const { script } = await bankScript(db, user.id, picked, siteOf(c));
+  if (!script) return c.redirect("/footage/lines?why=lost", 303);
+  const id = await createFilmFromScript(db, user.id, { title: "My lines", claim: "", script });
+  await setTold(db, id, TOLD_FIRST);
+  return c.redirect(`/p/${id}/film`, 303);
 });
 /** Where something is said, in all of it. */
 app.get("/footage/said", async (c) => {
