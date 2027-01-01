@@ -1651,6 +1651,17 @@ function render(plan, res) {
           ]);
           await rename(toned, out);
         }
+        /* TO WHITE OR TO BLACK (src/film-fade.ts, decision 223): after its own colour, and before what is written over it, which stays to be read. */
+        const fd = cut.fade;
+        if (fd && typeof fd === "object" && (fd.to === "white" || fd.to === "black") && Number(fd.from) >= 0 && Number(fd.till) > Number(fd.from)) {
+          const gone = out.replace(/\.mp4$/, "-gone.mp4");
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS), "-i", out,
+            "-filter_complex", `[0:v]fade=t=out:st=${Number(fd.from).toFixed(3)}:d=${(Number(fd.till) - Number(fd.from)).toFixed(3)}:color=${fd.to},format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", gone,
+          ]);
+          await rename(gone, out);
+        }
         /*
          * A RING OR AN ARROW (src/film-mark.ts, decision 127): drawn a frame
          * at a time by the Worker's own function, the one the page calls, so

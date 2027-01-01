@@ -41,7 +41,8 @@ ${then(5)}
 ${then(6)}
 
 And the street went by outside.
-${clip(7)}`;
+${clip(7)}
+[to black: on "street"]`;
 
 const frame = (file, t) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', t.toFixed(3), '-i', file, '-frames:v', '1', '-vf', 'scale=320:180', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 24 });
 const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) n += Math.abs(a[i] - b[i]); return n / Math.max(1, a.length); };
@@ -118,6 +119,14 @@ async function main() {
   }
   await seek(shots[3].startS + 0.5);
   if (await says()) bad.push(`nothing is said on a shot that plays exactly, and it says “${await says()}”`);
+  /* TO BLACK ON A WORD (src/film-fade.ts): how much of the picture the page says is gone, to hold the export to. */
+  const fade = shots[3].fade, gone = [];
+  if (!fade || fade.to !== 'black') bad.push('shot 4 should go to black on its word');
+  else for (const t of [fade.from - 0.2, fade.from + 0.4, fade.from + 0.8, fade.till + 0.1]) {
+    const at = Math.round(t * 30) / 30 + 1 / 60;
+    await seek(shots[3].startS + at);
+    gone.push([at, await page.evaluate(() => { const e = document.querySelector('.now-gone'); return e.hidden ? 0 : Number(e.style.opacity); })]);
+  }
   /* Played through from the top, each comes on and goes. */
   const seen = await page.evaluate(async () => { const p = document.getElementById('now').player, out = {}; p.seek(0); p.play(); const t0 = performance.now(); while (p.isPlaying() && performance.now() - t0 < 40_000) { const s = p.shots(), k = s.findLastIndex((x) => x.startS <= p.at()), on = [...document.querySelectorAll('.now-done')].find((x) => !x.hidden), o = (out[k + 1] ||= { n: 0, on: 0, off: 0 }); o.n++; if (on) { o.on++; o.off = Math.max(o.off, Math.abs(on.currentTime - (p.at() - s[k].startS))); } await new Promise((r) => setTimeout(r, 50)); } return out; });
   console.log(`  played through: ${Object.entries(seen).map(([k, o]) => `shot ${k} finished ${Math.round((100 * o.on) / o.n)}% of the time, ${o.off.toFixed(2)}s off at most`).join('; ')}`);
@@ -132,6 +141,13 @@ async function main() {
   if (!r || r.state !== 'ready') bad.push(`the film should export: ${r?.error}`);
   else {
     const get = async (p, n) => { const f = path.join(ROOT, n); const got = async () => Buffer.from(await (await fetch(BASE + p)).arrayBuffer()); writeFileSync(f, await got().catch(async () => { await new Promise((ok) => setTimeout(ok, 1500)); return got(); })); return f; }, whole = await get(`/media/${r.r2_key}`, 'look-film.mp4');
+    /* The middle of it, clear of the credit: how bright, against just before it starts to go. */
+    const bright = (t) => { const a = frame(whole, shots[3].startS + t); let n = 0, k = 0; for (let y = 20; y < 90; y++) for (let x = 230; x < 310; x++) { n += a[(y * 320 + x) * 3 + 1]; k++; } return n / k; };
+    if (gone.length) {
+      const full = bright(gone[0][0]), left = gone.map(([t, g]) => [1 - g, bright(t) / full]);
+      console.log(`  to black, the page and the export: ${left.map(([a, b]) => `${a.toFixed(2)} ${b.toFixed(2)}`).join(', ')} of the picture left`);
+      if (gone[0][1] !== 0 || gone[3][1] !== 1 || left.some(([a, b]) => Math.abs(a - b) > 0.07)) bad.push('the picture should go to black in the export as it does on the page');
+    }
     for (const s of rough) {
       const l = looks.find((x) => x.at === `${s.section}:${s.shot - 1}`);
       if (!l?.src) continue;
@@ -141,6 +157,6 @@ async function main() {
     }
   }
   if (bad.length) { console.log(`\n✘ film looks — ${bad.join('; ')}`); process.exitCode = 1; }
-  else console.log('\n✔ film looks — each shot a browser plays roughly is said to be, gets a copy that is the export frame for frame, and plays it');
+  else console.log('\n✔ film looks — each shot a browser plays roughly is said to be, gets a copy that is the export frame for frame, and plays it; and a picture that goes to black goes the same in both');
 }
 main().catch((e) => { console.error(e.stack || e.message); process.exitCode = 1; });

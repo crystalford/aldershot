@@ -89,9 +89,9 @@ export function breathAfter(b: ComputedBlock, next: ComputedBlock | null, toTheW
   return r2(b.sound.status === "rec" && !toTheWord ? full * BREATH.recorded : full);
 }
 
-/** Colour that comes in on one of the last words of a line is still coming when the line is over: the picture stays until it is there. */
+/** Colour that comes in on one of the last words of a line, or a picture that goes to black on one, isn't done when the line is over: the picture stays until it is. So does the last shot there is, which is where most of them are. */
 const COLOUR_S = 1.6;
-const colouring = (b: ComputedBlock): boolean => { const on = b.own?.over?.tone?.on, at = on ? placeOf(b.sound.text, on) : null; return at !== null && at >= quoteWords(b.sound.text).length - 4; };
+const colouring = (b: ComputedBlock): boolean => { const on = b.own?.over?.tone?.on ?? b.own?.over?.fade?.on, at = on ? placeOf(b.sound.text, on) : null; return at !== null && at >= quoteWords(b.sound.text).length - 4; };
 
 /** Before one of those the picture stays a little longer than a breath: long enough to notice there is nothing. */
 const dead = (next: ComputedBlock | undefined, b: ComputedBlock, own: number): number => Math.max(own, quietly(next) && said(b) ? DEAD_S : 0, colouring(b) ? COLOUR_S : 0);
@@ -147,7 +147,7 @@ export function breathe(film: ComputedFilm, o: { on: boolean; /** How much of th
     const extra = after ? asked.get(after.id) ?? 0 : 0, scene = o.scenes?.has(s.id) ?? false;
     const blocks = s.blocks.map((b, i) => {
       const read = o.on && !scene && b.sound.mode === "vo" ? o.reads?.get(`${s.id}:${i}`) : undefined;
-      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last && !b.own?.over?.land) ? dead(s.blocks[i + 1], b, roomy(`${s.id}:${i}`, `${s.id}:${i + 1}`, Boolean(b.own?.over?.land))(breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) }))) : o.on && !scene && o.lingers?.has(`${s.id}:${i}`) ? o.lingers.get(`${s.id}:${i}`)! : read !== undefined ? BREATH.section : 0;
+      const own = o.on && !scene && !(k === film.sections.length - 1 && i === last && !b.own?.over?.land && !colouring(b)) ? dead(s.blocks[i + 1], b, roomy(`${s.id}:${i}`, `${s.id}:${i + 1}`, Boolean(b.own?.over?.land))(breathAfter(b, s.blocks[i + 1] ?? null, read !== undefined, { this: o.cutIns?.has(`${s.id}:${i}`), next: o.cutIns?.has(`${s.id}:${i + 1}`), again: o.agains?.has(`${s.id}:${i + 1}`), linger: o.lingers?.get(`${s.id}:${i}`) }))) : o.on && !scene && o.lingers?.has(`${s.id}:${i}`) ? o.lingers.get(`${s.id}:${i}`)! : read !== undefined ? BREATH.section : 0;
       /* A clip that stops exactly where the script says is on for that long and not the whole second it was rounded up to; and one cut straight to another piece of the same video has nothing between them. */
       const told = o.on && !scene ? o.exact?.get(`${s.id}:${i}`) : undefined, then = o.exact?.get(`${s.id}:${i + 1}`);
       /* A recorded line is on from its first word to its last, whatever the shot was planned as (decision 103). */

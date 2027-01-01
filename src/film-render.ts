@@ -54,6 +54,7 @@ import { filmParts, pictureAt } from "./film-parts.ts";
 import { PICKED } from "./film-cutout.ts";
 import { crossFrames, type CrossFrame } from "./film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
+import type { FadeAt } from "./film-fade.ts";
 import type { ToneAt } from "./film-tone.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
 import { globeEngine } from "./globe.ts";
@@ -337,6 +338,8 @@ export interface FilmCut {
   peek?: true;
   /** It is grey, or grey until the colour comes in (src/film-tone.ts): from when, and by when all of it is there. */
   tone?: ToneAt;
+  /** It goes to white or to black (src/film-fade.ts). */
+  fade?: FadeAt;
   /** Its first frames play over before it goes on (src/film-stutter.ts): how many, and how many times. */
   stutter?: { frames: number; plays: number };
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
@@ -517,6 +520,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.leave || s.enter ? { cross: { frames: crossFrames(s.dur, s.leave, s.enter), ...(s.leave?.as === "eye" ? { next: true as const } : {}) } } : {}),
       ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.tone ? { tone: s.tone } : {}),
+      ...(s.fade ? { fade: s.fade } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
       ...(s.count || s.notes?.some((n) => !n.behind) ? { notes: [...(s.notes ?? []).filter((n) => !n.behind), ...(s.count ?? [])].map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
       ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), ...(s.cutout.them ? { them: { ...s.cutout.them, comes: PICKED.comes, ...PICKED[s.cutout.them.as] } } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),

@@ -677,6 +677,12 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  ["To white or to black", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
+  ["The picture brightens away to white, or sinks to black, and stays gone until the next shot. It starts on a word, or comes at the end if you leave the word empty. Words on the screen stay.", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
+  ["Go to white", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
+  ["Go to black", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
+  ["The picture brightens to white", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
+  ["The picture sinks to black", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
   ["Hear it on a phone", "Played through a small speaker before anything is exported (decision 222; the owner, 30 Dec 2026, of a score nobody could hear: nearly all deep bass)."],
   ["See it finished", "A preview that can be trusted (decision 187; the owner, 30 Dec 2026: tell me if I'm seeing the finished look or a rough one)."],
   ["Keep this as it is", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],
