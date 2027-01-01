@@ -9,8 +9,8 @@
  * near: `picture: false`, and the file is plain samples from pass to pass, so
  * nothing is squeezed twice.
  */
-import { writeFileSync } from "node:fs";
 import { rename, unlink } from "node:fs/promises";
+import { makeAll } from "./music.mjs";
 
 const SAME = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
 const UNDER = "duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.84:level=false[a]";
@@ -88,7 +88,6 @@ export async function laySounds({ plan, dir, file, run, threads, whole, say, pic
   if (scores.length > SCORES_MOST) throw new Error(`there is music for ${scores.length} stretches of it, and ${SCORES_MOST} is as many as can be laid`);
   if (scores.length) {
     say("making the music");
-    const instrument = new Function("__name", "return (" + plan.scoreEngine + ")()")((f) => f);
     /* A few at a time: a film of many sections has more of them than one pass should hold open. */
     for (let a = 0; a < scores.length; a += SCORES_AT_ONCE) {
       const files = [];
@@ -96,13 +95,10 @@ export async function laySounds({ plan, dir, file, run, threads, whole, say, pic
         const at = Number(s && s.at);
         if (!Number.isFinite(at) || at < 0 || !(Number(s.score && s.score.dur) > 0) || s.score.dur > 900) throw new Error("a scene's music has no place in the film");
         const hz = [16000, 24000, 32000].includes(Number(s.score.rate)) ? Number(s.score.rate) : 48000;
-        const [l, r] = instrument.make(s.score, hz);
-        const raw = new Float32Array(l.length * 2);
-        for (let i = 0; i < l.length; i++) { raw[i * 2] = l[i]; raw[i * 2 + 1] = r[i]; }
-        const path = `${dir}/score-${a + k}.f32`;
-        writeFileSync(path, Buffer.from(raw.buffer));
-        files.push({ path, hz, ms: Math.round(at * 1000) });
+        files.push({ path: `${dir}/score-${a + k}.f32`, hz, ms: Math.round(at * 1000), score: s.score });
       }
+      /* Never on this thread, which has to go on answering (container/music.mjs). */
+      await makeAll(files.map((f) => ({ engine: plan.scoreEngine, score: f.score, hz: f.hz, path: f.path })));
       await pass("score", files.flatMap((f) => ["-f", "f32le", "-ar", String(f.hz), "-ac", "2", "-i", f.path]),
         files.map((f, k) => `[${k + 1}:a]${f.hz === 48000 ? "" : "aresample=48000,"}adelay=${f.ms}|${f.ms}[s${k}];`).join("") +
           (await whole(file)) + `[film]${files.map((_, k) => `[s${k}]`).join("")}amix=inputs=${files.length + 1}:${UNDER}`, "192k");

@@ -135,7 +135,15 @@
       "class_name": "RenderContainer",
       "image": "./container/Dockerfile",
       "name": "aldershot-ffmpeg",
+      /*
+       * Work that has begun is let finish when a new version goes out. This
+       * was 0, which is what you get by not saying: a machine could be
+       * replaced the moment a rollout reached it, and three rollouts on
+       * 1 Jan 2027 stopped a film's parts halfway. Fifteen minutes is longer
+       * than one job may wait on a machine.
+       */
       "max_instances": 16,
+      "rollout_active_grace_period": 900,
       "instance_type": "standard-4"
     },
     /*
@@ -161,6 +169,7 @@
       "image": "./container/Dockerfile",
       "name": "aldershot-ffmpeg-audio",
       "max_instances": 8,
+      "rollout_active_grace_period": 900,
       "instance_type": "standard-2"
     }
   ],

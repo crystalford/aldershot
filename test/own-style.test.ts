@@ -59,6 +59,8 @@ test("no is an answer; what isn't being asked can't be answered; and nobody sees
   await new Promise((r) => setTimeout(r, 5));
   await changeSettings(db, await video(db, "D"), { switches: { credits: false } });
   assert.ok(!(await offers(db, "me")).some((x) => x.key === "credits"));
+  /* Made a moment later, as two videos are: in the same thousandth of a second neither is first. */
+  await new Promise((r) => setTimeout(r, 5));
   await changeSettings(db, await video(db, "E"), { switches: { credits: false } });
   assert.deepEqual((await offers(db, "me")).find((x) => x.key === "credits")?.seen, ["D", "E"]);
   await answerNoticed(db, "me", "room", "tight", true);

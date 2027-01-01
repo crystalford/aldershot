@@ -132,7 +132,7 @@ async function film(text = script()) {
   };
   const f = { forgot: [] as string[] };
   /** What the test wants to go wrong. `slicesOf`: how many slices the finished film comes in. */
-  const wrong = { part: (_t: string): string | null => null, restartJoin: 0, slicesOf: 3, dropSlice: 0, partPolls: 1 };
+  const wrong = { part: (_t: string): string | null => null, restartJoin: 0, slicesOf: 3, dropSlice: 0, partPolls: 1, /** What asking after the joining comes back as, this many times. */ joinSays: [] as Array<number | "drop"> };
   const answer = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status });
   const RENDER = { idFromName: (n: string) => n, get: (name: string) => ({ sleepNow: async () => undefined, fetch: async (u: string, init?: RequestInit) => {
     const url = new URL(u), id = url.searchParams.get("id") ?? "", at = machines.get(id);
@@ -141,6 +141,9 @@ async function film(text = script()) {
     if (url.pathname === "/render/status") {
       at.polls++;
       if (at.plan.join) {
+        const says = wrong.joinSays.shift();
+        if (says === "drop") throw new Error("Network connection lost.");
+        if (says) return new Response("Container suddenly disconnected, try again", { status: says });
         if (wrong.restartJoin > 0 && at.polls > 1) { wrong.restartJoin--; machines.delete(id); return answer({}, 404); }
         const of = wrong.slicesOf, ready = at.polls >= 3, there = Array.from({ length: of }, (_, k) => k + 1).filter((k) => !at.taken.has(k) && (ready || (k > 1 && k <= at.polls)));
         return answer({ stage: "joining", pct: ready ? 100 : 50, error: null, ready, slices: there, heard: { hz: 20, said: [1], all: [1], ends: [] }, ...(ready ? { of, secs: at.plan.join.parts.reduce((a, p) => a + p.secs, 0), loudness: '{"input_i":"-14.0","input_tp":"-1.2"}' } : {}) });
@@ -216,14 +219,29 @@ test("ACCEPTANCE: exported again with nothing changed only the joining is done; 
 
 test("ACCEPTANCE: a machine restarted partway costs that part another go and nothing else; joining restarted starts only the joining again", async () => {
   const f = await film();
-  let left = 2;
+  /* Lost four times: three in one go, which begins it again itself, and once in the next. */
+  let left = 4;
   f.wrong.part = (t) => (t.includes("Card number 105") && left-- > 0 ? "restart" : null);
   f.wrong.restartJoin = 1; f.wrong.dropSlice = 2;
   await f.ask(); await f.run();
   assert.equal((await latestFilmRender(f.db, f.id))!.state, "ready");
-  assert.deepEqual(f.parts().map((p) => p.tries), [1, 3, 1, 1]);
+  assert.deepEqual(f.parts().map((p) => p.tries), [1, 2, 1, 1]);
   assert.equal(f.made.filter((m) => m === "join").length, 2);
   assert.equal(f.ups.size, 0, "the first go's slices aren't left lying in storage");
+});
+
+test("ACCEPTANCE: a line that drops while it is being joined is asked again, and the joining isn't begun again for it; one that never comes back says so and keeps the parts", async () => {
+  const f = await film();
+  f.wrong.joinSays = [500, "drop", 500];
+  await f.ask(); await f.run();
+  assert.equal((await latestFilmRender(f.db, f.id))!.state, "ready");
+  assert.equal(f.made.filter((m) => m === "join").length, 1);
+  const g = await film();
+  g.wrong.joinSays = Array(60).fill(500);
+  await g.ask(); await g.run();
+  const r = (await latestFilmRender(g.db, g.id))!;
+  assert.deepEqual([r.state, g.parts().every((p) => p.state === "ready")], ["failed", true]);
+  assert.match(r.error!, /cut off over and over\. The parts are kept/);
 });
 
 test("ACCEPTANCE: a part that can't be made stops the export by name, with why, once it has been tried; the rest are finished and kept, and the next go makes only it", async () => {
@@ -351,7 +369,9 @@ test("the image has what the encoder reads, and the machines there are are enoug
   for (const [, file] of enc.matchAll(/from "\.\/([a-z]+\.mjs)"/g)) assert.ok(docker.includes(`COPY ${file} .`), file);
   const w = readFileSync("wrangler.jsonc", "utf8");
   assert.ok(Number(/"max_concurrency": (\d+),\n        "dead/.exec(w)![1]) >= PARTS_AT_ONCE + 3);
-  assert.ok(Number(/"name": "aldershot-ffmpeg",\n      "max_instances": (\d+)/.exec(w)![1]) >= PARTS_AT_ONCE * 2);
+  assert.ok(Number(/"name": "aldershot-ffmpeg",[^{}]*?"max_instances": (\d+)/.exec(w)![1]) >= PARTS_AT_ONCE * 2);
+  /* A deploy lets what has begun finish: on both kinds of machine, for longer than a job may wait on one. */
+  assert.deepEqual([...w.matchAll(/"rollout_active_grace_period": (\d+)/g)].map((m) => Number(m[1]) >= 900), [true, true]);
   void V;
 });
 

@@ -87,6 +87,9 @@ export class StillEncoding extends Error {
   }
 }
 
+/** How many times a render whose machine was lost is begun again before it is called failed. */
+const BEGUN_AGAIN = 2;
+
 /**
  * Runs one encode and hands back the response holding the mp4.
  *
@@ -134,21 +137,25 @@ export async function encode(
   const startedAt = now();
   const since = opts.since ?? startedAt;
 
-  let id = opts.resume;
-  if (!id) {
-    const started = await encoder.fetch("http://container/render", {
+  const begin = async (): Promise<string> => {
+    const body = JSON.stringify(plan);
+    const started = await whenThereIsOne(() => encoder.fetch("http://container/render", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(plan),
+      body,
       signal: AbortSignal.timeout(60_000),
-    });
+    }), sleep);
     if (!started.ok) {
       const detail = await started.text().catch(() => "");
       throw new EncodeError(detail.slice(0, 200) || `The encoder wouldn't start it (${started.status})`);
     }
-    id = ((await started.json()) as { id?: string }).id;
-    if (!id) throw new EncodeError("The encoder didn't say what it was working on.");
-  }
+    const given = ((await started.json()) as { id?: string }).id;
+    if (!given) throw new EncodeError("The encoder didn't say what it was working on.");
+    return given;
+  };
+  let id = opts.resume ?? (await begin());
+  /* How many asks in a row got no answer, and how many times its machine was lost and it was begun again. */
+  let slips = 0, again = 0;
 
   let lastPct = -1;
   /* A Worker gets a bounded number of subrequests, and a clock that misbehaves
@@ -165,14 +172,28 @@ export async function encode(
 
     const res = await encoder.fetch(`http://container/render/status?id=${id}`, {
       signal: AbortSignal.timeout(30_000),
-    });
+    }).catch((e: unknown) => { if (slips >= OUT_OF_REACH_MS.length) throw e; return null; });
     /*
      * A container that has been recycled has forgotten this render. There is
      * nothing to wait for and nothing to collect, so say so rather than
      * polling a 404 until the deadline.
      */
-    if (res.status === 404) throw new EncodeError("The encoder restarted partway through. Try the export again.");
+    if (res?.status === 404) {
+      /* One this job began itself can be begun again from here; one it took on, it hasn't the plan of. */
+      if (opts.resume || ++again > BEGUN_AGAIN) throw new EncodeError("The encoder restarted partway through. Try the export again.");
+      id = await begin();
+      slips = 0;
+      continue;
+    }
+    /* A line that dropped: what it is making is still being made, or the next answer says it is gone. */
+    if (!res || res.status >= 500) {
+      if (slips >= OUT_OF_REACH_MS.length) throw new EncodeError(`The encoder stopped answering (${res?.status ?? "no reply"})`);
+      await sleep(OUT_OF_REACH_MS[slips++]);
+      if (await opts.cancelled?.()) throw new Cancelled("You stopped this.");
+      continue;
+    }
     if (!res.ok) throw new EncodeError(`The encoder stopped answering (${res.status})`);
+    slips = 0;
 
     const status = (await res.json()) as EncodeStatus;
     if (status.error) throw new EncodeError(`Couldn't put it together: ${String(status.error).slice(0, 200)}`);
@@ -201,6 +222,39 @@ export async function encode(
     throw new EncodeError(detail.slice(0, 200) || `Couldn't collect the finished video (${result.status})`);
   }
   return result;
+}
+
+/**
+ * WAITING OUT A MACHINE THAT IS ONLY OUT OF REACH FOR A MOMENT.
+ *
+ * While a new version goes out, or when every place is taken, Cloudflare
+ * answers that there is no machine to be had "at this time". A line to a
+ * machine can drop and be there again on the next go. All of it came back as
+ * one 500 or 503 and was taken for the end: on 1 Jan 2027 two parts of a
+ * video used up their three tries within a minute, and a joining with
+ * nothing wrong with it was thrown away on one dropped line.
+ */
+/** How long each go waits before the next: about two minutes in all. */
+export const OUT_OF_REACH_MS = [2_000, 4_000, 8_000, 12_000, 15_000, 20_000, 30_000, 30_000];
+/** What Cloudflare says when nothing was begun, so asking again can't do anything twice. */
+const NOT_BEGUN = /no container instance|maximum number of running container instances|failed to start container|container instances exceeded/i;
+
+/** Ask until there is a machine to ask. Only what was never begun is asked again; any other answer, good or bad, is handed back as it came. */
+export async function whenThereIsOne(ask: () => Promise<Response>, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<Response> {
+  for (let k = 0; ; k++) {
+    let said: string, back: () => Response;
+    try {
+      const res = await ask();
+      if (res.status < 429) return res;
+      said = await res.text();
+      back = () => new Response(said, { status: res.status, headers: res.headers });
+    } catch (e) {
+      said = e instanceof Error ? e.message : String(e);
+      back = () => { throw e; };
+    }
+    if (k >= OUT_OF_REACH_MS.length || !NOT_BEGUN.test(said)) return back();
+    await sleep(OUT_OF_REACH_MS[k]);
+  }
 }
 
 /**
@@ -243,7 +297,8 @@ export function encoderFor(
     sleepNow?(): Promise<void>;
   };
   return {
-    fetch: (u: string, init?: RequestInit) => stub.fetch(u, init),
+    /* A body that can only be read once can't be sent twice. */
+    fetch: (u: string, init?: RequestInit) => (init?.body && typeof init.body !== "string" ? stub.fetch(u, init) : whenThereIsOne(() => stub.fetch(u, init))),
     release: async () => { await stub.sleepNow?.().catch(() => {}); },
   };
 }
