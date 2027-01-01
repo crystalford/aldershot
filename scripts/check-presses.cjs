@@ -2818,6 +2818,27 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); }
   });
 
+  /* THE STYLE OF ANOTHER VIDEO (src/film-style-from.ts): taken on the Style page, said what changed, and put back. */
+  await press("the style of another video is taken, what changed is said, and one press puts it back", async () => {
+    const make = async (title) => (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title, claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    const a = await make("Presses, the style"), b = await make("Presses, taking it");
+    await page.request.post(BASE + "/p/" + a + "/film/wide/captions", { form: { on: "1" }, maxRedirects: 0 });
+    await page.context().clearCookies({ name: "film_page_checks" });
+    const caps = () => page.evaluate(() => document.querySelector("form[action$='/wide/captions'] [role=switch]").getAttribute("aria-checked"));
+    try {
+      await go(BASE + "/p/" + b + "/film?lens=rules");
+      if ((await caps()) !== "false") return "it starts with captions on";
+      await page.locator("#style-from select").selectOption(a);
+      await Promise.all([page.waitForNavigation(), page.locator("#style-from button", { hasText: "Use its style" }).click()]);
+      const said = await page.locator("#style-from [role=status]").innerText();
+      if (!/Now like “Presses, the style”\. Changed: Captions on every spoken line\./.test(said)) return "it says: " + said;
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      if ((await caps()) !== "true") return "the captions aren't on";
+      await Promise.all([page.waitForNavigation(), page.locator("#style-from button", { hasText: "Put it back" }).click()]);
+      return (await caps()) === "false" || "put back, the captions are still on";
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); for (const id of [a, b]) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts): the speaker on the page keeps a voice and loses a deep note, what is played goes through it, and pressed again it is as it was. */
   await press("Hear it on a phone plays the video through a small speaker, which keeps the voice and loses the deep bass, and pressed again doesn't", async () => {
     const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, heard", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.\n\nThe wind took it.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];

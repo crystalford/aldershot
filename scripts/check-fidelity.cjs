@@ -677,6 +677,10 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  ["Use the style of another video", "The style of another video (decision 224; the owner, 30 Dec 2026: save a look)."],
+  ["Its captions, credits, music, pacing, colour and finish, all at once. What each video is about stays its own. You can still change any of them after.", "The style of another video (decision 224; the owner, 30 Dec 2026: save a look)."],
+  ["Use its style", "The style of another video (decision 224; the owner, 30 Dec 2026: save a look)."],
+  ["Put it back as it was", "The style of another video (decision 224; the owner, 30 Dec 2026: save a look)."],
   ["To white or to black", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
   ["The picture brightens away to white, or sinks to black, and stays gone until the next shot. It starts on a word, or comes at the end if you leave the word empty. Words on the screen stay.", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
   ["Go to white", "To white or to black, on a word (decision 223; the owner, 30 Dec 2026: brighten to white or sink to black on a word)."],
