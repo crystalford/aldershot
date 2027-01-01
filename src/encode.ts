@@ -236,8 +236,14 @@ export async function encode(
  */
 /** How long each go waits before the next: about two minutes in all. */
 export const OUT_OF_REACH_MS = [2_000, 4_000, 8_000, 12_000, 15_000, 20_000, 30_000, 30_000];
-/** What Cloudflare says when nothing was begun, so asking again can't do anything twice. */
-const NOT_BEGUN = /no container instance|maximum number of running container instances|failed to start container|container instances exceeded/i;
+/**
+ * What Cloudflare says when nothing was begun: no machine, or the small
+ * program in front of it was swapped for a new version as it was asked
+ * (seventy-four times in the four days before 1 Jan 2027, each a failure).
+ * That last one may have been begun, and everything a machine is asked for
+ * here is a sum: done twice, it comes to the same.
+ */
+const NOT_BEGUN = /no container instance|maximum number of running container instances|failed to start container|container instances exceeded|code was updated|no longer active/i;
 
 /** Ask until there is a machine to ask. Only what was never begun is asked again; any other answer, good or bad, is handed back as it came. */
 export async function whenThereIsOne(ask: () => Promise<Response>, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<Response> {

@@ -26,9 +26,9 @@ const script = (o: { start?: Array<() => Response>; status: Array<() => Response
 };
 
 test("no machine to be had is waited out, for work and for anything else asked of one", async () => {
-  const e = script({ start: [() => new Response(NONE, { status: 503 }), () => { throw new Error("Failed to start container: try again"); }, () => new Response(JSON.stringify({ id: "r" }), { status: 202 })], status: [() => status({ ready: true })] });
+  const e = script({ start: [() => new Response(NONE, { status: 503 }), () => { throw new Error("Failed to start container: try again"); }, () => { throw new Error("Durable Object reset because its code was updated."); }, () => new Response(JSON.stringify({ id: "r" }), { status: 202 })], status: [() => status({ ready: true })] });
   assert.equal(await (await encode(e, {}, { deadlineMs: 60_000, sleep: nap })).text(), "mp4");
-  assert.equal(e.asked.start, 3);
+  assert.equal(e.asked.start, 4);
   /* Everything that asks a machine for anything goes through this one. */
   let n = 0;
   const was = globalThis.setTimeout;
