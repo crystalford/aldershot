@@ -343,7 +343,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   };
 
   /* ── what is on the page ─────────────────────────────────────────── */
-  const words = () => { const t = lines[at].text.trim().split(/\\s+/); el.line.firstElementChild.replaceChildren(...t.flatMap((w) => [make("span", "", w), document.createTextNode(" ")])); el.line.style.animation = "none"; void el.line.offsetWidth; el.line.style.animation = "rr-line .26s ease-out both"; const n = way === "roll" ? after(at) : -1; el.next.textContent = n < 0 ? "" : "Next: " + lines[n].text; };
+  const words = () => { const t = lines[at].text.trim().split(/\\s+/); el.line.firstElementChild.replaceChildren(...t.flatMap((w) => [make("span", "", w), document.createTextNode(" ")])); el.line.style.animation = "none"; void el.line.offsetWidth; el.line.style.animation = "rr-line .26s ease-out both"; const n = after(at); el.next.textContent = n < 0 ? "" : "Next: " + lines[n].text; };
   /* A LONG LINE FITS: between the picture and the button there is a set height, and the words are made to go in it. Smaller first, then the picture gives up room, and what still won't go is scrolled to as it is read. */
   const over = () => el.line.scrollHeight > el.line.clientHeight + 1;
   const fit = () => {
