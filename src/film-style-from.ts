@@ -19,7 +19,7 @@ import type { WideRule } from "./film-wide.ts";
 import { WIDE_TEXT } from "./film-wide.ts";
 
 /** The switches that are style. */
-export const STYLE_SWITCHES = ["house", "match", "score", "joins", "pace", "touches", "photos", "credits", "dates", "dissolve", "captions"] as const satisfies readonly WideRule[];
+export const STYLE_SWITCHES = ["house", "match", "score", "joins", "pace", "touches", "studio", "photos", "credits", "dates", "dissolve", "captions"] as const satisfies readonly WideRule[];
 const OTHERS = { finish: "The finish", room: "How much room after each line", look: "How generated pictures look", caps: "How the captions look" } as const;
 
 /** As the settings of another video would be asked for here. Two that can't be asked for together are never on together in a video, so this can always be read. */

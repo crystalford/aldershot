@@ -332,6 +332,16 @@ jobs:
             exit 1
           fi
 
+      # Every voice at one level in the finished file, measured shot by shot.
+      - name: npm run check:levels
+        run: |
+          set -euo pipefail
+          npm run check:levels 2>&1 | tee /tmp/levels-check.out
+          if grep -q "SKIPPED" /tmp/levels-check.out; then
+            echo "::error::check:levels skipped, and CI is the only place it runs."
+            exit 1
+          fi
+
       # Recording a line over the film, pressed in a browser whose microphone
       # is a voice the check switches on and off (decision 103).
       - name: npm run check:record
@@ -485,6 +495,7 @@ jobs:
       - name: It has what it aligns with, and the other one doesn't carry it
         run: |
           docker run --rm --entrypoint /opt/venv/bin/python aldershot-align -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_model(); print('the model is there')"
+          docker run --rm --entrypoint /opt/venv/bin/python -w /app aldershot-align -c "import numpy as np, studio; t = np.arange(2 * 48000) / 48000; y = studio.voice(studio.studio(0.3 * np.sin(2 * np.pi * 150 * t) * (np.sin(4 * np.pi * t) > 0))); assert len(y) == 96000 and np.isfinite(y).all(); print('the studio works')"
           ! docker run --rm --entrypoint /opt/venv/bin/python aldershot-render -c "import torch" 2>/dev/null
           docker images --format '{{.Repository}} {{.Size}}' | grep aldershot
 

@@ -37,6 +37,7 @@ import { createServer } from "node:http";
 import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
+import { loudnessOf, studioVoice } from "./studio.mjs";
 import { namesHandler } from "./names.mjs";
 import { soundMeter, RATE as SOUND_RATE } from "./sound.mjs";
 import { tempoMeter, RATE as TEMPO_RATE } from "./tempo.mjs";
@@ -330,6 +331,9 @@ function voiceIn(cut) {
  * and for exactly as long as its shot, and written end to end. The end of each
  * is worked out from the film's own clock, so rounding doesn't add up either.
  */
+/** What a shot's sound is turned up or down by, in dB, so every voice in the film sits at one level (src/film-studio.ts). A loud moment in one turned up is held, never cut off. */
+const dbOf = (x) => (Number.isFinite(Number(x)) ? Math.max(-24, Math.min(18, Number(x))) : 0);
+const levelOf = (c) => (c && dbOf(c.level) ? `,volume=${dbOf(c.level)}dB${dbOf(c.level) > 0 ? ",alimiter=limit=0.9:level=false:attack=3:release=120" : ""}` : "");
 async function filmSound(parts, cuts, dir, runFfmpeg) {
   const RATE = 48000, BYTES = 4, raw = `${dir}/sound.raw`;
   writeFileSync(raw, "");
@@ -339,7 +343,7 @@ async function filmSound(parts, cuts, dir, runFfmpeg) {
     const want = Math.round(clock * RATE) - wrote, late = Math.max(0, (await startOf(parts[i], "v:0")) - (await startOf(parts[i], "a:0")));
     if (!i) first = late;
     const piece = `${dir}/sound-${i}.raw`;
-    await runFfmpeg(["-hide_banner", "-loglevel", "error", "-i", parts[i], "-map", "0:a:0", "-af", `aformat=sample_fmts=s16:sample_rates=${RATE}:channel_layouts=stereo,atrim=start_sample=${Math.round(late * RATE)},asetpts=PTS-STARTPTS,apad,atrim=end_sample=${want}`, "-f", "s16le", "-y", piece]);
+    await runFfmpeg(["-hide_banner", "-loglevel", "error", "-i", parts[i], "-map", "0:a:0", "-af", `aformat=sample_fmts=s16:sample_rates=${RATE}:channel_layouts=stereo${levelOf(cuts[i])},atrim=start_sample=${Math.round(late * RATE)},asetpts=PTS-STARTPTS,apad,atrim=end_sample=${want}`, "-f", "s16le", "-y", piece]);
     const got = await readFile(piece);
     if (got.length !== want * BYTES) throw new Error(`a shot's sound came out ${got.length / BYTES} samples long and not ${want}`);
     appendFileSync(raw, got);
@@ -1853,7 +1857,7 @@ function render(plan, res) {
        * picture is a stream copy, and the list below becomes the one file.
        */
       const carries = (Array.isArray(plan.carries) ? plan.carries : [])
-        .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in", gain: Number(x && x.gain) > 0 && Number(x.gain) < 1 ? Number(x.gain) : 1 }))
+        .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in", gain: Number(x && x.gain) > 0 && Number(x.gain) < 1 ? Number(x.gain) : 1, level: dbOf(x && x.level) }))
         /* The clip it is the sound of is on a shot of this film, or, in one section of a long one, on a shot the other side of its edge. */
         .map((x, k) => ({ ...x, url: at((cuts[x.cut] && cuts[x.cut].url) || plan.carries[k].url) }))
         .filter((x) => x.url && x.from >= 0 && x.at >= 0 && x.dur > 0 && x.dur <= 5)
@@ -1867,7 +1871,7 @@ function render(plan, res) {
         carries.forEach((x) => args.push("-ss", x.from.toFixed(3), "-t", x.dur.toFixed(3), "-i", x.url));
         const g = carries.map((x, k) => {
           const ms = Math.round(x.at * 1000);
-          return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)}${x.gain < 1 ? `,volume=${x.gain.toFixed(3)}` : ""},adelay=${ms}|${ms}[c${k}]`;
+          return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)}${x.gain < 1 ? `,volume=${x.gain.toFixed(3)}` : ""}${x.level ? `,volume=${x.level}dB` : ""},adelay=${ms}|${ms}[c${k}]`;
         });
         if (sound) args.push(...sound.args);
         const main = sound ? `[${carries.length + 1}:a]` : "[0:a]";
@@ -3193,6 +3197,8 @@ const server = createServer(async (req, res) => {
    * the same reason /render does: it answers "no windows to align" itself,
    * which is a more useful 400 than "missing url".
    */
+  if (path === "/studio") return studioVoice(body, res, jsonError);
+  if (path === "/loudness") return loudnessOf(body, res, json, jsonError);
   if (path === "/align") return alignHandler(body, res, json, jsonError);
 
   /* /look takes many urls: a sheet of frames for a chat to see (src/film-see.ts). */

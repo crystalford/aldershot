@@ -48,6 +48,8 @@ export interface FilmTake {
   words?: Array<{ w: string; s: number; e: number }>;
   /** Words taken out of it or its pauses shortened: what it was made from, whole (src/film-trim.ts). */
   trim?: Trim;
+  /** The same recording as a studio would have heard it (src/film-studio.ts), which is what is played. */
+  studio?: string;
 }
 
 /**

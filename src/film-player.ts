@@ -41,6 +41,7 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import { withLevels, type Sounds } from "./film-studio.ts";
 import type { PageShot } from "./film-page.ts";
 import { pageOn, sayOn } from "./page-words.ts";
 import { mapReads } from "./geo-places.ts";
@@ -137,7 +138,7 @@ export interface PlayShot {
   /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
-  clip?: { src: string; durS: number | null; fromS: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; /** That is where the last word of its line ends (src/clip-words.ts): with somebody still talking after it, or with a gap. */ words?: "mid" | "gap"; sound: boolean; /** It is a line cut in to answer what was just said (decision 116). */ cutin?: true; /** It stays on them after their last word, with nothing under it (decision 122). */ linger?: true; /** What was just heard, again (decision 123). */ again?: true; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
+  clip?: { src: string; durS: number | null; fromS: number; /** The same as a voice's: dB (src/film-studio.ts). */ level?: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; /** That is where the last word of its line ends (src/clip-words.ts): with somebody still talking after it, or with a gap. */ words?: "mid" | "gap"; sound: boolean; /** It is a line cut in to answer what was just said (decision 116). */ cutin?: true; /** It stays on them after their last word, with nothing under it (decision 122). */ linger?: true; /** What was just heard, again (decision 123). */ again?: true; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
   /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
   inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full">; /** Where in the file it starts: the voice's own start. */ fromS?: number } | null;
   /** A title card set over a clip (src/film-title.ts): its words as one SVG, laid over the clip. */
@@ -253,6 +254,8 @@ export interface PlayShot {
     under?: string;
     /** The take to play under the shot, as a media path; null when nothing is recorded. */
     take: string | null;
+    /** How much it is turned up or down, in dB, to sit with every other voice in the film (src/film-studio.ts). */
+    level?: number;
     /** Where in that file the voice starts and stops, in seconds (src/film-takes.ts, `takeSpan`): it is heard from one to the other. Absent until it is measured, and the file plays from its start. */
     from?: number;
     to?: number;
@@ -673,7 +676,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
           /* A clip's own words are the plan's to know and not the player's to show, except where its line is captioned. */
           text: isTitleCard(b) ? "" : cutin && (own.captions ?? wide.captions) ? b.sound.said ?? "" : b.sound.text,
           ...(b.sound.under ? { under: b.sound.under } : {}),
-          take: take ? `/media/${take.r2Key}` : null,
+          take: take ? `/media/${take.studio ?? take.r2Key}` : null,
           ...(span ? { from: span.from, to: span.to } : {}),
         },
       });
@@ -802,9 +805,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] } }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] }; sounds?: Sounds }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names);
+  return withLevels(withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names), now.sounds);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

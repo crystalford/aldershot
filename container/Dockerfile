@@ -166,12 +166,30 @@ FROM base AS aligns
 # puts PyPI back in the running for torch itself, which is the multi-gigabyte
 # CUDA build this line exists to avoid.
 RUN /opt/venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-     torch torchaudio
+     'torch==2.8.*' 'torchaudio==2.8.*'
+# torch is held at 2.8: what the studio's model (below) is kept as can't be
+# opened by 2.16, which no longer reads TorchScript (found 1 Jan 2027).
+#
 # The model, at build time. A container that fetched it on first use would
 # make one unlucky upload wait ten minutes and would need the network at
 # request time to align anything at all.
 ENV TORCH_HOME=/opt/torch
 RUN /opt/venv/bin/python -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_model()"
+
+# ── A voice as a studio would have heard it ───────────────────
+#
+# container/studio.py (decision 247). Sidon, MIT licence: two files, 1 GB, at
+# one revision and checked by hash, and tried once, so a library that has moved
+# on stops the build and not somebody's recording.
+RUN /opt/venv/bin/pip install --no-cache-dir 'transformers==5.27.*' scipy
+RUN mkdir -p /opt/studio \
+  && curl -fsSL --retry 8 --retry-all-errors --retry-delay 20 -o /opt/studio/feature_extractor_cpu.pt \
+     https://huggingface.co/sarulab-speech/sidon-v0.1/resolve/b3b02d8bbd55fdbc410e6e46e76ef95ace4fbf52/feature_extractor_cpu.pt \
+  && curl -fsSL --retry 8 --retry-all-errors --retry-delay 20 -o /opt/studio/decoder_cpu.pt \
+     https://huggingface.co/sarulab-speech/sidon-v0.1/resolve/b3b02d8bbd55fdbc410e6e46e76ef95ace4fbf52/decoder_cpu.pt \
+  && echo "fd9abc906a9048b3c047bd3d246a25f6485d09c2d6bb85e098f527f844efc019  /opt/studio/feature_extractor_cpu.pt" | sha256sum -c - \
+  && echo "34dcc80fab75bd1336369ba5b2063f6da475887aa824db94b495c4059c5fdea4  /opt/studio/decoder_cpu.pt" | sha256sum -c - \
+  && /opt/venv/bin/python -c "import torch, scipy.signal; from transformers import SeamlessM4TFeatureExtractor; [torch.jit.load('/opt/studio/' + n, map_location='cpu') for n in ('decoder_cpu.pt', 'feature_extractor_cpu.pt')]"
 
 # ── What runs on it, the same on both ─────────────────────────
 FROM ${ON} AS app
@@ -183,6 +201,8 @@ COPY sound.mjs .
 COPY tempo.mjs .
 COPY shots.mjs .
 COPY voice.mjs .
+COPY studio.mjs .
+COPY studio.py .
 COPY captions.mjs .
 COPY levels.mjs .
 COPY heard.mjs .
@@ -219,5 +239,5 @@ COPY steady.sh /opt/steady/steady.sh
 RUN chmod +x /opt/steady/steady.sh \
   && for b in ffmpeg ffprobe rsvg-convert python; do ln -s steady.sh /opt/steady/$b; done \
   && /opt/steady/ffmpeg -version > /dev/null && /opt/steady/ffprobe -version > /dev/null && /opt/steady/rsvg-convert --version > /dev/null && /opt/steady/python -c "import numpy"
-ENV PATH="/opt/steady:${PATH}" ALIGN_PYTHON=/opt/steady/python DEPTH_PYTHON=/opt/steady/python FACES_PYTHON=/opt/steady/python
+ENV PATH="/opt/steady:${PATH}" ALIGN_PYTHON=/opt/steady/python STUDIO_PYTHON=/opt/steady/python DEPTH_PYTHON=/opt/steady/python FACES_PYTHON=/opt/steady/python
 CMD ["node", "render.mjs"]

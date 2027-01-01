@@ -23,6 +23,7 @@
  * stale copy of a project the user has since edited.
  */
 
+import { askSoundsOf, runSounds, studioOn } from "./film-studio-run.ts";
 import { runPages } from "./page-words.ts";
 import { runFrames } from "./photo-frame.ts";
 import { runRead } from "./film-voiced.ts";
@@ -63,7 +64,7 @@ import { runRhythm } from "./film-rhythm-store.ts";
 import { runVoice, runVoiceSearch } from "./film-voices.ts";
 import { runSee, seeStopped } from "./film-reel-see.ts";
 import { measureVideos } from "./moment-sound.ts";
-import { AGAIN_AFTER_S, runFilmRender } from "./film-render.ts";
+import { AGAIN_AFTER_S, SOUNDS_AGAIN_S, runFilmRender } from "./film-render.ts";
 import { runFilmShort } from "./film-short-make.ts";
 import { LOOK_EVERY_S, runFilmPart, type LongAsk, type PartAsk } from "./film-long.ts";
 import { runFilmCheck, type CheckAsk } from "./film-check.ts";
@@ -218,6 +219,7 @@ export type JobMessage =
   | { type: "film-places"; jobId: string; userId: string; projectId: string }
   /* A whole script read in one go, sorted onto its lines (src/film-straight-store.ts). */
   | { type: "film-straight"; jobId: string; userId: string; projectId: string; straightId: string }
+  | { type: "film-sound"; jobId: string; userId: string; projectId: string }
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
@@ -517,7 +519,9 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     case "film-render": {
-      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}), ...(msg.look ? { look: msg.look, since: msg.since } : {}), ...(msg.again ? { again: true as const } : {}) }, (m) => dispatch(env, { waitUntil: () => undefined }, m));
+      const on = await runFilmRender(env, { userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, jobId: msg.jobId, ...(msg.since ? { since: msg.since } : {}), ...(msg.encodeId ? { encodeId: msg.encodeId, since: msg.since } : {}), ...(msg.look ? { look: msg.look, since: msg.since } : {}), ...(msg.again ? { again: true as const } : {}) }, (m) => dispatch(env, { waitUntil: () => undefined }, m));
+      /* Its sound is still being cleaned up (src/film-studio.ts): this looks again shortly, and holds no place in between. */
+      if (on && "sounds" in on) return void (await dispatch(env, { waitUntil: () => undefined }, { ...msg, since: on.since }, SOUNDS_AGAIN_S));
       /* Its machine stopped: from the beginning, once (src/film-render.ts). */
       if (on && "again" in on) return void (await dispatch(env, { waitUntil: () => undefined }, { type: "film-render", jobId: msg.jobId, userId: msg.userId, projectId: msg.projectId, renderId: msg.renderId, again: true }, AGAIN_AFTER_S));
       /* Made in parts (src/film-long.ts): this job looks in again in a few seconds, and holds no place in between. */
@@ -679,6 +683,13 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "light", ref_id: msg.projectId });
         await sendJob(env, { ...msg, jobId: next.id });
       }
+      return;
+    }
+    case "film-sound": {
+      await startJob(env.DB, msg.jobId, "cleaning up the sound");
+      const did = await runSounds(env, msg, studioOn(env, msg.userId), (left) => advance(env.DB, msg.jobId, 5, `cleaning up the sound: ${left} left`));
+      await finishJob(env.DB, msg.jobId);
+      if (did.more) await askSoundsOf(env.DB, (m) => sendJob(env, m), msg.userId, msg.projectId);
       return;
     }
     case "film-straight": {
