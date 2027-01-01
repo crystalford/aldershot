@@ -20,6 +20,21 @@ button.yt-pic{cursor:pointer}
 button.yt-pic::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(236,236,241,0.9) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 46'%3E%3Cpath d='M18 14l15 9-15 9z' fill='%23101013'/%3E%3C/svg%3E") center/100%}
 button.yt-pic[data-on]::after{opacity:0}
 .yt-pics figcaption{margin-top:6px;font-size:14px;color:${C.ink45};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yt[data-wide]{max-width:none}
+.yt-ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:30px 20px;margin:22px 0 0}
+.yt-way{display:grid;grid-row:span 4;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);row-gap:0;align-content:start;min-width:0}
+.yt-foot-of{display:flex;flex-direction:column;justify-content:flex-end}
+.yt-way h2{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;margin:0;font-size:17px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+.yt-way h2 small{font-size:14px;font-weight:500;color:${C.ink45}}
+.yt-way p{margin:3px 0 10px;font-size:15px;color:${C.ink70};overflow-wrap:anywhere}
+.yt-way .film-now{grid-area:auto;position:static;max-width:none;margin:0 0 12px}
+.yt-way .now-top,.yt-way .now-place,.yt-way .now-phone,.yt-way .now-how{display:none!important}
+.yt-way .yt-coming{margin:0 0 12px}
+.yt-way>p:empty{margin:0 0 7px}
+[data-use]{min-height:50px;padding:12px 16px;border:none;border-radius:12px;font:inherit;font-weight:600;cursor:pointer;background:${C.raised};color:${C.ink}}
+[data-use]:hover{background:${C.active}}
+.yt-way[data-best] [data-use]{background:${C.ink};color:${C.canvas}}
+.yt[data-wide] .yt-do{width:100%;max-width:560px;margin-inline:auto}
 .yt-do{display:flex;flex-direction:column;gap:9px;margin:22px 0 0}
 .yt-do form{display:contents}
 .yt-opt,.yt-main,.yt-quiet{display:block;box-sizing:border-box;width:100%;min-height:52px;padding:14px 16px;border:none;border-radius:12px;font:inherit;font-weight:500;text-align:left;text-decoration:none;cursor:pointer;background:${C.raised};color:${C.ink};overflow-wrap:anywhere}

@@ -32,6 +32,23 @@ export function forReading(shots: PlayShot[], k: number, longS: number, cutsOf: 
   });
 }
 
+/**
+ * THE MICROPHONE, AND NOTHING DONE TO IT. Asked for a microphone and told
+ * nothing else, a browser gives the one it would use for a call: echoes taken
+ * off, noise taken off, the level ridden. That is made for a voice going down
+ * a phone line, and on a good microphone it is heard as a thin digital edge
+ * (the owner, 1 Jan 2027: "a tinny digital kind of weirdness"). Whatever is
+ * to be done to a voice is done afterwards, to a copy (src/film-studio.ts).
+ */
+export const PLAIN_MIC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false } as const;
+
+/** The film with shot `k` saying something else: not recorded, and about as long as the new words take. */
+export function withWords(shots: PlayShot[], k: number, text: string, wordsPerS: number): PlayShot[] {
+  const was = shots[k], dur = Math.round((Math.max(0.6, text.trim().split(/\s+/).length / wordsPerS) + (was.breath || 0)) * 100) / 100, more = dur - was.dur;
+  const { from: _f, to: _t, ...sound } = was.sound;
+  return shots.map((s, i) => (i === k ? { ...s, dur, inset: null, sound: { ...sound, text, says: "Voiceover, not recorded yet", take: null } } : i > k ? { ...s, startS: s.startS + more } : s));
+}
+
 /** The film with a take of shot `k` in it: the shot as long as the read and its breath, its cuts moved with it, and everything after it moved along. */
 export function withRough(shots: PlayShot[], k: number, t: RoughTake, room: typeof TAKE_ROOM, cutsOf: (dur: number, n: number, edges?: number[]) => number[]): PlayShot[] {
   const was = shots[k], next = shots[k + 1], read = t.to - t.from;

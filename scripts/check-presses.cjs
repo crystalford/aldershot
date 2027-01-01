@@ -1180,7 +1180,13 @@ async function main() {
         if (!/How should the wind come in\?/.test(seen) || !/Decide for me/.test(seen) || !/Recommended/.test(seen)) return "the question isn't on Your turn: " + seen;
         if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-decide.png" });
         const words = async () => (await old("tools/call", { name: "get_film", arguments: { film_id: mid } })).result.content[0].text;
-        await Promise.all([page.waitForNavigation(), page.locator(".yt-opt").first().click()]);
+        /* Each choice is played (decision 245): one at a time, and it is the choice's own words that are heard. */
+        const cards = page.locator(".yt-way"), state = () => page.evaluate(() => [...document.querySelectorAll(".yt-way .now-state")].map((x) => x.textContent));
+        if ((await cards.count()) !== 2) return "the two ways of it aren't there to be played";
+        await cards.nth(0).locator(".now-play").click(); await page.waitForTimeout(300); await cards.nth(1).locator(".now-play").click(); await page.waitForTimeout(700);
+        if ((await state()).join() !== "paused,playing") return "playing one should stop the other: " + (await state());
+        if (!/all at once/.test(await cards.nth(1).locator("script.film-play").textContent()) || /all at once/.test(await cards.nth(0).locator("script.film-play").textContent())) return "what is played isn't what the choice would do";
+        await Promise.all([page.waitForNavigation(), cards.nth(1).locator("[data-use]").click()]);
         if (!/All at once.: done/.test(await page.locator(".yt-said").innerText()) || !/all at once\./.test(await words())) return "the choice isn't on the film: " + (await page.locator(".yt").innerText());
         await Promise.all([page.waitForNavigation(), page.locator(".yt-said button").click()]);
         if (/all at once\./.test(await words()) || !/How should the wind/.test(await page.locator(".yt").innerText())) return "Undo didn't put the film and the question back";

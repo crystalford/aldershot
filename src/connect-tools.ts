@@ -75,7 +75,7 @@ import { LOOKS } from "./picture-look.ts";
 import { WIDE_RULES, WIDE_TEXT } from "./film-wide.ts";
 import { inSet, setNow } from "./film-set.ts";
 import { answersFor, answersTold, askTurn, leftIn, settledKeys } from "./turn-store.ts";
-import { OPTIONS_MOST, readOptions, type TurnOption } from "./turn.ts";
+import { CHANGES_MOST, OPTIONS_MOST, readOptions, type TurnOption } from "./turn.ts";
 import { looseIn } from "./pile.ts";
 import { makePile } from "./pile-store.ts";
 import { fmt } from "./rules.ts";
@@ -144,14 +144,14 @@ export const TOOLS: readonly ToolDef[] = [
     captions_look: { type: "string", enum: ["usual", "quiet"], description: "usual is big, on a dark bar; quiet is small and low with nothing behind it." },
     scene_words: str("How parts told as one scene should look and move, in the person's own words. Empty clears it."),
   }, ["film_id"], true),
-  def("ask_person", "Ask the person to decide", "Puts a question on their Your turn page, for a decision that is theirs: which of two clips, how to end, whether something stays. They answer from their computer or phone when they like. Give two or three real choices with one recommended. Decide for me, and saying something else, are there already. Where a choice is a change to the film, give the change with it: pressing the choice then makes it at once, without you. Ask one thing at a time, in words anybody would use, and never about something you can see the answer to.", {
+  def("ask_person", "Ask the person to decide", "Puts a question on their Your turn page, for a decision that is theirs: which of two clips, how to end, whether something stays. They answer from their computer or phone when they like. Give two or three real choices with one recommended. Decide for me, and saying something else, are there already. Where a choice is a change to the film, give the change with it: pressing the choice then makes it at once, without you. A choice with changes is played: the page shows that stretch of the video as it is now and as each choice would leave it, side by side, and they press the one they like. So to offer two or three versions of a scene, ask which they prefer and give each version as an option whose changes are the scene’s shots cut another way: another order, other clips, fewer shots, other pacing. Make them differ in one thing they can see, name each by that, and use clips the video has where you can, since those play at once. Ask one thing at a time, in words anybody would use, and never about something you can see the answer to.", {
     film_id: FILM_ID,
     question: str("The question, as one sentence. 160 letters at most."),
     why: str("What they need to know to answer it, in a sentence. Optional."),
     shots: { type: "array", maxItems: 2, items: SHOT, description: "The shots to show beside it. Optional." },
     options: { type: "array", minItems: 2, maxItems: OPTIONS_MOST, items: { type: "object", additionalProperties: false, required: ["label"], properties: {
       label: str("The choice, in a few words."), says: str("What it would mean, in a few more. Optional."), recommended: { type: "boolean", description: "True on the one you would pick." }, leave: { type: "boolean", description: "True when it means nothing changes." },
-      changes: { type: "array", maxItems: 6, description: "What it does to the film, as in change_shot. Leave it out for a choice you will act on yourself.", items: { type: "object", additionalProperties: false, required: ["shot", "starts", "text"], properties: { shot: SHOT, starts: str("The first few words of the shot as it is now."), text: str("The shot's whole part of the script as it should be.") } } },
+      changes: { type: "array", maxItems: CHANGES_MOST, description: "What it does to the film, as in change_shot. One shot may become several: part them with a blank line. Leave it out for a choice you will act on yourself.", items: { type: "object", additionalProperties: false, required: ["shot", "starts", "text"], properties: { shot: SHOT, starts: str("The first few words of the shot as it is now."), text: str("The shot's whole part of the script as it should be. Empty takes the shot out.") } } },
     } } },
   }, ["film_id", "question", "options"], true),
   def("read_answers", "Read what they decided", "What the person answered on their Your turn page that you haven't dealt with: what was asked, what they chose or said, and whether it is on the film already. Do what isn't, then call this with those ids in done.", { film_id: FILM_ID, done: { type: "array", maxItems: 40, items: { type: "string" }, description: "The ids of answers you have dealt with. Optional." } }, ["film_id"], true),

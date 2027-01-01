@@ -267,6 +267,7 @@ import { signLabel } from "./film-sign.ts";
 import { lengthsFor, scriptWith, shorter, thoughts } from "./film-shorter.ts";
 import type { FilmNow } from "./film-store.ts";
 import { playerScript } from "./ui/pages/film-player.ts";
+import { waysOf } from "./turn-ways.ts";
 import { besideScript, renderBeside, type Side } from "./ui/pages/film-beside.ts";
 import { bankScript, bankView, lineBank } from "./line-bank.ts";
 import { BANK_HEAD, renderBank } from "./ui/pages/line-bank.ts";
@@ -2991,7 +2992,10 @@ app.get("/p/:id/turn", async (c) => {
   if (!plan) return c.redirect(`/p/${project.id}`, 302);
   const now = await filmNow(c.env.DB, project.id, plan), t = await turnOf(c.env.DB, project.id, now), arriving = await clipsArriving(c.env.DB, user, project.id, now);
   const on = c.req.query("on") as TurnKind, note = c.req.query("note"), id = c.req.query("answer"), said = id ? await answerSays(c.env.DB, project.id, id) : null, left = arriving ? arriving.of - arriving.in : 0;
+  /* Only when it is the question that is shown: each choice is the whole video laid out again. */
+  const first = on === "decide" || (on !== "record" && !t.set && !t.waiting) ? t.questions[0] : undefined, of = first ? await waysOf(c.env.DB, project, now, first.options) : null;
   return c.html(surface("room", "Your turn", `Your turn — ${project.title}`, renderTurn({
+    ways: of ? { of, look: (await sideOf(c.env.DB, project.id, now)).look } : null,
     projectId: project.id, title: project.title || "Untitled", film: now.film, shots: new Map(shotsNow(now).filter((s) => s.look !== "credits").map((s) => [`${s.section}:${s.shot - 1}`, s])), ...t,
     on: TURN_KINDS.includes(on) ? on : null, note: note === "moved" || note === "late" ? note : null, said,
     working: left ? `Coming in by itself: ${left === 1 ? "1 clip" : `${left} clips`}${arriving!.left ? `, ${arriving!.left}` : ""}. ${arriving!.stalled ?? ""}`.trim() : "",
@@ -3984,6 +3988,16 @@ app.get("/p/:id/film/booth", (c) => {
  * take: the newest take of that line sits that way from now on, in the
  * player and the render. Nothing is recorded again.
  */
+/** The words of a line, changed from the recorder. Only over the words that were on it: what another page has since made of it isn't written over. */
+app.post("/p/:id/film/booth/words", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ ok: false }, 404);
+  const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), flat = (t: string): string => t.replace(/\s+/g, " ").trim(), ref = shotRef(text("line"));
+  const here = ref ? plan.sections.find((s) => s.id === ref.section)?.blocks[ref.i] : undefined;
+  if (!ref || !here || flat(here.sound.text) !== flat(text("was"))) return c.json({ ok: false, why: "This line was changed somewhere else since you opened this. Close it and press Record again." }, 409);
+  return c.json({ ok: (await editShot(c.env.DB, project.id, plan, ref, { line: text("words") })) > 0 });
+});
 app.post("/p/:id/film/booth/layout", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);

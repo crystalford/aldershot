@@ -18,7 +18,7 @@ import { shotsNow } from "../src/film-player.ts";
 import { montageCuts } from "../src/film-montage.ts";
 import { BREATH, phraseStarts } from "../src/film-pace.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
-import { forReading, TAKE_ROOM, voiceEnds, withRough } from "../src/film-record.ts";
+import { forReading, PLAIN_MIC, TAKE_ROOM, voiceEnds, withRough, withWords } from "../src/film-record.ts";
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { renderRecorder } from "../src/ui/pages/film-record.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
@@ -191,4 +191,18 @@ test("Record opens over the film: the recorder is on the film's page, with its s
   assert.ok(!script.includes("undefined;") && /const forReading = function forReading|const forReading = /.test(script));
   for (const words of ["Hear it in the video", "Keep, next line", "Read straight through", "Voice only", "On camera"]) assert.ok(page.includes(words), words);
   assert.match(readFileSync("src/index.ts", "utf8"), /app\.get\("\/p\/:id\/film\/booth", \(c\) => \{[\s\S]{0,260}\/film\?record=/);
+});
+
+test("ACCEPTANCE: every page that records a voice to keep asks for the microphone with nothing done to it", () => {
+  assert.deepEqual(PLAIN_MIC, { echoCancellation: false, noiseSuppression: false, autoGainControl: false });
+  const src = (f: string) => readFileSync(`src/ui/pages/${f}.ts`, "utf8");
+  for (const f of ["film-record", "film-straight", "record-page"]) assert.ok(src(f).includes("JSON.stringify(PLAIN_MIC)") && !/getUserMedia\(\{ audio: true/.test(src(f)), f);
+  assert.ok(renderRecorder("p1").includes('{ ...PLAIN, deviceId: { ideal: id } } : { ...PLAIN }'));
+});
+
+test("a line given other words is as long as they take to say, isn't recorded, and everything after it moves along", async () => {
+  const shots = [{ startS: 0, dur: 4, section: "a", shot: 1, breath: 0.4, sound: { text: "One.", mode: "vo" } }, { startS: 4, dur: 6, section: "a", shot: 2, breath: 0.4, inset: { src: "x" }, sound: { text: "Two two.", mode: "vo", take: "/t.wav", from: 1, to: 6 } }, { startS: 10, dur: 3, section: "a", shot: 3, sound: { text: "Three.", mode: "vo", take: "/u.wav" } }] as never;
+  const out = withWords(shots, 1, "five words are said here", 2.5);
+  assert.deepEqual(out.map((s) => [s.startS, s.dur]), [[0, 4], [4, 2.4], [6.4, 3]]);
+  assert.deepEqual([out[1].sound.text, out[1].sound.take, out[1].sound.from, out[1].inset, out[2].sound.take], ["five words are said here", null, undefined, null, "/u.wav"]);
 });
