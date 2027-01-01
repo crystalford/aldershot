@@ -3,7 +3,7 @@ import { encoderFor } from "./encode.ts";
 import type { Env } from "./env.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { shotsNow } from "./film-player.ts";
-import { keepSound, nothingLeft, soundsLeft, spanKey, studioKey, type ToDo } from "./film-studio.ts";
+import { keepSound, nothingLeft, OLD_MACHINE, soundsLeft, spanKey, studioKey, type ToDo } from "./film-studio.ts";
 import { createJob, latestJobFor } from "./jobs.ts";
 import type { JobMessage } from "./queue.ts";
 import { presignGet } from "./r2sign.ts";
@@ -12,6 +12,9 @@ import { presignGet } from "./r2sign.ts";
 export const LANES = 3, SPANS_AT_ONCE = 30;
 /** As long as one job takes new work on, well inside what the queue allows, and as long as one that says nothing is taken to be going. */
 const WORK_MS = 9 * 60_000, STUCK_MS = 20 * 60_000;
+
+/** The machine that answered is from before it knew how: a new version reaches them a few at a time. Nothing was tried, so nothing is counted against the line; it is asked for again. */
+export class NotYet extends Error {}
 
 export interface Studio {
   voice(key: string, lane: number): Promise<{ bytes: ArrayBuffer; lufs: number }>;
@@ -23,7 +26,10 @@ export function studioOn(env: Env, userId: string): Studio {
     const machine = encoderFor(env, name);
     if (!machine) throw new Error("there is no machine for it here");
     const res = await machine.fetch(`http://container${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
-    if (!res.ok) throw new Error((await res.json().catch(() => null) as { error?: string } | null)?.error ?? `the machine answered ${res.status}`);
+    if (!res.ok) {
+      const why = (await res.json().catch(() => null) as { error?: string } | null)?.error ?? `the machine answered ${res.status}`;
+      throw OLD_MACHINE.test(why) ? new NotYet(why) : new Error(why);
+    }
     return res;
   };
   return {
@@ -64,7 +70,7 @@ export async function runSounds(env: Pick<Env, "DB" | "MEDIA">, o: { userId: str
   const t0 = ms(), why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   /* Nothing is done twice by one job, whatever is said to be left: something done and not seen to be would go round for ever. */
   const had = new Set<string>();
-  let done = 0, failed = 0;
+  let done = 0, failed = 0, early = false;
   for (;;) {
     const owned = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(o.projectId, o.userId).first(), plan = owned ? await getFilmPlan(env.DB, o.projectId) : null;
     if (!plan) return { more: false, done, failed };
@@ -74,7 +80,8 @@ export async function runSounds(env: Pick<Env, "DB" | "MEDIA">, o: { userId: str
     await beat(left.voices.length + left.spans.length);
     /* The quick half first: it is a second or two a clip. */
     if (left.spans.length) {
-      const some = left.spans.slice(0, SPANS_AT_ONCE), got = await studio.loud(some).catch((e) => some.map(() => ({ why: why(e) })));
+      const some = left.spans.slice(0, SPANS_AT_ONCE), got = await studio.loud(some).catch((e) => { early ||= e instanceof NotYet; return some.map(() => ({ why: why(e) })); });
+      if (early) return { more: false, done, failed };
       for (const [k, s] of some.entries()) {
         had.add(spanKey(s));
         const g = got[k] ?? { why: "it wasn't answered" }, part = spanKey(s).slice(s.key.length + 1);
@@ -85,7 +92,7 @@ export async function runSounds(env: Pick<Env, "DB" | "MEDIA">, o: { userId: str
     const next = left.voices.slice(0, LANES * 2);
     for (const k of next) had.add(k);
     await Promise.all(Array.from({ length: LANES }, async (_, lane) => {
-      for (let key = next.shift(); key !== undefined; key = next.shift()) {
+      for (let key = next.shift(); key !== undefined && !early; key = next.shift()) {
         try {
           const got = await studio.voice(key, lane), to = studioKey(key);
           if (got.bytes.byteLength < 1000) throw new Error("nothing came back");
@@ -93,10 +100,12 @@ export async function runSounds(env: Pick<Env, "DB" | "MEDIA">, o: { userId: str
           await keepSound(env.DB, o.projectId, { key, studio: to, lufs: got.lufs }, ms());
           done++;
         } catch (e) {
+          if (e instanceof NotYet) { early = true; return; }
           failed++;
           await keepSound(env.DB, o.projectId, { key, why: why(e) }, ms());
         }
       }
     }));
+    if (early) return { more: false, done, failed };
   }
 }
