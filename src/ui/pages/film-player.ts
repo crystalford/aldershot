@@ -124,10 +124,10 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
         ${shots.some((x) => x.stage) ? `<style>${FILM_FONT_CSS}</style><canvas class="now-scene" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover"></canvas>` : ""}
         ${youSvg("now-you", first.look !== "you")}
         <div class="now-framed"${first.look === "framed" || ((first.look === "ghost" || first.look === "hold") && !first.kinetic) ? "" : " hidden"} style="position:absolute;left:14%;top:12%;width:72%;aspect-ratio:16/9;border-radius:1cqw;background:${first.look === "framed" ? "#121216" : "transparent"};border:1.5px ${first.look === "framed" ? "solid" : "dashed"} rgba(236,236,241,0.5);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6%;text-align:center">${framed(first)}</div>
+        <div class="now-gone" hidden style="position:absolute;inset:0;z-index:1;pointer-events:none"></div>
       </div>
       ${shots.some((x) => x.leave || x.enter) ? `<canvas class="now-inside" width="960" height="540" hidden style="position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none"></canvas>${SMEAR}` : ""}
       <div class="now-inset" hidden style="position:absolute;overflow:hidden;background:#15151A;pointer-events:none"><video muted playsinline preload="metadata" style="display:block;width:100%;height:100%;object-fit:cover"></video></div>
-      <div class="now-gone" hidden style="position:absolute;inset:0;pointer-events:none"></div>
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-who" data-content${first.speaker ? "" : " hidden"} style="position:absolute;left:0;right:0;bottom:0;padding:9% 5.8% ${first.speaker?.up ? "26%" : "15%"};background:linear-gradient(transparent,rgba(0,0,0,0.7));color:#ECECF1;pointer-events:none"><div style="font-size:2.9cqw;font-weight:600;line-height:1.25">${esc(first.speaker?.name ?? "")}</div><div style="font-size:1.7cqw;line-height:1.4;opacity:0.8">${esc(first.speaker?.sub ?? "")}</div></div>
@@ -650,9 +650,9 @@ function mount(root, dataEl, drive) {
     const f = sh.tone ? "saturate(" + colourAt(lt, sh.tone).toFixed(3) + ")" : "", next = (f + " " + picPlain).trim();
     if (next !== picFilter) { picFilter = next; el.pic.style.filter = next; el.ramp.style.filter = (f + " " + rampPlain).trim(); if (insetBox) insetBox.style.filter = f; }
   };
-  /* TO WHITE OR TO BLACK (src/film-fade.ts): over the picture, and under what is written on it. */
+  /* TO WHITE OR TO BLACK (src/film-fade.ts): over the picture, and under what is written on it. Inside the picture, so the film's own look is over it too, as it is in the file. */
   const goneEl = q("now-gone");
-  const gone = (sh, lt) => { if (!goneEl) return; const d = sh.fade ? goneAt(lt, sh.fade) : 0; if (goneEl.hidden !== !d) goneEl.hidden = !d; if (d) { goneEl.style.background = sh.fade.to === "white" ? "#fff" : "#000"; goneEl.style.opacity = d.toFixed(3); } };
+  const gone = (sh, lt) => { if (!goneEl) return; const d = sh.fade ? goneAt(lt, sh.fade) : 0; if (goneEl.hidden !== !d) goneEl.hidden = !d; if (d) { goneEl.style.background = sh.fade.to === "white" ? "#fff" : "#000"; goneEl.style.opacity = d.toFixed(3); } if (insetBox) insetBox.style.opacity = d ? (1 - d).toFixed(3) : ""; };
   const insideOf = (next) => {
     const key = next.src + "@" + next.from;
     if (insideWas === key && insideCan) return insideCan;
