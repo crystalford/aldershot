@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+// @ts-expect-error plain JavaScript, with no types of its own
 import { softAsk, softCommands, softnessAt as theirs } from "../container/soft.mjs";
 import { applyEdits, quickEdit } from "../src/film-edit.ts";
 import { changeOver, overAt } from "../src/film-over-change.ts";
