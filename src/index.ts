@@ -123,7 +123,7 @@ import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from ".
 import { fitting, meet, usable, usePiece } from "./material-use.ts";
 import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
-import { getWide, setCount, setSign, setRoom, setWide, isWideRule } from "./film-wide.ts";
+import { getWide, setCaps, setCount, setSign, setRoom, setWide, isWideRule } from "./film-wide.ts";
 import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
 /** The way of telling a form or the box asked for, or the first choice when it asked for none. */
 const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
@@ -255,6 +255,7 @@ import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
 import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
+import { isCapsLook } from "./film-captions.ts";
 import { signLabel } from "./film-sign.ts";
 import { lengthsFor, scriptWith, shorter, thoughts } from "./film-shorter.ts";
 import type { FilmNow } from "./film-store.ts";
@@ -3103,7 +3104,7 @@ app.get("/p/:id/film/script/:version", async (c) => {
 /** One version of a film, to be played beside another (src/ui/pages/film-beside.ts). */
 async function sideOf(db: D1Database, projectId: string, now: FilmNow): Promise<Side> {
   const music = await filmMusic(db, projectId), w = now.wide;
-  return { film: watchFilm(now), shots: shotsNow(now), secs: now.film.totalS, look: { music: music ? musicSrc(music) : null, house: w.house, finish: w.finish, sign: w.house ? w.sign : undefined, loop: w.loop, score: w.score && !music, touches: w.touches } };
+  return { film: watchFilm(now), shots: shotsNow(now), secs: now.film.totalS, look: { music: music ? musicSrc(music) : null, house: w.house, finish: w.finish, sign: w.house ? w.sign : undefined, caps: w.caps, loop: w.loop, score: w.score && !music, touches: w.touches } };
 }
 /** The film as voice and pauses, its lines moved and taken out before there is anything to look at (src/film-hear.ts). */
 /** The page for listening to a film's words, with what can be trimmed of them (src/film-hear.ts, src/film-trim.ts). */
@@ -4435,6 +4436,15 @@ app.post("/p/:id/film/edge", async (c) => {
   const b = (await c.req.json().catch(() => null)) as { at?: unknown; pull?: unknown; find?: unknown; put?: unknown } | null, pull = readPull(b?.pull), text = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= PART_MAX;
   if (!shotRef(typeof b?.at === "string" ? b.at : undefined) || !(pull || (text(b!.find) && text(b!.put)))) return c.json({ error: "that isn't an edge of a shot" }, 400);
   return c.json(await pullEdge(c.env.DB, project, b!.at as string, pull ? { pull } : { find: b!.find as string, put: b!.put as string }, shotsNow));
+});
+/** How its captions look (src/film-captions.ts), from the Style page. */
+app.post("/p/:id/film/caps", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody();
+  if (isCapsLook(f.caps)) await setCaps(c.env.DB, project.id, f.caps);
+  return c.redirect(`/p/${project.id}/film?lens=rules#caps`, 303);
 });
 /** How much room the film leaves after each line (src/film-pace.ts), from Rules. */
 app.post("/p/:id/film/room", async (c) => {

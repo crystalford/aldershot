@@ -20,7 +20,7 @@ import { WIDE_TEXT } from "./film-wide.ts";
 
 /** The switches that are style. */
 export const STYLE_SWITCHES = ["house", "match", "score", "joins", "pace", "touches", "photos", "credits", "dates", "dissolve", "captions"] as const satisfies readonly WideRule[];
-const OTHERS = { finish: "The finish", room: "How much room after each line", look: "How generated pictures look" } as const;
+const OTHERS = { finish: "The finish", room: "How much room after each line", look: "How generated pictures look", caps: "How the captions look" } as const;
 
 /** As the settings of another video would be asked for here. Two that can't be asked for together are never on together in a video, so this can always be read. */
 const askOf = (s: Settings): Record<string, unknown> => ({
@@ -28,13 +28,14 @@ const askOf = (s: Settings): Record<string, unknown> => ({
   ...(s.wide.house || s.finish === "house" ? { finish: s.finish } : {}),
   ...(s.wide.pace || s.room === "usual" ? { room: s.room } : {}),
   generated_look: s.look,
+  captions_look: s.caps,
 });
 
 /** What was different before, short enough for an address: "captions.0,finish.house". */
 export function wasOf(was: Settings, now: Settings): string {
   return [
     ...STYLE_SWITCHES.filter((r) => was.wide[r] !== now.wide[r]).map((r) => `${r}.${was.wide[r] ? 1 : 0}`),
-    ...(["finish", "room", "look"] as const).filter((k) => was[k] !== now[k]).map((k) => `${k}.${was[k]}`),
+    ...(["finish", "room", "look", "caps"] as const).filter((k) => was[k] !== now[k]).map((k) => `${k}.${was[k]}`),
   ].join(",");
 }
 const pairs = (was: string): Array<[string, string]> => was.slice(0, 400).split(",").map((x) => x.split(".") as [string, string]).filter((x) => x.length === 2);
@@ -54,7 +55,7 @@ export async function stylePutBack(db: D1Database, projectId: string, was: strin
   const p = pairs(was), by = Object.fromEntries(p), ask = readSettings({
     switches: Object.fromEntries(p.filter(([k]) => (STYLE_SWITCHES as readonly string[]).includes(k)).map(([k, v]) => [k, v === "1"])),
     /* Kept while the switch it lies on was off: it can't be asked for beside that, and it isn't seen. */
-    ...(by.finish && (by.finish === "house" || by.house !== "0") ? { finish: by.finish } : {}), ...(by.room && (by.room === "usual" || by.pace !== "0") ? { room: by.room } : {}), ...(by.look ? { generated_look: by.look } : {}),
+    ...(by.finish && (by.finish === "house" || by.house !== "0") ? { finish: by.finish } : {}), ...(by.room && (by.room === "usual" || by.pace !== "0") ? { room: by.room } : {}), ...(by.look ? { generated_look: by.look } : {}), ...(by.caps ? { captions_look: by.caps } : {}),
   });
   return "problem" in ask ? [] : changeSettings(db, projectId, ask, now);
 }

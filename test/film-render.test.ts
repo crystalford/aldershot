@@ -124,7 +124,7 @@ test("the plan: every shot in order at its length, the take under its own line a
   assert.ok(titled.captions!.some((c) => c.up) && titled.captions!.some((c) => !c.up) && titled.captions!.every((c) => Boolean(c.up) === under(c)));
   const mjs = readFileSync("container/render.mjs", "utf8"), page = readFileSync("src/ui/pages/film-player.ts", "utf8");
   assert.match(mjs, /film && c\.up \? Math\.round\(h \* 0\.26\) : 0/);
-  assert.match(page, /"26%" : "9%"/);
+  assert.match(page, /"26%" : el\.caps\.getAttribute\("data-up"\)/);
   /* And what a finished film may weigh: every place that writes one holds it. */
   assert.equal(mjs.match(/"-crf", "20", \.\.\.held\(w, h\),/g)?.length, 3);
   const spans = on.filter((s) => s.captions && s.sound.text.trim()).map((s) => [s.startS * 1000, (s.startS + s.dur) * 1000]);

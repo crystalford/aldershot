@@ -377,7 +377,7 @@ export interface FilmRenderPlan {
   durationS: number;
   /** Your lines, in film time, on the shots the captions rule puts them on. */
   captions?: Array<{ start_ms: number; end_ms: number; text: string; up?: true }>;
-  captionStyle?: "Film";
+  captionStyle?: "Film" | "Film quiet";
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
   enhance: boolean;
   /** How a shot of an old film is framed, as its own source (src/film-player.ts, `reelView`): the encoder asks it where each one opens. Absent when no shot is one. */
@@ -700,6 +700,7 @@ export async function planNow(env: Pick<Env, "DB">, projectId: string, now: Film
   /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
   const track = await filmMusic(env.DB, projectId);
   const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish, sign: now.wide.sign } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
+  if (built.captions && now.wide.caps === "quiet") built.captionStyle = "Film quiet";
   /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
   return { ...built, ...(track ? { music: { key: track.key, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}) };
 }

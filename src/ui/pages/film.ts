@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { CAPS_LOOKS, CAPS_NAME, type CapsLook } from "../../film-captions.ts";
 import { SIGN_LETTERS } from "../../film-sign.ts";
 import type { Offer } from "../../own-style.ts";
 import { offerRows, type OWN_SAID, ownSaid } from "./own-style.ts";
@@ -503,6 +504,13 @@ function roomRow(projectId: string, on: Room | null): string {
     <a href="/p/${esc(projectId)}/film/names" style="display:block;margin-top:10px;padding:13px 14px;border-radius:10px;background:#141418;font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${NAMES_TO}</a>`;
 }
 
+/** How the captions look (src/film-captions.ts, decision 233). */
+export const CAPS_HEAD = "How the captions look";
+function capsRow(projectId: string, on: CapsLook): string {
+  return `<div id="caps" style="padding:13px 14px;border-radius:10px;background:${C.surface};scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${CAPS_HEAD}</div>
+    <form method="post" action="/p/${esc(projectId)}/film/caps" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap">${CAPS_LOOKS.map((r) => `<button type="submit" name="caps" value="${r}" aria-pressed="${r === on}" style="min-height:34px;padding:0 14px;border:none;border-radius:${RADIUS.button};font-family:inherit;font-size:${SIZE.secondary};font-weight:500;cursor:pointer;background:${r === on ? C.ink : C.pill};color:${r === on ? C.canvas : C.ink}">${CAPS_NAME[r]}</button>`).join("")}</form></div>`;
+}
+
 /** What the running count counts, and the way to take it off (src/film-count.ts, decision 171). */
 export const COUNT_HEAD = "A running count", COUNT_LINE = "A number in the corner through the whole video. It starts at 0 and goes up on the shots you choose, on each shot’s own page under Over the picture.",
   COUNT_BOX = "Times his story changes", COUNT_SAVE = "Show it", COUNT_CHANGE = "Change it", COUNT_CLEAR = "Take it off";
@@ -571,7 +579,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
         <input type="hidden" name="on" value="${on ? "0" : "1"}">
         <button type="submit" role="switch" aria-checked="${on}" aria-label="${WIDE_TEXT[id].name}" title="${on ? "On — switch off" : "Off — switch on"}" style="display:block;width:36px;height:21px;border-radius:99px;border:none;padding:0;background:${on ? ACCENT.green : "rgba(236,236,241,0.18)"};position:relative;cursor:pointer"><span style="position:absolute;top:2.5px;left:${on ? "17.5px" : "2.5px"};width:16px;height:16px;border-radius:50%;background:#FFFFFF"></span></button>
       </form>
-    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") + signRow(projectId, on ? wide.sign ?? "" : "") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : id === "captions" ? countRow(projectId, wide.count ?? "") : ""}`;
+    </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") + signRow(projectId, on ? wide.sign ?? "" : "") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : id === "captions" ? capsRow(projectId, wide.caps ?? "usual") + countRow(projectId, wide.count ?? "") : ""}`;
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">${head}</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this video is made. Change one and the video changes with it.</div>
@@ -722,7 +730,7 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const player = (under: string): string => renderNow(d.projectId, playing, film.totalS, { under, music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, sign: wide.house ? wide.sign : undefined, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
+  const player = (under: string): string => renderNow(d.projectId, playing, film.totalS, { under, music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, sign: wide.house ? wide.sign : undefined, caps: wide.caps, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
   /* What the open way of seeing the film shows, where it isn't the film's own list. The same on both pages. */
   const panelOf = (): string => lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null, d.page ? PAGE_WORDS.style : undefined, d.styleFrom, d.own) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith);
   /* Under the last part: adding to the film, and what can be done to all of it. */

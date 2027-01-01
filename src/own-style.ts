@@ -28,6 +28,7 @@
 import { FINISH, FINISH_DEFAULT, isFinish } from "./film-finish.ts";
 import { isRoom, ROOM_SAYS } from "./film-pace.ts";
 import { STYLE_SWITCHES } from "./film-style-from.ts";
+import { isCapsLook } from "./film-captions.ts";
 import { signLabel } from "./film-sign.ts";
 import { standsAs, WIDE_DEFAULT, type WideRule } from "./film-wide.ts";
 import { ulid } from "./id.ts";
@@ -43,8 +44,8 @@ export interface Offer { key: string; value: string; says: string; seen: string[
 const isSwitch = (k: string): k is WideRule => (STYLE_SWITCHES as readonly string[]).includes(k);
 /** A setting and where it stands, as a row of film_wide_rules has it. Null for anything that isn't one of these. */
 const settingOf = (rule: string, on: number, value: string | null): string | null =>
-  isSwitch(rule) ? (on ? "on" : "off") : rule === "finish" && isFinish(value) ? value : rule === "room" && isRoom(value) ? value : rule === "look" && isLook(value) ? value : rule === "sign" ? signLabel(value ?? "") : null;
-const usual = (key: string): string => (isSwitch(key) ? (WIDE_DEFAULT[key] ? "on" : "off") : key === "finish" ? FINISH_DEFAULT : key === "room" ? "usual" : key === "sign" ? "" : LOOK_DEFAULT);
+  isSwitch(rule) ? (on ? "on" : "off") : rule === "finish" && isFinish(value) ? value : rule === "room" && isRoom(value) ? value : rule === "look" && isLook(value) ? value : rule === "sign" ? signLabel(value ?? "") : rule === "caps" && isCapsLook(value) ? value : null;
+const usual = (key: string): string => (isSwitch(key) ? (WIDE_DEFAULT[key] ? "on" : "off") : key === "finish" ? FINISH_DEFAULT : key === "room" ? "usual" : key === "sign" ? "" : key === "caps" ? "usual" : LOOK_DEFAULT);
 const real = (key: string, value: string): boolean => settingOf(key, value === "on" ? 1 : 0, value) === value;
 
 /** One of them as a sentence. */
@@ -54,6 +55,7 @@ export function ownSays(key: string, value: string): string {
   if (key === "finish" && isFinish(value)) return `The finish over the whole video is ${FINISH[value].name}.`;
   if (key === "room" && isRoom(value)) return `${ROOM_SAYS[value]}.`;
   if (key === "sign") return value ? `“${value}” is in the corner, small and faint.` : "";
+  if (key === "caps" && isCapsLook(value)) return value === "quiet" ? "Captions are small and low." : "Captions are big, on a dark bar.";
   return isLook(value) ? `Generated pictures are ${LOOK_NAME[value].toLowerCase()}.` : "";
 }
 

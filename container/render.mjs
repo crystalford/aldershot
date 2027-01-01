@@ -102,12 +102,15 @@ function writeAssFile(dir, cues, style, w, h) {
   const byWord = style === "Word by word";
   const wordSize = Math.round(h * 0.066);
   /* A film's are as the player shows them (src/ui/pages/film-player.ts, now-caps): 3.1% of its width, which is 3.8% here because this format counts a letter's whole line. */
-  const film = style === "Film", filmSize = Math.round(w * 0.038);
+  const quiet = style === "Film quiet", film = style === "Film" || quiet, filmSize = Math.round(w * (quiet ? 0.0245 : 0.038));
   /* A short made out of a film (container/tall.mjs): two lines at most of it under the picture, clear of what an app lies over the bottom, and whose a clip is under them. */
   const short = style === "Short", shortSize = Math.round(w * 0.064), bySize = Math.round(w * 0.03);
   const styleLine = short
     ? [`Style: Cap,Instrument Sans,${shortSize},&H00FFFFFF,&H00FFFFFF,&H00101013,&H78000000,-1,0,0,0,100,100,0,0,1,${Math.round(shortSize * 0.09)},${Math.round(shortSize * 0.05)},2,${marginH},${marginH},${Math.round(h * WORDS_UP)},1`,
        `Style: By,Instrument Sans,${bySize},&H2EFFFFFF,&H2EFFFFFF,&H64101013,&H96000000,0,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(bySize * 0.08))},0,2,${marginH},${marginH},${Math.round(h * (WORDS_UP - 0.035))},1`].join("\n")
+    : quiet
+    /* Small and low, with nothing behind them but a soft edge (src/film-captions.ts, CAPS_AT). */
+    ? `Style: Cap,Instrument Sans,${filmSize},&H1EFFFFFF,&H1EFFFFFF,&H78000000,&H8C000000,0,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(filmSize * 0.05))},${Math.max(1, Math.round(filmSize * 0.05))},2,${marginH},${marginH},${Math.round(h * 0.055)},1`
     : film
     ? `Style: Cap,Instrument Sans,${filmSize},&H00FFFFFF,&H00FFFFFF,&H5A000000,&H5A000000,-1,0,0,0,100,100,0,0,3,${Math.round(filmSize * 0.16)},0,2,${marginH},${marginH},${Math.round(h * 0.09)},1`
     : byWord
