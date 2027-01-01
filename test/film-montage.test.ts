@@ -451,7 +451,7 @@ test("the shot's page offers the box with the montage's others, and the save rou
   assert.ok(player.includes("o.frequency.value = BEEP.hz;") && player.includes("g.gain.linearRampToValueAtTime(BEEP.level, at + BEEP.len / 2);"));
   /* The encoder: a tone at each time, faded in and out over its length, under the limiter. */
   const enc = src("container", "mix.mjs");
-  assert.ok(enc.includes("const env = beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`).join(\"+\");"));
+  assert.ok(enc.includes("const env = sum(beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`));"));
   assert.ok(enc.includes("`aevalsrc=exprs='${level.toFixed(3)}*sin(2*PI*${hz}*t)*(${env})':s=48000:d=${end.toFixed(3)}`"));
   assert.ok(enc.indexOf('say("adding the beeps");') > enc.indexOf('say("laying the music under it");'), "over the music");
 });
