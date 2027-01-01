@@ -41,13 +41,15 @@ export async function questionsNow(db: D1Database, projectId: string, now: FilmN
 
 /** A script with some shots' parts put another way, or null where one of them isn't there any more. */
 export function withChanges(now: Pick<FilmNow, "film" | "rules" | "wide">, changes: readonly TurnChange[]): string | null {
-  let script = `\n\n${filmScript(now)}\n\n`;
+  const was = `\n\n${filmScript(now)}\n\n`, found: Array<{ at: number; end: number; text: string }> = [];
+  /* All of them found in the script as it is, before any is put in: a shot that moves is one shot's old words in another's place, and would be found there. */
   for (const c of changes) {
-    const k = script.indexOf(`\n\n${c.find}\n\n`);
+    let k = was.indexOf(`\n\n${c.find}\n\n`);
+    while (k >= 0 && found.some((f) => f.at === k + 2)) k = was.indexOf(`\n\n${c.find}\n\n`, k + 1);
     if (k < 0) return null;
-    script = `${script.slice(0, k)}\n\n${c.text.trim()}\n\n${script.slice(k + c.find.length + 4)}`;
+    found.push({ at: k + 2, end: k + 2 + c.find.length, text: c.text.trim() });
   }
-  return script.trim();
+  return found.sort((a, b) => b.at - a.at).reduce((t, f) => t.slice(0, f.at) + f.text + t.slice(f.end), was).replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** Asked by a chat. The changes are tried against what reads a script first: a choice that can't be made isn't offered. */

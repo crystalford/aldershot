@@ -43,7 +43,7 @@ export interface TurnOption {
 }
 export interface TurnQuestion { /** The row's, or for one of the checks' its key. */ id: string; by: "claude" | "check"; ask: string; why: string; /** The shots it is about, as "section:i". */ refs: string[]; options: TurnOption[] }
 
-export const OPTIONS_MOST = 3, QUESTIONS_MOST = 8, EACH_MOST = 3, SAY_LETTERS = 600;
+export const OPTIONS_MOST = 3, QUESTIONS_MOST = 8, EACH_MOST = 3, SAY_LETTERS = 600, /** Shots one choice may change: a scene of them. */ CHANGES_MOST = 12;
 export const TELL_SAYS = "Claude does it the next time you talk to it about this video.";
 export const LEAVE = "Leave it like this";
 export const bestOf = (o: readonly TurnOption[]): number => Math.max(0, o.findIndex((x) => x.best));
@@ -111,7 +111,7 @@ export function readOptions(raw: unknown): Array<{ label: string; says: string; 
     if (!label || label.length > 80) return { problem: `Option ${k + 1} needs a label of at most 80 letters.` };
     if (/^decide for me$/i.test(label)) return { problem: "Decide for me is there already. Give only real choices." };
     const changes = x.changes === undefined ? [] : x.changes;
-    if (!Array.isArray(changes) || changes.length > 6 || !changes.every((c) => c && Number.isInteger((c as { shot: unknown }).shot) && typeof (c as { starts: unknown }).starts === "string" && typeof (c as { text: unknown }).text === "string" && (c as { text: string }).text.trim())) return { problem: `Option ${k + 1}'s changes each need a shot, how it starts, and its new part.` };
+    if (!Array.isArray(changes) || changes.length > CHANGES_MOST || !changes.every((c) => c && Number.isInteger((c as { shot: unknown }).shot) && typeof (c as { starts: unknown }).starts === "string" && typeof (c as { text: unknown }).text === "string")) return { problem: `Option ${k + 1}'s changes each need a shot, how it starts, and its new part.` };
     out.push({ label, says: typeof x.says === "string" ? x.says.trim().slice(0, 160) : "", best: x.recommended === true, leave: x.leave === true, changes: changes as Array<{ shot: number; starts: string; text: string }> });
   }
   if (out.filter((x) => x.best).length !== 1) return { problem: "Mark one option recommended: it is what Decide for me picks." };

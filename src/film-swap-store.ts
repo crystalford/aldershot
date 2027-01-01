@@ -32,8 +32,8 @@ import { CLIP_KINDS, clipOf, filmClips, isPhoto, type FilmClip } from "./film-cl
 import { drawingOf } from "./film-drawings.ts";
 import { asksIn, asksSay } from "./film-finish.ts";
 import { getWide, keepAsks } from "./film-wide.ts";
-import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule, musicRule, overRule, toldRule } from "./film-store.ts";
-import { shotsOf } from "./film-script.ts";
+import { editShot, filmNow, getFilmPlan, getFilmRules, getPlannedFilm, lastSection, linkRule, musicRule, overRule, toldRule, type FilmNow } from "./film-store.ts";
+import { ScriptError, shotsOf } from "./film-script.ts";
 import { swapScript, type Kept, type Swap } from "./film-swap.ts";
 
 /** What a shot has on it, as the page shows it. */
@@ -221,6 +221,35 @@ const said = (text: string | undefined, was: string, i: number, now: string, k: 
 export async function swapIn(db: D1Database, projectId: string, script: string, title: string, at = Date.now(), /** The film's own script, changed (src/film-swap.ts). */ own = false): Promise<SwapSeen | null> {
   const b = await before(db, projectId);
   if (!b) return null;
+  const { swap, out, clips, drawings, takes, finds, rows, off, cameOn } = staged(b, script, title, at, own);
+  const j = JSON.stringify, id = ulid(at);
+  const put = (sql: string, list: unknown[]): D1PreparedStatement[] => (list.length ? [db.prepare(sql).bind(j(list))] : []);
+  const V = "json_extract(m.value, '$.id')", S = "json_extract(m.value, '$.s')", I = "json_extract(m.value, '$.i')", F = "json_extract(m.value, '$.from')";
+  await db.batch([
+    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, moves, aside, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, projectId, script, j(b.stored), j(off), j(cameOn), movesKept(swap.moves), j(out.aside.map((x) => ({ at: x.at, words: x.words, what: x.what, section: x.section }))), at),
+    db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(j(swap.plan), at, projectId),
+    ...put("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))", off),
+    ...(rows.length ? [db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m ORDER BY m.key").bind(j(rows), projectId)] : []),
+    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face, light)
+            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, c.light FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
+    ...put(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim)
+            SELECT ${V}, t.project_id, ${S}, ${I}, t.r2_key, t.dur_ms, t.created_at, t.verdict, t.reason, t.words, t.measured_ms, t.mime, t.layout, t.voice, t.in_ms, t.out_ms, t.trim FROM json_each(?) m JOIN film_takes t ON t.id = ${F} ORDER BY m.key`, takes),
+    ...put(`INSERT INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look)
+            SELECT ${V}, d.project_id, ${S}, ${I}, d.state, d.drawing, d.why, d.model, d.created_at, d.picture, d.mime, d.maker, d.depth, d.depth_why, d.depth_at, d.look FROM json_each(?) m JOIN film_drawings d ON d.id = ${F} ORDER BY m.key`, drawings.filter((d) => b.now.drawings.some((x) => x.id === d.from && x.state === "done"))),
+    /* A find is a line of Scout's ledger for a shot he was sent for: the shot it is now for, and the same line, checked as it was. */
+    ...put(`INSERT INTO scout_beats (id, run_id, project_id, plan_beat_id, idx, role, name, behaviour, inverts, need_min, counter_gap, status)
+            SELECT l.run_id || ':f:' || ${S} || ':' || ${I}, l.run_id, b.project_id, NULL, (SELECT MAX(idx) FROM scout_beats WHERE run_id = l.run_id) + 1 + m.key, b.role, b.name, b.behaviour, b.inverts, b.need_min, b.counter_gap, b.status
+            FROM json_each(?) m JOIN scout_ledger l ON l.id = ${F} JOIN scout_beats b ON b.id = l.beat_id ORDER BY m.key`, finds),
+    ...put(`INSERT INTO scout_ledger (id, run_id, beat_id, role, source_id, quote_exact, quote_norm, word_span_json, t_start_s, t_end_s, context_before, context_after, found_by_family, verify, match_score, crowd_signals_n, original_of, is_compilation_only, model_version, verified_at, rank, rank_why, created_at)
+            SELECT ${V}, l.run_id, l.run_id || ':f:' || ${S} || ':' || ${I}, l.role, l.source_id, l.quote_exact, l.quote_norm, l.word_span_json, l.t_start_s, l.t_end_s, l.context_before, l.context_after, l.found_by_family, l.verify, l.match_score, l.crowd_signals_n, l.original_of, l.is_compilation_only, l.model_version, l.verified_at, l.rank, l.rank_why, l.created_at
+            FROM json_each(?) m JOIN scout_ledger l ON l.id = ${F} ORDER BY m.key`, finds),
+  ]);
+  await keepAsks(db, projectId, asksIn(script), at);
+  return out;
+}
+
+/** Everything a new script would write, worked out and not written: what is carried to which shot, the rules that come on and the ones that go off. */
+function staged(b: Before, script: string, title: string, at: number, own: boolean) {
   const swap = work(b, script, title, own), out = seen(b, swap, script);
   const moved = swap.moves.filter((m) => !swap.whole.includes(ref(m.to).section)), ids = new Map<string, string>();
   const to = new Map(moved.map((m) => [m.from, m]));
@@ -287,30 +316,26 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
   const off = b.rules.filter((r) => (r.on || r.held) && (["order", "drop", "declare"].includes(r.kind) || !kept.has(r.section) || unlinked(r))).map((r) => String(r.id));
   /* Each is read as it will be when the film is next opened. One that can't be would leave a film no page could show, so nothing is written. */
   for (const r of rows) parseSectionRule(JSON.parse(r.rule), r.id, true, Math.max(1, swap.plan.acts.length));
-  const j = JSON.stringify, id = ulid(at);
-  const put = (sql: string, list: unknown[]): D1PreparedStatement[] => (list.length ? [db.prepare(sql).bind(j(list))] : []);
-  const V = "json_extract(m.value, '$.id')", S = "json_extract(m.value, '$.s')", I = "json_extract(m.value, '$.i')", F = "json_extract(m.value, '$.from')";
-  await db.batch([
-    db.prepare("INSERT INTO film_scripts (id, project_id, script, was_plan, went_off, came_on, moves, aside, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, projectId, script, j(b.stored), j(off), j(cameOn), movesKept(swap.moves), j(out.aside.map((x) => ({ at: x.at, words: x.words, what: x.what, section: x.section }))), at),
-    db.prepare("UPDATE film_plans SET plan = ?, updated_at = ? WHERE project_id = ?").bind(j(swap.plan), at, projectId),
-    ...put("UPDATE film_rules SET active = 0 WHERE id IN (SELECT value FROM json_each(?))", off),
-    ...(rows.length ? [db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m ORDER BY m.key").bind(j(rows), projectId)] : []),
-    ...put(`INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face, light)
-            SELECT ${V}, c.project_id, ${S}, ${I}, c.r2_key, c.mime, c.dur_ms, 0, c.created_at, c.source_id, c.start_ms, c.note, c.own_sound, c.credit, c.from_url, c.licence, c.reel_id, c.cut, c.crop, c.look, c.quiet, c.word_cut, c.face, c.light FROM json_each(?) m JOIN film_clips c ON c.id = ${F} ORDER BY m.key`, clips),
-    ...put(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim)
-            SELECT ${V}, t.project_id, ${S}, ${I}, t.r2_key, t.dur_ms, t.created_at, t.verdict, t.reason, t.words, t.measured_ms, t.mime, t.layout, t.voice, t.in_ms, t.out_ms, t.trim FROM json_each(?) m JOIN film_takes t ON t.id = ${F} ORDER BY m.key`, takes),
-    ...put(`INSERT INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look)
-            SELECT ${V}, d.project_id, ${S}, ${I}, d.state, d.drawing, d.why, d.model, d.created_at, d.picture, d.mime, d.maker, d.depth, d.depth_why, d.depth_at, d.look FROM json_each(?) m JOIN film_drawings d ON d.id = ${F} ORDER BY m.key`, drawings.filter((d) => b.now.drawings.some((x) => x.id === d.from && x.state === "done"))),
-    /* A find is a line of Scout's ledger for a shot he was sent for: the shot it is now for, and the same line, checked as it was. */
-    ...put(`INSERT INTO scout_beats (id, run_id, project_id, plan_beat_id, idx, role, name, behaviour, inverts, need_min, counter_gap, status)
-            SELECT l.run_id || ':f:' || ${S} || ':' || ${I}, l.run_id, b.project_id, NULL, (SELECT MAX(idx) FROM scout_beats WHERE run_id = l.run_id) + 1 + m.key, b.role, b.name, b.behaviour, b.inverts, b.need_min, b.counter_gap, b.status
-            FROM json_each(?) m JOIN scout_ledger l ON l.id = ${F} JOIN scout_beats b ON b.id = l.beat_id ORDER BY m.key`, finds),
-    ...put(`INSERT INTO scout_ledger (id, run_id, beat_id, role, source_id, quote_exact, quote_norm, word_span_json, t_start_s, t_end_s, context_before, context_after, found_by_family, verify, match_score, crowd_signals_n, original_of, is_compilation_only, model_version, verified_at, rank, rank_why, created_at)
-            SELECT ${V}, l.run_id, l.run_id || ':f:' || ${S} || ':' || ${I}, l.role, l.source_id, l.quote_exact, l.quote_norm, l.word_span_json, l.t_start_s, l.t_end_s, l.context_before, l.context_after, l.found_by_family, l.verify, l.match_score, l.crowd_signals_n, l.original_of, l.is_compilation_only, l.model_version, l.verified_at, l.rank, l.rank_why, l.created_at
-            FROM json_each(?) m JOIN scout_ledger l ON l.id = ${F} ORDER BY m.key`, finds),
-  ]);
-  await keepAsks(db, projectId, asksIn(script), at);
-  return out;
+  return { swap, out, clips, drawings, takes, finds, rows, off, cameOn };
+}
+
+/**
+ * THE VIDEO AS IT WOULD BE with each of these scripts in, and nothing written:
+ * the same staging a swap does, read back as the film is read. One whose
+ * script can't be laid out is null. What a person is shown before they choose
+ * is what they get when they do (src/turn-ways.ts).
+ */
+export async function asIfIn(db: D1Database, projectId: string, scripts: ReadonlyArray<string | null>, title: string, at = Date.now()): Promise<Array<FilmNow | null>> {
+  const b = await before(db, projectId);
+  return Promise.all(scripts.map(async (script) => {
+    if (!b || !script) return null;
+    try {
+      const s = staged(b, script, title, at, true), off = new Set(s.off), acts = Math.max(1, s.swap.plan.acts.length);
+      const rules = [...b.rules.map((r) => (off.has(String(r.id)) ? { ...r, on: false } : r)), ...s.rows.map((r) => ({ ...parseSectionRule(JSON.parse(r.rule), r.id, true, acts), at: r.at }))].sort((x, y) => (x.at ?? 0) - (y.at ?? 0));
+      const onto = { clips: s.clips, takes: s.takes, drawings: s.drawings, finds: s.finds };
+      return await filmNow(db, projectId, applyShotRules(toldPlan(s.swap.plan, b.now.wide), rules), { rules, till: Infinity, onto });
+    } catch (e) { if (e instanceof ScriptError) return null; throw e; }
+  }));
 }
 
 export interface ScriptBefore { id: string; at: number; /** The words pasted; empty where an earlier script was put back. */ script: string; /** How the film was before it. */ sections: number; lines: number }
