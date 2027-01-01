@@ -256,6 +256,7 @@ import { askPages, setPageSay } from "./page-words.ts";
 import { askFrames, copyKey, keepFrame, readFrame } from "./photo-frame.ts";
 import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
+import { watchSheet } from "./film-eyes.ts";
 import { numbered, lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { isCapsLook } from "./film-captions.ts";
@@ -6654,7 +6655,7 @@ app.post(MCP_PATH, async (c) => {
   if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
-  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m)));
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w)));
   return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */

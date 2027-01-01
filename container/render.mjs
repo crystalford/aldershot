@@ -52,6 +52,7 @@ import { atCuts, fillOf, readTall, tallGraph, WORDS_UP } from "./tall.mjs";
 import { holdFilter } from "./hold.mjs";
 import { screenMoves } from "./moves.mjs";
 import { pieceAsk, pieceOut } from "./pieces.mjs";
+import { watchAsk, watchPicture } from "./watch.mjs";
 import { joined, TRIM_RATE, trimAsk, wavOf } from "./trim.mjs";
 import { houseSound, laySounds } from "./mix.mjs";
 import { softAsk, softCommands } from "./soft.mjs";
@@ -2997,6 +2998,21 @@ async function voiceLine(body, res) {
   }
 }
 
+/** A stretch of a video as one picture, with its sound drawn under it (watch.mjs). */
+async function watchIt(body, res) {
+  const ask = watchAsk(body);
+  if (!ask) return jsonError(res, 400, { error: "that isn't a stretch of a video" });
+  try {
+    const canvas = await import("@napi-rs/canvas");
+    for (const d of [process.env.FONTS_DIR, "/usr/local/share/fonts/aldershot"]) if (d && existsSync(d)) canvas.GlobalFonts.loadFontsFromDir(d);
+    const { jpg, moves } = await watchPicture(ask, canvas);
+    res.writeHead(200, { "content-type": "image/jpeg", "content-length": String(jpg.length), "x-moves": JSON.stringify(moves) });
+    res.end(jpg);
+  } catch (e) {
+    jsonError(res, 500, { error: `it couldn't be drawn: ${String(e?.message ?? e).replace(/https?:\/\/\S+/g, "the video").slice(-300)}` });
+  }
+}
+
 /** One line out of a recording of the whole script (pieces.mjs). */
 async function pieceLine(body, res) {
   const ask = pieceAsk(body);
@@ -3207,6 +3223,7 @@ const server = createServer(async (req, res) => {
   if (path === "/voice") return voiceLine(body, res);
   if (path === "/trim") return trimLine(body, res);
   if (path === "/piece") return pieceLine(body, res);
+  if (path === "/watch") return watchIt(body, res);
 
   res.writeHead(404).end();
 /* 8080 is what the Container binding expects (defaultPort in src/render.ts).
