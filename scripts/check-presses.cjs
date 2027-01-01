@@ -2818,6 +2818,38 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); }
   });
 
+  /* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts): the speaker on the page keeps a voice and loses a deep note, what is played goes through it, and pressed again it is as it was. */
+  await press("Hear it on a phone plays the video through a small speaker, which keeps the voice and loses the deep bass, and pressed again doesn't", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, heard", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.\n\nThe wind took it.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+    await go(BASE + "/p/" + id + "/film");
+    const kept = await page.evaluate(async () => {
+      const js = [...document.scripts].map((s) => s.textContent).find((t) => t.includes("const phoneChain = ")) || "", from = js.indexOf("const phoneChain = ");
+      if (from < 0) return { bass: 9, why: location.pathname + " " + document.scripts.length };
+      const make = new Function("const __name = (f) => f; " + js.slice(from, js.indexOf(";\nlet phoneOn", from)) + "; return [phoneChain, PHONE_HZ];");
+      const level = async (f) => {
+        const [chain, hz] = make(), ctx = new OfflineAudioContext(2, 48000, 48000), o = ctx.createOscillator(), c = chain(ctx, hz);
+        o.frequency.value = f; o.connect(c.in); c.out.connect(ctx.destination); o.start();
+        const d = (await ctx.startRendering()).getChannelData(0).slice(24000);
+        return Math.sqrt(d.reduce((n, x) => n + x * x, 0) / d.length) / Math.SQRT1_2;
+      };
+      return { bass: await level(60), voice: await level(1000), mid: await level(2600) };
+    });
+    if (kept.bass > 0.01) return "the deep bass is still there: " + JSON.stringify(kept);
+    if (kept.voice < 0.85 || kept.voice > 1.35) return "a voice isn't kept as it is: " + kept.voice;
+    /* Every video and sound on the page, as it is played. */
+    await page.evaluate(() => { window.__through = 0; const made = AudioContext.prototype.createMediaElementSource; AudioContext.prototype.createMediaElementSource = function (m) { window.__through++; return made.call(this, m); }; });
+    const b = page.locator(".now-phone").first();
+    await b.click();
+    if ((await b.getAttribute("aria-pressed")) !== "true" || !/on$/.test(await b.textContent())) return "it doesn't say it is on";
+    const through = await page.evaluate(async () => { const v = document.querySelector(".now-clip"), n = window.__through; const a = new Audio("/media/none.wav"); a.play().catch(() => {}); new Audio("https://example.com/x.mp3").play().catch(() => {}); return [window.__through - n, Boolean(v)]; });
+    if (through[0] !== 1) return "what is played here goes through it, and what another site plays is left alone: " + through[0];
+    await b.click();
+    return (await b.getAttribute("aria-pressed")) === "false" || "pressed again, it stays on";
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   await browser.close();
   if (bad.length) {
     console.log("\n✘ presses — " + bad.length + " didn't do what it is for:");
