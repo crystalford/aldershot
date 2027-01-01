@@ -38,10 +38,12 @@ export function renderHear(d: HearPage): string {
   };
   const secsSay = (n: number): string => (n < 60 ? `${n < 10 ? n.toFixed(1).replace(/\.0$/, "") : Math.round(n)} second${n === 1 ? "" : "s"}` : fmt(Math.round(n)));
   const t = d.trims, pauses = t?.pauses.filter((p) => p.lines) ?? [];
-  const trims = !t ? "" : `${t.going ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${TRIM_ON}</div>` : t.error ? `<div data-content role="alert" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(t.error)}</div>` : ""}${pauses.length && !t.going ? `<form method="post" action="/p/${esc(d.projectId)}/film/trim" class="hear-pauses" style="margin:16px 0 0;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface}"><input type="hidden" name="do" value="pauses"><div style="font-size:${SIZE.body};font-weight:600;color:${C.ink}">${PAUSES_HEAD}</div><div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${PAUSES_LINE}</div>
+  const trims = !t ? "" : `${t.going ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${TRIM_ON}</div>` : t.error ? `<div data-content role="alert" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(t.error)}</div>` : ""}${pauses.length && !t.going ? `<form method="post" action="/p/${esc(d.projectId)}/film/trim" data-pauses style="margin:16px 0 0;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface}"><input type="hidden" name="do" value="pauses"><div style="font-size:${SIZE.body};font-weight:600;color:${C.ink}">${PAUSES_HEAD}</div><div style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${PAUSES_LINE}</div>
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><select data-content name="air" aria-label="${PAUSES_PICK}" style="flex:1 1 260px;min-width:0;max-width:460px;box-sizing:border-box;font-family:inherit;font-size:16px;padding:8px 11px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.canvas};color:${C.ink}">${pauses.map((p) => `<option data-content value="${p.air}"${p.air === "0.45" ? " selected" : ""}>${esc(`${p.air ? AIRS.find(([x]) => x === p.air)![1] : TRIM_AS}: ${p.lines} ${p.lines === 1 ? "line" : "lines"}, ${secsSay(Math.abs(p.saves))} ${p.saves < 0 ? "longer" : "shorter"}`)}</option>`).join("")}</select><button type="submit" style="${quiet}">${PAUSES_DO}</button></div></form>` : ""}`;
   return `<style>
     .trim{flex-basis:100%;margin:12px 0 4px;padding:14px;border-radius:${RADIUS.card};background:${C.surface}} .trim-words{display:flex;flex-wrap:wrap;gap:4px 2px;align-items:center;touch-action:manipulation}
+    .trim-note{margin-top:10px;font-size:14px;line-height:1.5;color:${C.ink}} .trim-quiet{font-size:14px;line-height:1.5;color:${C.ink70}} .trim-says{margin-bottom:10px} .trim-row{margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .trim select{font-family:inherit;font-size:16px;padding:7px 10px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.canvas};color:${C.ink}}
     .trim-words button{font-family:inherit;font-size:17px;line-height:1.3;padding:5px 6px;border:none;border-radius:6px;background:transparent;color:${C.ink};cursor:pointer;user-select:none} .trim-words button:hover{background:${C.active}} .trim-words button[aria-pressed="true"]{color:${C.ink45};text-decoration:line-through;background:${C.canvas}}
     .trim-words span{font-size:${SIZE.meta};color:${C.ink45};padding:0 5px;white-space:nowrap} .hear-line{flex-wrap:wrap}
     .hear-line.on{background:${C.surface};box-shadow:inset 0 0 0 1px ${C.ink32}} .hear-line.gone .hear-text{text-decoration:line-through;opacity:.45} .hear-line.gone [data-up],.hear-line.gone [data-down],.hear-line.gone [data-play]{visibility:hidden}
@@ -84,12 +86,11 @@ const TRIM_JS = String.raw`function trimPage(say, planTrim) {
         const box = el("div", { className: "trim" });
         b.setAttribute("aria-expanded", "true");
         row.append(box);
-        const note = el("div", { className: "trim-note" }); note.setAttribute("role", "status"); note.style.cssText = "margin-top:10px;font-size:14px;line-height:1.5;color:#ECECF1";
+        const note = el("div", { className: "trim-note" }); note.setAttribute("role", "status");
         if (!d || d.no) { note.style.marginTop = "0"; note.textContent = d ? d.no : say.lost; note.dataset.content = ""; box.append(note); return; }
         const gone = new Set(d.out), words = el("div", { className: "trim-words" }), air = el("select"), hear = el("button", { type: "button", textContent: say.hear }), go = el("button", { type: "button", textContent: say.go }), back = el("button", { type: "button", textContent: say.back }), less = el("span");
-        words.dataset.content = ""; less.dataset.content = ""; less.style.cssText = "font-size:14px;color:#A9A9B4";
+        words.dataset.content = ""; less.dataset.content = "";
         for (const [v, t] of say.airs) air.append(el("option", { value: v, textContent: t, selected: String(d.air === null ? "" : d.air) === v }));
-        air.style.cssText = "font-family:inherit;font-size:16px;padding:7px 10px;border-radius:8px;border:1px solid #33333d;background:#0B0B0F;color:#ECECF1";
         hear.style.cssText = say.btn; back.style.cssText = say.btn; go.style.cssText = say.main;
         const first = [...gone].join() + "|" + air.value;
         const airNow = () => (air.value === "" ? null : Number(air.value));
@@ -145,12 +146,12 @@ const TRIM_JS = String.raw`function trimPage(say, planTrim) {
         });
         const shut = el("button", { type: "button", textContent: say.shut }); shut.style.cssText = say.btn; shut.addEventListener("click", () => open(row, b));
         const line = el("div", {}, [el("label", {}, [say.pauses + " ", air]), less]), does = el("div", {}, [hear, go, back, shut]), says = el("div", { textContent: say.says });
-        line.style.cssText = "margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px;color:#A9A9B4"; does.style.cssText = "margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"; says.style.cssText = "margin-bottom:10px;font-size:14px;line-height:1.5;color:#A9A9B4";
+        line.className = "trim-row trim-quiet"; does.className = "trim-row"; says.className = "trim-quiet trim-says";
         box.append(says, words, line, does, note);
         show();
     };
     list.addEventListener("click", (e) => { const b = e.target.closest("[data-trim]"); if (b) open(b.closest("li"), b); });
-    for (const f of document.querySelectorAll(".hear-pauses")) f.addEventListener("submit", (e) => { if (!save.disabled) { e.preventDefault(); let n = f.querySelector("[role=status]"); if (!n) { n = el("div"); n.setAttribute("role", "status"); n.style.cssText = "margin-top:10px;font-size:14px;color:#ECECF1"; f.append(n); } n.textContent = say.order; } });
+    for (const f of document.querySelectorAll("form[data-pauses]")) f.addEventListener("submit", (e) => { if (!save.disabled) { e.preventDefault(); let n = f.querySelector("[role=status]"); if (!n) { n = el("div", { className: "trim-note" }); n.setAttribute("role", "status"); f.append(n); } n.textContent = say.order; } });
 }`;
 
 /** The page's own script, as text: it runs in the browser and nothing here type-checks it. No backticks inside. */
