@@ -162,7 +162,8 @@ async function joinIt(env: Env, who: MakingWho, making: Making, at: Joining, gon
       await upload.abort().catch(() => undefined);
       return (at.again ?? 0) >= PART_TRIES ? { state: "failed", why: "The machine that joins it was restarted each time. The parts are kept, so pressing it again only has the joining to do." } : { state: "going", ask: { joining: { since: at.since, again: (at.again ?? 0) + 1 } } };
     }
-    if (!res.ok) return await drop(`The encoder stopped answering (${res.status}).`);
+    /* A dropped line, or its machine gone: asked again below, and the next answer says which. */
+    if (!res.ok) throw new EncodeError(`The encoder stopped answering (${res.status})`);
     const st = (await res.json()) as EncodeStatus & { slices?: number[]; of?: number; secs?: number; bytes?: number; loudness?: string | null };
     if (st.error) return await drop(plainWhy(new Error(st.error), "The parts couldn't be joined. They are kept, so pressing it again only has the joining to do.", `join ${who.id}`));
     if (st.pct !== was) { was = st.pct; await advance(env.DB, who.jobId, 86 + st.pct * 0.12, st.stage); }
@@ -189,7 +190,7 @@ async function joinIt(env: Env, who: MakingWho, making: Making, at: Joining, gon
     slips = 0;
   } catch (e) {
     /* A line that dropped, to the machine or to storage: what is away is away, and it is asked again. */
-    if (++slips > 5) { await upload.abort().catch(() => undefined); throw e; }
+    if (++slips > 5) return await drop(`The joining was cut off over and over. The parts are kept, so pressing it again only has the joining to do.`);
     console.log(`join ${who.id}: ${e instanceof Error ? e.message : String(e)}`);
     if (now() - began > JOIN_WAIT_MS) return on();
     await sleep(3_000 * slips);

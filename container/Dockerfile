@@ -163,6 +163,7 @@ COPY hold.mjs .
 COPY moves.mjs .
 COPY trim.mjs .
 COPY mix.mjs .
+COPY music.mjs .
 COPY names.mjs .
 COPY parts.mjs .
 COPY leave.mjs .
