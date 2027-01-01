@@ -262,8 +262,10 @@ test("ACCEPTANCE: Go sets the film's look before anything is sent, and hands a s
     await goDirection(f.db, f.id, "talk1", p, now.film, now.busy, async (_scout, _draw, gen, look) => {
       sent.push({ gen: gen.map((r) => `${r.section}:${r.i}`), ...(look ? { look } : {}), filmLookWhenSent: await getLook(f.db, f.id) });
       /* What the worker does with them: each a generated shot by its own rule, in the scene's look when there is one. */
-      await generateShots(f.db, f.id, (await f.state()).plan, gen, Date.now(), look);
-      return { runId: null, drawingIds: await startDrawings(f.db, f.id, gen, Date.now()) };
+      /* One moment for both: on a slow machine the pictures were begun after the last of the rules, were still being made when the next direction came, and it had nothing to send. */
+      const at = Date.now();
+      await generateShots(f.db, f.id, (await f.state()).plan, gen, at, look);
+      return { runId: null, drawingIds: await startDrawings(f.db, f.id, gen, at) };
     });
   };
   /* The whole film, painted: the rule is set by the time the crew is sent, and no shot carries a look of its own. */
