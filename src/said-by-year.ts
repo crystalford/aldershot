@@ -26,7 +26,9 @@
  * this. Captions don't say who is talking, so the page says that too.
  */
 import { saidSoFar } from "./film-said-where.ts";
+import { embed } from "./embeddings.ts";
 import type { Line } from "./film-hunt.ts";
+import { ALL_OF_IT, asRows, claimOf, claimsToWeigh, CLASH_ROOM, CLASH_SCHEMA, clashSystem, clashUser, couples, nearBy, PAIRS_AT_ONCE, readClashes, type Claim } from "./said-clash.ts";
 import type { Env } from "./env.ts";
 import { assistantText, usageTokens } from "./grounding.ts";
 import { ulid } from "./id.ts";
@@ -40,6 +42,8 @@ import { aboutsFor, type Abouts } from "./video-about.ts";
 /** The most videos gone through, the most passages shown, and how many Claude reads: of all of them, and of one video. */
 export const SAID_VIDEOS = 200, SHOWN_MOST = 240, READ_MOST = 140, READ_OF_ONE = 14;
 export const SUBJECT_MAX = 120;
+/** How many of one video's claims are weighed against the rest. */
+const CLAIMS_OF_ONE = 60;
 /** A passage: about this many words, ended by a pause or by how long it has gone on. */
 const PASSAGE_WORDS = 45, PAUSE_S = 2.5, PASSAGE_S = 28;
 
@@ -200,7 +204,7 @@ export const SUBJECT_PROBLEMS = {
   stopped: "It didn’t come back. Try again.",
 } as const;
 export class NoSubject extends Error {}
-export type SubjectAsk = (what: "ways" | "read", system: string, user: string) => Promise<unknown>;
+export type SubjectAsk = (what: "ways" | "read" | "clash", system: string, user: string) => Promise<unknown>;
 
 /** Every passage of the videos that have been read, a few videos at a time so their captions are never all held at once. */
 export async function searchSaid(db: D1Database, userId: string, videos: readonly string[], subject: string, others: readonly string[] = []): Promise<{ found: Found[]; read: string[]; silent: string[]; waiting: string[]; failed: string[]; not: string[]; until?: number }> {
@@ -215,7 +219,7 @@ export async function searchSaid(db: D1Database, userId: string, videos: readonl
 }
 
 /** The job. Whatever happens is on the subject's own row, so the page can say it. */
-export async function runSubject(env: Env, msg: { userId: string; projectId: string; id: string; jobId: string }, videos: readonly string[], say: (what: string, done: number, of: number) => Promise<void> = async () => undefined, asks?: SubjectAsk): Promise<boolean> {
+export async function runSubject(env: Env, msg: { userId: string; projectId: string; id: string; jobId: string }, videos: readonly string[], say: (what: string, done: number, of: number) => Promise<void> = async () => undefined, asks?: SubjectAsk, /** The small model of meaning, for finding what clashes; a test stands in for it. */ means: (texts: string[]) => Promise<number[][] | null> = (t) => embed(env, t)): Promise<boolean> {
   const db = env.DB, row = await db.prepare("SELECT s.subject, s.rows FROM said_subjects s JOIN v2_projects p ON p.id = s.project_id WHERE s.id = ? AND s.project_id = ? AND p.user_id = ? AND p.deleted_at IS NULL").bind(msg.id, msg.projectId, msg.userId).first<{ subject: string; rows: string | null }>();
   if (!row) throw new Error(SUBJECT_PROBLEMS.gone);
   if (row.rows) return true;
@@ -225,7 +229,7 @@ export async function runSubject(env: Env, msg: { userId: string; projectId: str
   const ask: SubjectAsk = asks ?? (async (what, system, user) => {
     const at = resolveFor("stage", env);
     if (at.provider !== "anthropic") throw new NoSubject(SUBJECT_PROBLEMS.key);
-    const out = await callReason(env as never, what === "ways" ? { ...at, effort: "low" as const } : at, { system, user, maxTokens: what === "ways" ? WAYS_ROOM : READ_ROOM, schema: (what === "ways" ? WAYS_SCHEMA : READ_SCHEMA) as unknown as Record<string, unknown> }, { where: `said-${what}` });
+    const out = await callReason(env as never, what === "ways" ? { ...at, effort: "low" as const } : at, { system, user, maxTokens: what === "ways" ? WAYS_ROOM : what === "clash" ? CLASH_ROOM : READ_ROOM, schema: (what === "ways" ? WAYS_SCHEMA : what === "clash" ? CLASH_SCHEMA : READ_SCHEMA) as unknown as Record<string, unknown> }, { where: `said-${what}` });
     const used = usageTokens(out.raw);
     await meter(db, { user_id: msg.userId, job_type: "pass", tokens_in: used.tokensIn, tokens_out: used.tokensOut, provider: "anthropic", outcome: "found" }).catch(() => undefined);
     return out.raw;
@@ -235,6 +239,21 @@ export async function runSubject(env: Env, msg: { userId: string; projectId: str
     return fail(SUBJECT_PROBLEMS.unread);
   };
   try {
+    if (row.subject === ALL_OF_IT) {
+      /* No subject: everything they claim is put beside everything else they claim, by rule, and only the likeliest pairs are read (src/said-clash.ts). */
+      const claims: Claim[] = [], at = await saidSoFar(db, msg.userId, videos.slice(0, SAID_VIDEOS), (video, lines) => { claims.push(...claimsToWeigh(passagesOf(lines, video).flatMap((p) => claimOf(p) ?? []), CLAIMS_OF_ONE)); });
+      const some = claimsToWeigh(claims), vectors = some.length > 1 ? await means(some.map((c) => c.text)).catch((e) => { console.error("[said] how near they are couldn't be told, so their words are used", e); return null; }) : null;
+      const abouts = await aboutsFor(db, msg.projectId), up = (v: string): string | null => abouts.get(v)?.up ?? null, pairs = couples(some, vectors && vectors.length === some.length ? nearBy(vectors) : null), got: NonNullable<ReturnType<typeof readClashes>> = [];
+      for (let k = 0; k < pairs.length; k += PAIRS_AT_ONCE) {
+        await say("Claude is reading what may not agree", 1 + k / Math.max(1, pairs.length), 2);
+        const part = pairs.slice(k, k + PAIRS_AT_ONCE), raw = await ask("clash", clashSystem(), clashUser(part, abouts)), r = readClashes(raw, part, up);
+        if (!r) return await refused("clash", raw);
+        got.push(...r);
+      }
+      const kept = asRows(got);
+      await db.prepare("UPDATE said_subjects SET ways = '[]', rows = ?, pairs = ?, videos = ?, why = NULL, usd = ?, done_at = ? WHERE id = ?").bind(JSON.stringify(kept.rows), JSON.stringify(kept.pairs), at.read.length, await spent(), Date.now(), msg.id).run();
+      return true;
+    }
     const said = await ask("ways", waysSystem(), row.subject), ways = readWays(said);
     if (!ways) return await refused("ways", said);
     await say("Going through what was said", 1, 3);

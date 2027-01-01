@@ -15,7 +15,7 @@ import { filmAsks, asksWritten } from "../src/film-finish.ts";
 
 const root = join(import.meta.dirname, "..", "src");
 /** Said to a model or a connected chat and not to a person, or kept as a name: which is told to say video. */
-const NOT_SAID = /(?:^|\/)(?:connect-tools|schema|models|film-edit|film-director|film-route|film-hunt|film-reel-see|scene-write|said-find|said-by-year|sketch-draw|picture-makers|pile|scene-ref)\.ts$/;
+const NOT_SAID = /(?:^|\/)(?:connect-tools|schema|models|film-edit|film-director|film-route|film-hunt|film-reel-see|scene-write|said-find|said-by-year|said-clash|sketch-draw|picture-makers|pile|scene-ref)\.ts$/;
 const SAYS = /\b(?:the|this|that|your|a|whole|any|every|new|one|our) films?\b(?![-_/]|\.\w|\()/gi;
 /** A film that is a film. */
 const A_FILM = /old films?|film or a show|does in a film\.|behind somebody in a film|film on the Internet Archive|film from the Internet Archive|that film (?:under|in your storage)|start of the film\. To use a shot|an Archive film|copying the|isn't here any more|public domain films|1936 film|no such film|\[\w+\] |loop \(it\|/i;

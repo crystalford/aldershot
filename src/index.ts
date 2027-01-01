@@ -130,6 +130,7 @@ const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
 import { atMoment, renderLook } from "./ui/pages/look.ts";
 import { checkLink } from "./link-check.ts";
 import { askSubject, inOrder, passagesOf, plainSubject, saidCents, SAID_VIDEOS, searchSaid, SHOWN_MOST, subjectsOf, type Passage } from "./said-by-year.ts";
+import { ALL_OF_IT, clashCents } from "./said-clash.ts";
 import { keptKey, renderSaid, saidRests, SAID_AWAY } from "./ui/pages/said-by-year.ts";
 import { askSaid, saidSearch, tidy as tidySaid, SAID_MAX, SAID_PROBLEMS, WHO_MAX } from "./said-find.ts";
 import { spanIn } from "./film-ramp.ts";
@@ -2620,7 +2621,7 @@ app.get("/p/:id/said", async (c) => {
   return c.html(page({ title: project.title, view: "room", screenLabel: "What they said", email: user.email }, renderSaid({
     projectId: project.id, subject, videos, read: got.read.length, silent: got.silent.length, waiting: got.waiting.length, failed: got.failed.length, not: got.not.length,
     rests: !got.waiting.length ? null : !st?.on || !online(st.seenAt) ? SAID_AWAY : got.until ? saidRests(got.until) : null, computer: Boolean(st?.on), abouts, found, more: got.found.length - found.length, one,
-    others: rows.filter((r) => r.rows && r.id !== one?.id).map((r) => r.subject).slice(0, 12), key, cents: saidCents(got.read.length * 8),
+    others: rows.filter((r) => r.rows && r.id !== one?.id && r.subject !== ALL_OF_IT).map((r) => r.subject).slice(0, 12), all: rows.find((r) => r.subject === ALL_OF_IT) ?? null, clash: clashCents(got.read.length), key, cents: saidCents(got.read.length * 8),
     kept: new Set(pieces.flatMap((p) => { const id = p.url && !p.off_at && p.from_s !== null ? youtubeId(p.url) : null; return id ? [keptKey({ video: id, from: p.from_s! })] : []; })),
   })));
 });
@@ -2642,11 +2643,14 @@ app.post("/p/:id/said", async (c) => {
       for (const id of [...at.not, ...at.failed]) await askLook(db, user.id, `${WHOLE_PILE}${project.id}`, "words", id);
       return back();
     }
+    case "clash":
     case "meaning": {
-      if (!subject || !(await scoutKeyed(c, user.id))) return back();
+      /* What clashes in all of it is kept as a subject of its own, which nobody can type (src/said-clash.ts). */
+      const all = f.do === "clash";
+      if ((!subject && !all) || !(await scoutKeyed(c, user.id))) return back();
       const videos = (await saidVideos(db, project.id)).videos.map((v) => v.id), read = (await saidSoFar(db, user.id, videos, () => undefined)).read;
       if (!read.length) return back();
-      const ask = await askSubject(db, user.id, project.id, subject, read.length);
+      const ask = await askSubject(db, user.id, project.id, all ? ALL_OF_IT : subject, read.length);
       if (ask.send) {
         const job = await createJob(db, { user_id: user.id, type: "said-subject", ref_id: ask.id });
         await dispatch(c.env, c.executionCtx, { type: "said-subject", jobId: job.id, userId: user.id, projectId: project.id, id: ask.id, videos: read });
