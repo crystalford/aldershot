@@ -202,6 +202,8 @@ export type JobType =
   | "lift"
   /* A whole script read in one go, listened to once (src/film-straight-store.ts): the small speech model, by the minute, and seconds of a machine. */
   | "straight"
+  /* A film's recorded lines put through the studio, and its clips measured (src/film-studio.ts): minutes of the aligner's machine, no model anybody charges for. */
+  | "studio"
   /* Words taken out of a recorded line, and its pauses shortened (src/film-trim.ts): the same machine, a second or two a line. */
   | "trim"
   /* A film's lines read by a voice (src/film-voiced.ts); each line is metered as "tts". */

@@ -929,6 +929,21 @@ CREATE TABLE IF NOT EXISTS clip_places (
 
 CREATE UNIQUE INDEX IF NOT EXISTS clip_places_by_file ON clip_places(user_id, r2_key, from_s);
 
+CREATE TABLE IF NOT EXISTS film_sounds (
+   r2_key TEXT NOT NULL,
+   part TEXT NOT NULL,
+   project_id TEXT NOT NULL,
+   studio_key TEXT,
+   lufs REAL,
+   why TEXT,
+   tries INTEGER NOT NULL,
+   made INTEGER NOT NULL,
+   created_at INTEGER NOT NULL,
+   PRIMARY KEY (r2_key, part)
+  );
+
+CREATE INDEX IF NOT EXISTS film_sounds_by_film ON film_sounds(project_id);
+
 CREATE TABLE IF NOT EXISTS film_straights (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES v2_users(id),

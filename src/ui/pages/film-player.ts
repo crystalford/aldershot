@@ -888,8 +888,11 @@ function mount(root, dataEl, drive) {
     /* From the voice's first word, wherever in the recording that is (src/film-takes.ts, takeSpan). */
     try { a.currentTime = Math.max(0, lt) + (sh.sound.from || 0); } catch (e) {}
     if (sh.sound.to && a.currentTime >= sh.sound.to) return;
+    a.volume = turned(sh.sound.level);
     a.play().catch(() => {});
   };
+  /* How loud it is set here, from dB (src/film-studio.ts). A page can only turn a sound down; what is to be turned up is, in the file. */
+  const turned = (db) => (db && db < 0 ? Math.pow(10, db / 20) : 1);
   const show = (k, sh) => {
     el.where.textContent = sh.sceneTitle;
     el.label.textContent = sh.label;
@@ -1107,7 +1110,7 @@ function mount(root, dataEl, drive) {
       const want = (sh.clip.fromS || 0) + Math.min(far, end);
       const again = Boolean(st && st.again >= 0);
       frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));
-      const loud = over ? 0 : sh.clip.sound ? heardAt(sh.heard, lt) : 1;
+      const loud = over ? 0 : sh.clip.sound ? heardAt(sh.heard, lt) * turned(sh.clip.level) : 1;
       if (clipEl.volume !== loud) clipEl.volume = loud;
       const off = Math.abs((clipEl.currentTime || 0) - want);
       if (playing && far < end && !(st && st.again >= 0)) {

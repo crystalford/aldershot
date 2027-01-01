@@ -45,12 +45,12 @@ import { FINISH_DEFAULT, isFinish, setFinish, type FilmAsks, type FinishName } f
 import { isRoom, type Room } from "./film-pace.ts";
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "photos", "facts", "credits", "dates", "dissolve", "captions", "loop", "strict", "read"] as const;
+export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "studio", "photos", "facts", "credits", "dates", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName; /** How much room it leaves after what is said (src/film-pace.ts). Absent is the usual. */ room?: Room; /** What the running count counts (src/film-count.ts). Absent is no count. */ count?: string; /** How the captions look (src/film-captions.ts). Absent is the usual. */ caps?: CapsLook; /** The name in its corner (src/film-sign.ts). Absent is none. */ sign?: string; /** How generated pictures look (src/picture-look.ts). Absent is drawn. */ look?: Look; /** How its scenes should look and move, in the person's words (src/film-style.ts). Absent is nothing said. */ words?: string };
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dates: false, dissolve: true, captions: false, strict: false, read: false, loop: false };
+export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, dissolve: true, captions: false, strict: false, read: false, loop: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -93,6 +93,11 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
   touches: {
     name: "Small sounds and slow moves",
     line: "A low hit as a title lands, air rising into it and into each new section, and a slow push in on clips nobody is heard in. Off, there are none.",
+  },
+  studio: {
+    /* Not the canvas's: the owner's ask of 1 Jan 2027, after recording a whole video (src/film-studio.ts, decision 247). */
+    name: "Studio sound",
+    line: "Your recorded lines are cleaned up, so there’s no room, hiss or tinny edge in them, and every line and every clip is brought to about the same loudness, yours a little over theirs. What you recorded is kept. Off, you hear the recordings as they are.",
   },
   photos: {
     /* Not the canvas's: the owner's ask of 22 Dec, the look of design/look in every film (src/photo-table.ts). */
@@ -204,6 +209,9 @@ const OFF = /\b(off|no|without|remove|hide|drop|stop|lose|don'?t|never)\b/;
 export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   const t = plain(text);
   if (/\?$/.test(t) || /^(what|why|how|when|where|who|which|is|are|does|do|did|can|could|should|would)\b/.test(t)) return null;
+  /* "Clean up my voice", "level the audio", "make the clips the same volume" — and "use my raw recording". */
+  if (/\bstudio sound\b/.test(t) || /\b(clean|tidy)\b.{0,20}\b(up )?(the |my )?(voice|audio|recordings?|voiceover)\b/.test(t) || /\b(equali[sz]e|level|even out|balance|same (volume|loudness))\b.{0,30}\b(voices?|clips?|audio|volume|levels?|lines?|loudness)\b/.test(t) || /\b(voices?|clips?|lines?)\b.{0,24}\bsame (volume|loudness)\b/.test(t)) return { rule: "studio", on: !OFF.test(t) };
+  if (/\b(raw|original|untouched) (recordings?|voice|audio)\b/.test(t)) return { rule: "studio", on: false };
   /* "Words on screen", "no voiceover", "I won't narrate it" — and "I'll narrate it", "use my voice". */
   if (/\bwords on (the )?(screen|picture)\b/.test(t) && !/\b(no|without|not|stop|drop|lose)\b.{0,12}\bwords on\b/.test(t)) return { rule: "voice", on: false };
   if (/\b(voice.?over|narrat\w*|my voice)\b/.test(t)) return { rule: "voice", on: !OFF.test(t) && !/\bwon'?t\b/.test(t) };
@@ -259,6 +267,7 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   joins: ["A clip starts on its first word and stops as its last one ends, and a title shares its picture with the line after it.", "Every cut is clean: nothing carries across."],
   pace: ["The video has room to breathe: a pause after each line and clip, and clips that come in on a phrase.", "One thing follows the last with no pause."],
   touches: ["A title lands with a low hit, sections come in on air, and quiet clips are pushed in on slowly.", "No sounds on the cuts, and quiet clips hold still."],
+  studio: ["Your recorded lines are cleaned up, and every voice in the video is at about the same loudness.", "Your lines and the clips are heard the way they were recorded."],
   photos: ["A real photo is filmed on a table: lit, with the camera drifting over it.", "A photo fills the frame and pushes in slowly."],
   facts: ["The video checks its facts: every claim is traced to a source.", "The video doesn’t ask about sources."],
   captions: ["Captions are on for every spoken line.", "Captions are off."],

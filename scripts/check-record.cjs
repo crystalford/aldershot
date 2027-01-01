@@ -134,7 +134,7 @@ async function main() {
     await until(() => page.evaluate(() => window.__asked > 0)); await tap(900);
     await shot('1-ready');
 
-    await page.locator('[data-way=one]').click(); await page.locator('#rec-room').focus();
+    await page.locator('.rr-top [data-way=one]').click(); await page.locator('#rec-room').focus();
     /* One line: the count-in is his clip, heard; then the line's own picture, and the voice comes in late and goes early. */
     await page.keyboard.press('Space'); await tap(1200);
     const before = await picture(); await shot('2-count');
@@ -196,7 +196,7 @@ async function main() {
     sent.shift(); read = Number(/([\d.]+) s/.exec(await page.locator('.rr-lines button').first().locator('.rr-is').textContent())?.[1]);
 
     /* Straight through: one press, then only a voice. Each line is kept and the next is up when he has finished it, to the end of the film; a breath in the middle of one is waited through; said again, what was said first is let go of. */
-    await page.locator('[data-way=roll]').click(); await page.locator('#rec-room').focus();
+    await page.locator('.rr-top [data-way=roll]').click(); await page.locator('#rec-room').focus();
     const up = () => page.locator('.rr-line p').textContent().then((t) => t.trim()), need = async () => Math.max(1.2, (await up()).split(/\s+/).length / 2.5 * 0.8) * 1000;
     if (!/^Next: /.test(await page.locator('.rr-next').textContent())) fail('the line after this one isn’t shown');
     const left = await page.locator('.rr-bar button:not([data-is=kept])').count(), had = sent.length;
@@ -207,6 +207,10 @@ async function main() {
     if ((await up()) !== one) fail('a breath in the middle of a line was taken for the end of it');
     await voice(true); await tap(500); await page.keyboard.press('r'); await voice(false); await tap(500);
     if ((await up()) !== one || !(await page.locator('#rec-room[data-rolling]').count()) || sent.length !== had) fail('Say it again should stay on the line, still recording, with nothing kept');
+    /* Changed in the middle of a line, from the corner: one line at a time, and it doesn't go on by itself when the line ends. Changed back, it does. */
+    await page.locator('.rr-top [data-way=one]').click(); await voice(true); await tap(await need()); await voice(false); await tap(3200);
+    if ((await up()) !== one || !(await page.locator('#rec-room[data-rolling]').count()) || (await page.locator('[data-way=one][aria-pressed=true]').count()) !== 2) fail('changed to one line at a time in the middle of a line, it should stay on it, still recording, and both places should say so');
+    await page.locator('.rr-top [data-way=roll]').click(); await page.keyboard.press('r'); await tap(200);
     /* STOP IS STOP: with a line half said it is there to be heard, and nothing else starts; with nothing said yet, it has only stopped. */
     await voice(true); await tap(900); await voice(false); await tap(200); await page.locator('.rr-go').click();
     if (!(await until(async () => /Got it|quiet|crackle/.test(await says()))) || (await page.locator('#rec-room[data-rolling]').count()) && (await page.locator('#rec-room').getAttribute('data-state')) !== 'done' || (await up()) !== one || sent.length !== had) fail(`Stop, reading straight through, should stop on this line with its take to hear: “${await says()}”`);
@@ -263,7 +267,7 @@ async function main() {
     /* No signal, and the page closed: the line is sent when the project is next open, once. */
     const was = sent.length;
     page.on('dialog', (x) => x.accept().catch(() => {}));
-    await page.locator('[data-way=one]').click(); refuse = true;
+    await page.locator('.rr-top [data-way=one]').click(); refuse = true;
     await page.locator('.rr-go').click(); await rolling(); await voice(true); await tap(1400); await voice(false); await tap(300);
     await page.locator('.rr-go').click(); await until(async () => /Got it|quiet|crackle/.test(await says()));
     await page.locator('.rr-main').click(); if (!(await until(async () => /didn't save/.test(await says()), 4000))) fail(`a take that couldn't be sent says “${await says()}”`);
@@ -275,7 +279,7 @@ async function main() {
     await until(() => page.locator('#rec-room:not([hidden])').count());
     /* On camera: the browser's own video file, which has no index, started on the first word all the same. */
     await page.setViewportSize({ width: 1440, height: 800 });
-    await page.locator('[data-way=one]').click(); await page.locator('[data-mode=cam]').click(); await page.locator('#rec-room').focus();
+    await page.locator('.rr-top [data-way=one]').click(); await page.locator('[data-mode=cam]').click(); await page.locator('#rec-room').focus();
     if (!(await until(() => page.evaluate(() => { const v = document.querySelector('.rr-you video'); return !v.closest('[hidden]') && v.videoWidth > 0; })))) fail('the camera isn’t shown before recording');
     await page.keyboard.press('Space'); await rolling(); await tap(900); await voice(true); await tap(1400); await shot('10-camera'); await voice(false); await tap(400);
     await page.keyboard.press('Space'); await until(async () => /Got it|quiet|crackle/.test(await says()));

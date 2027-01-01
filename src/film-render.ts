@@ -36,6 +36,9 @@
  * because their sound is theirs and isn't fetched.
  */
 
+import { sendJob } from "./job-start.ts";
+import { askSounds } from "./film-studio-run.ts";
+import { nothingLeft, soundsLeft } from "./film-studio.ts";
 import { pageMarks, type PageShot } from "./film-page.ts";
 import { markSvg, MARK_FONT, type DrawnMark } from "./film-mark.ts";
 import { soundCarries } from "./film-joins.ts";
@@ -273,6 +276,8 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
 
 /** One part for the encoder: a frame held for the shot, and the take under it when there is one. */
 export interface FilmCut {
+  /** What its sound is turned up or down by, in dB (src/film-studio.ts). */
+  level?: number;
   /** The frame as a still: the whole shot, or a drawing as it stands at its end. */
   svg: string;
   /** A drawing that moves: the frame's two halves, and what the engine draws between them each moment. */
@@ -410,7 +415,7 @@ export interface FilmRenderPlan {
    * seconds in, laid at `at` in the film for `dur`, rising in or falling
    * out. Absent when nothing crosses a cut.
    */
-  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out"; gain?: number; /** The clip's own file, where the cut it is on isn't in this part of the film (src/film-parts.ts). */ key?: string; url?: string }>;
+  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out"; gain?: number; level?: number; /** The clip's own file, where the cut it is on isn't in this part of the film (src/film-parts.ts). */ key?: string; url?: string }>;
   /**
    * The drawing engine's own source, sent once, as the page is sent it
    * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
@@ -464,11 +469,13 @@ const IN: ShotCamera = { move: "in", x: 0.5, y: 0.5 };
 /** Moments a second of a still being pushed in: every frame of the file, because a slow, even move drawn at twelve a second stutters where a drawing's marks don't. */
 export const PUSH_FPS = 30;
 
+/** What a shot's sound is turned by: its clip's own where that is what is heard, and the voice's where it isn't. */
+const levelOf = (s: PlayShot): { level?: number } => ((n) => (n ? { level: n } : {}))(s.clip?.sound ? s.clip.level : s.sound.level);
 /** The player's film as the encoder's plan. `pictures` is every generated picture the shots use (`Pictures`). */
 /** How long the file is: the film, and the run back into its start when it has one. */
 export const fileS = (p: Pick<FilmRenderPlan, "durationS" | "loop">): number => p.durationS + (p.loop ? p.loop.hold + p.loop.turn : 0);
 
-export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean; finish?: FinishName; sign?: string }, scored = false, loop = false, sounds?: { score: boolean; track: boolean; touches: boolean }): FilmRenderPlan {
+export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house?: { music: boolean; finish?: FinishName; sign?: string }, scored = false, loop = false, sounds?: { score: boolean; track: boolean; touches: boolean }, /** Every voice in it is at its level already (src/film-studio.ts), so the last clean-up leaves all of it alone. */ even = false): FilmRenderPlan {
   const scenes: NonNullable<FilmRenderPlan["scenes"]> = {};
   for (const s of shots) if (s.stage) scenes[s.section] = { scene: s.stage.scene, pictures: Object.fromEntries(Object.entries(s.stage.pictures).map(([name, path]) => [name, pictures[path] ?? ""])), ...(s.stage.clips ? { clips: Object.fromEntries(Object.entries(s.stage.clips).map(([line, c]) => [line, { cut: c.shot, from: c.fromS, at: c.at, dur: c.dur, shown: c.shown }])) } : {}) };
   const staged = Object.keys(scenes).length > 0;
@@ -481,8 +488,8 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     /* Part of a section told as one scene: this shot is a stretch of it, with its own voice under it. */
     if (s.scene && scenes[s.scene.key]) {
       /* Its clip's file goes with the cut it is on: the scene draws the picture, this cut carries the sound, and whose it is is written over it. */
-      const own = s.clip ? { clipKey: s.clip.src.replace(/^\/media\//, ""), clip: { over: CLEAR_SVG, from: s.clip.fromS, ...(s.clip.tillS ? { till: s.clip.tillS } : {}), sound: s.clip.sound } } : {};
-      return { svg: s.credit || s.speaker ? frameWith({ ...s, label: "", sound: { ...s.sound, text: "" } }, pictures, true) : CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...own, ...(voiceKey ? { voiceKey, ...voiceIn } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
+      const own = s.clip ? { ...levelOf(s), clipKey: s.clip.src.replace(/^\/media\//, ""), clip: { over: CLEAR_SVG, from: s.clip.fromS, ...(s.clip.tillS ? { till: s.clip.tillS } : {}), sound: s.clip.sound } } : {};
+      return { svg: s.credit || s.speaker ? frameWith({ ...s, label: "", sound: { ...s.sound, text: "" } }, pictures, true) : CLEAR_SVG, start_s: 0, end_s: s.dur, scene: { ...s.scene }, ...levelOf(s), ...own, ...(voiceKey ? { voiceKey, ...voiceIn } : {}), ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}) };
     }
     const clipKey = s.look === "clip" && s.clip ? s.clip.src.replace(/^\/media\//, "") : null;
     const f = frameParts(s, pictures);
@@ -510,6 +517,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       svg: shotFrame(s, pictures),
       start_s: 0,
       end_s: s.dur,
+      ...levelOf(s),
       ...(motion ? { motion } : {}),
       ...(push ? { push } : {}),
       ...(globe ? { globe } : {}),
@@ -533,7 +541,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     };
   });
   /* A clip's own sound across its cuts, read from the clip the encoder is sent for that shot. */
-  const carries = soundCarries(shots).map((c) => ({ cut: c.shot, from: c.from, at: c.at, dur: c.dur, fade: c.fade, ...(c.gain ? { gain: c.gain } : {}) }));
+  const carries = soundCarries(shots).map((c) => ({ cut: c.shot, from: c.from, at: c.at, dur: c.dur, fade: c.fade, ...(c.gain ? { gain: c.gain } : {}), ...levelOf(shots[c.shot]) }));
   const moves = cuts.some((c) => c.motion);
   const pushes = cuts.some((c) => c.push);
   const globes = cuts.some((c) => c.globe);
@@ -555,7 +563,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     enhance: true,
     ...(shots.some((s) => s.clip?.view || s.mix?.view || s.montage?.cuts.some((c) => c.view)) ? { reelView: reelView.toString() } : {}),
     ...(shots.some((s) => s.marks) ? { markSvg: markSvg.toString(), markFont: MARK_FONT } : {}),
-    ...(shots.some((s) => s.voice) ? { steady: shots.filter((s) => s.voice).map((s): [number, number] => [s.startS, s.startS + s.dur]) } : {}),
+    ...(even ? { steady: [[0, Math.ceil(playTotal(shots)) + 30]] as Array<[number, number]> } : shots.some((s) => s.voice) ? { steady: shots.filter((s) => s.voice).map((s): [number, number] => [s.startS, s.startS + s.dur]) } : {}),
     ...(moves ? { engine: drawingEngine.toString(), font: FONT.ui, fps: MOTION_FPS } : {}),
     ...(pushes ? { push: pushSource(), pushFps: PUSH_FPS } : {}),
     ...(globes ? { globe: globeEngine.toString(), globeFps: PUSH_FPS } : {}),
@@ -699,7 +707,7 @@ export async function filmForEncoder(env: Env, projectId: string, now: FilmNow, 
 export async function planNow(env: Pick<Env, "DB">, projectId: string, now: FilmNow, shots: PlayShot[], pictures: Pictures): Promise<FilmRenderPlan> {
   /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
   const track = await filmMusic(env.DB, projectId);
-  const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish, sign: now.wide.sign } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches });
+  const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish, sign: now.wide.sign } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches }, Boolean(now.sounds));
   if (built.captions && now.wide.caps === "quiet") built.captionStyle = "Film quiet";
   /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
   return { ...built, ...(track ? { music: { key: track.key, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}) };
@@ -785,6 +793,8 @@ export async function startLong(env: Env, who: MakingWho, now: FilmNow, shots: P
 }
 
 /** What a render says while it waits to be started again, and how long that is: the machine that stopped has to be gone first. */
+/** How soon an export whose sound is still being cleaned up looks again, and the longest it waits for it. What isn't done by then is heard as it was recorded. */
+export const SOUNDS_AGAIN_S = 10, SOUNDS_WAIT_MS = 40 * 60_000;
 export const AGAIN_STAGE = "the machine making it stopped, so it is starting again", AGAIN_AFTER_S = 45;
 
 /**
@@ -792,7 +802,7 @@ export const AGAIN_STAGE = "the machine making it stopped, so it is starting aga
  * encoder, the file kept in storage beside the cut's renders. Every failure
  * says what failed and is metered, as a cut's render is.
  */
-export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string; encodeId?: string; since?: number; /** Being made in parts: where that has got to. */ look?: LongAsk; /** It has been started again once already. */ again?: true }, send: (m: PartAsk) => Promise<unknown> = async () => undefined): Promise<{ encodeId: string; since: number } | { look: LongAsk; since: number } | { again: true } | void> {
+export async function runFilmRender(env: Env, opts: { userId: string; projectId: string; renderId: string; jobId: string; encodeId?: string; since?: number; /** Being made in parts: where that has got to. */ look?: LongAsk; /** It has been started again once already. */ again?: true }, send: (m: PartAsk) => Promise<unknown> = async () => undefined): Promise<{ encodeId: string; since: number } | { look: LongAsk; since: number } | { sounds: true; since: number } | { again: true } | void> {
   const { jobId, renderId } = opts;
   const t0 = Date.now();
   /* When the render began, across every job that has waited on it. */
@@ -842,6 +852,13 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     const now = await filmNow(env.DB, opts.projectId, plan);
     const shots = shotsNow(now);
     if (!shots.length) return void (await fail("There's nothing in the video to render yet."));
+    /* Its sound first (src/film-studio.ts): what goes out is what every line sounds like cleaned up, and not whichever of them happened to be done. */
+    const todo = soundsLeft(now, shots);
+    if (!nothingLeft(todo) && env.ALIGN && env.JOBS && Date.now() - since < SOUNDS_WAIT_MS) {
+      const n = await askSounds(env.DB, (m) => sendJob(env, m), opts.userId, opts.projectId, todo);
+      await advance(env.DB, jobId, 3, `cleaning up the sound: ${n} left`);
+      return { sounds: true, since };
+    }
     /* What the film is at this moment, kept on the render: the film moves on, and the list of renders says what each one was (filmRenders). */
     const stood = filmStands(now.film);
     await env.DB.prepare(`UPDATE renders SET made=?, shots=?, recorded=?, lines=? WHERE id=?`).bind(stood.made, stood.shots, stood.recorded, stood.lines, renderId).run();

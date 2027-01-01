@@ -1065,6 +1065,20 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS clip_places_by_file ON clip_places(user_id, r2_key, from_s)`,
   /* A recording of the whole script read in one go, and what came of sorting it onto the lines (src/film-straight-store.ts). */
+  /* What was done to the sound of what is in a film (src/film-studio.ts): a recording put through the studio (part is empty), how loud a stretch of a clip is (part is "from-to" in ms), or why it couldn't be. By the file, so a copy of the film has it too. */
+  `CREATE TABLE IF NOT EXISTS film_sounds (
+    r2_key TEXT NOT NULL,
+    part TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    studio_key TEXT,
+    lufs REAL,
+    why TEXT,
+    tries INTEGER NOT NULL,
+    made INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (r2_key, part)
+  )`,
+  `CREATE INDEX IF NOT EXISTS film_sounds_by_film ON film_sounds(project_id)`,
   `CREATE TABLE IF NOT EXISTS film_straights (
      id TEXT PRIMARY KEY,
      user_id TEXT NOT NULL REFERENCES v2_users(id),

@@ -8,6 +8,7 @@
  * film from this every time.
  */
 
+import { soundsOf, type Sounds } from "./film-studio.ts";
 import { namesOut, type NamesOut } from "./film-names-store.ts";
 import { aboutsFor, type Abouts } from "./video-about.ts";
 import { OVER_SAYS } from "./film-over.ts";
@@ -550,6 +551,8 @@ export async function setFilmRule(db: D1Database, projectId: string, ruleId: str
 
 
 export interface FilmNow {
+  /** What was done to its sound (src/film-studio.ts). Absent with Studio sound off: everything is heard as it came. */
+  sounds?: Sounds;
   /** The sections told as one scene (src/film-staged.ts). */
   scenes: FilmScene[];
   film: ComputedFilm;
@@ -1001,7 +1004,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 /** Everything `getFilmPlan` and `filmNow` read, to be asked for at once by a page that is about to want them (src/read-ahead.ts). */
 export const filmReads = (db: D1Database, projectId: string): Array<() => Promise<unknown>> => [() => getPlannedFilm(db, projectId), () => getWide(db, projectId), () => getFilmRules(db, projectId, 1), () => crewFinds(db, projectId), () => fillRuns(db, projectId), () => huntRuns(db, projectId), () => filmTakes(db, projectId), () => filmDrawings(db, projectId), () => linkChecks(db, projectId), () => watchedScenes(db, projectId), () => filmClips(db, projectId), () => filmMusic(db, projectId), () => filmScenes(db, projectId)];
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan, /** For a version of it (src/film-versions.ts): its rules as they were, and when it stopped being the film. What came in after that was for another. */ then?: { rules: SectionRule[]; till: number; /** For one that isn't in (src/film-swap-store.ts, asIfIn): what would be carried to which shot, by its id. */ onto?: Record<"clips" | "takes" | "drawings" | "finds", ReadonlyArray<{ from: string; id: string; s: string; i: number }>> }): Promise<FilmNow> {
-  const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0, abouts, names] = await Promise.all([
+  const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0, abouts, names, sounds] = await Promise.all([
     then?.rules ?? getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     /* Both ways Scout is sent, newest first: with the person's own computer (src/film-hunt-run.ts) and without. */
@@ -1016,6 +1019,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
     filmScenes(db, projectId),
     aboutsFor(db, projectId),
     namesOut(db, projectId),
+    soundsOf(db, projectId),
   ]);
   /* What is on a section this film no longer has, since its script was changed (src/film-swap-store.ts), is kept and is not in the film. */
   const live = new Set([...plan.sections.map((s) => s.id), ...rules.flatMap((r) => (r.on && r.declared ? [r.declared.id] : []))]);
@@ -1035,7 +1039,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings, clips });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
-  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: now.takes, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes, abouts, ...(names.names.length ? { names } : {}) };
+  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: wide.studio ? now.takes.map((t) => (sounds.voices.has(t.r2Key) ? { ...t, studio: sounds.voices.get(t.r2Key)! } : t)) : now.takes, ...(wide.studio ? { sounds } : {}), drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes, abouts, ...(names.names.length ? { names } : {}) };
 }
 
 /**

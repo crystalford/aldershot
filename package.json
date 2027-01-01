@@ -12,6 +12,7 @@
     "check": "bash scripts/check.sh",
     "check:render": "node scripts/check-render.cjs",
     "check:film-render": "node scripts/check-film-render.cjs",
+    "check:levels": "node scripts/check-levels.cjs",
     "check:film-flow": "node scripts/check-film-flow.cjs",
     "check:film-feel": "node scripts/check-film-feel.cjs",
     "check:film-looks": "node scripts/check-film-looks.cjs",

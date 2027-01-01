@@ -29,7 +29,10 @@
  * STOP IS STOP, AND IT IS SAID WHICH WAY YOU ARE READING (decision 246; the
  * owner, after recording a whole film in it: "it wouldn't really let me just
  * stop", "i didn't notice that until like way later"). The red button only
- * ever stops. The two ways are beside it, and it starts on one line at a time.
+ * ever stops. The two ways are beside it before you start and in the corner all
+ * the time, where they can be changed in the middle of a line ("I think it still
+ * should be up in the corner. Like if I wanted to switch it during the
+ * recording"), and it starts on one line at a time.
  * The words of a line are changed here, and a long one is made to fit.
  *
  * SOUND IS SENT AS WAV. A browser's own recording has no index, so it can't be
@@ -126,7 +129,7 @@ export function renderRecorder(projectId: string): string {
 .rr-pick{max-width:210px;font-family:inherit;font-size:${SIZE.secondary};color:${C.ink70};background:rgba(236,236,241,0.06);border:none;border-radius:${RADIUS.input};padding:8px 9px}
 .rr-pick option{background:${C.surface};color:${C.ink}}
 @media (width<=1000px){.rr-body{grid-template-columns:minmax(0,1fr)}.rr-side{display:none}.rr-work{--rr-w:min(100%,calc((100vh - 490px) * 1.7778))}}
-@media (width<=640px){.rr-top{padding-top:max(12px,env(safe-area-inset-top))}.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:8px 8px}.rr-body{padding:12px 16px max(12px,env(safe-area-inset-bottom))}.rr-work{--rr-w:min(100%,calc(30dvh * 1.7778))}.rr-stage,.rr-wave{min-width:0;flex:none}.rr-line{flex:1 1 0;min-height:0;margin:8px 0;overflow-y:auto;align-content:safe center;place-items:center;font-size:clamp(21px,3.1dvh,28px)}.rr-next{flex:none}.rr-dock{flex:none;margin-top:0;padding-top:8px;min-height:0;grid-template-columns:1fr auto 1fr;gap:6px 10px}.rr-dock.done{display:flex;flex-direction:column}.rr-says{min-height:38px}.rr-key,.rr-pick{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child .rr-seg{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child{width:auto;margin-left:auto!important}}
+@media (width<=640px){.rr-top{padding-top:max(12px,env(safe-area-inset-top))}.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:8px 8px}.rr-body{padding:12px 16px max(12px,env(safe-area-inset-bottom))}.rr-work{--rr-w:min(100%,calc(30dvh * 1.7778))}.rr-stage,.rr-wave{min-width:0;flex:none}.rr-line{flex:1 1 0;min-height:0;margin:8px 0;overflow-y:auto;align-content:safe center;place-items:center;font-size:clamp(21px,3.1dvh,28px)}.rr-next{flex:none}.rr-dock{flex:none;margin-top:0;padding-top:8px;min-height:0;grid-template-columns:1fr auto 1fr;gap:6px 10px}.rr-dock.done{display:flex;flex-direction:column}.rr-says{min-height:38px}.rr-key,.rr-pick{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child [aria-label="What to record"]{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child{width:auto;margin-left:auto!important}}
 @media (width<=640px) and (height<=700px){.rr-wave{display:none}.rr-work{--rr-w:min(100%,calc(26dvh * 1.7778))}}
 /* A phone on its side: the picture on the left, and what is read with its button beside it. */
 @media (height<=500px) and (width>500px){[data-bring]{display:none}.rr-top{padding:10px max(16px,env(safe-area-inset-left)) 0}.rr-top>div:first-child{flex-wrap:nowrap!important}.rr-count{display:none}.rr-top>div:first-child>span:last-child{width:auto!important;margin-left:auto!important;flex-wrap:nowrap!important}.rr-bar{margin-top:4px}.rr-body{padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}.rr-work{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);grid-template-rows:minmax(0,1fr) auto;gap:0 20px;--rr-w:100%}.rr-stage{grid-row:1/-1;align-self:center;min-width:0}.rr-wave,.rr-next{display:none!important}.rr-line{margin:0;min-height:0;height:100%;align-self:stretch;overflow-y:auto;align-content:safe center;font-size:22px}.rr-dock{margin:0;padding:0;min-height:0;width:100%;gap:0 10px}.rr-dock.done{display:grid;flex-direction:initial}.rr-key,.rr-pick{display:none}}
@@ -139,7 +142,7 @@ export function renderRecorder(projectId: string): string {
     <div style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap">
       <span class="rr-title" data-content style="font-size:16px;font-weight:600"></span>
       <span class="rr-count" data-content style="font-size:${SIZE.secondary};color:${C.ink70};font-variant-numeric:tabular-nums"></span>
-      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a data-bring href="/p/${projectId}/film/straight">${WHOLE_TO}</a>${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a data-bring href="/p/${projectId}/film/straight">${WHOLE_TO}</a>${seg("way", "How to go through the lines", REC_WAYS, "one")}${seg("mode", "What to record", REC_MODES, "mic")}<button type="button" class="rr-bare rr-close">Close</button></span>
     </div>
     <div class="rr-bar" role="group" aria-label="Every line"></div>
   </div>
@@ -721,7 +724,14 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   q("rr-close").addEventListener("click", leave);
   room.addEventListener("click", (e) => {
     const b = e.target.closest("[data-way],[data-mode],[data-sits]");
-    if (!b || state === "count" || state === "rolling" || state === "thinking" || state === "editing") return;
+    if (!b) return;
+    /* Which way you are reading is changed whenever you like, in the middle of a line too: that line goes on, and what happens at its end is what changes. */
+    if (b.hasAttribute("data-way") && (state === "count" || state === "rolling")) {
+      way = b.getAttribute("data-way"); keep("way", way); press(); hush = 0; const n = after(at); el.next.textContent = n < 0 ? "" : "Next: " + lines[n].text; dock();
+      if (state === "rolling") say(way === "roll" ? "Going on by itself after this line. Press " + KEY + " to stop." : "Stopping after this line. Press " + KEY + " when you're done.");
+      room.focus(); return;
+    }
+    if (state === "count" || state === "rolling" || state === "thinking" || state === "editing") return;
     if (b.hasAttribute("data-way")) { way = b.getAttribute("data-way"); keep("way", way); if (state === "ready") ready(); }
     else if (b.hasAttribute("data-mode")) { if (mode === b.getAttribute("data-mode")) return; mode = b.getAttribute("data-mode"); keep("mode", mode); void listen(); }
     else {
