@@ -227,7 +227,7 @@ export function volumeExpr(
      */
     return `min(max(min((t-${n3(a)})/${n3(lead)}\\,(${n3(b)}-t)/${n3(tail)})\\,0)\\,1)`;
   });
-  return `1-${n3(1 - duck)}*(${terms.join("+")})`;
+  return `1-${n3(1 - duck)}*(${paired(terms)})`;
 }
 
 export interface Plan {
@@ -261,4 +261,11 @@ export function plan(words: readonly TimedWord[], durationS: number): Plan {
   }
   void durationS;
   return { expr: volumeExpr(runs), runs, why: `${runs.length} run(s) of speech, ducked by ${DUCK_DB} dB` };
+}
+
+/** Added in pairs, and the pairs in pairs: ffmpeg gives up on an expression a hundred deep, and every term of a plain sum is one deeper (container/sum.mjs says how it was found). */
+function paired(terms: string[]): string {
+  if (terms.length < 2) return terms[0] ?? "0";
+  const m = Math.ceil(terms.length / 2);
+  return `(${paired(terms.slice(0, m))}+${paired(terms.slice(m))})`;
 }

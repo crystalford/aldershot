@@ -38,6 +38,8 @@ export const UP_MOST = 15, DOWN_MOST = -18, LEAST_DB = 0.5;
 export const STUDIO_MADE = 1;
 /** How many times something that failed is tried, and how long is left between. */
 export const TRIES = 3, AGAIN_MS = 5 * 60_000;
+/** What a machine without the new version answers. */
+export const OLD_MACHINE = /^(missing url|the machine answered 404)$/;
 export const studioKey = (key: string): string => `${key}.studio${STUDIO_MADE}.flac`;
 
 export interface Heard { /** In ms, in its file. */ from: number; to: number; /** Null: nothing to hear. */ lufs: number | null }
@@ -119,6 +121,8 @@ export async function soundsOf(db: D1Database, projectId: string): Promise<Sound
     .all<{ r2_key: string; part: string; studio_key: string | null; lufs: number | null; why: string | null; tries: number; made: number; created_at: number }>();
   const voices = new Map<string, string>(), levels = new Map<string, Heard[]>(), failed = new Map<string, { tries: number; at: number; why: string }>();
   for (const r of results ?? []) {
+    /* Said by a machine from before it knew how (film-studio-run.ts, NotYet): on the day this went live those were kept as tries. */
+    if (r.why !== null && OLD_MACHINE.test(r.why)) continue;
     if (r.why !== null) { if (r.part || r.made === STUDIO_MADE) failed.set(r.part ? `${r.r2_key}|${r.part}` : r.r2_key, { tries: r.tries, at: r.created_at, why: r.why }); }
     else if (r.studio_key) { if (r.made === STUDIO_MADE) voices.set(r.r2_key, r.studio_key); }
     else { const [from, to] = r.part.split("-").map(Number); levels.set(r.r2_key, [...(levels.get(r.r2_key) ?? []), { from, to, lufs: r.lufs }]); }

@@ -30,6 +30,7 @@
 // exact start times. It also keeps ten hours at ~137MB instead of ~1.2GB of
 // WAV. Measured against the real Whisper endpoint — see
 // docs/decisions/transcription.md.
+import { sum } from "./sum.mjs";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { leaveWhenAsked } from "./leave.mjs";
@@ -1154,7 +1155,7 @@ function render(plan, res) {
           const gate = (come > 0 ? `afade=t=in:st=${Math.max(0, num(hd.from, 0)).toFixed(3)}:d=${come.toFixed(3)},` : "") + (go > 0 ? `afade=t=out:st=${Math.max(0, num(hd.to, holdS)).toFixed(3)}:d=${go.toFixed(3)},` : "");
           // A word bleeped (src/film-plan.ts, ClipLook): the clip silent for that moment and a tone in its place.
           const words = (own && Array.isArray(cut.clip.bleep) ? cut.clip.bleep : []).filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[0] >= 0 && x[1] > x[0]);
-          const when = words.map((x) => `between(t,${x[0].toFixed(3)},${x[1].toFixed(3)})`).join("+");
+          const when = sum(words.map((x) => `between(t,${x[0].toFixed(3)},${x[1].toFixed(3)})`));
           const bleep = words.length ? `volume=0:enable='${when}',` : "";
           const heardAs = words.length
             ? ";[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo," + gate + bleep + "apad,atrim=0:" + holdS.toFixed(3) + `[said];aevalsrc=exprs='0.12*sin(2*PI*1000*t)*min(1,${when})':s=48000:d=${holdS.toFixed(3)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[tone];[said][tone]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`
@@ -1271,7 +1272,7 @@ function render(plan, res) {
           inputs.push("-framerate", String(PUSH_FPS), "-width", String(w), "-height", String(h), "-i", `${frames}/f%05d.svg`);
           const sound = over + 1;
           // When each is on, of clips on together (src/film-montage.ts, swingFor), on the frame the page changes on.
-          const turns = (p) => { const s = (Array.isArray(p.shown) ? p.shown : []).filter((x) => Array.isArray(x) && Number.isFinite(Number(x[0])) && Number(x[1]) > Number(x[0])).slice(0, 80); return s.length ? `:enable='${s.map((x) => `gte(t,${(Number(x[0]) - 0.001).toFixed(3)})*lt(t,${(Number(x[1]) - 0.001).toFixed(3)})`).join("+")}'` : ""; };
+          const turns = (p) => { const s = (Array.isArray(p.shown) ? p.shown : []).filter((x) => Array.isArray(x) && Number.isFinite(Number(x[0])) && Number(x[1]) > Number(x[0])).slice(0, 80); return s.length ? `:enable='${sum(s.map((x) => `gte(t,${(Number(x[0]) - 0.001).toFixed(3)})*lt(t,${(Number(x[1]) - 0.001).toFixed(3)})`))}'` : ""; };
           const set = tiles ? pieces.flatMap((p, k) => (p && p.url ? [k] : [])) : [];
           const graph =
             chains.join(";") + ";" +

@@ -10,6 +10,7 @@
  * frame. The slide is written as a line with a bend at each reading that
  * needs one.
  */
+import { sum } from "./sum.mjs";
 const num = (n) => typeof n === "number" && Number.isFinite(n);
 
 /** The framing as sent, or null for anything that isn't one. */
@@ -38,13 +39,15 @@ function bends(ps, near) {
 
 /** A bent line as ffmpeg reads one, in frames from the first, which its `on` calls 1: called 0, a head that turns quickly was a frame out, seven pixels of it (measured, 27 Dec). */
 function line(ps, k) {
-  let out = ps[0][k].toFixed(3), was = 0;
+  const out = [ps[0][k].toFixed(3)], turn = (by, f) => out.push(`${by.toFixed(6)}*max(0,on-${(f + 1).toFixed(2)})`);
+  let was = 0;
   for (let i = 0; i + 1 < ps.length; i++) {
     const slope = (ps[i + 1][k] - ps[i][k]) / (ps[i + 1][0] - ps[i][0]);
-    if (Math.abs(slope - was) > 1e-6) out += `${slope - was < 0 ? "-" : "+"}${Math.abs(slope - was).toFixed(6)}*max(0,on-${(ps[i][0] + 1).toFixed(2)})`;
+    if (Math.abs(slope - was) > 1e-6) turn(slope - was, ps[i][0]);
     was = slope;
   }
-  return Math.abs(was) > 1e-6 && ps.length > 1 ? `${out}${was < 0 ? "+" : "-"}${Math.abs(was).toFixed(6)}*max(0,on-${(ps.at(-1)[0] + 1).toFixed(2)})` : out;
+  if (Math.abs(was) > 1e-6 && ps.length > 1) turn(-was, ps.at(-1)[0]);
+  return sum(out);
 }
 
 /**

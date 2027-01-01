@@ -15,6 +15,7 @@
  *   A LIGHT HAND. The rumble under a voice and the hiss over it come off,
  *   and some of the noise between. It is a tape from 1940, and stays one.
  */
+import { sum } from "./sum.mjs";
 export const VOICE_MOST_S = 60;
 /** How loud a line is set, and the most it is turned up: past this it is the noise that gets louder. */
 export const VOICE_LUFS = -18;
@@ -89,7 +90,7 @@ export function enhanceArgs(chain, steady, /** For a sound that has itself clean
   const spans = (Array.isArray(steady) ? steady : []).map((x) => [Number(x && x[0]), Number(x && x[1])]).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && a >= 0 && b > a).slice(0, 200);
   const mine = "pan=stereo|c0=c2|c1=c3", was = "pan=stereo|c0=c0|c1=c1";
   if (!spans.length) return ["-af", beside ? `${mine},${chain}` : chain];
-  const on = spans.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join("+");
+  const on = sum(spans.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`));
   const same = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
   return [
     "-filter_complex",

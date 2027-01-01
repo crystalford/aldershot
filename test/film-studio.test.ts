@@ -13,7 +13,7 @@ import { shotsNow } from "../src/film-player.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
 import { createFilmFromScript, filmNow, getFilmPlan, voiceOnShot } from "../src/film-store.ts";
 import { AGAIN_MS, CLIP_LUFS, keepSound, levelFor, soundsLeft, soundsOf, STUDIO_MADE, studioKey, studioSays, TRIES, VOICE_LUFS } from "../src/film-studio.ts";
-import { askSounds, runSounds, type Studio } from "../src/film-studio-run.ts";
+import { askSounds, NotYet, runSounds, type Studio } from "../src/film-studio-run.ts";
 import { setWide, wideAsk } from "../src/film-wide.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 
@@ -88,6 +88,17 @@ test("a clip that can't be measured is as it came, and isn't asked about again s
   const now = await w.now(), shots = await w.shots();
   assert.equal(shots[0].clip!.level, undefined);
   assert.deepEqual([soundsLeft(now, shots, t + 1000).spans.length, soundsLeft(now, shots, t + AGAIN_MS + 1).spans.length], [0, 1]);
+});
+
+test("a machine that hasn't the new version yet has tried nothing: the line is still there to be done", async () => {
+  const w = await world(), t = Date.now(), old = async () => { throw new NotYet("the machine answered 404"); };
+  for (const s of [studio({ loud: old }), studio({ voice: old })]) {
+    await runSounds(w.env, { userId: "u1", projectId: w.id }, s, undefined, () => t);
+    assert.deepEqual(soundsLeft(await w.now(), await w.shots(), t).voices.length, 2);
+  }
+  for (let n = 0; n < TRIES; n++) await keepSound(w.db, w.id, { key: "u/u1/b.wav", why: "the machine answered 404" }, t);
+  assert.equal(soundsLeft(await w.now(), await w.shots(), t).voices.length, 2, "nor does one kept as a try before that was known");
+  assert.equal((await runSounds(w.env, { userId: "u1", projectId: w.id }, studio(), undefined, () => t)).done, 2);
 });
 
 test("one at a time for a film, asked again when one has stopped; a studio set another way does every line again", async () => {
