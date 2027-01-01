@@ -50,6 +50,7 @@ import { runLifts } from "./film-lift.ts";
 import { runTrims, type TrimWant } from "./film-trim.ts";
 import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
+import { runPlaces } from "./film-place.ts";
 import { runFilmFaces } from "./film-faces.ts";
 import { runFilmNames } from "./film-names-store.ts";
 import { runFilmDraw } from "./film-drawings.ts";
@@ -211,6 +212,8 @@ export type JobMessage =
   | { type: "film-names"; jobId: string; userId: string; projectId: string }
   /* Measuring the light in a film's clips, for matching them (src/film-light.ts). */
   | { type: "film-light"; jobId: string; userId: string; projectId: string }
+  /* Looking at what place each of a film's clips is (src/film-place.ts). */
+  | { type: "film-places"; jobId: string; userId: string; projectId: string }
   /* Sketch drawing a film's shots. The rows already exist, one per shot, so a
      shot being drawn is stored before this is sent (src/film-drawings.ts). */
   | { type: "film-draw"; jobId: string; userId: string; projectId: string; ids: string[] }
@@ -670,6 +673,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "light", ref_id: msg.projectId });
+        await env.JOBS.send({ ...msg, jobId: next.id });
+      }
+      return;
+    }
+    case "film-places": {
+      await startJob(env.DB, msg.jobId, "looking at where its clips were filmed");
+      const got = await runPlaces(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `looked at ${n} of ${of} clips`));
+      await finishJob(env.DB, msg.jobId);
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "places", ref_id: msg.projectId });
         await env.JOBS.send({ ...msg, jobId: next.id });
       }
       return;

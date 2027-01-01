@@ -107,9 +107,11 @@ export function joinPlan(p: FilmRenderPlan, from: number, till: number): JoinPla
   return { ...heard, ...(house && (house.bed || house.whooshes.length) ? { house: { ...house, chapters: [] } } : {}) };
 }
 
+/** Slowed clips are smooth since decision 236: a part with one in it from before is made again, and the others aren't. */
+const slowed = (c: FilmCut): boolean => /"rate":0\./.test(JSON.stringify([c.clip, c.mix, c.montageClips]));
 /** A part's name: a sum of what it is made from. */
 export async function partName(p: PartPlan): Promise<string> {
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([PART_V, p]))))].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join("");
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([PART_V, p, ...(p.cuts.some(slowed) ? ["smooth"] : [])]))))].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
 /** Where a picture goes in a plan that is kept: by its place in storage, to be put in when the part is made. Nothing in a plan has this in it otherwise. */

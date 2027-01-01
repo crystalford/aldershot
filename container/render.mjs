@@ -54,6 +54,7 @@ import { screenMoves } from "./moves.mjs";
 import { joined, TRIM_RATE, trimAsk, wavOf } from "./trim.mjs";
 import { houseSound, laySounds } from "./mix.mjs";
 import { softAsk, softCommands } from "./soft.mjs";
+import { fpsOf, smoothed } from "./slow.mjs";
 import { joinParts, pictures } from "./parts.mjs";
 
 /**
@@ -394,14 +395,14 @@ function probeShape(url) {
   return new Promise((resolve) => {
     const pr = spawn("ffprobe", [
       "-v", "error", "-select_streams", "v:0",
-      "-show_entries", "stream=width,height",
+      "-show_entries", "stream=width,height,avg_frame_rate",
       "-of", "csv=p=0:s=x", url,
     ]);
     let out = "";
     pr.stdout.on("data", (d) => { out += d; });
     pr.on("close", () => {
-      const m = /^(\d+)x(\d+)/.exec(out.trim());
-      resolve(m && Number(m[2]) ? { w: Number(m[1]), h: Number(m[2]) } : null);
+      const m = /^(\d+)x(\d+)(?:x(\d+\/\d+))?/.exec(out.trim()), fps = m ? fpsOf(m[3]) : undefined;
+      resolve(m && Number(m[2]) ? { w: Number(m[1]), h: Number(m[2]), ...(fps ? { fps } : {}) } : null);
     });
     pr.on("error", () => resolve(null));
   });
@@ -974,9 +975,11 @@ function render(plan, res) {
         /* First, on the clip alone: after it is placed, the black round it would be changed too. */
         return seen ? toneOf(view) + seen : seen;
       };
+      /* The pictures between the ones a slowed clip has (slow.mjs). Not where somebody is cut out of it: their cut-out has the clip's own pictures and no others. */
+      const between = (view, url) => { const m = view.asIs ? "" : smoothed(Number(view.rate), shapes.get(url)?.fps); return m ? `${m},` : ""; };
       const viewOf = (url, view, start, holdS, w0, h0) => {
         const held = heldFor(url, view, start, holdS, w0, h0);
-        if (held) return `${Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? `setpts=(PTS-STARTPTS)/${Number(view.rate).toFixed(3)},` : ""}${held.first}`;
+        if (held) return `${Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? `setpts=(PTS-STARTPTS)/${Number(view.rate).toFixed(3)},${between(view, url)}` : ""}${held.first}`;
         const shape = shapes.get(url), b = view && view.box;
         if (!reelView || !shape || !Array.isArray(b) || b.length !== 4 || !b.every((k) => Number.isFinite(k) && k >= 0 && k <= 1)) return null;
         const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
@@ -988,7 +991,7 @@ function render(plan, res) {
         const r = reelView(b, shape.w / shape.h, pw / ph, 0, 0);
         const cw = even((r[2] - r[0]) * shape.w), ch = even((r[3] - r[1]) * shape.h);
         const cx = Math.max(0, Math.min(shape.w - cw, Math.round(r[0] * shape.w))), cy = Math.max(0, Math.min(shape.h - ch, Math.round(r[1] * shape.h)));
-        return `${rate < 1 ? `setpts=(PTS-STARTPTS)/${rate.toFixed(3)},` : ""}crop=${cw}:${ch}:${cx}:${cy},scale=${pw}:${ph}:flags=lanczos,setsar=1${pl ? `,pad=${w}:${h}:${Math.min(w - pw, even(pl[0] * w + 1))}:${Math.min(h - ph, even(pl[1] * h + 1))}:black` : ""}`;
+        return `${rate < 1 ? `setpts=(PTS-STARTPTS)/${rate.toFixed(3)},` : ""}crop=${cw}:${ch}:${cx}:${cy},scale=${pw}:${ph}:flags=lanczos,${between(view, url)}setsar=1${pl ? `,pad=${w}:${h}:${Math.min(w - pw, even(pl[0] * w + 1))}:${Math.min(h - ph, even(pl[1] * h + 1))}:black` : ""}`;
       };
       /*
        * AND DRIFTS: pushed in on its centre, evenly, to `push` closer by the
@@ -1096,7 +1099,7 @@ function render(plan, res) {
           const third = own ? 2 : 3, cpngs = [];
           for (let k = 0; k < cwords.length; k++) cpngs.push(await rasterise(cwords[k].svg, 60000 + i * 10 + k));
           const lay = (from, tag, plain) => {
-            const { tone: _t, ...untoned } = cut.clip.view || {}, v = plain ? (cut.clip.view ? untoned : null) : cut.clip.view, url = plain ? co.url : cut.url, f = v ? viewFor(url, v, cut.clip.from, holdS) : null;
+            const { tone: _t, ...untoned } = cut.clip.view || {}, v = plain ? (cut.clip.view ? untoned : null) : cut.clip.view, url = plain ? co.url : cut.url, f = v ? viewFor(url, { ...v, asIs: true }, cut.clip.from, holdS) : null;
             const { drain: _d, ...undrained } = v || {};
             return `${from}${plain ? "crop=iw:ih/2:0:ih/2," : ""}${f || (plain ? fillFor(co.url) : vf)},fps=30,tpad=stop_mode=clone:stop_duration=${holdS.toFixed(3)}${f ? driftFor(plain ? undrained : v, holdS, url, cut.clip.from) : ""}[${tag}]`;
           };
@@ -2834,6 +2837,42 @@ async function lightOf(body, res) {
   res.end(out);
 }
 
+/**
+ * WHAT SOME STRETCHES OF A FILE LOOK LIKE (src/film-place.ts): a frame
+ * from the middle of each, small, all of them to one run of place.py.
+ */
+const PLACE_SIDE = 224;
+async function placeOf(body, res) {
+  const spans = (Array.isArray(body.spans) ? body.spans : []).slice(0, 40).map((s) => ({ from: Math.max(0, Number(s && s.from) || 0), for: Math.max(0.2, Math.min(30, Number(s && s.for) || 1)) }));
+  if (!body.url || !spans.length) return jsonError(res, 400, { error: "nothing to look at" });
+  const one = (at) => new Promise((resolve) => {
+    const parts = [], ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", ...(at === null ? [] : ["-ss", at.toFixed(3)]), "-i", body.url, "-an", "-frames:v", "1", "-vf", `scale=${PLACE_SIDE}:${PLACE_SIDE}:flags=area,format=rgb24`, "-f", "rawvideo", "pipe:1"], { stdio: ["ignore", "pipe", "ignore"] });
+    const stop = setTimeout(() => { try { ff.kill("SIGKILL"); } catch {} }, 60000);
+    ff.stdout.on("data", (d) => parts.push(d));
+    ff.on("error", () => { clearTimeout(stop); resolve(null); });
+    ff.on("close", () => { clearTimeout(stop); const b = Buffer.concat(parts); resolve(b.length === PLACE_SIDE * PLACE_SIDE * 3 ? b : null); });
+  });
+  const got = [];
+  for (const s of spans) got.push(await one(body.still === true ? null : s.from + s.for / 2) ?? (body.still === true ? null : await one(s.from)));
+  const seen = got.filter(Boolean);
+  if (!seen.length) return jsonError(res, 422, { error: "none of it could be read" });
+  const said = await new Promise((resolve) => {
+    let out = "";
+    const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.PLACE_SCRIPT || "/app/place.py"], { stdio: ["pipe", "pipe", "ignore"] });
+    const stop = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 180000);
+    py.stdout.on("data", (d) => (out += d));
+    py.stdin.on("error", () => {});
+    py.on("error", () => { clearTimeout(stop); resolve(null); });
+    py.on("close", () => { clearTimeout(stop); try { resolve(JSON.parse(out)); } catch { resolve(null); } });
+    py.stdin.end(Buffer.concat(seen));
+  });
+  if (!said || !said.ok || !Array.isArray(said.looks) || said.looks.length !== seen.length) return jsonError(res, 500, { error: (said && said.error) || "it couldn't be looked at" });
+  let k = 0;
+  const out = JSON.stringify({ ok: true, looks: got.map((b) => (b ? said.looks[k++] : null)) });
+  res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(out)) });
+  res.end(out);
+}
+
 /** How much of a file to read, when what is wanted of it stops before the file does: input options, or none. */
 function stopAt(c) {
   const long = Number(c && c.till) - (Number(c && c.from) || 0);
@@ -3132,6 +3171,7 @@ const server = createServer(async (req, res) => {
   /* Whoever is in it, cut out of it, for words to stand behind them (cutout.py). */
   if (path === "/cutout") return cutoutOf(body, res);
   if (path === "/light") return lightOf(body, res);
+  if (path === "/place") return placeOf(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);

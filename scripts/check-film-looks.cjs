@@ -185,6 +185,10 @@ async function main() {
       /* Between what the page is two frames before and two after, and a little: sharpness climbs steeply, and ffmpeg 6.1 and 8.0 part by more than a frame of it. An export blurred one way only, or not at all, is nowhere near. */
       if (as[1][0] > 0.35 || as.some(([, a, b, e]) => e < Math.min(a, b) - 0.08 || e > Math.max(a, b) + 0.08)) bad.push('the picture should come into focus in the export as it does on the page');
     }
+    /* SLOWED, AND STILL SMOOTH (container/slow.mjs): shot 2 has eighteen pictures a second of its own, and the block in it moves in every one that comes out. */
+    const slow = Array.from({ length: 24 }, (_, k) => frame(whole, shots[1].startS + 0.8 + k / 30 + 1 / 60)), still = slow.slice(1).filter((f, k) => apart(f, slow[k]) < 0.25).length;
+    console.log(`  slowed: ${still} of 23 pictures are the one before over again`);
+    if (still > 2) bad.push('a clip slowed down should move in every picture');
     for (const s of rough) {
       const l = looks.find((x) => x.at === `${s.section}:${s.shot - 1}`);
       if (!l?.src) continue;
