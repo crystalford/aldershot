@@ -28,8 +28,8 @@ import { advance, beatJob } from "./jobs.ts";
 import { plainWhy } from "./plain-why.ts";
 import { partFromResponse, putFromResponse } from "./r2stream.ts";
 
-/** How many machines a film has at once. There are ten places for work of every kind (wrangler.jsonc), and an upload is waiting on one of them. */
-export const PARTS_AT_ONCE = 6;
+/** How many machines a film has at once. Forty-five jobs are looked after at a time (wrangler.jsonc), so four long ones at once still leave room for everything else. A machine is paid for by the second, so ten for a minute cost what one does for ten. */
+export const PARTS_AT_ONCE = 10;
 export const PART_TRIES = 3;
 /** How often the job looks in, and how long a part can go without a word before it is given to another machine. */
 export const LOOK_EVERY_S = 12;

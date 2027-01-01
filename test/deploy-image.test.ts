@@ -1,0 +1,47 @@
+/**
+ * The machines' image is built only when it changes (scripts/deploy-image.mjs).
+ * Driven with stand-ins for docker and Cloudflare, as test/ensure-queues.test.ts
+ * is, because there is neither here: what matters is which way it goes.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+// @ts-expect-error a script, with no types
+import { imageFor, keyOf, pointedAt } from "../scripts/deploy-image.mjs";
+
+const box = (): string => { const d = mkdtempSync(`${tmpdir()}/image-`); cpSync("container", d, { recursive: true }); return d; };
+const go = async (o: { there: boolean; running?: string[] | Error }) => {
+  const did: string[] = [];
+  const r = await imageFor({ dir: "container", account: "acc", login: async () => { did.push("login"); }, quiet: (...a: [string, string[]]) => { did.push(a[1][0]); return o.there; }, run: (_p: string, a: string[]) => { did.push(a[0] === "build" ? `build${a.includes("--cache-from") ? ` on ${a[a.indexOf("--cache-from") + 1]}` : ""}` : a[0]); }, running: async () => { if (o.running instanceof Error) throw o.running; return o.running ?? []; } });
+  return { did, ...r } as { did: string[]; ref: string; built: boolean };
+};
+
+test("the image is called by what is in it: the same files the same name, and any change to any of them another", () => {
+  const a = box(), b = box();
+  assert.equal(keyOf(a), keyOf(b));
+  writeFileSync(`${b}/render.mjs`, `${readFileSync(`${b}/render.mjs`, "utf8")}\n`);
+  assert.notEqual(keyOf(a), keyOf(b));
+  const c = box();
+  renameSync(`${c}/soft.mjs`, `${c}/softer.mjs`);
+  assert.notEqual(keyOf(a), keyOf(c));
+});
+
+test("one that is there already is used as it is, and one that isn't is built on the one running and pushed, signed in again after the building", async () => {
+  const there = await go({ there: true });
+  assert.deepEqual([there.did, there.built], [["login", "manifest"], false]);
+  assert.match(there.ref, /^registry\.cloudflare\.com\/acc\/aldershot-encoder:c-[0-9a-f]{20}$/);
+  const on = "registry.cloudflare.com/acc/aldershot-encoder:c-1";
+  assert.deepEqual((await go({ there: false, running: [on] })).did, ["login", "manifest", `build on ${on}`, "login", "push"]);
+  assert.deepEqual((await go({ there: false, running: ["registry.cloudflare.com/acc/aldershot-ffmpeg:abc"] })).did, ["login", "manifest", "build", "login", "push"]);
+  assert.deepEqual((await go({ there: false, running: new Error("no") })).did, ["login", "manifest", "build", "login", "push"]);
+});
+
+test("both kinds of machine are put on it, and a config that isn't as expected is left alone", () => {
+  const w = readFileSync("wrangler.jsonc", "utf8"), put = pointedAt(w, "r/x:1");
+  assert.equal(put.match(/"image": "r\/x:1"/g)?.length, 2);
+  assert.ok(!put.includes("./container/Dockerfile"));
+  assert.throws(() => pointedAt(w.replace('"image": "./container/Dockerfile"', '"image": "other"'), "r"), /found 1/);
+  /* The deploy goes on without it when it can't be done. */
+  assert.match(readFileSync(".github/workflows/deploy.yml", "utf8"), /node scripts\/deploy-image\.mjs \|\| echo/);
+});
