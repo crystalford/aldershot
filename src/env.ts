@@ -1,5 +1,5 @@
 import type { JobGate, JobRunner } from "./job-objects.ts";
-import type { AudioContainer, RenderContainer } from "./render.ts";
+import type { AlignContainer, AudioContainer, RenderContainer } from "./render.ts";
 
 /** Shared Cloudflare bindings for the Aldershot Worker. */
 export interface Env {
@@ -23,6 +23,8 @@ export interface Env {
    * still reads video.
    */
   AUDIO?: DurableObjectNamespace<AudioContainer>;
+  /** The one machine with the model that lines words up with a voice (decision 243): whatever is named "align-" goes to it (src/encode.ts, encoderFor). */
+  ALIGN?: DurableObjectNamespace<AlignContainer>;
   /**
    * A local encoder, for development only.
    *

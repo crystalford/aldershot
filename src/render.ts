@@ -119,3 +119,6 @@ export class AudioContainer extends Container {
     }
   }
 }
+
+/** The aligner's (wrangler.jsonc, decision 243): a machine of the same size, with the model on it that the others don't carry. */
+export class AlignContainer extends RenderContainer {}

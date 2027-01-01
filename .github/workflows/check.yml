@@ -464,10 +464,29 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: container/
+          # Without the aligner's model, as it is on the machines that make videos (decision 243).
+          build-args: ON=base
           tags: aldershot-render
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # The other one, with the model: it is built, and the model is in it.
+      - name: Build the image that aligns
+        uses: docker/build-push-action@v6
+        with:
+          context: container/
+          tags: aldershot-align
+          load: true
+          cache-from: |
+            type=gha
+            type=gha,scope=align
+          cache-to: type=gha,mode=max,scope=align
+      - name: It has what it aligns with, and the other one doesn't carry it
+        run: |
+          docker run --rm --entrypoint /opt/venv/bin/python aldershot-align -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_model(); print('the model is there')"
+          ! docker run --rm --entrypoint /opt/venv/bin/python aldershot-render -c "import torch" 2>/dev/null
+          docker images --format '{{.Repository}} {{.Size}}' | grep aldershot
 
       # And it serves. The image's CMD is `node render.mjs`, so a container
       # that builds and then cannot answer is a container that would fail on

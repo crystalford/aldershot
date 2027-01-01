@@ -94,3 +94,13 @@ test("the same work has the same name whatever its links are signed with, and ot
   const box = readFileSync("container/render.mjs", "utf8");
   assert.ok(box.includes("j.key === plan.key && !j.error && !j.stopped"), "the machine tells the second about the first");
 });
+
+test("a machine that takes more than a minute to begin with is asked again, and not for ever", async () => {
+  const late = () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); }, ok = () => new Response(JSON.stringify({ id: "r" }), { status: 202 });
+  const a = script({ start: [late, late, ok], status: [() => status({ ready: true })] });
+  await encode(a, {}, { deadlineMs: 60_000, sleep: nap });
+  assert.equal(a.asked.start, 3);
+  const b = script({ start: [late], status: [] });
+  await assert.rejects(encode(b, {}, { deadlineMs: 60_000, sleep: nap }), /timeout/);
+  assert.equal(b.asked.start, 3);
+});

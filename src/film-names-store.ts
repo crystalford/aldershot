@@ -105,7 +105,7 @@ export function readHeard(v: unknown): NamesHeard | null {
 }
 export type AskNamesOf = (key: string, on: string, ask: { from: number; till: number; listen: boolean; names: string[] }) => Promise<NamesHeard>;
 export const namesHeard = (env: Env): AskNamesOf => async (key, on, ask) => {
-  const machine = encoderFor(env, on);
+  const machine = encoderFor(env, `align-${on}`);
   if (!machine) throw new Error("the machine that listens for names isn't running");
   const url = (await presignGet(env, key, 3600)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
   if (!url) throw new Error("the clip can't be read from storage");

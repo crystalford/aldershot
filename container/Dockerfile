@@ -4,50 +4,33 @@
 # still is (container/depth.py).
 # Wired to a Cloudflare Container binding; the Worker hands it {url} and reads
 # the result back into R2.
+# TWO IMAGES OUT OF ONE FILE (decision 243).
+#
+# Lining words up with a voice needs torch and a 1.26 GB model. Nothing else
+# here does, and every machine had them: a machine that has never run this
+# image has to fetch all of it before its first answer, which was over a
+# minute on 1 Jan 2027 for five of the nine machines a video asked for. So
+# the one that makes videos, reads light, finds faces and cuts out people is
+# built without them (ON=base), and the one that aligns has everything.
+#
+#   docker build --build-arg ON=base container/     what makes videos
+#   docker build container/                         what aligns: all of it
+ARG ON=aligns
 # Pinned, because everything under it is built again when it moves: a few
 # gigabytes sent again, for a deploy that changed nothing here
 # (scripts/deploy-image.mjs). Moved by hand, which is also when apt's packages
 # are brought up to date. This one is from 1 Jan 2027.
-FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS base
 RUN apt-get update && apt-get install -y --no-install-recommends \
   ffmpeg nodejs ca-certificates curl python3 python3-venv libsndfile1 \
   librsvg2-bin fontconfig tesseract-ocr tesseract-ocr-eng \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-
-# Forced alignment (decision 43). Three layers, each cached separately,
-# because the model is 1.26 GB and nothing about editing it should push it
-# again: the wheels change when torch does, the model when the bundle does,
-# and align.py whenever we like.
-#
-# The CPU index, explicitly: the default wheel carries CUDA and is several
-# gigabytes of driver this machine has no card for.
-#
-# PIP IS UPGRADED FIRST, AND THAT LINE IS LOAD-BEARING. bookworm's venv
-# bundles pip 23.0.1, which resolves one of torch's dependencies to a SOURCE
-# distribution and then needs flit_core to build it — and `--index-url` means
-# the pytorch index is the only index there is, so:
-#
-#   Looking in indexes: https://download.pytorch.org/whl/cpu
-#   ERROR: Could not find a version that satisfies the requirement
-#          flit_core<4,>=3.11 (from versions: none)
-#
-# Four seconds into the build, the first time this image was ever built (CI
-# run #15). A newer pip takes the wheel and never asks for a build backend.
-#
-# `--extra-index-url` would also fix the resolution and is the WRONG fix: it
-# puts PyPI back in the running for torch itself, which is the multi-gigabyte
-# CUDA build this line exists to avoid.
+# Python, for what reads pictures and sound. PIP IS UPGRADED FIRST: bookworm's
+# venv bundles 23.0.1, which builds from source what a newer one has a wheel for.
 RUN python3 -m venv /opt/venv \
   && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
-  && /opt/venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-     torch torchaudio \
   && /opt/venv/bin/pip install --no-cache-dir numpy soundfile
-# The model, at build time. A container that fetched it on first use would
-# make one unlucky upload wait ten minutes and would need the network at
-# request time to align anything at all.
-ENV TORCH_HOME=/opt/torch
-RUN /opt/venv/bin/python -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_model()"
 # ── How deep a generated still is ─────────────────────────────
 #
 # container/depth.py reads which parts of a generated still are near and
@@ -158,6 +141,40 @@ RUN mkdir -p /app/node_modules/@napi-rs/canvas /app/node_modules/@napi-rs/canvas
   && rm /tmp/c.tgz /tmp/b.tgz \
   && node -e "const {createCanvas}=require('@napi-rs/canvas');const c=createCanvas(8,8);c.getContext('2d').fillRect(0,0,8,8);if(c.getContext('2d').getImageData(4,4,1,1).data[3]!==255)process.exit(1)"
 
+FROM base AS aligns
+# Forced alignment (decision 43). Three layers, each cached separately,
+# because the model is 1.26 GB and nothing about editing it should push it
+# again: the wheels change when torch does, the model when the bundle does,
+# and align.py whenever we like.
+#
+# The CPU index, explicitly: the default wheel carries CUDA and is several
+# gigabytes of driver this machine has no card for.
+#
+# PIP IS UPGRADED FIRST, AND THAT LINE IS LOAD-BEARING. bookworm's venv
+# bundles pip 23.0.1, which resolves one of torch's dependencies to a SOURCE
+# distribution and then needs flit_core to build it — and `--index-url` means
+# the pytorch index is the only index there is, so:
+#
+#   Looking in indexes: https://download.pytorch.org/whl/cpu
+#   ERROR: Could not find a version that satisfies the requirement
+#          flit_core<4,>=3.11 (from versions: none)
+#
+# Four seconds into the build, the first time this image was ever built (CI
+# run #15). A newer pip takes the wheel and never asks for a build backend.
+#
+# `--extra-index-url` would also fix the resolution and is the WRONG fix: it
+# puts PyPI back in the running for torch itself, which is the multi-gigabyte
+# CUDA build this line exists to avoid.
+RUN /opt/venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+     torch torchaudio
+# The model, at build time. A container that fetched it on first use would
+# make one unlucky upload wait ten minutes and would need the network at
+# request time to align anything at all.
+ENV TORCH_HOME=/opt/torch
+RUN /opt/venv/bin/python -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_model()"
+
+# ── What runs on it, the same on both ─────────────────────────
+FROM ${ON} AS app
 COPY align.py .
 COPY depth.py .
 COPY faces.py .
@@ -201,6 +218,6 @@ EXPOSE 8080
 COPY steady.sh /opt/steady/steady.sh
 RUN chmod +x /opt/steady/steady.sh \
   && for b in ffmpeg ffprobe rsvg-convert python; do ln -s steady.sh /opt/steady/$b; done \
-  && /opt/steady/ffmpeg -version > /dev/null && /opt/steady/ffprobe -version > /dev/null && /opt/steady/rsvg-convert --version > /dev/null && /opt/steady/python -c "import torch"
+  && /opt/steady/ffmpeg -version > /dev/null && /opt/steady/ffprobe -version > /dev/null && /opt/steady/rsvg-convert --version > /dev/null && /opt/steady/python -c "import numpy"
 ENV PATH="/opt/steady:${PATH}" ALIGN_PYTHON=/opt/steady/python DEPTH_PYTHON=/opt/steady/python FACES_PYTHON=/opt/steady/python
 CMD ["node", "render.mjs"]

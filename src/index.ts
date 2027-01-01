@@ -391,7 +391,7 @@ import { LEGACY_LABELLER, isVerdict, labellerName, setProgress, type Verdict } f
 import { findMaterial } from "./assemble.ts";
 import { claimPassUndo, passLog, recordPass } from "./passes.ts";
 
-export { AudioContainer, RenderContainer } from "./render.ts";
+export { AlignContainer, AudioContainer, RenderContainer } from "./render.ts";
 export { JobGate, JobRunner } from "./job-objects.ts";
 
 const app = new Hono<{ Bindings: Env }>();
