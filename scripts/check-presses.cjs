@@ -2853,6 +2853,23 @@ async function main() {
     } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* A NAME IN THE CORNER (src/film-sign.ts): written on the Style page, it is in the picture, and comes off. */
+  await press("a name written on the Style page is small in the corner of the picture, and comes off", async () => {
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, signed", claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+      await go(BASE + "/p/" + id + "/film?lens=rules");
+      if (await page.locator("[data-sign]").count()) return "there is one before it was asked for";
+      await page.locator("#sign input[name=sign]").fill("The Crystal Ford");
+      await Promise.all([page.waitForNavigation(), page.locator("#sign button", { hasText: "Put it on" }).click()]);
+      const at = await page.evaluate(() => { const t = document.querySelector("[data-sign] text:last-of-type"), s = document.querySelector("[data-sign]"); if (!t) return null; const a = t.getBoundingClientRect(), b = s.getBoundingClientRect(); return { said: t.textContent, right: (b.right - a.right) / b.width, low: (b.bottom - a.bottom) / b.height, tall: a.height / b.height }; });
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      if (!at || at.said !== "The Crystal Ford" || at.right < 0 || at.right > 0.05 || at.low < 0 || at.low > 0.05 || at.tall > 0.05) return "where it is: " + JSON.stringify(at);
+      await Promise.all([page.waitForNavigation(), page.locator("#sign button", { hasText: "Take it off" }).click()]);
+      return (await page.locator("[data-sign]").count()) === 0 || "taken off, it is still there";
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* HOW YOU LIKE YOUR VIDEOS (src/own-style.ts): the same change in two videos is asked about on the Style page, yes starts the next one that way, and the rule is in Settings with its switch. */
   await press("the same change in two videos is asked about, yes starts a new one that way, and Settings switches it off", async () => {
     const made = [], make = async (title) => { const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title, claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1]; made.push(id); return id; };

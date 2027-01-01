@@ -137,6 +137,7 @@ export const TOOLS: readonly ToolDef[] = [
     room: { type: "string", enum: [...ROOMS], description: "How long the picture stays after each line." },
     generated_look: { type: "string", enum: [...LOOKS], description: "How generated pictures look from now on. photo is photoreal." },
     running_count: str("What a number in the corner counts, in a few words. Empty takes it off."),
+    signature: str("A small faint name in the bottom corner of the whole video, when they ask for one. Empty takes it off."),
     scene_words: str("How parts told as one scene should look and move, in the person's own words. Empty clears it."),
   }, ["film_id"], true),
   def("ask_person", "Ask the person to decide", "Puts a question on their Your turn page, for a decision that is theirs: which of two clips, how to end, whether something stays. They answer from their computer or phone when they like. Give two or three real choices with one recommended. Decide for me, and saying something else, are there already. Where a choice is a change to the film, give the change with it: pressing the choice then makes it at once, without you. Ask one thing at a time, in words anybody would use, and never about something you can see the answer to.", {

@@ -31,6 +31,7 @@
  * off, the film is its shots and nothing over them, as before.
  */
 
+import { signText } from "./film-sign.ts";
 import { COLD_OPEN } from "./film-cold-open.ts";
 import { cssTone, eqFor, FINISH, FINISH_DEFAULT, GLOW_LIGHT, type FinishName } from "./film-finish.ts";
 import { FW, FH } from "./sketch.ts";
@@ -177,14 +178,14 @@ export interface HousePlan {
  * first, and the bed unless the film has music. `font` is the face the
  * frames are set in.
  */
-export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** Which finish (src/film-finish.ts). */ finish?: FinishName; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean; /** The film's own sounds are made for it (src/film-underscore.ts): no bed and no rush of air of the house's. */ sounds?: boolean }): HousePlan {
+export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** Which finish (src/film-finish.ts). */ finish?: FinishName; /** The name in the corner (src/film-sign.ts), for the encoder: the page lays its own. */ sign?: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean; /** The film's own sounds are made for it (src/film-underscore.ts): no bed and no rush of air of the house's. */ sounds?: boolean }): HousePlan {
   /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). Nor over one that opens on a title card: two titles at once are neither. */
   const card = (s: PlayShot) => Boolean(s.title) || s.drawing?.design === "title";
   /* Nor over a cold open: what it is called comes after it, and it isn't one of the film's parts. */
   const firsts = shots.filter((s, i) => s.sceneTitle !== COLD_OPEN && (i === 0 || s.section !== shots[i - 1].section) && !s.scene && !shots.some((x) => card(x) && x.startS >= s.startS && x.startS < s.startS + CHAPTER_S));
   const end = shots.length ? shots[shots.length - 1].startS + shots[shots.length - 1].dur : 0;
   return {
-    ...finishOf(o.finish),
+    ...finishOf(o.finish, o.sign),
     /* A section shorter than its mark would carry the mark into the next one: it gets none. */
     chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN - (shots[0]?.sceneTitle === COLD_OPEN ? 1 : 0), s.sceneTitle, o.font) })),
     chapterS: CHAPTER_S,
@@ -197,9 +198,9 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; 
 }
 
 /** One finish, as the plan carries it. The house's is the one there always was, to the letter. */
-function finishOf(name: FinishName = FINISH_DEFAULT): Pick<HousePlan, "finish" | "grade" | "shadows" | "grain" | "glow" | "css"> {
+function finishOf(name: FinishName = FINISH_DEFAULT, sign = ""): Pick<HousePlan, "finish" | "grade" | "shadows" | "grain" | "glow" | "css"> {
   const f = FINISH[name];
-  return { finish: finishSvg(f.edges, f.light), grade: name === FINISH_DEFAULT ? HOUSE_GRADE : eqFor(f.tone), shadows: { ...f.shadows }, grain: f.grain, css: cssTone(f.tone), ...(f.glow ? { glow: { over: f.glow, light: GLOW_LIGHT } } : {}) };
+  return { finish: sign ? finishSvg(f.edges, f.light).replace(/<\/svg>$/, () => `${signText(sign)}</svg>`) : finishSvg(f.edges, f.light), grade: name === FINISH_DEFAULT ? HOUSE_GRADE : eqFor(f.tone), shadows: { ...f.shadows }, grain: f.grain, css: cssTone(f.tone), ...(f.glow ? { glow: { over: f.glow, light: GLOW_LIGHT } } : {}) };
 }
 
 const sectionLength = (shots: PlayShot[], section: string): number =>

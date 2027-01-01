@@ -123,7 +123,7 @@ import { cantAsk, keptPiece, questionBeat, questionSearches, subjectOf } from ".
 import { fitting, meet, usable, usePiece } from "./material-use.ts";
 import { renderCollect, renderMaterial, type MaterialPageData } from "./ui/pages/material.ts";
 import { isLens, renderAddPart, renderFilm, shotThumb, type Lens } from "./ui/pages/film.ts";
-import { getWide, setCount, setRoom, setWide, isWideRule } from "./film-wide.ts";
+import { getWide, setCount, setSign, setRoom, setWide, isWideRule } from "./film-wide.ts";
 import { isToldWay, setTold, TOLD_FIRST, type ToldWay } from "./film-wide.ts";
 /** The way of telling a form or the box asked for, or the first choice when it asked for none. */
 const toldAsked = (v: unknown): ToldWay => (isToldWay(v) ? v : TOLD_FIRST);
@@ -255,7 +255,8 @@ import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
 import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
-import { answerNoticed, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
+import { signLabel } from "./film-sign.ts";
+import { answerNoticed, keepOwn, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
 import { isOwnSaid, type OWN_SAID } from "./ui/pages/own-style.ts";
 import { namesOf, styleFrom, stylePutBack } from "./film-style-from.ts";
 import { getRef, getStyle, pictureKind, refGiven, refKey, refProblem, REF_BYTES, REF_PROBLEMS, REF_SAID, setRef, setStyle, type SceneRoom } from "./film-style.ts";
@@ -3566,6 +3567,17 @@ app.post("/p/:id/film/count", async (c) => {
   const f = await c.req.parseBody(), clear = f.do === "clear";
   if (clear || (typeof f.count === "string" && f.count.trim())) await setCount(c.env.DB, project.id, clear ? "" : String(f.count));
   return c.redirect(`/p/${project.id}/film?lens=rules#count`, 303);
+});
+
+/** The name in the corner (src/film-sign.ts, decision 228), here and, when it is asked for, on every new one (src/own-style.ts). */
+app.post("/p/:id/film/sign", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), label = f.do === "clear" || typeof f.sign !== "string" ? "" : signLabel(f.sign);
+  if (f.do === "clear" || label) await setSign(c.env.DB, project.id, label);
+  if (label && f.all === "1") await keepOwn(c.env.DB, user.id, "sign", label, project.title || "Untitled video");
+  return c.redirect(`/p/${project.id}/film?lens=rules#sign`, 303);
 });
 
 /** Which finish is over the film (src/film-finish.ts, decision 126). */

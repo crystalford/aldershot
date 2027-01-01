@@ -59,6 +59,7 @@ import { atMoment } from "./look.ts";
 import { phoneChain, PHONE_HZ } from "../../phone-speaker.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import type { FinishName } from "../../film-finish.ts";
+import { signSvg } from "../../film-sign.ts";
 import { GRAIN_SVG, housePlan, type HousePlan } from "../../house.ts";
 
 
@@ -85,7 +86,7 @@ function finishLayers(h: HousePlan): string {
  */
 /** A line of the narrator's that can be recorded: said, and not lent by a video of theirs. The same as the recorder reads through. */
 const sayable = (s: PlayShot): boolean => s.look !== "credits" && s.sound.mode === "vo" && !s.voice && Boolean((s.sound.text || "").trim());
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** The name in the corner (src/film-sign.ts). */ sign?: string; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -140,7 +141,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-read-b" hidden style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
       ${house && o.finish ? finishLayers(house) : ""}
-      ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div><div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:${o.finish ? Math.min(0.24, house.grain * 0.014).toFixed(3) : "0.07"};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
+      ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div>${o.sign ? `<div data-sign aria-hidden="true" style="position:absolute;inset:0;pointer-events:none">${signSvg(o.sign)}</div>` : ""}<div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:${o.finish ? Math.min(0.24, house.grain * 0.014).toFixed(3) : "0.07"};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
       ${rough ? `<video class="now-done" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>`.repeat(2) : ""}
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;right:4%;bottom:6%;width:10cqw;height:10cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:3.6cqw;cursor:pointer;padding-left:0.5cqw">▶</button>
