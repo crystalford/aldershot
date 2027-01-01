@@ -47,10 +47,10 @@ import { ulid } from "./id.ts";
 
 /** The longest a style is kept: a few sentences. */
 export const STYLE_MAX = 400;
-export const STYLE_RULE = { name: "How the scenes look and move", line: "In your own words: the pace, the mood, a film it should feel like. Every scene made from now on is made to it.", placeholder: "Slow and deliberate, like the opening of Dune. Dark, with long dissolves.", save: "Keep it", clear: "Clear it" } as const;
+export const STYLE_RULE = { name: "How the scenes look and move", line: "In your own words: the pace, the mood, a video it should feel like. Every scene made from now on is made to it.", placeholder: "Slow and deliberate, like the opening of Dune. Dark, with long dissolves.", save: "Keep it", clear: "Clear it" } as const;
 
 /** The picture to go by: what it is called, and what may be given. As big as the model that looks at it will take. */
-export const REF_RULE = { name: "A picture to go by", line: "A still from a film, a screenshot, a frame you like. Whoever writes your scenes looks at it for the light, the colour and how much is on screen. It never appears in your film.", add: "Add a picture", change: "Change it", clear: "Take it away", shown: "The picture your scenes are made to" } as const;
+export const REF_RULE = { name: "A picture to go by", line: "A still from a video, a screenshot, a frame you like. Whoever writes your scenes looks at it for the light, the colour and how much is on screen. It never appears in your video.", add: "Add a picture", change: "Change it", clear: "Take it away", shown: "The picture your scenes are made to" } as const;
 export const REF_MIMES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const REF_BYTES = 3_500_000;
 export const REF_PROBLEMS = { kind: "That isn’t a picture this can look at. A JPEG, a PNG or a WebP works.", big: "That picture is over 3.5 MB. Save a smaller copy of it and give that.", empty: "The picture was empty." } as const;
@@ -80,7 +80,7 @@ export interface SceneRoom {
 
 const quote = (t: string): string => `“${t}”`;
 const money = (cents: number): string => (cents < 100 ? `${cents}¢` : `$${(cents / 100).toFixed(2)}`);
-const whole = (t: string): boolean => /(whole film|the film|everything|all of it|every (scene|part)|all the (scenes|parts)|everywhere|throughout)/i.test(t);
+const whole = (t: string): boolean => /(whole (?:film|video)|the (?:film|video(?! (?:of|from|where|with|that|about|in shot|on shot|clip)))\b|everything|all of it|every (scene|part)|all the (scenes|parts)|everywhere|throughout)/i.test(t);
 /** As it is kept: one line, no longer than STYLE_MAX. */
 export const tidyStyle = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, STYLE_MAX);
 
@@ -103,7 +103,7 @@ export function sceneDirection(film: ComputedFilm, text: string, scope: string |
   }
   if (!spoken.length || !spoken.every((s) => room.told.has(s.id))) return null;
   const style = tidyStyle(text), n = spoken.length;
-  const kept = `That’s the film’s style now: ${quote(style)}. Every scene made from here on is made to it; it’s under Rules if you want to change it.`;
+  const kept = `That’s the video’s style now: ${quote(style)}. Every scene made from here on is made to it; it’s under Rules if you want to change it.`;
   if (!room.can) return { ...none, about: null, says: kept, offer: null, style };
   const offer: TalkOffer = { kind: "scene", scene: null, head: n === 1 ? `Make ${quote(spoken[0].title)} again to it?` : `Make the ${n} scenes again to it?`, yes: n === 1 ? SCENE_OFFER.yes : SCENE_OFFER.yesMany, no: SCENE_OFFER.no, diff: `about ${money(room.cents * n)} on your Claude key`, sections: spoken.map((s) => s.id), note: "" };
   return { ...none, about: null, says: kept, offer, style };

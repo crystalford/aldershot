@@ -30,7 +30,7 @@ export type Look = (typeof LOOKS)[number];
 export const LOOK_NAME: Record<Look, string> = { drawn: "Drawn", painted: "Painted", clay: "Clay", paper: "Paper cut", abstract: "Abstract", photo: "Photoreal" };
 
 /** The rule: the canvas's name for it, and what decision 210 left of its line. */
-export const LOOK_RULE = { name: "How anything generated looks", line: "This sets the style for the whole film. Whichever you choose, a generated picture is labelled, and never shows a real person." } as const;
+export const LOOK_RULE = { name: "How anything generated looks", line: "This sets the style for the whole video. Whichever you choose, a generated picture is labelled, and never shows a real person." } as const;
 
 /** What a film's generated pictures look like until someone chooses: the canvas's default. */
 export const LOOK_DEFAULT: Look = "drawn";

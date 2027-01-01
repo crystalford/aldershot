@@ -145,7 +145,7 @@ test("the newest render of a film, and where it is up to; the page follows it wh
   ins.run("r2", "p1", "u1", "film", "mp4_1080", "16:9", "running", null, 2000);
   raw.prepare("INSERT INTO jobs (id, user_id, type, ref_id, state, pct, stage_label, created_at) VALUES ('j2','u1','render','r2','running',40,'cutting — 3 of 9',2000)").run();
   const r = (await latestFilmRender(db, "p1"))!;
-  assert.deepEqual([r.id, r.state, r.stage, r.pct], ["r2", "running", "cutting — 3 of 9", 40], "the film's, not the cut's");
+  assert.deepEqual([r.id, r.state, r.stage, r.pct], ["r2", "running", "cutting — 3 of 9", 40], "the video's, not the cut's");
 
   const base = (): LiveParts => ({ now: { busy: new Set(), finds: [], takes: [], drawings: [], rules: [], wide: WIDE_DEFAULT, failed: false, missed: [], drawFailed: [] } as never, talk: [], directions: [] });
   const running = { ...base(), render: { id: "r2", state: "running", pct: 40, createdAt: 2000 } };
@@ -159,7 +159,7 @@ test("the newest render of a film, and where it is up to; the page follows it wh
 test("the export page: the canvas's Render the film, where a render is up to, and the film to watch and take when it's done", () => {
   const d = { projectId: "p1", title: "T", length: "20:00", checks: [], files: [], zipName: "t.zip", renderLength: "20:00", now: 10 * 60_000 };
   const none = renderFilmExport({ ...d, render: null });
-  assert.match(none, /<form method="post" action="\/p\/p1\/film\/render"[^>]*><button type="submit"[^>]*>Render the film · <span data-content>20:00<\/span><\/button><\/form>/);
+  assert.match(none, /<form method="post" action="\/p\/p1\/film\/render"[^>]*><button type="submit"[^>]*>Render the video · <span data-content>20:00<\/span><\/button><\/form>/);
   assert.ok(none.includes("it’s linked, never downloaded."));
   assert.doesNotMatch(none, /isn’t rendered here yet/, "the page no longer says it can't");
   const r = { id: "r2", state: "running" as const, r2Key: null, durationS: null, bytes: null, error: null, createdAt: 0, stage: "cutting — 3 of 9", pct: 40, lufs: null, truePeak: null };
@@ -169,11 +169,11 @@ test("the export page: the canvas's Render the film, where a render is up to, an
   const done = renderFilmExport({ ...d, render: { ...r, state: "ready", r2Key: "u/u1/renders/r2.mp4" } });
   assert.ok(done.includes('<video playsinline preload="metadata" src="/media/u/u1/renders/r2.mp4"'));
   assert.match(done, /<\/video>\s*<div class="player"[^>]*>\s*<button class="pl-play"/, "the one player, beside its video");
-  assert.ok(done.includes('href="/media/u/u1/renders/r2.mp4?download=1"') && done.includes(">Download the film (.mp4)<"));
-  assert.ok(done.includes(">Render it again · <span data-content>20:00</span><") && done.includes("Rendered 10 min ago, from the film as it stood then."));
+  assert.ok(done.includes('href="/media/u/u1/renders/r2.mp4?download=1"') && done.includes(">Download the video (.mp4)<"));
+  assert.ok(done.includes(">Render it again · <span data-content>20:00</span><") && done.includes("Rendered 10 min ago, from the video as it stood then."));
   const failed = renderFilmExport({ ...d, render: { ...r, state: "failed", error: "The encoder didn't finish in time." } });
   assert.ok(failed.includes("The last render didn’t finish: The encoder didn&#39;t finish in time.") || failed.includes("The last render didn’t finish: The encoder didn't finish in time."));
-  assert.ok(failed.includes(">Render the film · <span data-content>20:00</span><"));
+  assert.ok(failed.includes(">Render the video · <span data-content>20:00</span><"));
 });
 
 test("and rsvg-convert, the encoder's own rasteriser, draws every frame — where it is installed", (t) => {

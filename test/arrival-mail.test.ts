@@ -41,7 +41,7 @@ const open = async (o: { mailer?: boolean; throws?: boolean; origin?: string | n
 
 test("the email's words: each film, what its row says, where its To do is, and how to stop it", () => {
   const mail = arrivalMail([{ id: "p1", title: "The kitchen", line: "New footage fits 2 empty shots." }, { id: "p2", title: "Niagara", line: "New footage fits 1 empty shot." }], "https://aldershot.example/");
-  assert.equal(mail.subject, "New footage fits 2 of your films");
+  assert.equal(mail.subject, "New footage fits 2 of your videos");
   assert.equal(
     mail.text,
     "The kitchen\nNew footage fits 2 empty shots.\nhttps://aldershot.example/p/p1/film?lens=todo\n\n" +
@@ -49,14 +49,14 @@ test("the email's words: each film, what its row says, where its To do is, and h
       "You asked for this in Settings, and can switch it off there:\nhttps://aldershot.example/settings",
   );
   assert.equal(arrivalMail([{ id: "p1", title: "The kitchen", line: "x" }], "https://a.example").subject, MAIL_SUBJECT);
-  assert.deepEqual([MAIL_SUBJECT, mailSubject(1), mailSubject(3)], ["New footage fits your film", "New footage fits your film", "New footage fits 3 of your films"]);
+  assert.deepEqual([MAIL_SUBJECT, mailSubject(1), mailSubject(3)], ["New footage fits your video", "New footage fits your video", "New footage fits 3 of your videos"]);
   /* More films than fit are counted, not listed. */
   const many = Array.from({ length: MAIL_FILMS + 3 }, (_, i) => ({ id: `p${i}`, title: `Film ${i}`, line: "New footage fits 1 empty shot." }));
   const long = arrivalMail(many, "https://a.example");
   assert.equal((long.text.match(/\/film\?lens=todo/g) ?? []).length, MAIL_FILMS);
-  assert.ok(long.text.includes("\n\nAnd 3 more films, in your projects.\n\n"));
-  assert.ok(arrivalMail(many.slice(0, MAIL_FILMS + 1), "https://a.example").text.includes("And 1 more film, in your projects."));
-  assert.equal(long.subject, `New footage fits ${MAIL_FILMS + 3} of your films`);
+  assert.ok(long.text.includes("\n\nAnd 3 more videos, in your projects.\n\n"));
+  assert.ok(arrivalMail(many.slice(0, MAIL_FILMS + 1), "https://a.example").text.includes("And 1 more video, in your projects."));
+  assert.equal(long.subject, `New footage fits ${MAIL_FILMS + 3} of your videos`);
 });
 
 test("ACCEPTANCE: off until switched on; then one email when something is new, to the person's own address, and never two in a day", async () => {
@@ -74,7 +74,7 @@ test("ACCEPTANCE: off until switched on; then one email when something is new, t
   /* Something new. */
   assert.equal(await tellArrivals(w.env, "u1", 1, T + 2), "sent");
   assert.equal(w.sent.length, 1);
-  assert.deepEqual({ to: w.sent[0].to, from: w.sent[0].from, subject: w.sent[0].subject }, { to: ADDRESS, from: "hello@aldershot.example", subject: "New footage fits your film" });
+  assert.deepEqual({ to: w.sent[0].to, from: w.sent[0].from, subject: w.sent[0].subject }, { to: ADDRESS, from: "hello@aldershot.example", subject: "New footage fits your video" });
   assert.ok(w.sent[0].text!.startsWith("The kitchen\nNew footage fits 2 empty shots.\nhttps://aldershot.example/p/p1/film?lens=todo"));
   assert.equal(w.sent[0].html, undefined);
   assert.equal(w.row()!.sent_at, T + 2);
@@ -83,8 +83,8 @@ test("ACCEPTANCE: off until switched on; then one email when something is new, t
   assert.equal(await tellArrivals(w.env, "u1", 1, T + 2 + MAIL_EVERY_MS - 1), "too soon");
   assert.equal(w.sent.length, 1);
   assert.equal(await tellArrivals(w.env, "u1", 1, T + 2 + MAIL_EVERY_MS), "sent");
-  assert.equal(w.sent[1].subject, "New footage fits 2 of your films");
-  assert.ok(w.sent[1].text!.indexOf("Niagara") < w.sent[1].text!.indexOf("The kitchen"), "the film worked on most lately first");
+  assert.equal(w.sent[1].subject, "New footage fits 2 of your videos");
+  assert.ok(w.sent[1].text!.indexOf("Niagara") < w.sent[1].text!.indexOf("The kitchen"), "the video worked on most lately first");
   assert.ok(MAIL_EVERY_MS >= 18 * 3600_000 && MAIL_EVERY_MS <= 24 * 3600_000);
   /* Switched off: nothing more, and when it was last sent is kept. */
   await setMailArrivals(w.db, "u1", false, T + 9e8);
@@ -186,7 +186,7 @@ test("Settings: the switch, off as it comes, with where the email goes; and a co
   const base = { name: "M", email: ADDRESS, plan: "free", isOwner: false, meters: [], billingReady: false, trash: [], connections: [], limit: { usd: 0, chargedUsd: 0 }, ownKey: null } as unknown as SettingsData;
   assert.doesNotMatch(renderSettings(base), /id="arrivals"/);
   const off = renderSettings({ ...base, arrivals: { on: false, canSend: true } });
-  assert.deepEqual([ARRIVALS_NAME, ARRIVALS_LINE], ["Email me when new footage fits a film", "When a video you add has a moment that fits an empty shot, you get one email naming the film. At most one a day, and only when something is new."]);
+  assert.deepEqual([ARRIVALS_NAME, ARRIVALS_LINE], ["Email me when new footage fits a video", "When a video you add has a moment that fits an empty shot, you get one email naming the video. At most one a day, and only when something is new."]);
   assert.ok(off.includes(ARRIVALS_NAME) && off.includes(ARRIVALS_LINE));
   assert.match(off, new RegExp(`It goes to <span data-content>${ADDRESS.replace(".", "\\.")}</span>\\.`));
   assert.match(off, /<form method="post" action="\/settings\/arrivals"[^>]*>\s*<input type="hidden" name="on" value="1">\s*<button type="submit" role="switch" aria-checked="false"/);

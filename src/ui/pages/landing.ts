@@ -119,7 +119,7 @@ function signInForm(
     </form>
     <!--
       AND THE SAME BOX IS HOW YOU COME BACK.
-      The button says "Start a film", which is true for a new account and
+      The button says "Start a video", which is true for a new account and
       actively misleading for an old one — there is no other way in, and
       somebody who has used this before would reasonably assume the signup
       field is not for them. One line, where the decision is made.
@@ -258,11 +258,11 @@ export interface LandingData {
 }
 
 
-export const HERO_HEAD = "From an idea to a finished film.";
+export const HERO_HEAD = "From an idea to a finished video.";
 export const HERO_SAYS = "Say what it’s about. Aldershot writes the script with you, finds real footage and cuts it together. You tell it what to change in plain words.";
 
 /** The film at the top, and where each shot of it starts. It is made in Aldershot, from a script (scripts/landing-film.md). */
-export const SAMPLE_SAYS = "The Dust Bowl, a short film cut in Aldershot from a 1936 film and a photograph, both in the public domain.";
+export const SAMPLE_SAYS = "The Dust Bowl, a short video cut in Aldershot from a 1936 film and a photograph, both in the public domain.";
 export const SHOTS: ReadonlyArray<[at: number, secs: number]> = [
   [0, 3], [3, 2], [5, 2], [7, 2], [9, 1.5], [10.5, 2], [12.5, 1.8], [14.3, 3], [17.3, 2.5], [19.8, 2], [21.8, 2], [23.8, 3], [26.8, 2], [28.8, 2], [30.8, 2.7], [33.5, 4],
 ];
@@ -286,8 +286,8 @@ export const SAID_FROM = "Cut in Aldershot, from public domain films made around
 
 /** ONE BOX, THREE DOORS (src/door.ts): what you start from, what the box is filled with, and what you get back. */
 export const DOORS: Array<[string, string, string]> = [
-  ["A subject", "A video essay about the Dust Bowl, and what caused it", "You get a script, and a film of it you can play today."],
-  ["A script", "", "Sign in and paste your script. You get a film you can play today, with real footage wherever Scout can find it."],
+  ["A subject", "A video essay about the Dust Bowl, and what caused it", "You get a script, and a video of it you can play today."],
+  ["A script", "", "Sign in and paste your script. You get a video you can play today, with real footage wherever Scout can find it."],
   ["A long video", "Find the ten best short clips in this recording", "Sign in and add the video. You get your ten best short clips, ranked, captioned and cut vertical."],
 ];
 const BOX_NOTE = "No card needed.";
@@ -300,9 +300,9 @@ function startBox(d: LandingData): string {
   const back = Boolean(d.sentTo || d.devLink || d.error);
   return `<div id="say-step"${back ? " hidden" : ""}>
         <form id="say-form" action="/signin" method="get">
-          <label for="say">What is your film about?</label>
-          <input id="say" maxlength="600" autocomplete="off" placeholder="What is your film about?">
-          <button type="submit" class="go">Start a film</button>
+          <label for="say">What is your video about?</label>
+          <input id="say" maxlength="600" autocomplete="off" placeholder="What is your video about?">
+          <button type="submit" class="go">Start a video</button>
         </form>
         <div class="doors">
           <span>Start from</span>
@@ -311,7 +311,7 @@ function startBox(d: LandingData): string {
         </div>
       </div>
       <div id="sign-step"${back ? "" : " hidden"}>
-        <div id="sign-says">Sign in and your film starts there.</div>
+        <div id="sign-says">Sign in and your video starts there.</div>
         ${signInForm("hero-form", "Email me a link", true, d.google, BOTH_WAYS, "", "flex-start")}
       </div>
       ${notice(d)}`;
@@ -335,8 +335,8 @@ const film0 = $("#film"), shots = all("#shots button"), filmBtn = $("#film-play"
 let near0 = true, held = false;
 const settle0 = () => { if (!held && near0 && !calm.matches && !document.hidden) { const p = film0.play(); if (p) p.catch(() => {}); } else if (!held || !near0 || document.hidden) film0.pause(); };
 const follow = () => { let i = 0; shots.forEach((b, n) => { if (film0.currentTime >= Number(b.dataset.at) - 0.01) i = n; }); shots.forEach((b, n) => b.classList.toggle("on", n === i)); if (!film0.paused) requestAnimationFrame(follow); };
-film0.addEventListener("play", () => { filmBtn.setAttribute("aria-pressed", "true"); filmBtn.setAttribute("aria-label", "Pause the film"); follow(); });
-film0.addEventListener("pause", () => { filmBtn.setAttribute("aria-pressed", "false"); filmBtn.setAttribute("aria-label", "Play the film"); });
+film0.addEventListener("play", () => { filmBtn.setAttribute("aria-pressed", "true"); filmBtn.setAttribute("aria-label", "Pause the video"); follow(); });
+film0.addEventListener("pause", () => { filmBtn.setAttribute("aria-pressed", "false"); filmBtn.setAttribute("aria-label", "Play the video"); });
 film0.addEventListener("seeked", follow);
 filmBtn.addEventListener("click", () => { held = true; if (film0.paused) film0.play().catch(() => {}); else film0.pause(); });
 shots.forEach((b) => b.addEventListener("click", () => { film0.currentTime = Number(b.dataset.at) + 0.02; }));
@@ -387,7 +387,7 @@ $("#say-form").addEventListener("submit", (e) => {
   const text = say.value.trim();
   let kept = false;
   try { if (text) { localStorage.setItem("aldershot:said", JSON.stringify({ text, at: Date.now() })); kept = true; } else localStorage.removeItem("aldershot:said"); } catch {}
-  $("#sign-says").textContent = kept ? "Your sentence is kept in this browser. Sign in here and your film starts from it." : "Sign in and your film starts there.";
+  $("#sign-says").textContent = kept ? "Your sentence is kept in this browser. Sign in here and your video starts from it." : "Sign in and your video starts there.";
   $("#say-step").hidden = true; $("#sign-step").hidden = false;
   ($("#sign-step a") || $("#sign-step input[type=email]")).focus();
 });
@@ -620,7 +620,7 @@ export function renderLanding(d: LandingData): string {
       <nav class="nav-anchor"><a href="#how">How it works</a><a href="/manual">Help</a></nav>
       <div style="flex:1"></div>
       <a href="/signin" style="color:rgba(236,236,241,0.8);white-space:nowrap">Sign in</a>
-      <a href="#start" class="go" style="min-height:40px;padding:0 15px;font-size:15px">Start a film</a>
+      <a href="#start" class="go" style="min-height:40px;padding:0 15px;font-size:15px">Start a video</a>
     </div>
   </div>
 
@@ -634,8 +634,8 @@ export function renderLanding(d: LandingData): string {
     </div>
     <div>
       <div class="fr16" style="background-image:url(/assets/dust-bowl/poster.jpg)">
-        <video id="film" muted loop playsinline preload="metadata" poster="/assets/dust-bowl/poster.jpg" src="/sample/dust-bowl/film.mp4" aria-label="A short film about the Dust Bowl, with a few words on screen"></video>
-        <button type="button" id="film-play" aria-pressed="false" aria-label="Play the film">${PLAY}</button>
+        <video id="film" muted loop playsinline preload="metadata" poster="/assets/dust-bowl/poster.jpg" src="/sample/dust-bowl/film.mp4" aria-label="A short video about the Dust Bowl, with a few words on screen"></video>
+        <button type="button" id="film-play" aria-pressed="false" aria-label="Play the video">${PLAY}</button>
       </div>
       <div id="shots">${SHOTS.map(([at, secs], i) => `<button type="button" data-at="${at}" tabindex="-1" aria-label="Shot ${i + 1}" style="flex:${secs};background-position:calc(50% - ${i - (SHOTS.length - 1) / 2} * var(--tw)) 0"></button>`).join("")}</div>
       <p class="cap">${SAMPLE_SAYS}</p>
@@ -705,7 +705,7 @@ export function renderLanding(d: LandingData): string {
           <div class="show" style="padding:8px 0">
             ${LINES.map(([n, line, sees, hue]) => `<div class="ln-row"><div class="sh" style="${still(n)}"></div><div><p>${line}</p><span class="dot" style="--h:${hue}">${sees}</span></div></div>`).join("\n            ")}
           </div>
-          <div class="tx"><h3>A script with its pictures beside it</h3><p class="ln-s">Change a line and the film changes with it. Tell it in words on screen, in your own voice, or on camera.</p></div>
+          <div class="tx"><h3>A script with its pictures beside it</h3><p class="ln-s">Change a line and the video changes with it. Tell it in words on screen, in your own voice, or on camera.</p></div>
         </div>
         <div class="card c5">
           <div class="wipe" role="img" aria-label="A drawing of a fence line, and the photograph that takes its place">${ART.sketchBig}<div></div><i></i></div>
@@ -715,7 +715,7 @@ export function renderLanding(d: LandingData): string {
           <div class="board">
             ${BOARD.map(([name, kind, pic]) => `<div><div class="sc${typeof pic === "number" ? " sh" : " dr"}"${typeof pic === "number" ? ` style="${still(pic)}"` : ""}>${typeof pic === "number" ? "" : ART[pic]}</div><b>${name}</b><span class="dot" style="--h:${kindHue(kind)}">${kind}</span></div>`).join("\n            ")}
           </div>
-          <div class="tx"><h3>The whole film, playable the day you start</h3><p class="ln-s">Every scene is in place from the beginning, so you’re always watching a film and never a list of things to do.</p></div>
+          <div class="tx"><h3>The whole video, playable the day you start</h3><p class="ln-s">Every scene is in place from the beginning, so you’re always watching a video and never a list of things to do.</p></div>
         </div>
       </div>
     </div>
@@ -723,18 +723,18 @@ export function renderLanding(d: LandingData): string {
 
   <div class="ln-sec">
     <div class="ln-w">
-      <h2>One film, and the shorts that come out of it.</h2>
+      <h2>One video, and the shorts that come out of it.</h2>
       <div class="cards">
         <div class="card c12">
           <div class="outs">
             <div class="fr16" role="img" aria-label="A girl at a fairground, filling a wide screen" style="background-image:url(/assets/said/up-wide.jpg)"></div>
             <div class="ups">${UPRIGHT.map(([clip, says]) => `<video data-up muted loop playsinline preload="none" poster="/assets/said/${clip}.jpg" src="/sample/said/${clip}.mp4" aria-label="${says}"></video>`).join("")}</div>
           </div>
-          <div class="tx" style="padding-top:0"><h3>Ready for YouTube, and for a phone</h3><p class="ln-s" style="max-width:74ch">Export the film at any length. Then it finds the best exchanges in it and makes the ones you pick vertical: whoever is talking stays in the frame, and the words go underneath.</p></div>
+          <div class="tx" style="padding-top:0"><h3>Ready for YouTube, and for a phone</h3><p class="ln-s" style="max-width:74ch">Export the video at any length. Then it finds the best exchanges in it and makes the ones you pick vertical: whoever is talking stays in the frame, and the words go underneath.</p></div>
         </div>
         <div class="card c3" style="--h:${ACCENT.gold}">
           <div class="show caps"><span>The words, <mark>as they’re</mark><br>said</span></div>
-          <div class="tx"><h3>Captions</h3><p class="ln-s">On the film, or as a file of their own.</p></div>
+          <div class="tx"><h3>Captions</h3><p class="ln-s">On the video, or as a file of their own.</p></div>
         </div>
         <div class="card c3" style="--h:${ACCENT.green}">
           <div class="show way yt"><div><b>0:00</b>The grass</div><div><b>0:48</b>The plow</div><div><b>2:10</b>Black blizzards</div><div><b>4:35</b>Leaving</div><p style="margin-top:10px;opacity:.6">Footage: a 1936 film, public domain</p></div>
@@ -745,8 +745,8 @@ export function renderLanding(d: LandingData): string {
           <div class="tx"><h3>Your own editor</h3><p class="ln-s">Take the timeline into Premiere or Resolve and carry on there.</p></div>
         </div>
         <div class="card c3" style="--h:${ACCENT.cyan}">
-          <div class="show way chat"><p>Look at my film and tell me where it drags</p><p>Shot 12 is on for nine seconds with nothing said. Shall I cut it to four?</p><p>Yes</p></div>
-          <div class="tx"><h3>From Claude</h3><p class="ln-s">Connect your own Claude chat and work on the film from there.</p></div>
+          <div class="show way chat"><p>Look at my video and tell me where it drags</p><p>Shot 12 is on for nine seconds with nothing said. Shall I cut it to four?</p><p>Yes</p></div>
+          <div class="tx"><h3>From Claude</h3><p class="ln-s">Connect your own Claude chat and work on the video from there.</p></div>
         </div>
       </div>
     </div>
@@ -758,8 +758,8 @@ export function renderLanding(d: LandingData): string {
       <div class="qs">
         <details><summary>Do I need to know how to edit?</summary><p>No. Say what you want in a sentence. If you do know how to edit, every shot has its own page with every setting on it.</p></details>
         <details><summary>Do I have to be on camera?</summary><p>No. Tell it with words on screen, with your voice over the pictures, or on camera if you like.</p></details>
-        <details><summary>How long does it take?</summary><p>You can watch a rough version of the whole film the day you start it. Finishing one is usually a week of short sittings.</p></details>
-        <details><summary>What if I don’t have any footage?</summary><p>It looks for some. Until there is something real, a drawing stands in, so the film always plays from beginning to end.</p></details>
+        <details><summary>How long does it take?</summary><p>You can watch a rough version of the whole video the day you start it. Finishing one is usually a week of short sittings.</p></details>
+        <details><summary>What if I don’t have any footage?</summary><p>It looks for some. Until there is something real, a drawing stands in, so the video always plays from beginning to end.</p></details>
         <details><summary>Whose footage can I use?</summary><p>Your own, anything in the public domain or openly licensed, and other people’s clips with credit, the way commentary videos use them.</p></details>
         <details><summary>Can it publish to YouTube?</summary><p>Not yet. You export the video and upload it yourself.</p></details>
       </div>
@@ -767,8 +767,8 @@ export function renderLanding(d: LandingData): string {
   </div>
 
   <div class="end">
-    <h2>What’s your film about?</h2>
-    <a href="#start" class="go">Start a film</a>
+    <h2>What’s your video about?</h2>
+    <a href="#start" class="go">Start a video</a>
   </div>
   <div class="ln-w ln-foot"><span style="font-weight:600;color:rgba(236,236,241,0.85)">aldershot</span><a href="/signin">Sign in</a><a href="/manual">Help</a>${legalLinks()}<span style="flex:1 1 320px;text-align:right">Photographs by Dorothea Lange and Arthur Rothstein, 1936 to 1938, Library of Congress.</span></div>
 </div>

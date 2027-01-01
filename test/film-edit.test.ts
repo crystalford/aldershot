@@ -78,7 +78,7 @@ test("a shot taken out, moved, and opened on", async () => {
   assert.match((await f.say("move it to the start", 3))!.says, /^Done\. Moves “He was late/);
   assert.match((await parts(f))[0], /^He was late/);
   const g = await film();
-  assert.ok((await g.say("open the film on this", 2))!.did);
+  assert.ok((await g.say("open the video on this", 2))!.did);
   assert.match((await parts(g))[0], /I have never once been late/);
 });
 
@@ -183,7 +183,7 @@ test("a film whose script already can't be laid out says that, and doesn't blame
   await addFilmRule(f.db, f.id, overRule(plan, { section: k[0], i: Number(k[1]), over: { stutter: true } }), plan.acts.length);
   assert.match((await parts(f))[1], /\[stutter\]/);
   const r = await f.say("cut this shot", 1);
-  assert.match(r!.says, /^Something already in the film’s script has to be put right first\. \[stutter\] is under a clip that is heard\./);
+  assert.match(r!.says, /^Something already in the video’s script has to be put right first\. \[stutter\] is under a clip that is heard\./);
   assert.equal(r!.did, false);
   assert.equal(await f.say("what is this about", 1), null, "and what is no edit isn't answered as one");
 });

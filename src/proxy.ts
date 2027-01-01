@@ -31,6 +31,7 @@ import { encoderFor } from "./encode.ts";
 import { presignGet } from "./r2sign.ts";
 import { putFromResponse } from "./r2stream.ts";
 import { keepSound } from "./sound.ts";
+import { readMoves, staysIn } from "./screen-zoom.ts";
 import { matchLibrary } from "./same-sound-store.ts";
 
 /**
@@ -56,6 +57,8 @@ export interface ProxyResult {
   posterKey?: string;
   /** What the machine measured of the sound in the same pass, as it sent it: unchecked. See src/sound.ts. */
   sound?: unknown;
+  /** And where things happened on a recording of a screen (src/screen-zoom.ts). Unchecked. */
+  moves?: unknown;
 }
 
 /** Where a source's poster lives. Derived, so a retry overwrites rather than
@@ -82,6 +85,8 @@ export async function makeProxy(
   onProgress?: (label: string) => void,
   /** Where it is, for one that lives in the person's own archive (src/connections.ts): our storage has never had it. */
   from: string | null = null,
+  /** Recorded here, by you or of your screen (decision 217): its copy is the recording from then on. */
+  recorded: string | null = null,
 ): Promise<ProxyResult> {
   const key = proxyKeyFor(sourceKey);
 
@@ -113,7 +118,7 @@ export async function makeProxy(
     const res = await container.fetch("http://container/proxy", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, ...(recorded ? { recorded } : {}) }),
       /* A three-hour 4K source is a real decode. Generous, and finite — an
          encoder that never answers must not hold a queue invocation for ever. */
       signal: AbortSignal.timeout(40 * 60 * 1000),
@@ -187,7 +192,20 @@ export async function makeProxy(
       }
     }
 
-    return { key, bytes: head.size, width, height, ...(posterKey ? { posterKey } : {}), ...(sound !== undefined ? { sound } : {}) };
+    /* And where things happened on it, for a screen (src/screen-zoom.ts). Collected the same way. */
+    const movesId = res.headers.get("x-moves");
+    let moves: unknown;
+    if (movesId) {
+      try {
+        const got = await container.fetch(`http://container/moves?id=${encodeURIComponent(movesId)}`, { signal: AbortSignal.timeout(60_000) });
+        if (got.ok) moves = await got.json();
+        else await got.body?.cancel().catch(() => {});
+      } catch (err) {
+        console.log(`[proxy] moves ${sourceKey}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    return { key, bytes: head.size, width, height, ...(moves !== undefined ? { moves } : {}), ...(posterKey ? { posterKey } : {}), ...(sound !== undefined ? { sound } : {}) };
   } finally {
     await container.release?.();
   }
@@ -217,7 +235,8 @@ export async function attachProxy(
      */
     const away = source.connection_id && source.user_id ? await presignSource(env, source.user_id, source) : null;
     if (source.connection_id && !away) throw new Error("the archive it is in can't be reached");
-    const made = await makeProxy(env, away ? `u/${source.user_id}/sources/${source.id}/original.mp4` : source.r2_key, onProgress, away);
+    const recorded = (await env.DB.prepare("SELECT recorded FROM sources WHERE id = ?").bind(source.id).first<{ recorded: string | null }>())?.recorded ?? null;
+    const made = await makeProxy(env, away ? `u/${source.user_id}/sources/${source.id}/original.mp4` : source.r2_key, onProgress, away, recorded);
     await env.DB
       .prepare(
         `UPDATE sources SET proxy_r2_key=?,
@@ -227,6 +246,8 @@ export async function attachProxy(
       )
       .bind(made.key, made.width, made.height, source.id)
       .run();
+    const moves = readMoves(made.moves);
+    if (moves) await env.DB.prepare("UPDATE sources SET screen = ? WHERE id = ?").bind(JSON.stringify(staysIn(moves)), source.id).run();
     /* COALESCE, not assignment: the browser's poster is the one the user
        watched being made and is usually a better frame than a heuristic. This
        fills the gap; it does not overrule. */

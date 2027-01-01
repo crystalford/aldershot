@@ -80,7 +80,7 @@ test("a film with its breaths in is timed end to end, and every shot keeps the l
   assert.equal(n.film.sections[1].startS, n.film.sections[0].endS);
   assert.equal(n.film.acts.at(-1)!.endS, at);
   assert.ok(shots.filter((b) => b.breath).length >= 4);
-  assert.equal(shots.at(-1)!.breath, undefined, "the film ends when it ends");
+  assert.equal(shots.at(-1)!.breath, undefined, "the video ends when it ends");
   const played = shotsNow(n);
   assert.ok(Math.abs(played[0].dur - 14.3) < 1e-6, "on screen for both");
   /* The rule off: one thing after the last. */
@@ -193,7 +193,7 @@ test("the film's music: up into a title, low under a line, gone while somebody i
   const s = underscoreOf([his, title, line, read, hush, end], { music: true, touches: true, first: true })!;
   assert.deepEqual(s.levels, [[0, 0], [Math.round((14 - COMING_BACK_S) * 100) / 100, UNDER_FULL], [18, UNDER_LINE], [24, UNDER_VOICE], [33, 0], [36, UNDER_LINE]]);
   assert.equal(s.dur, 48);
-  assert.deepEqual(s.events.map((e) => [e.sound, e.at]), [["open", 12.65], ["hit", 14.15]], "each for the title; nothing for the film's first moment");
+  assert.deepEqual(s.events.map((e) => [e.sound, e.at]), [["open", 12.65], ["hit", 14.15]], "each for the title; nothing for the video's first moment");
   assert.ok(s.chords.length >= 3 && s.chords.every((c, i) => !i || c.at - s.chords[i - 1].at >= 7));
   assert.ok(s.events.every((e) => e.why));
   /* Switched apart. */
@@ -224,7 +224,7 @@ test("what the instrument plays: silent while he talks, up in the title, the hit
   assert.ok(rms(l, 8, 9) > rms(soft, 8, 9) * 1.5, "the hit is heard");
   assert.ok(l.every((v) => Number.isFinite(v) && Math.abs(v) < 0.95), "and never clips");
   const [bare] = scoreEngine().make({ dur: 6, chords: [], events: [{ at: 1, sound: "hit", dur: 3, gain: 1, pan: 0, why: "x" }], levels: [[0, 1]] }, 8000);
-  assert.ok(rms(bare, 1, 2) > 0.02 && rms(bare, 0, 0.9) < 1e-6, "the sounds alone, for a film with a track of its own");
+  assert.ok(rms(bare, 1, 2) > 0.02 && rms(bare, 0, 0.9) < 1e-6, "the sounds alone, for a video with a track of its own");
 });
 
 test("in a film: the script's clips and title, measured, played and sent to the encoder", async () => {
@@ -253,7 +253,7 @@ test("in a film: the script's clips and title, measured, played and sent to the 
   assert.deepEqual(plan.cuts[1].mix, { key: "u/u1/films/f/clips/1.mp4", from: t.mix!.from, dur: t.mix!.dur });
   assert.equal(plan.scores!.length, 2);
   assert.ok(plan.scores!.every((s) => s.score.rate === UNDER_RATE));
-  assert.deepEqual([plan.house!.bed, plan.house!.whooshes], [null, []], "the film's own sounds take the place of the house's");
+  assert.deepEqual([plan.house!.bed, plan.house!.whooshes], [null, []], "the video's own sounds take the place of the house's");
   assert.ok(plan.reelView);
   /* Clips cut together go out with nothing written over them but whose they are. */
   const cuts = { ...l, look: "picture" as const, clip: null, label: "A label", what: "What it shows", montage: { cuts: [{ image: "/media/a.mp4", credit: "Credit: B", video: true as const, from: 0 }] } };
@@ -289,7 +289,7 @@ test("space asked for in one place: a second at a time, and taken back the same 
 
 test("the rules: on from the start, in plain words, each switched on its own", () => {
   assert.deepEqual([WIDE_DEFAULT.pace, WIDE_DEFAULT.touches, WIDE_DEFAULT.joins, WIDE_DEFAULT.score], [true, true, true, true]);
-  assert.deepEqual([WIDE_TEXT.pace.name, WIDE_TEXT.touches.name, WIDE_TEXT.score.name], ["Room to breathe", "Small sounds and slow moves", "Music made for the film"]);
+  assert.deepEqual([WIDE_TEXT.pace.name, WIDE_TEXT.touches.name, WIDE_TEXT.score.name], ["Room to breathe", "Small sounds and slow moves", "Music made for the video"]);
   for (const [t, rule, on] of [["let it breathe", "pace", true], ["no pauses", "pace", false], ["more pauses please", "pace", true], ["no sound effects", "touches", false], ["add sound effects", "touches", true], ["no music", "score", false], ["turn the music off", "score", false], ["smooth the cuts", "joins", true]] as const) assert.deepEqual(wideAsk(t), { rule, on }, t);
   for (const t of ["the music in this clip is great", "find the clip where he hits the wall", "are there sound effects?"]) assert.equal(wideAsk(t), null, t);
 });

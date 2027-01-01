@@ -24,7 +24,7 @@ import { putFromResponse } from "./r2stream.ts";
 import { meter } from "./usage.ts";
 
 export const SHORT_FAILED = "Couldn’t make that short. Try again; if it happens twice, it’s ours to fix.";
-export const SHORT_GONE = "That part of the film has changed since. Pick it again from the film as it is now.";
+export const SHORT_GONE = "That part of the video has changed since. Pick it again from the video as it is now.";
 /** The longest one a person may pick for themselves, and how long the whole of it may take: under the queue's fifteen minutes, with room to collect the file. */
 export const SHORT_PICK_S = 90, SHORT_DEADLINE_MS = 13 * 60_000;
 
@@ -73,12 +73,12 @@ export async function runFilmShort(env: Env, opts: { userId: string; projectId: 
     const row = await env.DB.prepare("SELECT span FROM renders WHERE id=? AND user_id=? AND project_id=?").bind(renderId, opts.userId, opts.projectId).first<{ span: string | null }>();
     const owned = await env.DB.prepare("SELECT id FROM v2_projects WHERE id=? AND user_id=? AND deleted_at IS NULL").bind(opts.projectId, opts.userId).first();
     const film = owned && row?.span ? await getFilmPlan(env.DB, opts.projectId) : null;
-    if (!film) return void (await fail("That film isn’t there any more."));
+    if (!film) return void (await fail("That video isn’t there any more."));
     await env.DB.prepare("UPDATE renders SET state='running' WHERE id=?").bind(renderId).run();
     const now = await filmNow(env.DB, opts.projectId, film), all = shotsNow(now), on = stretchAt(all, JSON.parse(row!.span!) as Span);
     if (!on) return void (await fail(SHORT_GONE));
     const shots = all.slice(on.a, on.b), text = JSON.stringify(shortPlan(await planByPlace(env, opts.projectId, now, forShort(all)), on.a, on.b)), by = new Map<string, string>();
-    for (const p of picturesIn(text)) { const uri = await pictureUri(env, p); if (!uri) return void (await fail("Couldn’t read one of the film’s pictures.")); by.set(p, uri); }
+    for (const p of picturesIn(text)) { const uri = await pictureUri(env, p); if (!uri) return void (await fail("Couldn’t read one of the video’s pictures.")); by.set(p, uri); }
     const first = JSON.parse(withPictures(text, by)) as FilmRenderPlan, signed = await signedPlan(env, first);
     if ("problem" in signed) return void (await fail(signed.problem));
     const encoder = encoderFor(env, `render-${renderId}`);
@@ -97,7 +97,7 @@ export async function runFilmShort(env: Env, opts: { userId: string; projectId: 
     await finishJob(env.DB, jobId);
   } catch (err) {
     if (err instanceof Cancelled) return;
-    await fail(plainWhy(err, SHORT_FAILED, `film short ${renderId}`));
+    await fail(plainWhy(err, SHORT_FAILED, `video short ${renderId}`));
   } finally {
     /* The wide one was only on the way to it. */
     await env.MEDIA.delete(wide).catch(() => undefined);

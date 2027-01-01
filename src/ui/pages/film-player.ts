@@ -141,7 +141,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     </div>
     <div class="now-bar" hidden>
       <button type="button" class="now-bar-play" title="Play" aria-label="Play">▶</button>
-      <input class="now-bar-at" type="range" min="0" max="${Math.round(totalS * 10) / 10}" step="0.1" value="0" aria-label="Where in the film">
+      <input class="now-bar-at" type="range" min="0" max="${Math.round(totalS * 10) / 10}" step="0.1" value="0" aria-label="Where in the video">
       <span class="now-bar-clock" data-content>0:00 / ${fmt(Math.floor(totalS))}</span>
       <button type="button" class="now-bar-close">Close</button>
     </div>
@@ -295,7 +295,7 @@ const fmt = ${fmt.toString()};
 const FONT = ${JSON.stringify(FONT.ui)};
 const DISSOLVE_S = ${DISSOLVE_S}, DISSOLVE_DEPTH = ${DISSOLVE_DEPTH};
 /* Every player on the page — the film page has one; Scene by scene has two
-   in step, the rough and the film as it stands, which share a data-pair and
+   in step, the rough and the video as it stands, which share a data-pair and
    play, pause and seek together. */
 function mount(root, dataEl, drive) {
   let { shots, totalS, scenes: told, music, house, scores, loop } = JSON.parse(dataEl.textContent);
@@ -697,7 +697,7 @@ function mount(root, dataEl, drive) {
   /* The music stops when the film stops, and not when a shot's own sound does: a new shot ends the last one's take, and the track runs on under both. */
   const stopTune = () => { if (tune) tune.pause(); stopAirs(); };
   /* THE SCENES' OWN MUSIC (src/scene-score.ts): made here, off to one side in a worker, as a file the browser plays on
-     the film's clock. Made again when the film changes under the player and what it should sound like did too. */
+     the video's clock. Made again when the video changes under the player and what it should sound like did too. */
   const airs = {};
   const airMade = (key, buf) => {
     const a = airs[key];
@@ -764,7 +764,7 @@ function mount(root, dataEl, drive) {
   const stopAirs = () => { for (const key of Object.keys(airs)) if (airs[key].el) airs[key].el.pause(); };
   if (scores && typeof Worker === "function") makeAirs();
   /* A cleared find, in the platform's own player (src/find-embed.ts): made when its shot comes up while the film plays, and
-     taken away when the shot ends or the film stops, so a paused page asks the platform for nothing. Above everything on the
+     taken away when the shot ends or the video stops, so a paused page asks the platform for nothing. Above everything on the
      stage: nothing of ours is drawn in front of somebody else's player. */
   const embedEl = q("now-embed");
   let embedFor = -1;
@@ -782,7 +782,7 @@ function mount(root, dataEl, drive) {
     embedEl.appendChild(f); embedEl.hidden = false; embedFor = k;
   };
   /* THE JOINS (src/film-joins.ts): a clip's own sound heard across a cut — rising under the shot before it from where
-     its file is that much earlier, or falling away under the shot after it — from its own file, on the film's clock,
+     its file is that much earlier, or falling away under the shot after it — from its own file, on the video's clock,
      as the render lays it. One at a time; anything else stops it. */
   const carries = new Map();
   let carrying = null;
@@ -849,7 +849,7 @@ function mount(root, dataEl, drive) {
     el.label.style.color = (sh.look === "picture" || sh.look === "globe") ? "#ECECF1" : "rgba(236,236,241,0.75)";
     el.says.textContent = sh.sound.says;
     el.words.style.fontSize = sh.sound.mode === "vo" ? "17px" : "13.5px";
-    el.pos.textContent = sh.look === "credits" ? "After the film" : "Section " + sh.sceneN + " of " + scenes + ", shot " + sh.shot + " of " + sh.shots;
+    el.pos.textContent = sh.look === "credits" ? "After the video" : "Section " + sh.sceneN + " of " + scenes + ", shot " + sh.shot + " of " + sh.shots;
     /* The film's list lights the row of the shot that is on, and brings it into view (the script under this one). */
     if (sh.look !== "credits") document.dispatchEvent(new CustomEvent("film-shot-now", { detail: { at: sh.section + ":" + (sh.shot - 1), root: root } }));
     /* The shot playing is the one "Edit this shot" opens; the credits are not a shot. */

@@ -15,7 +15,9 @@ const num = (n) => typeof n === "number" && Number.isFinite(n);
 /** The framing as sent, or null for anything that isn't one. */
 export function readHold(k) {
   if (!k || !num(k.w) || !num(k.h) || !num(k.fps) || !num(k.from) || k.w <= 0 || k.h <= 0 || k.w > 1.001 || k.h > 1.001 || k.fps < 1 || k.fps > 60) return null;
-  if (!Array.isArray(k.at) || k.at.length < 2 || k.at.length % 2 || k.at.length > 5000 || !k.at.every((n) => num(n) && n >= -0.001 && n <= 1.001)) return null;
+  if (!Array.isArray(k.at) || k.at.length < 2 || k.at.length % 2 || k.at.length > 20000 || !k.at.every((n) => num(n) && n >= -0.001 && n <= 1.001)) return null;
+  /* One that goes in and out says how much of itself it shows at each reading (src/screen-zoom.ts). */
+  if (k.z !== undefined && !(Array.isArray(k.z) && k.z.length === k.at.length / 2 && k.z.every((n) => num(n) && n >= 0.2 && n <= 1.001))) return null;
   return k;
 }
 
@@ -26,7 +28,7 @@ function bends(ps, near) {
     const [a, b] = todo.pop();
     let worst = near, at = -1;
     for (let i = a + 1; i < b; i++) {
-      const f = (ps[i][0] - ps[a][0]) / (ps[b][0] - ps[a][0]), off = Math.max(Math.abs(ps[i][1] - (ps[a][1] + (ps[b][1] - ps[a][1]) * f)), Math.abs(ps[i][2] - (ps[a][2] + (ps[b][2] - ps[a][2]) * f)));
+      const f = (ps[i][0] - ps[a][0]) / (ps[b][0] - ps[a][0]), off = Math.max(...ps[i].slice(1).map((v, k) => Math.abs(v - (ps[a][k + 1] + (ps[b][k + 1] - ps[a][k + 1]) * f))));
       if (off > worst) { worst = off; at = i; }
     }
     if (at > 0) { keep.add(at); todo.push([a, at], [at, b]); }
@@ -58,6 +60,17 @@ export function holdFilter(raw, file, { w, h, start, secs, rate = 1 }) {
   const frames = Math.max(1, Math.round(secs * 30)), when = [0, frames];
   for (let i = 0; i < n; i++) { const f = ((k.from + i / k.fps - start) / rate) * 30; if (f > 0.01 && f < frames - 0.01) when.push(f); }
   const pts = when.sort((a, b) => a - b).map((f) => [f, ...at(start + (f / 30) * rate)]);
+  if (k.z) {
+    /* IN AND OUT. The whole picture is brought to a size, once, and the corners read from it close in and open out. Larger than the frame by as much as the recording has to give, up to half again, so going in finds real detail; more would shimmer when all of it is shown. */
+    const zAt = (s) => { const p = Math.max(0, Math.min(n - 1, (s - k.from) * k.fps)), i = Math.min(n - 1, Math.floor(p)), j = Math.min(n - 1, i + 1); return k.z[i] + (k.z[j] - k.z[i]) * (p - i); };
+    const more = Math.max(1, Math.min(1.5, (k.w * file.w) / w)), W = Math.max(w, 2 * Math.ceil((w * more) / k.w / 2)), H = Math.max(h, 2 * Math.ceil((h * more) / k.h / 2));
+    if (W > w * 4 || H > h * 4) return null;
+    const b = bends(pts.map(([f, l, t]) => { const z = zAt(start + (f / 30) * rate); return [f, l * W, t * H, more * z * W]; }), 0.2), x = line(b, 1), y = line(b, 2), q = line(b, 3);
+    return {
+      first: `scale=${W}:${H}:flags=lanczos,setsar=1`,
+      then: `,perspective=x0='${x}':y0='${y}':x1='${x}+${q}':y1='${y}':x2='${x}':y2='${y}+(${q})*${(H / W).toFixed(8)}':x3='${x}+${q}':y3='${y}+(${q})*${(H / W).toFixed(8)}':sense=source:eval=frame:interpolation=cubic,crop=${w}:${h}:0:0`,
+    };
+  }
   const even = (x) => Math.max(2, Math.floor(x / 2) * 2), least = (i) => Math.min(...pts.map((p) => p[i])), most = (i) => Math.max(...pts.map((p) => p[i]));
   const cx = Math.max(0, Math.floor((least(1) * file.w) / 2) * 2), cy = Math.max(0, Math.floor((least(2) * file.h) / 2) * 2);
   const cw = Math.min(even(file.w - cx), Math.ceil(((most(1) + k.w) * file.w - cx) / 2) * 2), ch = Math.min(even(file.h - cy), Math.ceil(((most(2) + k.h) * file.h - cy) / 2) * 2);

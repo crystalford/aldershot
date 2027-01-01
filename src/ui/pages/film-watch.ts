@@ -25,7 +25,7 @@ export const watchParts = (w: WatchFilm | undefined, at: number, chat: number): 
   w ? `<script type="application/json" id="film-parts" data-at="${at}" data-chat="${chat}">${JSON.stringify(w).replace(/</g, "\\u003c")}</script>` : "";
 
 /** What Claude has changed and nobody has answered yet (src/film-set.ts, decision 212), at the top of the film's list until somebody does. */
-export const SET_WORDS = { see: "See what changed", keep: "Keep it", back: "Put it all back", moved: "The film changed again while you were looking. Here is what is different now." } as const;
+export const SET_WORDS = { see: "See what changed", keep: "Keep it", back: "Put it all back", moved: "The video changed again while you were looking. Here is what is different now." } as const;
 export function setBar(projectId: string, s: SetNow | null | undefined, moved = false): string {
   if (!s) return "";
   const p = `/p/${esc(projectId)}/film/set`, rest = s.n - s.says.length;
@@ -45,7 +45,7 @@ export function renderWatch(projectId: string): string {
       <p class="fw-ask" data-content hidden></p>
       <ol class="fw-steps"></ol>
       <div class="fw-end"><button type="button" class="fw-keep">Keep it</button><button type="button" class="fw-before">See it before</button><button type="button" class="fw-back">Put it all back</button><button type="button" class="fw-again">Play this again</button></div>
-      <label class="fw-auto"><input type="checkbox" checked> Open this when the film is changed</label>
+      <label class="fw-auto"><input type="checkbox" checked> Open this when the video is changed</label>
     </div>
     <div class="fw-right">
       <div class="fw-pic"><div class="fw-face"></div><div class="fw-cap" data-content hidden><span></span></div></div>
@@ -274,12 +274,12 @@ if (root) {
     }
     return me === run;
   };
-  const rest = () => { q(".fw-face").style.filter = q(".fw-strip").style.filter = toneOf(now); showing = -1; mark(-1); lay(end(), ""); const n = live().length; says(n ? (n === 1 ? "One thing changed" : n + " things changed") : "The film is as it was"); };
+  const rest = () => { q(".fw-face").style.filter = q(".fw-strip").style.filter = toneOf(now); showing = -1; mark(-1); lay(end(), ""); const n = live().length; says(n ? (n === 1 ? "One thing changed" : n + " things changed") : "The video is as it was"); };
   /* All of them, or the ones that are new. */
   const play = async (first) => {
     let me = ++run;
     list(first);
-    if (!first) { q(".fw-strip").style.filter = toneOf(base); const s = live().find((x) => x.did !== "film"); lay(start(), s ? tileOf(s) : ""); says("The film as it was"); if (base.film.shots.length) picture(base, (s && s.was) || base.film.shots[0].k);
+    if (!first) { q(".fw-strip").style.filter = toneOf(base); const s = live().find((x) => x.did !== "film"); lay(start(), s ? tileOf(s) : ""); says("The video as it was"); if (base.film.shots.length) picture(base, (s && s.was) || base.film.shots[0].k);
       /* Its small pictures first, for as long as that is quick. */
       for (let k = 0; k < 18 && me === run && Array.from(root.querySelectorAll(".fw-tile video")).some((v) => !v.poster); k++) await wait(100);
       await wait(700); }
@@ -316,7 +316,7 @@ if (root) {
     }
     root.removeAttribute("data-busy");
     list(steps.length);
-    if (did !== "done") says(did === "gone" ? "That shot has been changed again since, so this one can’t be done by itself." : did === "moved" ? "The film was changed again while this was open. Look at what is new, then press it again." : could);
+    if (did !== "done") says(did === "gone" ? "That shot has been changed again since, so this one can’t be done by itself." : did === "moved" ? "The video was changed again while this was open. Look at what is new, then press it again." : could);
     else if (i === undefined || !steps[i]) rest();
     else step(i);
     if (did === "moved") document.dispatchEvent(new CustomEvent("film-changed", { detail: { why: "else", failed: () => {} } }));
@@ -406,7 +406,7 @@ if (root) {
     rows().forEach((el) => el.classList.add("on"));
     const s = steps[showing] && !steps[showing].off ? steps[showing] : live().find((x) => x.did !== "film"), hot = s && s.did !== "film" ? tileOf(s) : "";
     q(".fw-face").style.filter = q(".fw-strip").style.filter = toneOf(before ? base : now);
-    if (before) { lay(start(), hot && s.did !== "new" ? hot : "", ""); if (s && s.was) picture(base, s.was); says("The film as it was"); }
+    if (before) { lay(start(), hot && s.did !== "new" ? hot : "", ""); if (s && s.was) picture(base, s.was); says("The video as it was"); }
     else { lay(end(), s && s.did !== "out" ? hot : "", s && s.did !== "out" ? s.tag : ""); if (s && s.now) picture(now, s.now, s.tag); says("With the changes"); }
   });
   addEventListener("resize", () => { if (root.open && !before) { const s = steps[showing]; lay(end(), s && !s.off && s.did !== "film" ? tileOf(s) : "", s && !s.off ? s.tag : ""); } });
@@ -456,7 +456,7 @@ if (root) {
     const kept = (store(KEPT) || []).find((x) => x && x.id === id);
     if (kept && kept.film && last.chat > kept.at && !setOn()) {
       const n = filmChanges(kept.film, last.film, MOST).steps.length;
-      if (n) { waiting = { base: { film: kept.film, on: new Map(), cards: new Map(), at: kept.at, chat: 0 }, at: Date.now() }; toast("Claude has changed this film since you last had it open. " + many(n), ""); }
+      if (n) { waiting = { base: { film: kept.film, on: new Map(), cards: new Map(), at: kept.at, chat: 0 }, at: Date.now() }; toast("Claude has changed this video since you last had it open. " + many(n), ""); }
     }
     /* Sent here to see what a page of its own has just done to the film (src/ui/pages/film-rhythm.ts). */
     const here = new URL(location.href);

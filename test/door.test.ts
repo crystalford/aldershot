@@ -40,7 +40,7 @@ test("what you bring decides the door", () => {
   assert.equal(looksLikeScript("# Hi\n\nshort"), false, "a heading over almost nothing isn't a script");
   assert.equal(scriptTitle(SCRIPT), "The launch");
   assert.equal(scriptTitle("Just one long line of words that goes on and on past ten words easily here"), "Just one long line of words that goes on and");
-  assert.equal(scriptTitle("   "), "Untitled film");
+  assert.equal(scriptTitle("   "), "Untitled video");
 });
 
 test("the page reads the box exactly as the server does, from the same words", () => {

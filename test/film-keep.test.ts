@@ -119,7 +119,7 @@ test("the export page has the switch, off by default, saying what it does; the r
     assert.ok(html.includes(KEEP_NAME) && html.includes(KEEP_SAYS));
     assert.match(html, new RegExp(`<form method="post" action="/p/p1/film/keep"[^>]*>\\s*<input type="hidden" name="on" value="${on ? "0" : "1"}">\\s*<button type="submit" role="switch" aria-checked="${on}"`));
   }
-  assert.match(KEEP_SAYS, /if the film has changed/);
+  assert.match(KEEP_SAYS, /if the video has changed/);
   const src = readFileSync("src/index.ts", "utf8");
   const route = src.slice(src.indexOf('app.post("/p/:id/film/keep"'));
   const body = route.slice(0, route.indexOf("\n});"));

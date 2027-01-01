@@ -28,8 +28,8 @@ export const MAIL_EVERY_MS = 20 * 60 * 60 * 1000;
 /** Films named in one email; more are counted in a last line. */
 export const MAIL_FILMS = 8;
 
-export const MAIL_SUBJECT = "New footage fits your film";
-export const mailSubject = (films: number): string => (films === 1 ? MAIL_SUBJECT : `New footage fits ${films} of your films`);
+export const MAIL_SUBJECT = "New footage fits your video";
+export const mailSubject = (films: number): string => (films === 1 ? MAIL_SUBJECT : `New footage fits ${films} of your videos`);
 
 export interface Waiting { id: string; title: string; line: string }
 
@@ -40,7 +40,7 @@ export function arrivalMail(films: Waiting[], origin: string): { subject: string
   const rest = films.length - shown.length;
   const text =
     shown.map((f) => `${f.title}\n${f.line}\n${base}/p/${f.id}/film?lens=todo`).join("\n\n") +
-    (rest > 0 ? `\n\nAnd ${rest} more ${rest === 1 ? "film" : "films"}, in your projects.` : "") +
+    (rest > 0 ? `\n\nAnd ${rest} more ${rest === 1 ? "video" : "videos"}, in your projects.` : "") +
     `\n\nYou asked for this in Settings, and can switch it off there:\n${base}/settings`;
   return { subject: mailSubject(films.length), text };
 }

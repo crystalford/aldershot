@@ -47,7 +47,7 @@ export function readSettings(a: Record<string, unknown>): SettingsAsk | { proble
     for (const [k, v] of Object.entries(a.switches)) {
       if (!isWideRule(k)) return { problem: `There is no switch called “${k.slice(0, 40)}”. film_style lists them.` };
       if (typeof v !== "boolean") return { problem: `${k} is true or false.` };
-      if (!v && PERSONS_OFF.includes(k)) return { problem: `“${WIDE_TEXT[k].name}” can only be turned off by the person, on the film's Style page.` };
+      if (!v && PERSONS_OFF.includes(k)) return { problem: `“${WIDE_TEXT[k].name}” can only be turned off by the person, on the video's Style page.` };
       out.switches[k] = v;
     }
   }
@@ -105,13 +105,13 @@ export async function settingsSay(db: D1Database, projectId: string): Promise<st
   const s = await getSettings(db, projectId), budget = await getBudget(db, projectId);
   return [
     "Switches:",
-    ...WIDE_RULES.map((r) => `- ${r}: ${s.wide[r] ? "on" : "off"}. ${WIDE_TEXT[r].name}. ${WIDE_TEXT[r].line}${PERSONS_OFF.includes(r) ? " You can turn this on. Only the person can turn it off, on the film's Style page." : ""}`),
-    `\nfinish: ${s.finish}. One look over the whole film.\n${FINISHES.map((f) => `- ${f}: ${FINISH[f].says}`).join("\n")}`,
+    ...WIDE_RULES.map((r) => `- ${r}: ${s.wide[r] ? "on" : "off"}. ${WIDE_TEXT[r].name}. ${WIDE_TEXT[r].line}${PERSONS_OFF.includes(r) ? " You can turn this on. Only the person can turn it off, on the video's Style page." : ""}`),
+    `\nfinish: ${s.finish}. One look over the whole video.\n${FINISHES.map((f) => `- ${f}: ${FINISH[f].says}`).join("\n")}`,
     `\nroom: ${s.room}. ${ROOM_SAYS[s.room]}. It can be ${ROOMS.join(", ")}.`,
     `\nrunning_count: ${quoted(s.count)}. What a number in the corner counts. It goes up on the shots with [count up] in the script.`,
     `\ngenerated_look: ${s.look} (${LOOK_NAME[s.look]}). ${LOOK_RULE.line} It can be ${LOOKS.join(", ")}. Pictures already made stay as they are.`,
     `\nscene_words: ${quoted(s.words)}. How parts told as one scene should look and move, in the person's own words. Used the next time one is made.`,
-    `\nWhat the pictures can cost: ${BUDGET_TEXT[budget].name}. ${BUDGET_TEXT[budget].line} Only the person can change this, on the film's Style page.`,
+    `\nWhat the pictures can cost: ${BUDGET_TEXT[budget].name}. ${BUDGET_TEXT[budget].line} Only the person can change this, on the video's Style page.`,
   ].join("\n");
 }
 
@@ -121,5 +121,5 @@ export function settingsBrief(s: Pick<Settings, "wide" | "finish" | "room" | "lo
   if (s.finish !== FINISH_DEFAULT) out.push(`The finish is ${FINISH[s.finish].name}.`);
   if (s.room !== "usual") out.push(`${ROOM_SAYS[s.room]}.`);
   if (s.look !== LOOK_DEFAULT) out.push(`Generated pictures are ${LOOK_NAME[s.look].toLowerCase()}.`);
-  return out.length ? `Set for the whole film: ${out.join(" ")}` : "";
+  return out.length ? `Set for the whole video: ${out.join(" ")}` : "";
 }

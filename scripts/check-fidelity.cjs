@@ -643,7 +643,9 @@ function checkWiring() {
  * checkCopy below uses it without a browser. checkStrings still owns the
  * crawl, which really does need one.
  */
-const normalise = (s) => s.replace(/\s+/g, ' ').replace(/[\u2019']/g, "'").trim();
+/* The owner's word is video (decision 215); the designs and the sign-offs under them say film. Either is the same word here, and `npm test`'s said-video is what keeps film off the page. */
+const oneWord = (s) => s.replace(/\b([Ff])ilm(s?)\b(?![\w-]*=)/g, (_, f, n) => (f === 'F' ? 'Video' : 'video') + n);
+const normalise = (s) => oneWord(s.replace(/\s+/g, ' ').replace(/[\u2019']/g, "'").trim());
 const proto = normalise(PROTO.replace(/<[^>]+>/g, ' '));
 const protoRaw = normalise(PROTO);
 
@@ -675,6 +677,19 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  ["Record yourself or your screen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["‹ Back to Footage", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Yourself, or your screen with your voice over it. Nothing is sent until you keep it.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Yourself", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Your screen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["A phone's browser can't record its own screen. Use the phone's screen recorder, then put the video on Footage.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Press the red button and choose a window, a tab or the whole screen. Talk while you work. In the video, it goes in close to where things happen, by itself.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Your camera and your microphone.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Make a video of it", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Going in close", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["This is a recording of a screen, so it goes in to where something is happening, and back out when it's over.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Show the whole screen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Go in where things happen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
   /* THE FILM'S PAGE (decision 209; the owner, 31 Dec: "do another major overhaul of the system… just go ahead with it. Let's see how it looks"). */
   ["The page before", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
   ["Try the new page", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
@@ -3176,7 +3191,7 @@ const SIGNED_OFF = new Map([
   ["Running the site", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
   ["Upload videos", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["Or paste links to videos", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
-  ["One or many. They're kept here with their title and channel, ready to use in any film.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["One or many. They're kept here with their title and channel, ready to use in any project.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["Keep them", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["Groups and filters", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["New group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
@@ -4336,15 +4351,17 @@ const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * not a boundary.
  */
 const PROTO_WORDS = PROTO.replace(/(?<=\w)\u2019(?=\w)/g, "'");
+const PROTO_VIDEO = oneWord(PROTO_WORDS);
+const SIGNED_WORDS = new Set([...SIGNED_OFF.keys()].map(oneWord));
 const onBoundary = (t) => {
   const re = new RegExp(`(?:"|'|>)\\s*${escapeRe(t)}\\s*(?:"|'|<)`);
-  return re.test(PROTO) || re.test(PROTO_WORDS);
+  return re.test(PROTO) || re.test(PROTO_WORDS) || re.test(PROTO_VIDEO);
 };
 
 /* The arrow is a glyph; the prototype assembles these as "← " + surface name. */
 const strip = (t) => t.replace(/^[\u2190]\s*/, "");
 const known = (t) => {
-  if (SIGNED_OFF.has(t.trim())) return true;
+  if (SIGNED_OFF.has(t.trim()) || SIGNED_WORDS.has(oneWord(t.trim()))) return true;
   const v = strip(t);
   return v.length <= SHORT ? onBoundary(v) : proto.includes(v) || protoRaw.includes(v);
 };
@@ -4671,7 +4688,7 @@ async function checkStrings() {
   } else if (promises.length) {
     fail('strings', 'A promise on screen that nothing can keep. Make it pressable or stop saying it.', promises.join('\n'));
   } else {
-    const used = [...SIGNED_OFF.keys()].filter((k) => seen.has(k));
+    const used = [...SIGNED_OFF.keys()].filter((k) => seen.has(k) || seen.has(oneWord(k)));
     pass(
       'strings',
       `${seen.size} rendered strings across ${routes.length} surfaces, all verbatim from the prototype, every promised click pressable` +

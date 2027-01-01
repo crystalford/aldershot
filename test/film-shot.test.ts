@@ -204,8 +204,8 @@ test("the page: what the picture is now, the five ways, your line in a box — a
   assert.doesNotMatch(html, /Put it back as planned|You recorded the old words/);
   assert.match(html, /href="\/p\/p1\/film\/shot\?at=s3%3A0"[^>]*>Previous shot/);
   assert.match(html, /href="\/p\/p1\/film\/shot\?at=s3%3A2"[^>]*>Next shot/);
-  assert.match(html, /href="\/p\/p1\/film\?scene=s3"/, "back to the film, on its scene");
-  assert.doesNotMatch(renderShot({ projectId: "p1", film, section: film.sections[0], i: 0, drawings: [], edited: false, oldTake: false }), /Previous shot/, "the film's first shot");
+  assert.match(html, /href="\/p\/p1\/film\?scene=s3"/, "back to the video, on its scene");
+  assert.doesNotMatch(renderShot({ projectId: "p1", film, section: film.sections[0], i: 0, drawings: [], edited: false, oldTake: false }), /Previous shot/, "the video's first shot");
 
   /* Edited, with a take of the old words: both ways out, each a button on the same form. */
   const ed = renderShot({ projectId: "p1", film, section: s1, i: 1, drawings: [], edited: true, oldTake: true, saved: 2 });
@@ -234,9 +234,9 @@ test("the words are the canvas's: the ways it has, how it says what's in the fil
   }
   for (const s of ["In the film now: ", ", a draft waiting for you", ", a find waiting for you", ", not made yet", "Every shot starts as a sketch. Make it…", "Put it back as planned", "Put the old words back", "Record it again", "Edits are saved as changes to the plan, never over it.", "Edit this block"]) assert.ok(studio.includes(s), s);
   const film = filmFrom(plan, {});
-  assert.equal(wayNow(film.sections[0].blocks[0]), "In the film now: found by scout, a find waiting for you");
+  assert.equal(wayNow(film.sections[0].blocks[0]), "In the video now: found by scout, a find waiting for you");
   const ghost = film.sections.flatMap((s) => s.blocks).find((b) => b.picture.status === "ghost")!;
-  assert.match(wayNow(ghost), /^In the film now: (motion graphic|title card), not made yet$/);
+  assert.match(wayNow(ghost), /^In the video now: (motion graphic|title card), not made yet$/);
 });
 
 test("how it's told: offered for your own line, written only when it changes, and put back with the rest", async () => {

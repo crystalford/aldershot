@@ -48,7 +48,7 @@ test("each has its clip and a still, small enough for a phone, and the page says
 });
 
 test("ACCEPTANCE: it goes from what you ask for, to how a film gets made, to what comes out and what it costs; and every card shows the thing it is about", () => {
-  assert.deepEqual([...text.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ["Say how you want it cut.", "Start with whatever you have.", "Then watch it come together.", "One film, and the shorts that come out of it.", "What people ask first.", "What’s your film about?"]);
+  assert.deepEqual([...text.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ["Say how you want it cut.", "Start with whatever you have.", "Then watch it come together.", "One video, and the shorts that come out of it.", "What people ask first.", "What’s your video about?"]);
   const cards = text.split(/<div class="card /).slice(1).concat(text.split(/<div class="card" /).slice(1)).filter((c) => !c.startsWith("price"));
   assert.equal(cards.length, 14);
   for (const c of cards) assert.match(c, /class="(?:show|wipe|board|outs)[ "][\s\S]*?class="tx"[^>]*><h3>/, c.slice(0, 120));
@@ -104,7 +104,7 @@ test("the box: a sentence, then the sign-in it needs; what the last sign-in answ
   assert.match(html, /<div id="say-step">\s*<form id="say-form"/);
   assert.match(html, /<div id="sign-step" hidden>[\s\S]*?action="\/auth\/start"/);
   assert.equal((html.match(/action="\/auth\/start"/g) ?? []).length, 1);
-  assert.match(html, /<a href="#start"[^>]*>Start a film<\/a>/);
+  assert.match(html, /<a href="#start"[^>]*>Start a video<\/a>/);
   for (const d of [{ sentTo: "x@example.org" }, { error: "google" }]) {
     const back = page(d);
     assert.match(back, /<div id="say-step" hidden>/);
@@ -135,7 +135,7 @@ test("nothing is sold that isn't built", () => {
   assert.doesNotMatch(html, /per second|36¢|12¢|\$12 a footage-hour|generated seconds|First in the queue/);
   assert.match(text, /<nav class="nav-anchor"><a href="#how">How it works<\/a><a href="\/manual">Help<\/a><\/nav>/, "words anybody knows");
   assert.ok(!/id="pricing"|#pricing|on sale|\$15|Credits/.test(text), "no prices until they can be paid (decision 178)");
-  assert.ok(!/<h3>Free|Free with|own Claude key/.test(text), "nothing says a film is free: reading, exporting and keeping it cost us, whoever pays for Claude");
+  assert.ok(!/<h3>Free|Free with|own Claude key/.test(text), "nothing says a video is free: reading, exporting and keeping it cost us, whoever pays for Claude");
   assert.ok(!/downloader/i.test(text));
 });
 

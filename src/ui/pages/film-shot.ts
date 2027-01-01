@@ -152,7 +152,7 @@ export const wayOf = (k: PictureKind): ShotKind => (k === "found" || k === "arch
 export function wayNow(b: Pick<ComputedBlock, "picture">): string {
   const need = pictureNeed(b);
   const st = b.picture.status;
-  return `In the film now: ${WAY_TEXT[wayOf(b.picture.kind)].name.toLowerCase()}${st === "drafted" ? ", a draft waiting for you" : st === "found" ? ", a find waiting for you" : need === "empty" ? ", not made yet" : ""}`;
+  return `In the video now: ${WAY_TEXT[wayOf(b.picture.kind)].name.toLowerCase()}${st === "drafted" ? ", a draft waiting for you" : st === "found" ? ", a find waiting for you" : need === "empty" ? ", not made yet" : ""}`;
 }
 
 /** What the person's own script says a clip can be used under (src/film-cues.ts). */
@@ -162,8 +162,8 @@ export const FACE_GO = "Use this shot as the project’s picture", FACE_IS = "Th
 export const POST_ROW = "A post on X";
 /** A note to yourself about a shot, and taking the shot out (decision 131). */
 export const NOTE_HEAD = "A note to yourself", NOTE_SAYS = "Only you see it: here, in the storyboard, and in the script you take to a chat.", NOTE_KEEP = "Keep the note";
-export const OUT_GO = "Take this shot out", OUT_SAYS = "What is on it is kept, and one press puts it back.", OUT_DONE = "That shot is out of the film.", OUT_BACK = "Put it back";
-export const OUT_WHY: Record<string, string> = { only: "This is the film’s only shot, so it can’t come out.", next: "Something after it is made from it, like a freeze or a line run back. Take that out first." };
+export const OUT_GO = "Take this shot out", OUT_SAYS = "What is on it is kept, and one press puts it back.", OUT_DONE = "That shot is out of the video.", OUT_BACK = "Put it back";
+export const OUT_WHY: Record<string, string> = { only: "This is the video’s only shot, so it can’t come out.", next: "Something after it is made from it, like a freeze or a line run back. Take that out first." };
 function shotNote(projectId: string, at: string, note: string, field: string, button: string): string {
   return `<form method="post" action="/p/${esc(projectId)}/film/shot/over" data-shot-note style="margin:22px 0 0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="do" value="note"><input type="hidden" name="to" value="note">
       <label for="shot-note" style="display:block;font-size:${SIZE.secondary};font-weight:600">${NOTE_HEAD}</label><div style="margin:3px 0 8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${NOTE_SAYS}</div>
@@ -312,7 +312,7 @@ export function ago(t: number, now: number): string {
 function pickForm(projectId: string, at: string, d: ShotPageData): string {
   const takes = d.takes ?? [], versions = d.versions ?? [], now = d.now ?? Date.now();
   if (takes.length < 2 && versions.length < 2) return "";
-  const said = d.picked ? ("take" in d.picked ? `Take ${d.picked.take} is back in the film.` : "Back to an earlier picture for this shot. The one you had is kept here too.") : "";
+  const said = d.picked ? ("take" in d.picked ? `Take ${d.picked.take} is back in the video.` : "Back to an earlier picture for this shot. The one you had is kept here too.") : "";
   const link = `font-size:12px;color:${C.ink70};text-decoration:none`;
   const use = `font-family:inherit;font-size:12px;font-weight:600;color:#6F8CFF;background:none;border:none;padding:0;cursor:pointer`;
   const olds = versions.filter((v) => !v.inFilm);
@@ -325,7 +325,7 @@ function pickForm(projectId: string, at: string, d: ShotPageData): string {
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${versions
         .map((v) =>
           v.inFilm
-            ? `<div style="flex:none;padding:7px 10px;border-radius:8px;background:rgba(111,140,255,0.1);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.45)"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:${C.ink}">${esc(v.name)}</div><div style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.6)">in the film now</div></div>`
+            ? `<div style="flex:none;padding:7px 10px;border-radius:8px;background:rgba(111,140,255,0.1);box-shadow:inset 0 0 0 1px rgba(111,140,255,0.45)"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:${C.ink}">${esc(v.name)}</div><div style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.6)">in the video now</div></div>`
             : `<button type="submit" name="drawing" value="${esc(v.id)}" style="flex:none;font-family:inherit;text-align:left;padding:7px 10px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.07);border:none;cursor:pointer"><div data-content style="font-size:12px;font-weight:600;white-space:nowrap;color:rgba(236,236,241,0.8)">${esc(v.name)}</div><div data-content style="margin-top:2px;font-size:10.5px;white-space:nowrap;color:rgba(236,236,241,0.6)">${ago(v.at, now)}</div></button>`,
         )
         .join("")}</div>`
@@ -340,7 +340,7 @@ function pickForm(projectId: string, at: string, d: ShotPageData): string {
           <span style="font-size:12.5px;font-weight:600">Take ${t.n}</span><span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">${t.secs === null ? "" : `${t.secs.toFixed(1)}s · `}${ago(t.at, now)}</span>
           <span style="margin-left:auto;display:flex;gap:10px;align-items:baseline">
             <a href="${esc(t.src)}" target="_blank" rel="noopener" style="${link}">Play</a>
-            ${t.inFilm ? `<span style="font-size:12px;color:${ACCENT.green}">In the film</span>` : `<button type="submit" name="take" value="${esc(t.id)}" style="${use}">Use this one</button>`}
+            ${t.inFilm ? `<span style="font-size:12px;color:${ACCENT.green}">In the video</span>` : `<button type="submit" name="take" value="${esc(t.id)}" style="${use}">Use this one</button>`}
           </span>
         </div>`,
             )
@@ -543,7 +543,7 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
  * words on top, name strap and you in a corner (nothing draws them), fade up
  * and dip to black, and going out (the player and the render only come in).
  */
-const MUSIC_PICK: ReadonlyArray<[MusicHere, string]> = [["plain", "As the film has it"], ["up", "Up on this shot"], ["down", "Down on this shot"], ["none", "None on this shot"], ["out", "Stops dead before this shot"], ["hold", "Hold music from here, to the end of the section"], ["film", "Back to the film’s own from here"]];
+const MUSIC_PICK: ReadonlyArray<[MusicHere, string]> = [["plain", "As the video has it"], ["up", "Up on this shot"], ["down", "Down on this shot"], ["none", "None on this shot"], ["out", "Stops dead before this shot"], ["hold", "Hold music from here, to the end of the section"], ["film", "Back to the video’s own from here"]];
 function onTop(d: ShotPageData, head: string): string {
   const wide = d.wide;
   if (!wide) return "";
@@ -695,7 +695,7 @@ const FOCUS_SCRIPT = `<script>
 /** The canvas's note beside Length: how long the film is, and how that stands against what was asked for. */
 export function lengthNote(film: Pick<ComputedFilm, "totalS" | "overS">): string {
   const target = film.totalS - film.overS;
-  return `The film is ${fmt(film.totalS)}${film.overS > 0 ? `, ${fmt(film.overS)} over the ${fmt(target)} you asked for` : film.overS < 0 ? `, ${fmt(-film.overS)} under ${fmt(target)}` : ""}.`;
+  return `The video is ${fmt(film.totalS)}${film.overS > 0 ? `, ${fmt(film.overS)} over the ${fmt(target)} you asked for` : film.overS < 0 ? `, ${fmt(-film.overS)} under ${fmt(target)}` : ""}.`;
 }
 
 /** What the page says after a drawing's words were changed by hand, and when they couldn't be. */
@@ -815,7 +815,7 @@ export const CLIP_LIMIT = "A video file, up to 95 MB, or a photo.";
 /** What a shot can be heard as, and what the page says under the two that aren't a line. */
 export const HEAR_TEXT = { line: "Your line", music: "No voice", silence: "Silence" } as const;
 export const HEAR_SAYS = {
-  music: "The film’s music carries this shot. The track is under Rules.",
+  music: "The video’s music carries this shot. The track is under Rules.",
   silence: "Nothing is heard on this shot, music included.",
 } as const;
 /** What the page says about a photo on a shot. */
@@ -1133,7 +1133,7 @@ function pixabayBlock(projectId: string, at: string, found: PixFound | null | fa
 
 /** One box asks every library that is on (src/libraries.ts, decision 66). What it is called, and what it says it searches. */
 export const LIB_HEAD = "Search the libraries";
-export const LIB_SAYS = "Pictures, film and recordings of people that a film is free to use. What you use is copied into this film and credited.";
+export const LIB_SAYS = "Pictures, film and recordings of people that a video is free to use. What you use is copied into this video and credited.";
 export const LIB_WHICH = "Which libraries";
 export const LIB_NONE_ON = "Every library is switched off.";
 
@@ -1276,7 +1276,7 @@ function materialBlock(projectId: string, at: string, m: NonNullable<ShotPageDat
 type WayIn = "scout" | "material" | "gen" | "upload" | "lib" | "said" | "link";
 export const WAYS_IN: Record<WayIn, readonly [string, string]> = {
   scout: ["See what Scout found", "Links nobody has listened to yet."],
-  material: ["Use what you collected", "Clips, quotes and photos for this film."],
+  material: ["Use what you collected", "Clips, quotes and photos for this video."],
   gen: ["Have it made", "A picture made for this shot."],
   upload: ["Upload it", "A video or photo you’re allowed to use."],
   lib: ["Search the libraries", "Pictures and film that are free to use."],
@@ -1288,8 +1288,8 @@ export const ROW = { clipOn: "A clip", photoOn: "A photo", realNot: { not: "Some
 export const ROW_CHANGE = "Change";
 export const SAVE_SHOT = "Save changes";
 export const OTHER_PICTURE = "Give this shot a different picture";
-export const FILM_LIST = "The film’s shots";
-export const BACK_TO_FILM = "Back to the film";
+export const FILM_LIST = "The video’s shots";
+export const BACK_TO_FILM = "Back to the video";
 export const SAME_PICTURE = "Over the same picture";
 /**
  * One way in is open at a time, and the page comes back on the one just used:

@@ -46,7 +46,7 @@ test("under the cut: each ghost, the link at its moment, and the way out — bac
   assert.match(html, /id="g-led-1"[^>]*box-shadow:inset 0 0 0 1\.5px rgba\(227,162,155,0\.8\)/);
   assert.match(html, />A ghost</);
   assert.match(html, /“Nobody tells you &lt;the rent&gt;\.”/);
-  assert.match(html, /It sits in the film, visibly, and can’t go out until it’s settled\./);
+  assert.match(html, /It sits in the video, visibly, and can’t go out until it’s settled\./);
   assert.match(html, /<a href="https:\/\/example\.com\/v\?t=2642s" target="_blank" rel="noopener noreferrer"[^>]*>Open at 44:02<\/a>/);
   assert.match(html, /action="\/p\/p1\/footage\/finds\/led-1\/out\?back=cut"[^>]*><button type="submit"[^>]*>Take it out</);
   assert.equal(html.slice(html.indexOf('id="g-nolink"')).includes("Open at"), false);

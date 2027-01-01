@@ -147,7 +147,7 @@ export function draftToScript(d: FilmDraft): string {
 export type Drafted = { title: string; claim: string; script: string; removed: number; unchecked: number } | { problem: string };
 
 export const DRAFT_PROBLEMS = {
-  empty: "Say what the film is about, in a sentence.",
+  empty: "Say what the video is about, in a sentence.",
   away: "The writer couldn't be reached. Try again in a minute, or paste a script of your own.",
   nothing: "Nothing usable came back from that sentence. Say a little more about what it argues, or paste a script of your own.",
 } as const;

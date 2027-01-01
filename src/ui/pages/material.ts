@@ -122,7 +122,7 @@ function card(p: Piece, d: MaterialPageData, now: number): string {
     <span class="mat-says"><span style="display:block;font-size:${SIZE.meta};color:${C.ink45}">${KIND_SAYS[p.kind]}</span>
     <span data-content class="mat-head${pic || p.kind === "link" ? "" : " mat-words"}">${esc(drawnQuote ? p.who! : headOf(p))}</span>
     ${under ? `<span data-content class="mat-under" style="color:${C.ink70}">${esc(under)}</span>` : ""}
-    ${asked ? tag(asked.text, asked.tone) : st ? tag(st.tag, st.tone) : g ? ("drawing" in g ? tag("Graphic ready", "green") : tag("No graphic yet", "quiet")) : ""}${d.used?.has(p.id) ? ` ${tag("In the film", "quiet")}` : ""}</span>
+    ${asked ? tag(asked.text, asked.tone) : st ? tag(st.tag, st.tone) : g ? ("drawing" in g ? tag("Graphic ready", "green") : tag("No graphic yet", "quiet")) : ""}${d.used?.has(p.id) ? ` ${tag("In the video", "quiet")}` : ""}</span>
   </a>`;
 }
 
@@ -189,7 +189,7 @@ function scriptPanel(d: MaterialPageData): string {
     ${s ? s.lines.map(line).join("") : ""}
   </div>${
     homeless.length
-      ? `<div class="mat-left" style="${side};margin-top:14px"><div style="font-size:${SIZE.body};font-weight:600">Not in the film yet</div><div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">No line says anything close to these. They may be a part you haven’t written.</div>${homeless
+      ? `<div class="mat-left" style="${side};margin-top:14px"><div style="font-size:${SIZE.body};font-weight:600">Not in the video yet</div><div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">No line says anything close to these. They may be a part you haven’t written.</div>${homeless
           .slice(0, LEFT_SHOWN)
           .map((p) => `<a class="mat-offer" data-swap href="${base}/material?piece=${esc(p.id)}" style="color:${C.ink};text-decoration:none"><span class="mat-mini" aria-hidden="true">${face(p, d.jobs.get(p.id)) ?? ""}</span><span style="flex:1;min-width:0"><span data-content class="mat-offer-name">${esc(headOf(p))}</span><span style="display:block;font-size:${SIZE.meta};color:${C.ink45}">${KIND_SAYS[p.kind]}</span></span></a>`)
           .join("")}${homeless.length > LEFT_SHOWN ? `<div data-content style="margin-top:10px;font-size:${SIZE.meta};color:${C.ink45}">And ${homeless.length - LEFT_SHOWN} more</div>` : ""}</div>`
@@ -322,7 +322,7 @@ const SCRIPT = `<script type="module">(() => {
 export function renderCollect(d: { title?: string; problem?: string | null } = {}): string {
   return `<div style="max-width:560px">
     <h1 style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">Start collecting</h1>
-    <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">For a film with no script yet. Put in clips, quotes, figures, photos, notes and questions as you find them, in any order. The script comes later, a part at a time.</div>
+    <div style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">For a video with no script yet. Put in clips, quotes, figures, photos, notes and questions as you find them, in any order. The script comes later, a part at a time.</div>
     ${d.problem ? `<div data-content role="alert" style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink}">${esc(d.problem)}</div>` : ""}
     <form method="post" action="/collect" style="margin:18px 0 0"><label for="collect-title" style="${label}">What it’s called, for now</label>
       <div style="display:flex;gap:10px;flex-wrap:wrap"><input id="collect-title" name="title" type="text" required maxlength="140" autofocus value="${esc(d.title ?? "")}" style="${field};flex:1 1 240px;width:auto"><button type="submit" style="${strong}">Start</button></div></form>

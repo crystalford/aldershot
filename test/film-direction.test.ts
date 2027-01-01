@@ -58,7 +58,7 @@ test("the plan: where, the steps the crew can do with their shots, what it costs
   const want = planFill(film, null, NONE).scout.filter((r) => act2.has(r.section));
   assert.ok(want.length > 0);
   assert.deepEqual(p.steps, [{ kind: "scout", refs: want, label: `Scout looks for ${want.length} real shots — NASA, the archives, the news` }]);
-  assert.deepEqual(p.leftOut, [], "the dissolves it asks for are already the film's rule");
+  assert.deepEqual(p.leftOut, [], "the dissolves it asks for are already the video's rule");
   assert.equal(p.costUsd, CEIL, "Scout's ceiling, the most it can cost, as Fill shows it");
   assert.equal(planSays(p), `Here’s how I’d do that for Act 2, “Fiction first, then the signal” — 1 step. You can keep working while it runs.`);
   assert.equal(planHead(p), `${want.length} shots for the crew · up to $2.00`);
@@ -67,7 +67,7 @@ test("the plan: where, the steps the crew can do with their shots, what it costs
   const here = planDirection(film, "Use real footage here wherever it exists", "s5", NONE, CEIL);
   assert.equal(here.where, "“The man who wrote the dream”");
   assert.deepEqual(here.steps.map((s) => s.refs), [planFill(film, "s5", NONE).scout]);
-  assert.equal(planDirection(film, "Use real footage everywhere, the whole film", "s5", NONE, CEIL).where, "the whole film");
+  assert.equal(planDirection(film, "Use real footage everywhere, the whole video", "s5", NONE, CEIL).where, "the whole video");
 
   /* Drawing, when asked for: every drawn shot still empty there, Sketch's and the moods, in film order. */
   const draw = planDirection(film, "draw everything still empty in act one", null, NONE, CEIL);
@@ -81,7 +81,7 @@ test("the plan: where, the steps the crew can do with their shots, what it costs
   const painted = planDirection(film, "make it painted", null, NONE, CEIL);
   /* A look for the whole film is the film's rule from now on (test/picture-look.test.ts): one step, and nothing left out. */
   assert.deepEqual([painted.steps, painted.leftOut], [[{ kind: "rule", refs: [], look: "painted", label: "Anything generated is painted from now on" }], []]);
-  assert.equal(planSays(painted), "Here’s how I’d do that for the whole film — 1 step. You can keep working while it runs.");
+  assert.equal(planSays(painted), "Here’s how I’d do that for the whole video — 1 step. You can keep working while it runs.");
   assert.deepEqual(planDirection(film, "Give it more energy — montage where it fits, with captions", null, NONE, CEIL).leftOut, ["a montage or a cut to music, which need a shot that can hold several pictures"], "captions are a rule now, a step and not left out");
   assert.deepEqual(planDirection(film, "show what Kepler dreamed, generated", null, NONE, CEIL).leftOut, ["generated pictures"]);
 
@@ -187,7 +187,7 @@ test("ACCEPTANCE: a direction planned, Go pressed, worked through, and said done
   const missed = d.steps[0].refs.length - 1;
   assert.equal(
     done.text,
-    `Done with “use NASA footage wherever it exists, and draw the rest”. ${drawIds.length - 1} pictures to approve, 1 find to check. ${missed} ${missed === 1 ? "shot" : "shots"} couldn’t be found — the board says what Scout tried; 1 shot couldn’t be drawn — the film page says why.`,
+    `Done with “use NASA footage wherever it exists, and draw the rest”. ${drawIds.length - 1} pictures to approve, 1 find to check. ${missed} ${missed === 1 ? "shot" : "shots"} couldn’t be found — the board says what Scout tried; 1 shot couldn’t be drawn — the video page says why.`,
   );
   /* With the walk-through, the reel: the one shot Scout found and every shot that was drawn — not the one that failed, not the ones Scout missed. */
   const reelKey = (r: { section: string; i: number }) => `${r.section}:${r.i}`;
@@ -208,7 +208,7 @@ test("ACCEPTANCE: a direction planned, Go pressed, worked through, and said done
   /* On the line it said: "Watch what it did", a link to the film that the player's script takes over, and the canvas's closing line waiting. */
   const csv = reel.join(",");
   assert.ok(page.includes(`<a class="talk-reel" data-reel="${csv}" href="/p/${id}/film?reel=${encodeURIComponent(csv)}"`), "the reel's shots, on the button");
-  assert.match(page, /▶ <span class="reel-say">Watch what it did<\/span><span class="reel-len" data-content[^>]*><\/span><\/a><div class="reel-end" hidden[^>]*>That’s everything from that direction\. Approve what you like right in the film — or redo any of it\.<\/div>/);
+  assert.match(page, /▶ <span class="reel-say">Watch what it did<\/span><span class="reel-len" data-content[^>]*><\/span><\/a><div class="reel-end" hidden[^>]*>That’s everything from that direction\. Approve what you like right in the video — or redo any of it\.<\/div>/);
   assert.match(page, /●<\/span><span data-content>Scout looks for \d+ real shots? — NASA, the archives, the news</, "the plan's steps, listed under it");
   assert.match(page, /●<\/span><span data-content>Sketch draws \d+ shots? still waiting for a picture</);
   assert.match(page, />Done</);
@@ -216,7 +216,7 @@ test("ACCEPTANCE: a direction planned, Go pressed, worked through, and said done
   assert.match(page, /title="Clear"/);
   assert.ok(await clearDirection(db, id, d.id));
   assert.equal((await filmDirections(db, id))[0].cleared, true);
-  assert.ok(!(await clearDirection(db, "someone-else", d.id)), "another film's direction isn't cleared here");
+  assert.ok(!(await clearDirection(db, "someone-else", d.id)), "another video's direction isn't cleared here");
 });
 
 test("Go sends only what is still waiting, and Not now sends nothing", async () => {

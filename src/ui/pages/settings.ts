@@ -681,7 +681,7 @@ function connectionsBlock(list: SettingsData["connections"]): string {
  * footage stays on the 1M-window model (src/own-key.ts says why).
  */
 export const OWN_KEY_WHAT =
-  "Your key pays for the writing, the drawings, Scout’s searches, checking claims, and talking to your film. Working out what you meant and reading long footage stay on the models measured best for them, and rendering stays on ours. A key that fails never falls back to our bill.";
+  "Your key pays for the writing, the drawings, Scout’s searches, checking claims, and talking to your video. Working out what you meant and reading long footage stay on the models measured best for them, and rendering stays on ours. A key that fails never falls back to our bill.";
 
 /**
  * GENERATED PICTURES — who makes them, and the keys for the makers that run
@@ -739,8 +739,8 @@ function picturesBlock(p: SettingsData["pictures"]): string {
  */
 export const INTEGRATIONS_WHAT = "Each of these runs on your own account, at its own rates, with nothing added. Aldershot pays for none of them, and a key that fails never falls back to ours.";
 export const PIXABAY_WHAT = "Free photos and videos for your shots, beside NASA’s and the Internet Archive’s, under Pixabay’s own licence. Your key is used for searching only.";
-export const ELEVENLABS_WHAT = "A film’s lines read in a voice from your ElevenLabs account, your own cloned voice among them. ElevenLabs charges your account for what it reads. When you make the key there, allow it Text to Speech and to read Voices.";
-export const EPIDEMIC_SAYS = "Epidemic Sound gives its API to approved partners only, so a personal key can’t connect here. A track you’ve downloaded from your Epidemic account goes on a film as your own music file.";
+export const ELEVENLABS_WHAT = "A video’s lines read in a voice from your ElevenLabs account, your own cloned voice among them. ElevenLabs charges your account for what it reads. When you make the key there, allow it Text to Speech and to read Voices.";
+export const EPIDEMIC_SAYS = "Epidemic Sound gives its API to approved partners only, so a personal key can’t connect here. A track you’ve downloaded from your Epidemic account goes on a video as your own music file.";
 export const LATER: Array<[string, string]> = [
   ["YouTube, Twitch and Vimeo", "Your own channels, to bring your videos in and send finished ones out. Coming later."],
   ["Picture to video", "One provider that turns a still into a few seconds of motion, on your own key. Coming later."],
@@ -1043,7 +1043,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
                 </a>`,
               )
               .join("")}</div>`
-          : `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing asked for yet. Open a film whose shots have Scout's finds, or a cut with ghosts in it, and they go on its list.</div>`
+          : `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing asked for yet. Open a video whose shots have Scout's finds, or a cut with ghosts in it, and they go on its list.</div>`
       }`;
   return `${sectionLabel(FETCHER_NAME)}
   <div id="computer" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
@@ -1114,8 +1114,8 @@ export function agentKeyPage(key: string, site: string): string {
 </div>`;
 }
 
-export const ARRIVALS_NAME = "Email me when new footage fits a film";
-export const ARRIVALS_LINE = "When a video you add has a moment that fits an empty shot, you get one email naming the film. At most one a day, and only when something is new.";
+export const ARRIVALS_NAME = "Email me when new footage fits a video";
+export const ARRIVALS_LINE = "When a video you add has a moment that fits an empty shot, you get one email naming the video. At most one a day, and only when something is new.";
 export const ARRIVALS_CANT = "This copy of Aldershot isn’t set up to send email, so nothing will arrive yet.";
 
 /** The one email this product sends unasked-for by a press: off until switched on here. */

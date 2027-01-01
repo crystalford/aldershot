@@ -17,7 +17,7 @@ import { fmt } from "../../rules.ts";
 import type { Pick, Seen } from "../../film-reel-see.ts";
 import { BAND_TEXT, BANDS, judgeShots, reelNow, reelStart, type Band, type JudgedShot, type Reel } from "../../film-reels.ts";
 
-export const REEL_WAIT = "This is copying the whole film in and going through it. A half-hour film takes a few minutes. You can leave this page: it carries on.";
+export const REEL_WAIT = "This is copying the whole video in and going through it. A half-hour video takes a few minutes. You can leave this page: it carries on.";
 export const REEL_NONE = "No shots were found in it. It may be one long picture, or black all the way through.";
 export const REEL_AGAIN = "Try again";
 export const REEL_USE = "Use this shot";
@@ -65,13 +65,13 @@ export interface ReelPageData {
 
 export const SEE_DO = "Look at every shot and pick for each line";
 export const SEE_MORE = "Pick again";
-export const SEE_SAYS = "Claude looks at one still from each shot, says what is in it, and picks some for each line of your film. Nothing goes in the film until you press it.";
+export const SEE_SAYS = "Claude looks at one still from each shot, says what is in it, and picks some for each line of your video. Nothing goes in the video until you press it.";
 export const SEE_KEY = "Aldershot can look at every shot and pick some for each line. It runs on your own Claude key.";
 export const SEE_KEY_ADD = "Add your key in Settings";
 export const SEE_PICKED = "Picked for this line";
-export const USE_ONE = "Use it", USE_LINE = "Use these, cut to in this order", USE_FILM = "Put every line’s shots on the film";
+export const USE_ONE = "Use it", USE_LINE = "Use these, cut to in this order", USE_FILM = "Put every line’s shots on the video";
 export const USE_FILM_SAYS = "Only on lines with no picture yet. Where a line has two or more, it cuts from one to the next.";
-export const SEE_NONE = "Nothing in this film fits this line.";
+export const SEE_NONE = "Nothing in this video fits this line.";
 export const SEE_LINES = "Every line";
 export const SEE_FIND = "Find a shot: dust, tractor, close";
 export const SEE_KNOWS = "The description is Claude’s, from one still. The rest is measured: how long, how sharp and how steady a shot is.";

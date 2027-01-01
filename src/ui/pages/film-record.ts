@@ -105,7 +105,10 @@ export function renderRecorder(projectId: string): string {
 .rr-pick{max-width:210px;font-family:inherit;font-size:${SIZE.secondary};color:${C.ink70};background:rgba(236,236,241,0.06);border:none;border-radius:${RADIUS.input};padding:8px 9px}
 .rr-pick option{background:${C.surface};color:${C.ink}}
 @media (width<=1000px){.rr-body{grid-template-columns:minmax(0,1fr)}.rr-side{display:none}.rr-work{--rr-w:min(100%,calc((100vh - 446px) * 1.7778))}}
-@media (width<=640px){.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:6px 8px}.rr-dock{min-height:0}.rr-stage{min-width:100%}.rr-dock{grid-template-columns:1fr auto 1fr;gap:10px}.rr-dock.done{display:flex;flex-direction:column}.rr-key,.rr-pick{display:none}.rr-line{font-size:20px}.rr-body{padding-bottom:max(16px,env(safe-area-inset-bottom))}}
+@media (width<=640px){.rr-top{padding-top:max(12px,env(safe-area-inset-top))}.rr-top>div:first-child>span:last-child{margin-left:0!important;width:100%}.rr-close{margin-left:auto}#rec-room .rr-seg button{padding:8px 8px}.rr-body{padding:12px 16px max(12px,env(safe-area-inset-bottom))}.rr-work{--rr-w:min(100%,calc(30dvh * 1.7778))}.rr-stage,.rr-wave{min-width:0;flex:none}.rr-line{flex:1 1 0;min-height:0;margin:8px 0;overflow-y:auto;align-content:safe center;place-items:center;font-size:clamp(21px,3.1dvh,28px)}.rr-next{flex:none}.rr-dock{flex:none;margin-top:0;padding-top:8px;min-height:0;grid-template-columns:1fr auto 1fr;gap:6px 10px}.rr-dock.done{display:flex;flex-direction:column}.rr-says{min-height:38px}.rr-key,.rr-pick{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child .rr-seg{display:none}#rec-room[data-rolling] .rr-top>div:first-child>span:last-child{width:auto;margin-left:auto!important}}
+@media (width<=640px) and (height<=700px){.rr-wave{display:none}.rr-work{--rr-w:min(100%,calc(26dvh * 1.7778))}}
+/* A phone on its side: the picture on the left, and what is read with its button beside it. */
+@media (height<=500px) and (width>500px){.rr-top{padding:10px max(16px,env(safe-area-inset-left)) 0}.rr-top>div:first-child{flex-wrap:nowrap!important}.rr-count{display:none}.rr-top>div:first-child>span:last-child{width:auto!important;margin-left:auto!important;flex-wrap:nowrap!important}.rr-bar{margin-top:4px}.rr-body{padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}.rr-work{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);grid-template-rows:minmax(0,1fr) auto;gap:0 20px;--rr-w:100%}.rr-stage{grid-row:1/-1;align-self:center;min-width:0}.rr-wave,.rr-next{display:none!important}.rr-line{margin:0;min-height:0;overflow-y:auto;align-content:safe center;font-size:22px}.rr-dock{margin:0;padding:0;min-height:0;width:100%;gap:0 10px}.rr-dock.done{display:grid;flex-direction:initial}.rr-key,.rr-pick{display:none}}
 @media (hover:none){.rr-key{display:none}}
 @media (prefers-reduced-motion:reduce){#rec-room{animation:none}.rr-line{animation:none!important}.rr-dot,.rr-line span,.rr-stage{transition:none}}
 </style>
@@ -133,7 +136,7 @@ export function renderRecorder(projectId: string): string {
       </div>
     </div>
     <div class="rr-side">
-      <span class="rr-seg rr-sits" role="group" aria-label="How it sits in the film" hidden style="align-self:flex-start;margin-bottom:12px;flex-wrap:wrap">${TAKE_LAYOUTS.map(([k, n]) => `<button type="button" data-sits="${k}" aria-pressed="${k === TAKE_LAYOUT_FIRST}">${n}</button>`).join("")}</span>
+      <span class="rr-seg rr-sits" role="group" aria-label="How it sits in the video" hidden style="align-self:flex-start;margin-bottom:12px;flex-wrap:wrap">${TAKE_LAYOUTS.map(([k, n]) => `<button type="button" data-sits="${k}" aria-pressed="${k === TAKE_LAYOUT_FIRST}">${n}</button>`).join("")}</span>
       <select class="rr-pick" aria-label="Microphone" hidden></select>
       <div class="rr-lines"></div>
     </div>
@@ -180,6 +183,21 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   let awake = null;
   const stayUp = async () => { try { if (state !== "off" && document.visibilityState === "visible") awake = await navigator.wakeLock.request("screen"); } catch (e) {} };
   document.addEventListener("visibilitychange", () => { if (state !== "off") void stayUp(); });
+  /* THE PHONE TAKES THE MICROPHONE AWAY: a call, another app, the screen locked. The line it was in is not a take, and every one before it is kept. */
+  const cutOff = (why) => {
+    if (state !== "count" && state !== "rolling") return;
+    const was = live; live = null;
+    if (was) { clearTimeout(was.play); if (was.r.state !== "inactive") was.r.stop(); }
+    letGo(); ready(why);
+  };
+  const TAKEN = "The recording was interrupted. Every line before this one is kept. Press " + KEY + " to carry on from here.";
+  const watchMic = (track) => {
+    track.addEventListener("ended", () => cutOff(TAKEN));
+    /* Muted for a moment is not taken away. */
+    track.addEventListener("mute", () => setTimeout(() => { if (track.muted) cutOff(TAKEN); }, 600));
+  };
+  /* A browser that holds sound back until it is touched. */
+  room.addEventListener("pointerdown", () => { if (ac && ac.state === "suspended") ac.resume().catch(() => {}); });
   const letGo = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; ear = null; if (ac) { ac.close().catch(() => {}); ac = null; } el.you.hidden = true; el.you.firstElementChild.srcObject = null; };
   const listen = async () => {
     const mine = ++wants, id = kept("mic");
@@ -195,6 +213,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     }
     if (mine !== wants || state === "off") { got.getTracks().forEach((t) => t.stop()); return false; }
     stream = got;
+    got.getAudioTracks().forEach(watchMic);
     try {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       ear = ac.createAnalyser(); ear.fftSize = 1024; ear.smoothingTimeConstant = 0;
@@ -343,7 +362,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     const sq = state === "rolling";
     el.dot.style.borderRadius = sq ? "4px" : "50%";
     const x = lines[at], recorded = done(x) && !take;
-    el.left.replaceChildren(...(ended ? [button("Hear it in the film", "H", play), button("Again", "R", again)] : state === "hearing" ? [button("Stop", "Space", halt)] : state === "rolling" && way === "roll" ? [button("Say it again", "R", () => redo(at)), ...(at > 0 ? [button("Back one", "←", () => redo(at - 1), "rr-bare")] : [])] : busy ? [button("Cancel", "Esc", cancel, "rr-bare")] : [...(at > 0 ? [button("Back", "←", () => to(at - 1), "rr-bare")] : []), ...(recorded ? [button("Hear it", "H", play, "rr-bare")] : [])]));
+    el.left.replaceChildren(...(ended ? [button("Hear it in the video", "H", play), button("Again", "R", again)] : state === "hearing" ? [button("Stop", "Space", halt)] : state === "rolling" && way === "roll" ? [button("Say it again", "R", () => redo(at)), ...(at > 0 ? [button("Back one", "←", () => redo(at - 1), "rr-bare")] : [])] : busy ? [button("Cancel", "Esc", cancel, "rr-bare")] : [...(at > 0 ? [button("Back", "←", () => to(at - 1), "rr-bare")] : []), ...(recorded ? [button("Hear it", "H", play, "rr-bare")] : [])]));
     el.right.replaceChildren(...(ended ? [button(open(at) < 0 ? "Keep it" : "Keep, next line", "Enter", keepIt, "rr-main")] : busy ? (state === "rolling" && way === "roll" ? [button("Stop here", "S", () => stop(true), "rr-bare")] : []) : at < lines.length - 1 ? [button(recorded ? "Next" : "Skip", "→", () => to(at + 1), "rr-bare")] : []));
   };
   /* The next to read on from a line, to the end of the film and no further. */
@@ -467,7 +486,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     begin(); say("From the start of this line.");
   };
   const again = () => { if (state === "done" || state === "hearing") { player.pause(); ready(); void start(); } };
-  const halt = () => { if (state !== "hearing") return; player.pause(); if (take) { state = "done"; light(-1); dock(); say("That is how it sits in the film."); } else ready(); };
+  const halt = () => { if (state !== "hearing") return; player.pause(); if (take) { state = "done"; light(-1); dock(); say("That is how it sits in the video."); } else ready(); };
   /* Heard in the film: what comes before, the line over its picture, what comes after. */
   const play = () => {
     const x = lines[at];
@@ -482,7 +501,8 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
 
   /* ── keeping ─────────────────────────────────────────────────────── */
   const hold = (t) => {
-    const x = lines[t.line], h = { is: "sending", secs: t.to - t.from, take: t, key: x.key, cam: t.cam };
+    const x = lines[t.line], h = { is: "sending", secs: t.to - t.from, take: t, key: x.key, at: Date.now(), cam: t.cam };
+    void onShelf("put", { id: shelfId(h), project, key: x.key, at: h.at, take: { blob: t.blob, secs: t.secs, heard: t.heard, from: t.from, to: t.to, cam: t.cam, sits: t.sits } });
     has.set(x.key, h); changed = true;
     /* The film here has it from now on, so the next line is heard after this one as it will be. */
     film = withRough(film, x.k, rough(t), ROOM, montageCuts);
@@ -497,6 +517,17 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     if (next >= 0) { if (lines[next].s.section !== lines[at].s.section) wide = 0; at = next; }
     ready(next < 0 ? ALL : undefined);
   };
+  /* KEPT ON THIS DEVICE UNTIL IT HAS BEEN SENT: a phone with no signal, or one that closes the page by itself, loses nothing. Sent the next time the project is open. */
+  const shelf = new Promise((ok) => { try { const r = indexedDB.open("aldershot-takes", 1); r.onupgradeneeded = () => r.result.createObjectStore("unsent", { keyPath: "id" }); r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => ok(null); } catch (e) { ok(null); } });
+  const onShelf = async (how, what) => { const d = await shelf; if (!d) return null; try { const r = d.transaction("unsent", how === "getAll" ? "readonly" : "readwrite").objectStore("unsent")[how](what); return await new Promise((ok) => { r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); } catch (e) { return null; } };
+  const shelfId = (h) => project + "/" + h.key + "/" + h.at;
+  const unsent = async () => {
+    const all = (await onShelf("getAll")) || [], mine = all.filter((x) => x.project === project);
+    for (const x of mine) { const h = { is: "sending", secs: x.take.to - x.take.from, take: x.take, key: x.key, at: x.at, cam: x.take.cam, late: true }; if (!has.has(x.key)) has.set(x.key, h); sending.push(h); }
+    if (!mine.length) return;
+    await send();
+    if (state === "off" && mine.length) document.dispatchEvent(new CustomEvent("film-changed", { detail: { failed: () => {} } }));
+  };
   let busy = false;
   const send = async () => {
     if (busy) return;
@@ -507,7 +538,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
         const r = await fetch("/api/films/" + encodeURIComponent(project) + "/takes?line=" + encodeURIComponent(h.key), { method: "POST", headers: { "content-type": t.blob.type || "audio/wav", "x-duration-ms": String(Math.round(t.secs * 1000)), "x-voice-in-ms": String(Math.round(t.heard.from * 1000)), "x-voice-out-ms": String(Math.round(t.heard.to * 1000)), ...(t.cam ? { "x-layout": t.sits } : {}) }, body: t.blob });
         if (r.status === 422) h.why = (await r.json()).error;
         if (!r.ok) throw new Error("no");
-        h.why = ""; h.id = (await r.json()).id; h.is = "kept";
+        h.why = ""; h.id = (await r.json()).id; h.is = "kept"; void onShelf("delete", shelfId(h));
       } catch (e) { h.is = "failed"; }
       if (state !== "off") { list(); if (h.is === "failed") say(h.why || "One line didn't save. It's still here: press it in the list to try again.", RED); }
     }
@@ -622,7 +653,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
       if (was && was !== sits && !(h && h.is !== "kept")) {
         changed = true;
         const to = sits;
-        fetch("/p/" + encodeURIComponent(project) + "/film/booth/layout", { method: "POST", redirect: "manual", body: new URLSearchParams({ line: x.key, layout: to }) }).then((r) => { if (!r.ok && r.type !== "opaqueredirect") throw new Error("no"); if (state !== "off") say("That take sits that way in the film now."); }).catch(() => { if (state !== "off") say("That didn't save. Press it again.", RED); });
+        fetch("/p/" + encodeURIComponent(project) + "/film/booth/layout", { method: "POST", redirect: "manual", body: new URLSearchParams({ line: x.key, layout: to }) }).then((r) => { if (!r.ok && r.type !== "opaqueredirect") throw new Error("no"); if (state !== "off") say("That take sits that way in the video now."); }).catch(() => { if (state !== "off") say("That didn't save. Press it again.", RED); });
         return press();
       }
     }
@@ -648,6 +679,8 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   });
   document.addEventListener("film-record", (e) => enter(e.detail && e.detail.line));
   window.addEventListener("beforeunload", (e) => { if (state === "done" || state === "rolling" || busy || sending.length || [...has.values()].some((h) => h.is === "failed")) { e.preventDefault(); e.returnValue = ""; } });
+  void unsent();
+  window.addEventListener("online", () => { for (const h of has.values()) if (h.is === "failed" && !h.why) { h.is = "sending"; sending.push(h); } void send(); });
   /* Sent here from another page to record a line. */
   const here = new URL(location.href);
   if (here.searchParams.has("record")) { const line = here.searchParams.get("record"); toTurn = here.searchParams.has("turn"); here.searchParams.delete("record"); here.searchParams.delete("turn"); history.replaceState(null, "", here.pathname + here.search + here.hash); enter(line); }

@@ -35,11 +35,11 @@ export function heardIn(script: string): Array<{ words: string; cue: string }> {
 export function withColdOpen(script: string, title: string): { script: string } | { problem: string } {
   const all = [...script.matchAll(ASKED)];
   if (!all.length) return { script };
-  if (all.length > 1) return { problem: "A film opens once. Leave one [cold open: …] in." };
+  if (all.length > 1) return { problem: "A video opens once. Leave one [cold open: …] in." };
   const want = bare(all[0][1] ?? ""), rest = script.replace(ASKED, "").replace(/^\s+/, "");
-  if (!want) return { problem: "[cold open] needs the words it opens on, from somebody heard in the film: [cold open: \"their words\"]." };
+  if (!want) return { problem: "[cold open] needs the words it opens on, from somebody heard in the video: [cold open: \"their words\"]." };
   const from = heardIn(rest).find((h) => placeOf(h.words, want) !== null);
-  if (!from) return { problem: `“${want.slice(0, 80)}” isn’t said by anybody in this script, so the film can’t open on it. Use words from a clip with own sound that is in the film.` };
+  if (!from) return { problem: `“${want.slice(0, 80)}” isn’t said by anybody in this script, so the video can’t open on it. Use words from a clip with own sound that is in the video.` };
   /* What is done to the clip where it comes again is for there. */
   const cue = from.cue.replace(/\|\s*hold(?:\s+[\d.]+)?\s*(?=[|\]])/i, "").replace(/\s*\]$/, "]"), headed = /^#/m.test(rest) ? rest : `# ${title}\n\n${rest}`, deep = /^##\s/m.test(rest) && /^#\s/m.test(rest) ? "##" : "#";
   /* The heading has to be one of the film's own scenes: under a first act where it has acts. */

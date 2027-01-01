@@ -23,7 +23,7 @@ import { LONG_FIELD_MAX, parseDrawing, type Drawing } from "./sketch.ts";
 export const POSTS_AT_ONCE = 8;
 const AGAIN_MS = 30 * 60_000, UNDER_WAY_MS = 60_000;
 
-export const POST_GONE = "X says this post isn’t there: it was taken down, or the account is private. A screenshot of it can go here as a picture.", POST_LATER = "X didn’t answer. It is asked again when the film is next opened.";
+export const POST_GONE = "X says this post isn’t there: it was taken down, or the account is private. A screenshot of it can go here as a picture.", POST_LATER = "X didn’t answer. It is asked again when the video is next opened.";
 
 export interface PostRead { name: string; handle: string; text: string; when: string }
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ", mdash: "—", ndash: "–", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };

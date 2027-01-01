@@ -165,7 +165,7 @@ export function renderLook(d: LookPageData): string {
         <span style="margin-left:auto">${undoForm(d)}</span>
       </div>
       <div data-content style="margin-top:14px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${esc(lookSummary(d.film, d.state))}</div>
-      <div style="margin-top:18px"><a href="/p/${esc(d.projectId)}/film" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Back to the film</a></div>`;
+      <div style="margin-top:18px"><a href="/p/${esc(d.projectId)}/film" style="display:inline-block;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Back to the video</a></div>`;
   return `<div style="max-width:min(640px,100%)">
     <div style="margin-bottom:18px">${back(d.projectId)}</div>
     ${body}

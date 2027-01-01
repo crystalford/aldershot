@@ -65,7 +65,7 @@ test("a direction put in, changed or taken out of the script is that in the film
   const f = await film(), other = SCRIPT.replace("in all that time.\n[music up]", "in all that time.").replace("since the morning.", "since the morning.\n[music down]");
   const s = (await seeSwap(f.db, f.id, other, "Queue"))!;
   assert.ok(!swapSame(s));
-  assert.match(swapSays(s), /On “Nobody had said[^”]*” the music does as the film has it\.\nOn “Outside it was[^”]*” the music goes down\./);
+  assert.match(swapSays(s), /On “Nobody had said[^”]*” the music does as the video has it\.\nOn “Outside it was[^”]*” the music goes down\./);
   await swapIn(f.db, f.id, other, "Queue", Date.now() + 50);
   assert.equal(await f.text(), other);
 });
@@ -96,7 +96,7 @@ test("hold music goes on under somebody talking, where the film's own stops for 
   assert.deepEqual([levelAt(own, 7), levelAt(held, 7), levelAt(held, 13), levelAt(held, 19)], [0, HOLD_UNDER_THEM, HOLD_LINE, UNDER_LINE]);
   assert.deepEqual(held.hold!.map((h) => [h.at, h.to]), [[6, 18]]);
   assert.deepEqual(held.chords.map((c) => [c.at, c.to ?? null]), [[0, 6], [18, null]], "the chords stop where it starts and are back where it ends");
-  assert.equal(underscoreOf([vo(0, { music: "hold" })], { ...on, music: false }), null, "none where the film's music is off or is a track of the person's own");
+  assert.equal(underscoreOf([vo(0, { music: "hold" })], { ...on, music: false }), null, "none where the video's music is off or is a track of the person's own");
 });
 
 test("up, down and none are for the one shot", () => {

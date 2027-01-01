@@ -170,11 +170,11 @@ export function todoLens(
 /** What the suggestions are, said over them. */
 export const MAYBE_NAME = "Might be claims";
 /** The same, once a reading of the script has put lines of its own on the list. */
-export const MAYBE_WHY_READ = "Lines nobody has marked: ones with a year, a figure, a “first” or someone’s words in them, and ones a reading of the script pointed at. Mark the ones that claim something, so the film can show what backs them.";
+export const MAYBE_WHY_READ = "Lines nobody has marked: ones with a year, a figure, a “first” or someone’s words in them, and ones a reading of the script pointed at. Mark the ones that claim something, so the video can show what backs them.";
 const READ_REASONS: ReadonlySet<string> = new Set(Object.values(KIND_SAYS));
 /** Under the name when no line is listed and some are unread. */
 export const MAYBE_NONE = "No unmarked line has a year, a figure, a “first” or someone’s words in it.";
-export const MAYBE_WHY = "Lines with a year, a figure, a “first” or someone’s words in them, which nobody has marked. Mark the ones that claim something, so the film can show what backs them.";
+export const MAYBE_WHY = "Lines with a year, a figure, a “first” or someone’s words in them, which nobody has marked. Mark the ones that claim something, so the video can show what backs them.";
 
 /**
  * Lines that look like claims (src/film-claim-looks.ts), under everything
@@ -279,7 +279,7 @@ function doubtForm(projectId: string, claims: Claim[], d: Doubt | null): string 
   const named = new Set(d?.claims ?? []);
   return `<form method="post" action="/p/${esc(projectId)}/film/doubt" style="margin:0">
     ${d ? `<input type="hidden" name="id" value="${esc(d.id)}">` : ""}
-    <label for="doubt-text-${k}" style="${DOUBT_SMALL};margin-top:0">The doubt, as someone who doesn’t believe the film would say it</label>
+    <label for="doubt-text-${k}" style="${DOUBT_SMALL};margin-top:0">The doubt, as someone who doesn’t believe the video would say it</label>
     <input id="doubt-text-${k}" name="text" type="text" required maxlength="${DOUBT_MAX}" value="${esc(d?.text ?? "")}" style="${DOUBT_FIELD}">
     <label for="doubt-stands-${k}" style="${DOUBT_SMALL}">How it stands</label>
     <select id="doubt-stands-${k}" name="stands" required style="${DOUBT_FIELD}">
@@ -392,7 +392,7 @@ export function argumentLens(projectId: string, claims: Claim[], searches: Reado
     })
     .join("");
   return `<div style="margin-top:22px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">The argument</span><span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(claimStat(claims))}</span></div>
-    <div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:${C.ink45}">What the film stands on.</div>
+    <div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:${C.ink45}">What the video stands on.</div>
     ${checksBlock(projectId, checks)}
     ${doubts ? doubtsBlock(projectId, claims, doubts) : ""}
     ${claims.length ? `<div style="margin-top:14px">${rows}</div>` : `<div style="margin-top:22px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">No line is marked as a claim yet. Open a shot and say its line claims something.</div>`}`;
@@ -468,7 +468,7 @@ export function scriptLens(projectId: string, film: ComputedFilm, review?: Revie
   return `<div style="margin-top:22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <div style="flex:1 1 260px;min-width:0">
         <div style="font-size:15px;font-weight:600">The script</div>
-        <div style="margin-top:3px;font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">The whole film as sound. <span data-content>${esc(rec.label)}.</span></div>
+        <div style="margin-top:3px;font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">The whole video as sound. <span data-content>${esc(rec.label)}.</span></div>
       </div>
       ${review && review.left.length + review.read.length ? `<a data-read-through href="/p/${esc(projectId)}/film?lens=script&amp;read=1#read" style="flex:none;display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:${C.pill};color:${C.ink};text-decoration:none">${READ_THROUGH}<span data-content style="font-size:${SIZE.meta};font-weight:400;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(reviewSays(review).count)}</span></a>` : ""}
       <a href="/p/${esc(projectId)}/film/booth${rec.next ? `?line=${at(rec.next)}` : ""}" style="flex:none;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;background:rgba(239,91,79,0.14);color:#F6A79F;text-decoration:none"><span style="width:8px;height:8px;border-radius:50%;background:${ACCENT.red}"></span>${rec.btn}</a>

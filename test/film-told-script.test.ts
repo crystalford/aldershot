@@ -123,13 +123,13 @@ test("the whole film loops because its script says so, and says so back", async 
   const f = await film("Nobody had checked."), t = "[loop the film]\n\n# One\n\nNobody had checked.";
   assert.equal(asksIn(t).loop, true);
   assert.equal(asksIn("[end by running back into the start]\n\nA line.").loop, true);
-  assert.equal(asksIn("A line about how they loop the film.").loop, undefined);
-  assert.deepEqual((await seeSwap(f.db, f.id, t, "T"))!.film, ["The film ends by running back into its start."]);
+  assert.equal(asksIn("A line about how they loop the video.").loop, undefined);
+  assert.deepEqual((await seeSwap(f.db, f.id, t, "T"))!.film, ["The video ends by running back into its start."]);
   await swapIn(f.db, f.id, t, "T", Date.now() + 10, true);
   const w = await getWide(f.db, f.id);
   assert.equal(w.loop, true);
   const whole = { ...(await f.now()), wide: w };
-  assert.match(filmScript(whole), /^\[loop the film\]\n\n/);
+  assert.match(filmScript(whole), /^\[loop the video\]\n\n/);
   /* And undone with the rest of what a change did. */
   const was = { ...watchFilm(whole), asks: [] };
   assert.equal(await undoAll(f.db, { id: f.id, title: "T" } as Parameters<typeof undoAll>[1], was, Date.now() + 20), true);

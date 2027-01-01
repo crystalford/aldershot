@@ -34,7 +34,7 @@ const plough = { shot: 2, starts: "Then the ploughs", text: "Then the big plough
 
 test("ACCEPTANCE: several calls from a chat are one set, from the film as it was before the first; making a film, reading one and a call that did nothing start none", async () => {
   const w = await world(), was = await w.mark();
-  assert.equal(await w.set(), null, "a film a chat made has nothing to put back");
+  assert.equal(await w.set(), null, "a video a chat made has nothing to put back");
   for (const [t, a] of [["get_film", {}], ["film_style", {}], ["change_film_style", { switches: { captions: false } }], ["change_film_style", { switches: { read: false } }], ["change_shot", { ...plough, starts: "Nothing like it" }]] as const) await w.s.call(t, { film_id: w.id, ...a });
   assert.deepEqual(w.sets(), []);
 
@@ -43,7 +43,7 @@ test("ACCEPTANCE: several calls from a chat are one set, from the film as it was
   assert.equal(w.sets().length, 1);
   const set = (await w.set())!;
   assert.deepEqual([set.n, (await openSet(w.db, w.id))!.film.mark], [4, was]);
-  assert.deepEqual(set.says, ["Puts the cold finish on the film", "Captions are on for every spoken line", "Generated pictures are photoreal", "Says it another way: “Then the big ploughs came.”"]);
+  assert.deepEqual(set.says, ["Puts the cold finish on the video", "Captions are on for every spoken line", "Generated pictures are photoreal", "Says it another way: “Then the big ploughs came.”"]);
   assert.match(((await w.s.call("get_film", { film_id: w.id })).content[0] as { text: string }).text, /4 things changed from a chat are waiting on the film's page/);
 
   /* Another person's chat opens nothing on it. */

@@ -43,7 +43,7 @@ test("ACCEPTANCE: every video is there once however it came in, says what uses i
   assert.deepEqual(items.map((i) => [i.title, i.kind]).filter(([, k]) => k !== "web").sort(), [["A portrait", "photo"], ["Walk by the river", "mine"]]);
   assert.deepEqual(of("Walk by the river").films.map((f) => [f.name, f.used]), [["Film p1", 1]], "a video of hers says the film it is on");
   assert.deepEqual(items.filter((i) => i.coming).map((i) => i.title), ["Coming down"]);
-  assert.ok(libCard(of("Saved for later")).includes("Saved in Film p2") && libCard(of("Coming down")).includes("On its way") && libCard(of("Kept by its link")).includes("Not used yet") && libCard(of("The stream")).includes("2 clips in Film p1 and 1 more film"));
+  assert.ok(libCard(of("Saved for later")).includes("Saved in Film p2") && libCard(of("Coming down")).includes("On its way") && libCard(of("Kept by its link")).includes("Not used yet") && libCard(of("The stream")).includes("2 clips in Film p1 and 1 more project"));
 });
 
 test("ACCEPTANCE: a group fills itself from its names, now and as more comes in; what is put in or taken out by hand stays so", async () => {

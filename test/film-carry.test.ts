@@ -73,7 +73,7 @@ test("the file that was fetched is played from the new place while that is in it
   f.raw.prepare("UPDATE film_clips SET dur_ms = 4000").run();
   const short = await f.now();
   assert.equal(short.clips.length, 0);
-  assert.notEqual(short.film.sections[1].blocks[0].picture.status, now.film.sections[1].blocks[0].picture.status, "and the film doesn't say it has a picture there");
+  assert.notEqual(short.film.sections[1].blocks[0].picture.status, now.film.sections[1].blocks[0].picture.status, "and the video doesn't say it has a picture there");
   assert.ok(wantedOf(short.film, short.finds, short.clips).some((w) => w.ref.section === ref.section && w.ref.i === 0 && Math.abs(w.find.startS - moved) < 0.01));
   f.raw.prepare("UPDATE film_clips SET dur_ms = 40000, r2_key = 'their-own'").run();
   assert.equal((await f.now()).clips.length, 1, "a file they put on themselves plays as it is");
@@ -94,9 +94,9 @@ test("what can't carry on is said, in the words of what to write instead", async
   assert.match(says(`[clip: x | ${V} | carry on | freeze]`), /carries on and is stopped/);
   assert.match(cuesIn(`[quiet: x | ${V} | carry on | A]`).problems[0], /say how many seconds/);
   assert.deepEqual(cuesIn(`[quiet: x | ${V} | carry on | A | own sound | 6 seconds]`).problems, []);
-  await assert.rejects(film(`A line.\n[clip: x | ${V} | carry on | A]`), /nothing before it in the film uses that video/);
+  await assert.rejects(film(`A line.\n[clip: x | ${V} | carry on | A]`), /nothing before it uses that clip/);
   for (const w of ["carry on", "carries on", "continues", "it carries on", "picks up where it last stopped", "picks up where it left off"]) assert.ok(CARRY.test(w), w);
-  assert.ok(!CARRY.test("Carry On Films"));
+  assert.ok(!CARRY.test("Carry On Videos"));
 });
 
 test("a title just before it is over the video going on, and the shot goes on from there", async () => {

@@ -168,7 +168,7 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
 /** THE WHOLE SCRIPT, changed for another (src/ui/pages/film-swap.ts). */
 export const SCRIPT_CHANGE = "Change the script", SCRIPT_CHANGE_SAYS = "Edit all of it at once, or paste a new one. Every line that’s still there keeps its clip, its picture and its recording.";
 /** THE NEXT PART: more of the film's words, pasted under what is there and laid out as the next section. */
-export const ADD_PART = "Add the next part", ADD_WHAT = "Paste more of what you’ll say. It’s laid out as the next section, and nothing already in the film changes. Start it with a line like “# The novel” to name it.", ADD_GO = "Add it";
+export const ADD_PART = "Add the next part", ADD_WHAT = "Paste more of what you’ll say. It’s laid out as the next section, and nothing already in the video changes. Start it with a line like “# The novel” to name it.", ADD_GO = "Add it";
 const addPart = (projectId: string, script = "", open = false): string =>
   `<details class="film-add"${open ? " open" : ""} style="border-radius:${RADIUS.card};background:${C.surface}"><summary style="list-style:none;cursor:pointer;padding:14px 16px;font-size:${SIZE.body};font-weight:600">${ADD_PART}</summary>
     <form method="post" action="/p/${esc(projectId)}/film/add" style="margin:0;padding:0 16px 16px"><div style="font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">${ADD_WHAT}</div>
@@ -322,10 +322,10 @@ export const isLens = (v: unknown): v is Lens => typeof v === "string" && (LENSE
 const LENS_TEXT: Record<Lens, [name: string, title: string]> = {
   film: ["Storyboard", "Every picture, with what is said over it"],
   todo: ["To do", "Everything left"],
-  script: ["Script", "The whole film as words"],
-  timeline: ["Timeline", "The film along a line of time"],
-  argument: ["Argument", "What the film stands on"],
-  rules: ["Rules", "How the film is made"],
+  script: ["Script", "The whole video as words"],
+  timeline: ["Timeline", "The video along a line of time"],
+  argument: ["Argument", "What the video stands on"],
+  rules: ["Rules", "How the video is made"],
 };
 /** The three ways of seeing the film itself carry a small drawing of how they lay it out: pictures with lines beside them, lines with pictures beside them, and a strip of pictures over a strip of voice. */
 const drawn = (boxes: Array<[x: number, y: number, w: number, h: number, r: number]>): string =>
@@ -351,7 +351,7 @@ document.addEventListener("click", (e) => {
 function lensBar(projectId: string, open: Lens, facts: boolean): string {
   const one = (id: Lens) =>
     `<a href="/p/${esc(projectId)}/film${id === "film" ? "" : `?lens=${id}`}" title="${LENS_TEXT[id][1]}"${id === open ? ' aria-current="page"' : ""} style="display:inline-flex;align-items:center;gap:8px;height:32px;font-size:${SIZE.secondary};font-weight:${id === open ? 600 : 500};padding:0 12px;border-radius:8px;background:${id === open ? C.active : "transparent"};color:${id === open ? C.ink : C.ink45};${id === open ? "box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 4px 14px rgba(0,0,0,0.35);" : ""}text-decoration:none;white-space:nowrap">${LENS_GLYPH[id] ?? ""}${LENS_TEXT[id][0]}</a>`;
-  return `<div class="film-lenses" style="flex:none;max-width:100%;display:flex;gap:2px;padding:3px;border-radius:11px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${LENS_ORDER.filter((l) => l !== "argument" || facts).map(one).join("")}<a href="/p/${esc(projectId)}/material" title="What this film is made from, in no order" style="display:inline-flex;align-items:center;height:32px;font-size:${SIZE.secondary};font-weight:500;padding:0 12px;border-radius:8px;color:${C.ink45};text-decoration:none;white-space:nowrap">Material</a></div>`;
+  return `<div class="film-lenses" style="flex:none;max-width:100%;display:flex;gap:2px;padding:3px;border-radius:11px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">${LENS_ORDER.filter((l) => l !== "argument" || facts).map(one).join("")}<a href="/p/${esc(projectId)}/material" title="What this video is made from, in no order" style="display:inline-flex;align-items:center;height:32px;font-size:${SIZE.secondary};font-weight:500;padding:0 12px;border-radius:8px;color:${C.ink45};text-decoration:none;white-space:nowrap">Material</a></div>`;
 }
 
 /**
@@ -384,7 +384,7 @@ function budgetCard(projectId: string, m: BudgetCard): string {
 
 /** What the Rules page says before a film has music. */
 export const MUSIC_ASK = "Upload music";
-export const MUSIC_NONE = "One track of your own, under the whole film. It carries the shots with no words, plays low under every line, and stops for a shot planned as silence.";
+export const MUSIC_NONE = "One track of your own, under the whole video. It carries the shots with no words, plays low under every line, and stops for a shot planned as silence.";
 export const MUSIC_LIMIT = "An audio file, up to 40 MB, that you’re allowed to use.";
 const mmss = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
@@ -406,17 +406,17 @@ const mmss = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.fl
  * one of them solid, and nothing said how they differ. The next move is the
  * one solid button now (src/film-standing.ts).
  */
-export const SHOT_GONE = "That shot isn’t in the film any more. Its script was changed, so nothing was saved to it. This is the film as it is now.";
-export const WAYS_HEAD = "Other ways to work on this film";
+export const SHOT_GONE = "That shot isn’t in the video any more. Its script was changed, so nothing was saved to it. This is the video as it is now.";
+export const WAYS_HEAD = "Other ways to work on this video";
 export const LOOK_WHY = "See what Scout and Sketch brought back, and keep or pass on each.";
 export const FILL_WHY = "Aldershot finds or draws a picture for every shot that has none.";
 export const SCENES_WHY = "One section at a time: the rough cut beside what it’s becoming.";
 const wayPress = `flex:none;display:inline-block;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};border:none;background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none;cursor:pointer`;
 const way = (press: string, says: string): string =>
   `<div class="film-way" style="margin-top:8px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap">${press}${says ? `<span style="flex:1 1 220px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${says}</span>` : ""}</div>`;
-export const DIRECT_PRESS = "Direct the film";
+export const DIRECT_PRESS = "Direct the video";
 export const DIRECT_WHY = "Decides what’s on screen for every shot you haven’t changed: a graphic, something real to find, a depiction, or the words themselves.";
-export const DIRECTING = "Directing the film.";
+export const DIRECTING = "Directing the video.";
 function directButton(d: FilmPageData, film: ComputedFilm): string {
   const left = stageShots(film).filter((s) => s.ask).length;
   if (d.stage?.running) return `<span id="direct" data-content style="display:inline-block;font-size:${SIZE.secondary};padding:9px 4px;color:${C.ink70}">${DIRECTING}</span>`;
@@ -497,7 +497,7 @@ function roomRow(projectId: string, on: Room | null): string {
 }
 
 /** What the running count counts, and the way to take it off (src/film-count.ts, decision 171). */
-export const COUNT_HEAD = "A running count", COUNT_LINE = "A number in the corner through the whole film. It starts at 0 and goes up on the shots you choose, on each shot’s own page under Over the picture.",
+export const COUNT_HEAD = "A running count", COUNT_LINE = "A number in the corner through the whole video. It starts at 0 and goes up on the shots you choose, on each shot’s own page under Over the picture.",
   COUNT_BOX = "Times his story changes", COUNT_SAVE = "Show it", COUNT_CHANGE = "Change it", COUNT_CLEAR = "Take it off";
 function countRow(projectId: string, label: string): string {
   return `<div id="count" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${COUNT_HEAD}</div><div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${COUNT_LINE}</div>
@@ -513,7 +513,7 @@ function finishRow(projectId: string, on: FinishName): string {
   return `<div id="finish" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:80px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${FINISH_HEAD}</div><div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${FINISH_LINE}</div>
     <form method="post" action="/p/${esc(projectId)}/film/finish" style="margin:12px 0 0;display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr));gap:16px 12px">${FINISHES.map((k) => { const f = FINISH[k]; return `<button type="submit" name="finish" value="${k}" aria-pressed="${k === on}" style="display:block;min-width:0;padding:0;border:none;background:none;text-align:left;font-family:inherit;cursor:pointer;color:${C.ink}"><span style="display:block;position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;${k === on ? `box-shadow:0 0 0 2px ${C.ink}` : ""}"><img src="${finishStill(k)}" alt="" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover"></span><span style="display:block;margin-top:7px;font-size:12.5px;font-weight:600">${f.name}${k === on ? `<span style="font-weight:400;color:${C.ink45}"> ${FINISH_ON}</span>` : ""}</span><span style="display:block;margin-top:2px;font-size:11.5px;line-height:1.45;color:${C.ink45}">${f.says}</span></button>`; }).join("")}</form></div>`;
 }
-export const FINISH_HEAD = "The finish", FINISH_LINE = "One look over the whole film: its light, colour, glow and grain. The same in the player and in the file.", FINISH_ON = "on this film";
+export const FINISH_HEAD = "The finish", FINISH_LINE = "One look over the whole video: its light, colour, glow and grain. The same in the player and in the file.", FINISH_ON = "on this video";
 
 function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard | null, music = "", style: string | null = null, ref = "", why: keyof typeof REF_PROBLEMS | null = null, head = "Rules"): string {
   const rows = WIDE_RULES.map((id) => {
@@ -548,7 +548,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
     </div>${id === "house" ? finishRow(projectId, on ? wide.finish ?? FINISH_DEFAULT : "house") : id === "pace" ? roomRow(projectId, on ? wide.room ?? "usual" : null) : id === "captions" ? countRow(projectId, wide.count ?? "") : ""}`;
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">${head}</div>
-    <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this film is made. Change one and the film changes with it.</div>
+    <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this video is made. Change one and the video changes with it.</div>
     ${style !== null ? `<div style="margin-top:22px">${styleCard(projectId, style, ref, why)}</div>` : ""}
     ${money ? budgetCard(projectId, money) : ""}
     <div style="margin-top:22px;display:flex;flex-direction:column;gap:2px">${rows}${music}</div>`;

@@ -476,7 +476,7 @@ export async function runFilmDraw(
   find: (d: Drawing) => Promise<Drawing> = placed,
 ): Promise<{ drawn: number; failed: number }> {
   const owned = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(projectId, userId).first();
-  if (!owned) throw new Error("that film isn't here any more");
+  if (!owned) throw new Error("that video isn't here any more");
   const all = await filmDrawings(env.DB, projectId);
   /* The look the film's generated pictures are made in, read once; a shot with its own is made in that. */
   const filmLook = await getLook(env.DB, projectId);

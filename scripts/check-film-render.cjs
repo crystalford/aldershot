@@ -138,9 +138,9 @@ async function main() {
 
   /* 3. What the page says the film is: the export page's own length. */
   const page = await (await fetch(`${BASE}/p/${id}/film/export`)).text();
-  const shown = /Render the film · (?:<span[^>]*>)?(\d+):(\d\d)/.exec(page);
+  const shown = /Render the video · (?:<span[^>]*>)?(\d+):(\d\d)/.exec(page);
   if (!shown) {
-    console.log('\n✘ film render — the export page has no "Render the film" button');
+    console.log('\n✘ film render — the export page has no "Render the video" button');
     process.exitCode = 1;
     return;
   }
@@ -272,7 +272,7 @@ async function main() {
     else if (keptRows.some((k) => k.shots !== shots.length || k.made == null || k.made < 1 || k.made > k.shots)) bad.push(`a kept render doesn't say what the film was: ${JSON.stringify(keptRows)}`);
     const exportPage = await (await fetch(`${BASE}/p/${id}/film/export`)).text();
     const listed = (exportPage.match(/>Watch<\/a>/g) || []).length;
-    if (!exportPage.includes('The film so far') || listed !== 2) bad.push(`the export page lists ${listed} renders of the film so far, and there are 2`);
+    if (!exportPage.includes('The video so far') || listed !== 2) bad.push(`the export page lists ${listed} renders of the film so far, and there are 2`);
     else if (!new RegExp(`${keptRows[0].made} of ${shots.length} shots made`).test(exportPage)) bad.push("the export page doesn't say what the film was when it was rendered");
     musicLine = `\n  with music: under a line ${low.toFixed(1)} dB, carrying a shot ${full.toFixed(1)} dB, in a silence ${none.toFixed(1)} dB, near the end ${late.toFixed(1)} dB, fading to ${last.toFixed(1)} dB; the file ${tunedLen.toFixed(3)}s`;
     /*

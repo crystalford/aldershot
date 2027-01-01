@@ -12,8 +12,8 @@ import { esc } from "../shell.ts";
 import { C, RADIUS, SIZE } from "../tokens.ts";
 
 export const HEAR_TITLE = "Listen to the words";
-export const HEAR_SAYS = "The whole film as voice and pauses, with nothing to look at. Move a line or take it out, and listen again. The film changes when you save, and every line that stays keeps its pictures and its recording.";
-export const HEAR_PLAY = "Play it all", HEAR_PAUSE = "Pause", HEAR_SAVE = "Save this order", HEAR_UNDO = "Start over", HEAR_OUT = "Take it out", HEAR_IN = "Put it back", HEAR_NOT = "Not recorded yet", HEAR_WAITS = "A line you haven’t recorded is quiet for as long as it takes to say.", HEAR_SILENT = "Nothing is said", HEAR_THEIRS = "From their clip", HEAR_KEPT = "The film as it was is kept with its earlier versions.";
+export const HEAR_SAYS = "The whole video as voice and pauses, with nothing to look at. Move a line or take it out, and listen again. The video changes when you save, and every line that stays keeps its pictures and its recording.";
+export const HEAR_PLAY = "Play it all", HEAR_PAUSE = "Pause", HEAR_SAVE = "Save this order", HEAR_UNDO = "Start over", HEAR_OUT = "Take it out", HEAR_IN = "Put it back", HEAR_NOT = "Not recorded yet", HEAR_WAITS = "A line you haven’t recorded is quiet for as long as it takes to say.", HEAR_SILENT = "Nothing is said", HEAR_THEIRS = "From their clip", HEAR_KEPT = "The video as it was is kept with its earlier versions.";
 
 export interface HearPage { projectId: string; title: string; rev: string; lines: HearLine[]; problem?: HearProblem; /** Why the script couldn't be put this way round, in its own words. */ says?: string; saved?: boolean }
 
@@ -35,7 +35,7 @@ export function renderHear(d: HearPage): string {
     @media (max-width:640px){.hear-line{flex-wrap:wrap}.hear-line .hear-does{width:100%;padding-left:42px;box-sizing:border-box}}
   </style>
   <div>
-    <a href="/p/${esc(d.projectId)}/film?lens=script" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
+    <a href="/p/${esc(d.projectId)}/film?lens=script" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the video</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${HEAR_TITLE}</h1>
     <p style="margin:8px 0 0;max-width:640px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${HEAR_SAYS}${d.lines.some((l) => l.secs && !l.src && !l.quiet) ? ` <span>${HEAR_WAITS}</span>` : ""}</p>
     ${d.says ? `<div data-content role="alert" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc(`Nothing was saved. ${d.says}`)}</div>` : d.problem ? `<div role="alert" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${HEAR_PROBLEMS[d.problem]}</div>` : d.saved ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}"><span>Saved.</span> <a href="/p/${esc(d.projectId)}/film/script#versions" style="color:${C.ink}">${HEAR_KEPT}</a></div>` : ""}

@@ -143,7 +143,7 @@ export function besides(r: Rhythm, film: WatchFilm): Array<{ what: string; their
 export function takenSays(t: Taken): string[] {
   const short = t.edits.filter((e) => e.do === "shorter").length, close = t.edits.filter((e) => e.do === "closer").length, n = (k: number, one: string, many: string): string => `${k} ${k === 1 ? one : many}`;
   return [
-    ...(t.room ? [`${ROOM_SAYS[t.room]}, across the film.`] : []),
+    ...(t.room ? [`${ROOM_SAYS[t.room]}, across the video.`] : []),
     ...(close ? [`${n(close, "long line jumps", "long lines jump")} in on a word part of the way through.`] : []),
     ...(short ? [`${n(short, "quiet shot is", "quiet shots are")} cut shorter.`] : []),
   ];

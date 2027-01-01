@@ -10,7 +10,7 @@ import { C, SIZE } from "../tokens.ts";
 
 export const FRAME_SAYS = "Drag the photo to choose the part that’s seen. The photo itself isn’t changed.", FRAME_NEAR = "Closer", FRAME_SAVE = "Use this part", FRAME_FIND = "Find the face", FRAME_LOOKING = "Looking for the face. This page will show it.";
 
-export const PAGE_HEAD = "Words on this page", PAGE_SAYS = "If it’s a photo of a page, type some words that are on it, exactly as printed. The film goes in to them and lights them up as they’re said.", PAGE_FIND = "Find them", PAGE_OFF = "Take them off", PAGE_NONE = "Those words weren’t found on this page. Check them against it, a few words at a time.", PAGE_THERE = "Found. The film goes in to them.", PAGE_LOOKING = "Reading the page. This will show when it’s done.";
+export const PAGE_HEAD = "Words on this page", PAGE_SAYS = "If it’s a photo of a page, type some words that are on it, exactly as printed. The video goes in to them and lights them up as they’re said.", PAGE_FIND = "Find them", PAGE_OFF = "Take them off", PAGE_NONE = "Those words weren’t found on this page. Check them against it, a few words at a time.", PAGE_THERE = "Found. The video goes in to them.", PAGE_LOOKING = "Reading the page. This will show when it’s done.";
 /** Words on a photo of a page: typed here, or said in the script. `there` is null until the page has been read. */
 export function pageTool(projectId: string, at: string, clip: FilmClip, say: string | null, there: boolean | null, looking: boolean, quiet: string): string {
   const said = say === null ? PAGE_SAYS : there === null ? (looking ? PAGE_LOOKING : PAGE_SAYS) : there ? PAGE_THERE : PAGE_NONE;

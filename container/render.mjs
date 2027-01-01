@@ -5,6 +5,7 @@
 //   POST /depth          { picture } -> a grey PNG       (how deep a generated still is; see depth.py)
 //   POST /look           { tiles }   -> image/jpeg  (one frame of each, on one sheet, with its label)
 //   POST /sound          { url } -> { seconds, loud, pitch, print }  (the sound of a video; see sound.mjs)
+//   GET  /moves?id=      where things happened on a screen recording, measured from the copy /proxy made
 //   GET  /sound?id=      the sound /proxy measured from the copy it made
 //   POST /tempo          { url } -> { bpm, first, seconds }  (the beat of a music track; see tempo.mjs)
 //   POST /extract-full   { url }       -> audio/mpeg (the whole track, 32kbps mono 16kHz)
@@ -49,6 +50,7 @@ import { endIn, HEARD_HZ, heardIn } from "./heard.mjs";
 import { cropX, pan, track } from "./follow.mjs";
 import { atCuts, fillOf, readTall, tallGraph, WORDS_UP } from "./tall.mjs";
 import { holdFilter } from "./hold.mjs";
+import { screenMoves } from "./moves.mjs";
 import { houseSound, laySounds } from "./mix.mjs";
 import { joinParts, pictures } from "./parts.mjs";
 
@@ -2440,11 +2442,12 @@ async function sound(url, res) {
   }
 }
 
-function proxy(url, res) {
+function proxy(url, res, /** "camera" or "screen", for what was recorded here (src/ui/pages/record-page.ts). */ recorded = null) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const outPath = `/tmp/proxy-${id}.mp4`;
   const posterPath = `/tmp/poster-${id}.jpg`;
   const soundPath = `/tmp/sound-${id}.json`;
+  const movesPath = `/tmp/moves-${id}.json`;
 
   const probe = () =>
     new Promise((resolve) => {
@@ -2474,8 +2477,8 @@ function proxy(url, res) {
     const args = [
       "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
       "-i", url,
-      "-vf", "scale=-2:480",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-g", "48",
+      /* A browser's own recording has no index and no steady rate, and nothing can start part way into one. So its copy is the recording from here on: its own size, up to 1440 lines, and close enough to it that nobody could say which was which. */
+      ...(recorded ? ["-vf", "scale=-2:'2*trunc(min(1440,ih)/2)',fps=30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-g", "60"] : ["-vf", "scale=-2:480", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-g", "48"]),
       "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", "96k", "-ac", "2",
       "-movflags", "+faststart", "-y", outPath,
@@ -2524,6 +2527,16 @@ function proxy(url, res) {
       } catch (e) {
         console.log("proxy: no sound measured: " + String((e && e.message) || e).slice(0, 200));
       }
+      /* Where things happened on a screen, for the zoom (moves.mjs). Not having it is a recording shown whole, never a failed copy. */
+      let moved = false;
+      if (recorded === "screen") {
+        try {
+          await writeFile(movesPath, JSON.stringify({ w: shape.width, h: shape.height, ...(await screenMoves(outPath)) }));
+          moved = true;
+        } catch (e) {
+          console.log("proxy: no moves measured: " + String((e && e.message) || e).slice(0, 200));
+        }
+      }
       try {
         const st = await stat(outPath);
         console.log(`proxy: ${st.size} bytes, ${shape.width}x${shape.height}, ${Date.now() - t0}ms`);
@@ -2538,6 +2551,7 @@ function proxy(url, res) {
              instance, which is still awake, so it costs no new container. */
           ...(await stat(posterPath).then(() => ({ "x-poster": id })).catch(() => ({}))),
           ...(heard ? { "x-sound": id } : {}),
+          ...(moved ? { "x-moves": id } : {}),
         });
         const rs = createReadStream(outPath);
         rs.pipe(res);
@@ -3007,14 +3021,14 @@ const server = createServer(async (req, res) => {
       return;
     }
     /* The sound the proxy pass measured, collected on the same instance and removed on the way out, like the poster. */
-    if (path === "/sound") {
-      const soundPath = `/tmp/sound-${id.replace(/[^a-z0-9.-]/gi, "")}.json`;
+    if (path === "/sound" || path === "/moves") {
+      const soundPath = `/tmp/${path.slice(1)}-${id.replace(/[^a-z0-9.-]/gi, "")}.json`;
       try {
         const body = await readFile(soundPath);
         res.writeHead(200, { "content-type": "application/json", "content-length": String(body.length) });
         res.end(body);
       } catch {
-        jsonError(res, 404, { error: "no sound for that id" });
+        jsonError(res, 404, { error: path === "/moves" ? "no moves for that id" : "no sound for that id" });
       } finally {
         await unlink(soundPath).catch(() => {});
       }
@@ -3060,7 +3074,7 @@ const server = createServer(async (req, res) => {
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);
-  if (path === "/proxy") return proxy(body.url, res);
+  if (path === "/proxy") return proxy(body.url, res, body.recorded === "screen" || body.recorded === "camera" ? body.recorded : null);
   if (path === "/sound") return sound(body.url, res);
   if (path === "/tempo") return tempo(body.url, res);
   if (path === "/shots") return shotsIn(body.url, res);

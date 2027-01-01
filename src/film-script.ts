@@ -345,8 +345,8 @@ export function unquoted(t: string): string {
 /** The plan for a pasted script, with the clips it names (src/film-cues.ts). */
 export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   const title = input.title.trim();
-  if (!title) throw new ScriptError("Give the film a name.");
-  if (input.script.length > SCRIPT_MAX) throw new ScriptError("That’s longer than one film takes — about three hours of speech. Paste a shorter script.");
+  if (!title) throw new ScriptError("Give the video a name.");
+  if (input.script.length > SCRIPT_MAX) throw new ScriptError("That’s longer than one video takes — about three hours of speech. Paste a shorter script.");
   const whole = filmAsks(input.script);
   if ("problem" in whole) throw new ScriptError(whole.problem);
   input = { ...input, script: whole.script };
@@ -424,7 +424,7 @@ export function scriptToFilm(input: ScriptIn, guide?: Guide): FilmOf {
   /* One that carries on needs the video to have been on already, in this script or, in a part put on the end of a film, in what is there (src/film-carry.ts). */
   const been = new Set<string>();
   for (const l of links.values()) {
-    if (l.look?.carry && !input.more && !been.has(videoKey(l.url))) problems.push(`${l.url} carries on, and nothing before it in the film uses that video. Give this one the time it starts at, like 2:14.`);
+    if (l.look?.carry && !input.more && !been.has(videoKey(l.url))) problems.push(`${l.url} carries on, and nothing before it uses that clip. Give this one the time it starts at, like 2:14.`);
     for (const x of [l, ...(l.then ?? [])]) been.add(videoKey(x.url));
   }
   if (problems.length) throw new ScriptError(problems.length === 1 ? problems[0] : `${problems.length} cues can’t be read. The first: ${problems[0]}`);

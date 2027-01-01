@@ -51,7 +51,7 @@ export function milestones(film: ComputedFilm, unbacked: ReadonlySet<string> = n
   const unchecked = blocks.filter((b) => pictureNeed(b) === "waiting").length;
   const unsourced = unbacked.size;
   const ms: Array<Omit<Milestone, "state">> = [
-    { name: "The whole film plays", count: "From start to finish, with your words where a picture is missing.", done: true, go: null },
+    { name: "The whole video plays", count: "From start to finish, with your words where a picture is missing.", done: true, go: null },
     { name: "Every line is recorded", count: `${voN} of ${lines.length} lines`, done: voN === lines.length, go: { label: voN ? "Record the rest" : "Record the script", to: "booth" } },
     { name: "Every shot has a picture", count: `${picN} of ${blocks.length} shots`, done: picN === blocks.length, go: null },
     {
@@ -156,7 +156,7 @@ export function planSitting(film: ComputedFilm, busy: ReadonlySet<string> = new 
   }
   if (!items.length && order.length) items.push(...sceneTodo(order[0].s, busy, unbacked, facts, watched).slice(0, SIT_MAX));
   /* Nothing left anywhere but watching it: once, from the start, and not a section at a time (decision 194). */
-  if (order.length > 1 && order.length === film.sections.length && order.every(({ s, st }) => !st.watched && st.pictured && st.voiced && st.proven && s.blocks.length)) return [{ kind: "watch", ref: { section: film.sections[0].id, i: 0 }, m: Math.max(1, Math.ceil(film.totalS / 60)), label: "Watch the whole film", all: true }];
+  if (order.length > 1 && order.length === film.sections.length && order.every(({ s, st }) => !st.watched && st.pictured && st.voiced && st.proven && s.blocks.length)) return [{ kind: "watch", ref: { section: film.sections[0].id, i: 0 }, m: Math.max(1, Math.ceil(film.totalS / 60)), label: "Watch the whole video", all: true }];
   /* One line to say out loud, if any are left. */
   if (!items.some((it) => it.kind === "record")) {
     for (const { s } of order) {
@@ -213,7 +213,7 @@ export function sittingView(items: SitItem[], film: ComputedFilm, busy: Readonly
     minutes,
     doneN: state.filter((x) => x.done).length,
     plan: !items.length
-      ? "Nothing left that a sitting can do — the rest of the film is done."
+      ? "Nothing left that a sitting can do — the rest of the video is done."
       : `Mostly ${scenes.slice(0, 3).map((sid) => quoted(title(sid))).join(", ")}${scenes.length > 3 ? " and a little more" : ""}. Start at the top and only look at the next line.`,
     doneLine: items.length && cur === -1 ? `Done — ${items.length} ${items.length === 1 ? "thing" : "things"}, about ${minutes} ${minutes === 1 ? "minute" : "minutes"} of work. ${finished} of ${scenes.length} sections finished outright.` : null,
   };

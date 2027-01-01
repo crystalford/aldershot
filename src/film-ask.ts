@@ -172,9 +172,9 @@ export async function askFilm(env: Env, userId: string, film: ComputedFilm, find
  */
 export function filmAnswerLead(a: FilmAnswer): string {
   if (a.unchecked) {
-    return a.nearby.length ? "Found these, but couldn’t check them against the question." : "Couldn’t check the film or your footage just now.";
+    return a.nearby.length ? "Found these, but couldn’t check them against the question." : "Couldn’t check the video or your footage just now.";
   }
   if (a.lines.length) return a.lines.length === 1 ? "One line says it." : `${a.lines.length} lines say it.`;
-  if (a.nearby.length) return "Nothing in the film or your footage says that. These are the nearest things to it.";
-  return "Nothing in the film or your footage is about that.";
+  if (a.nearby.length) return "Nothing in the video or your footage says that. These are the nearest things to it.";
+  return "Nothing in the video or your footage is about that.";
 }

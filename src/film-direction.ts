@@ -107,7 +107,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function isDirection(text: string): boolean {
   const t = plain(text);
   return (
-    /(feel like|look like|in the style|style of|wherever|everywhere|whole film|every (shot|scene|section)|all the (shots|scenes)|\bact (one|two|three|1|2|3)\b|(first|second|third) act|old documentary|newsreel|vintage|more energy|more dynamic|liven|direct)/.test(t) ||
+    /(feel like|look like|in the style|style of|wherever|everywhere|whole (?:film|video)|every (shot|scene|section)|all the (shots|scenes)|\bact (one|two|three|1|2|3)\b|(first|second|third) act|old documentary|newsreel|vintage|more energy|more dynamic|liven|direct)/.test(t) ||
     (/\b(make|give|turn|use|go)\b/.test(t) && /,| and /.test(t) && t.split(/\s+/).length > 7) ||
     /* Beyond the canvas's test: asking for generated pictures in so many words is a direction, however short — "generate a picture for this", "a depiction here". Never a question. */
     (/\b(generate|depict|depiction|depictions)\b/.test(t) && !/\?\s*$/.test(t) && !/^(what|why|how|when|where|who|which|is|are|does|do|did|can|could|should|would)\b/.test(t)) ||
@@ -117,7 +117,7 @@ export function isDirection(text: string): boolean {
 }
 
 const ACT_WORD: Record<string, number> = { one: 0, "1": 0, first: 0, two: 1, "2": 1, second: 1, three: 2, "3": 2, third: 2 };
-const wholeFilm = (t: string) => /(whole film|the film|everything|all of it|every scene|everywhere)/.test(t);
+const wholeFilm = (t: string) => /(whole (?:film|video)|the (?:film|video(?! (?:of|from|where|with|that|about|in shot|on shot|clip)))\b|everything|all of it|every scene|everywhere)/.test(t);
 
 /** The act a direction names, if the film has it. */
 export function namedAct(text: string, film: ComputedFilm): number | null {
@@ -137,7 +137,7 @@ export function planDirection(film: ComputedFilm, text: string, scope: string | 
   const scene = scope ? film.sections.find((s) => s.id === scope) ?? null : null;
   const inScene = !!scene && act === null && !wholeFilm(t);
   const sections: ComputedSection[] = inScene ? [scene!] : act === null ? film.sections : film.sections.filter((s) => s.act === act);
-  const where = inScene ? `“${scene!.title}”` : act === null ? "the whole film" : actName(film, act);
+  const where = inScene ? `“${scene!.title}”` : act === null ? "the whole video" : actName(film, act);
 
   /* Fill's own plan, held to where the direction applies. */
   const ids = new Set(sections.map((s) => s.id));

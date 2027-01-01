@@ -60,7 +60,7 @@ export function cueOf(now: Pick<FilmNow, "film" | "rules">, ref: { section: stri
 
 export type KeepProblem = "shot" | "clip" | "own" | "coming" | "name" | "taken" | "full" | "file";
 export const KEEP_SAYS: Record<KeepProblem, string> = {
-  shot: "That shot isn’t in the film any more.",
+  shot: "That shot isn’t in the video any more.",
   clip: "Only a shot with a clip on it can be kept.",
   own: "This clip is a file you uploaded, with no link to say where it is from, and the shelf can’t take those yet.",
   coming: "Its clips aren’t all in yet. Keep it once they are.",

@@ -38,28 +38,28 @@ test("said with a scene open, it is what should be different about that scene: a
   const w = await films(), film = (await w.now()).film, s1 = film.sections[0];
   const a = sceneDirection(film, DUNE, s1.id, await w.room())!;
   assert.deepEqual(a.offer, { kind: "scene", scene: s1.id, head: `Make “${s1.title}” again that way?`, yes: SCENE_OFFER.yes, no: SCENE_OFFER.no, diff: "about 50¢ on your Claude key", sections: [s1.id], note: DUNE });
-  assert.equal(a.style, undefined, "one scene's direction isn't the film's style");
+  assert.equal(a.style, undefined, "one scene's direction isn't the video's style");
   assert.ok(a.says.includes("told as one scene") && a.about === s1.id);
   /* Without the key it says where the key goes, and offers nothing it can't do. */
   assert.deepEqual([sceneDirection(film, DUNE, s1.id, await w.room({ can: false }))!.says, sceneDirection(film, DUNE, s1.id, await w.room({ can: false }))!.offer], [STYLE_NO_KEY, null]);
   /* A scene that is told as shots is directed as it always was. */
   assert.equal(sceneDirection(film, DUNE, s1.id, await w.room({ told: new Set() })), null);
   /* "The whole film", said with a scene open, is about the whole film. */
-  assert.equal(sceneDirection(film, `${DUNE}, the whole film`, s1.id, await w.room())!.offer!.scene, null);
+  assert.equal(sceneDirection(film, `${DUNE}, the whole video`, s1.id, await w.room())!.offer!.scene, null);
 });
 
 test("said with none open, it is the film's style: kept, free, with an offer to make the scenes there are again; never where a part is still shots", async () => {
   const w = await films(), one = (await w.now()).film;
   const a = sceneDirection(one, `  ${DUNE}\n `, null, await w.room())!;
   assert.equal(a.style, DUNE);
-  assert.ok(a.says.startsWith(`That’s the film’s style now: “${DUNE}”.`) && a.says.includes("under Rules"));
+  assert.ok(a.says.startsWith(`That’s the video’s style now: “${DUNE}”.`) && a.says.includes("under Rules"));
   assert.deepEqual([a.offer!.head, a.offer!.yes, a.offer!.diff, a.offer!.sections, a.offer!.note], [`Make “${one.sections[0].title}” again to it?`, SCENE_OFFER.yes, "about 50¢ on your Claude key", ["s1"], ""]);
   /* Kept without a key too: it costs nothing to keep. */
   const nokey = sceneDirection(one, DUNE, null, await w.room({ can: false }))!;
   assert.deepEqual([nokey.style, nokey.offer], [DUNE, null]);
   await addToFilm(w.db, w.id, "A second part.\n\nIt has a line of its own.");
   const two = (await w.now()).film;
-  assert.equal(sceneDirection(two, DUNE, null, await w.room()), null, "a part told as shots: the whole film isn't this module's");
+  assert.equal(sceneDirection(two, DUNE, null, await w.room()), null, "a part told as shots: the whole video isn't this module's");
   await saveFilmScene(w.db, w.id, { section: "s2", scene: OPENING_SCENE, pictures: OPENING_PICTURE_AT });
   const b = sceneDirection(two, DUNE, null, await w.room())!;
   assert.deepEqual([b.offer!.head, b.offer!.yes, b.offer!.diff, b.offer!.sections], ["Make the 2 scenes again to it?", SCENE_OFFER.yesMany, "about $1.00 on your Claude key", ["s1", "s2"]]);
@@ -81,7 +81,7 @@ test("ACCEPTANCE: said in the conversation, the style is kept and the offer made
   await say(w, DUNE, null);
   assert.equal(await getStyle(w.db, w.id), DUNE);
   let line = await last(w);
-  assert.ok(line.text.startsWith("That’s the film’s style now") && line.offer?.kind === "scene");
+  assert.ok(line.text.startsWith("That’s the video’s style now") && line.offer?.kind === "scene");
   const yes = await answerOffer(w.db, w.id, line.id, true);
   assert.deepEqual(yes!.scene, { sections: ["s1"], note: "" });
   assert.equal((await last(w)).done, SCENE_OFFER.going);
@@ -119,9 +119,9 @@ test("the writer is given the style in the person's own words, every time a scen
   assert.ok(index.includes('if (!todo.length || !key || key.unreadable || (await sceneJob(c.env.DB, projectId)).running) return;'), "nothing without the key, or while one is being made");
   assert.ok(index.includes('...(todo.length > 1 ? { more: todo.slice(1) } : {}) });'));
   assert.match(index, /if \(out\.scene\) \{\s*await remakeScenes\(c, user\.id, project\.id, out\.scene\.sections, out\.scene\.note\);/);
-  assert.equal((index.match(/scenes: await sceneRoom\(c\.env, user\.id, now\.scenes\)/g) ?? []).length, 2, "both ways of saying something to a film know about its scenes");
+  assert.equal((index.match(/scenes: await sceneRoom\(c\.env, user\.id, now\.scenes\)/g) ?? []).length, 2, "both ways of saying something to a video know about its scenes");
   assert.ok(index.includes('await setStyle(c.env.DB, project.id, f.do === "clear" ? "" : typeof f.style === "string" ? f.style : "");'));
-  assert.ok(CAN_SAY.some((x) => x.includes("kept as the film’s style")), "and the conversation's own voice knows it can be said");
+  assert.ok(CAN_SAY.some((x) => x.includes("kept as the video’s style")), "and the conversation's own voice knows it can be said");
 });
 
 test("the style is on Rules, to read, change and clear; a film that can have no scene doesn't show it", async () => {

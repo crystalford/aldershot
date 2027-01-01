@@ -18,6 +18,9 @@
  *   - a take that couldn't be sent says so and goes when it is pressed;
  *   - read to camera, the picture starts where the voice does, once it is a
  *     file of its own on the server;
+ *   - on a phone of any size, either way up, everything to press is on the screen;
+ *   - a microphone taken away part way loses the line it was in and nothing else;
+ *   - a take that couldn't be sent is still there when the page has been closed;
  *   - closed, the film underneath has the takes in it, and was never loaded
  *     again.
  *
@@ -66,6 +69,7 @@ const MICROPHONE = () => {
     o.type = 'sawtooth'; o.frequency.value = 170; beat.frequency.value = 3; by.gain.value = 0.1; words.gain.value = 0.14;
     beat.connect(by).connect(words.gain); voice.gain.value = 0; o.connect(words).connect(voice).connect(out); o.start(); beat.start();
     window.__voice = (on) => { voice.gain.value = on ? 1 : 0; const t = performance.now(); if (on) window.__on = t; else window.__spoke = (t - window.__on) / 1000; };
+    window.__mic = out.stream.getAudioTracks()[0];
     return out.stream;
   };
   window.__asked = 0;
@@ -212,16 +216,41 @@ async function main() {
     /* From anywhere else, the old way in still opens it, on that line. */
     await page.goto(`${BASE}/p/${id}/film/booth?line=${encodeURIComponent(secs[1] + ':0')}`, { waitUntil: 'load' });
     if (!(await until(() => page.locator('#rec-room:not([hidden]) .rr-line', { hasText: 'Nobody asked' }).count()))) fail('a link to record a line doesn’t open the recorder on it');
-    await page.setViewportSize({ width: 390, height: 780 }); await tap(500); await shot('9-phone');
-    const over = await page.evaluate(() => [...document.querySelectorAll('#rec-room button, #rec-room .rr-line')].filter((x) => x.offsetParent && (x.getBoundingClientRect().right > innerWidth + 1 || x.getBoundingClientRect().bottom > innerHeight + 1)).map((x) => x.className + ' ' + x.textContent.trim().slice(0, 20)));
-    if (over.length) fail(`off the screen on a phone: ${over.join(', ')}`);
+    const off = () => page.evaluate(() => [...document.querySelectorAll('#rec-room button, #rec-room .rr-line')].filter((x) => x.offsetParent && (x.getBoundingClientRect().right > innerWidth + 1 || x.getBoundingClientRect().bottom > innerHeight + 1 || x.getBoundingClientRect().top < -1)).map((x) => x.className + ' ' + x.textContent.trim().slice(0, 20)));
+    /* With the browser's own bars up, and on its side: both put the red button under the edge until 31 Dec. */
+    for (const [width, height] of [[390, 780], [390, 664], [320, 568], [844, 390], [667, 375]]) {
+      await page.setViewportSize({ width, height }); await tap(300);
+      let over = await off(); if (over.length) fail(`off the screen on a phone ${width} by ${height}: ${over.join(', ')}`);
+      await page.locator('.rr-go').click(); await rolling(); await tap(150); await shot(`9-phone-${width}x${height}`);
+      over = await off(); if (over.length) fail(`off the screen while recording on a phone ${width} by ${height}: ${over.join(', ')}`);
+      /* A call comes in. */
+      const was = sent.length, asked = await page.evaluate(() => window.__asked);
+      await page.evaluate(() => { window.__mic.stop(); window.__mic.dispatchEvent(new Event('ended')); });
+      if (!(await until(async () => /interrupted/.test(await says()), 2000)) || (await page.locator('#rec-room[data-rolling]').count())) fail('the microphone was taken away and it went on as if it was recording');
+      await tap(200); if (sent.length !== was) fail('half a line was kept when the microphone was taken away');
+      await page.locator('.rr-go').click(); if (!(await rolling()) || (await page.evaluate(() => window.__asked)) !== asked + 1) fail('after an interruption it should open the microphone again and record');
+      await page.keyboard.press('Escape'); await until(async () => !(await page.locator('#rec-room[data-rolling]').count()));
+    }
+    /* No signal, and the page closed: the line is sent when the project is next open, once. */
+    const was = sent.length;
+    page.on('dialog', (x) => x.accept().catch(() => {}));
+    await page.locator('[data-way=one]').click(); refuse = true;
+    await page.locator('.rr-go').click(); await rolling(); await voice(true); await tap(1400); await voice(false); await tap(300);
+    await page.locator('.rr-go').click(); await until(async () => /Got it|quiet|crackle/.test(await says()));
+    await page.locator('.rr-main').click(); if (!(await until(async () => /didn't save/.test(await says()), 4000))) fail(`a take that couldn't be sent says “${await says()}”`);
+    await page.goto(`${BASE}/projects`, { waitUntil: 'load' }).catch(() => {}); refuse = false;
+    await page.goto(`${BASE}/p/${id}/film`, { waitUntil: 'load' });
+    if (!(await until(() => sent.length === was + 1, 5000)) || sent.at(-1).line !== secs[1] + ':0' || sent.at(-1).bytes.toString('latin1', 0, 4) !== 'RIFF') fail('a take that couldn’t be sent was lost when the page closed');
+    await tap(800); await page.goto(`${BASE}/p/${id}/film/booth?line=${encodeURIComponent(secs[1] + ':0')}`, { waitUntil: 'load' }); await tap(1500);
+    if (sent.length !== was + 1) fail('a take kept on the phone was sent twice');
+    await until(() => page.locator('#rec-room:not([hidden])').count());
     /* On camera: the browser's own video file, which has no index, started on the first word all the same. */
     await page.setViewportSize({ width: 1440, height: 800 });
     await page.locator('[data-way=one]').click(); await page.locator('[data-mode=cam]').click(); await page.locator('#rec-room').focus();
     if (!(await until(() => page.evaluate(() => { const v = document.querySelector('.rr-you video'); return !v.closest('[hidden]') && v.videoWidth > 0; })))) fail('the camera isn’t shown before recording');
     await page.keyboard.press('Space'); await rolling(); await tap(900); await voice(true); await tap(1400); await shot('10-camera'); await voice(false); await tap(400);
     await page.keyboard.press('Space'); await until(async () => /Got it|quiet|crackle/.test(await says()));
-    await page.keyboard.press('Enter'); await until(async () => /whole film/.test(await says())); await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter'); await until(async () => /whole video/.test(await says())); await page.keyboard.press('Escape');
     const filmed = await until(async () => (await film()).shots.some((s) => s.inset), 8000);
     if (!filmed) fail('the take read to camera isn’t in the film');
     else {

@@ -27,15 +27,15 @@ import { ownFootage, wantedOf } from "./home-fetch.ts";
 
 export const footageLink = (origin: string, id: string): string => `${origin}/sources/${id}`;
 
-interface Row { id: string; title: string; r2_key: string; proxy_r2_key: string | null; duration_s: number | null; connection_id: string | null; transcript_state: string }
+interface Row { id: string; title: string; r2_key: string; proxy_r2_key: string | null; duration_s: number | null; connection_id: string | null; transcript_state: string; /** Recorded here: a browser's file has no index, so nothing plays from it until its copy is made. */ recorded?: string | null }
 /** The file a film plays of a video: its editing copy, or itself. Null while it is only in somebody's own archive, which a film can't play from. */
-export const playsFrom = (s: Pick<Row, "r2_key" | "proxy_r2_key" | "connection_id">): string | null => s.proxy_r2_key || (s.connection_id ? null : s.r2_key);
+export const playsFrom = (s: Pick<Row, "r2_key" | "proxy_r2_key" | "connection_id" | "recorded">): string | null => s.proxy_r2_key || (s.connection_id || s.recorded ? null : s.r2_key);
 
 /** The person's own videos a film's script asks for, put on their shots. Returns how many. */
 export async function fromFootage(db: D1Database, userId: string, projectId: string, now: Pick<FilmNow, "film" | "finds" | "clips">, at = Date.now()): Promise<number> {
   const wanted = wantedOf(now.film, now.finds, now.clips, true).flatMap((w) => { const id = ownFootage(w.find.url); return id ? [{ w, id }] : []; });
   if (!wanted.length) return 0;
-  const ids = [...new Set(wanted.map((x) => x.id))], rows = new Map(((await db.prepare("SELECT id, title, r2_key, proxy_r2_key, duration_s, connection_id, transcript_state FROM sources WHERE user_id = ? AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))").bind(userId, JSON.stringify(ids)).all<Row>()).results ?? []).map((r) => [r.id, r]));
+  const ids = [...new Set(wanted.map((x) => x.id))], rows = new Map(((await db.prepare("SELECT id, title, r2_key, proxy_r2_key, duration_s, connection_id, transcript_state, recorded FROM sources WHERE user_id = ? AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))").bind(userId, JSON.stringify(ids)).all<Row>()).results ?? []).map((r) => [r.id, r]));
   /* One somebody took off its shot stays off (src/shelf.ts, fromShelf). */
   const off = new Set(((await db.prepare("SELECT section, block, from_url FROM film_clips WHERE project_id = ? AND off = 1 AND from_url IS NOT NULL").bind(projectId).all<{ section: string; block: number; from_url: string }>()).results ?? []).map((r) => `${r.section}:${r.block} ${r.from_url}`));
   let n = 0;
@@ -54,7 +54,7 @@ export async function fromFootage(db: D1Database, userId: string, projectId: str
 export interface OwnVideo { id: string; title: string; secs: number | null; when: number | null; read: boolean; plays: boolean }
 /** What is on Footage, newest first, and those whose name has the words in it. */
 export async function ownVideos(db: D1Database, userId: string, name = "", most = 40): Promise<{ videos: OwnVideo[]; of: number }> {
-  const all = ((await db.prepare("SELECT id, title, r2_key, proxy_r2_key, duration_s, connection_id, transcript_state, recorded_at, created_at FROM sources WHERE user_id = ? AND deleted_at IS NULL ORDER BY COALESCE(recorded_at, created_at) DESC").bind(userId).all<Row & { recorded_at: number | null; created_at: number }>()).results ?? []);
+  const all = ((await db.prepare("SELECT id, title, r2_key, proxy_r2_key, duration_s, connection_id, transcript_state, recorded, recorded_at, created_at FROM sources WHERE user_id = ? AND deleted_at IS NULL ORDER BY COALESCE(recorded_at, created_at) DESC").bind(userId).all<Row & { recorded_at: number | null; created_at: number }>()).results ?? []);
   const words = name.toLowerCase().split(/\s+/).filter(Boolean), some = all.filter((s) => words.every((w) => s.title.toLowerCase().includes(w)));
   return { of: some.length, videos: some.slice(0, most).map((s) => ({ id: s.id, title: s.title, secs: s.duration_s, when: s.recorded_at, read: s.transcript_state === "ready", plays: playsFrom(s) !== null })) };
 }

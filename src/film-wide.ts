@@ -65,18 +65,18 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
   camera: {
     /* Not the canvas's: the owner's ask of 23 Dec, a film with no places kept for the person on camera (decision 61). */
     name: "You appear on camera",
-    line: "The film keeps a place for each line you say to camera. Off, those shots are footage Scout looks for, and nothing waits for you to film it.",
+    line: "The video keeps a place for each line you say to camera. Off, those shots are footage Scout looks for, and nothing waits for you to film it.",
   },
   house: {
     /* Not the canvas's: the owner's ask of 20 Dec, a look every film has from the start (src/house.ts). */
     name: "The house look",
-    line: "A cool light and soft edges over every shot, a fine grain, each section opening with its number and title, a rush of air into each new section, and a quiet bed under the voice when there's no music. Off, the film is its shots and nothing over them.",
+    line: "A cool light and soft edges over every shot, a fine grain, each section opening with its number and title, a rush of air into each new section, and a quiet bed under the voice when there's no music. Off, the video is its shots and nothing over them.",
   },
   score: {
     /* Not the canvas's: the owner's ask of 22 Dec, "ambient and like cinematic sound track" (src/scene-score.ts). */
     /* And his ask of 26 Dec for a film of real clips: "sound effects music swell" (src/film-underscore.ts, decision 100). */
-    name: "Music made for the film",
-    line: "Low, dark synthesiser music written from the film itself, so a pause is never dead air. It comes up into a title, turns as a line starts, drops under your voice and stops while somebody in a clip is talking. Your own track takes its place. Off, the film is silent but for its voices.",
+    name: "Music made for the video",
+    line: "Low, dark synthesiser music written from the video itself, so a pause is never dead air. It comes up into a title, turns as a line starts, drops under your voice and stops while somebody in a clip is talking. Your own track takes its place. Off, the video is silent but for its voices.",
   },
   joins: {
     /* Not the canvas's: the owner's ask of 21 Dec, "each shot looked great … but the full video had no flow" (src/film-joins.ts). */
@@ -102,7 +102,7 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
     /* The canvas's line, whole: claims traced (src/film-claims.ts), a scene
        held open until they are (src/film-needs.ts), and the export saying
        what backs what (src/film-export.ts). */
-    line: "For an essay that argues something: every claim is traced to a source, a scene isn’t done until its claims are backed, and the export says what backs what. Off, it’s just a film — nothing here asks about sources.",
+    line: "For an essay that argues something: every claim is traced to a source, a scene isn’t done until its claims are backed, and the export says what backs what. Off, it’s just a video — nothing here asks about sources.",
   },
   credits: {
     name: "Credit every found shot on screen",
@@ -131,14 +131,14 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
   loop: {
     /* The owner's own rule for what goes on social media (25 Dec 2026, decision 83): his videos replay by themselves there, so "the ending flowing back into the start" with "breathing room at the end, not an abrupt stop". */
     name: "End by running back into the start",
-    line: "For a film that replays by itself, the way a short does. The last picture holds for a breath, then turns into the film’s first frame, so the replay carries on from where the end left off. It adds two seconds. Off by default.",
+    line: "For a video that replays by itself, the way a short does. The last picture holds for a breath, then turns into the video’s first frame, so the replay carries on from where the end left off. It adds two seconds. Off by default.",
   },
   read: {
     /* Not the canvas's: the choosing research's rule for a video about a named person (pass 4, the risk
        question), "Before this goes out, I confirm every line that says something about him". What tells
        that a line names someone, and what reading one is, are src/film-review.ts. */
     name: "Read every line that names someone before it goes out",
-    line: "For a film about a real person: it can’t be rendered or exported until you have read each line that names someone, on the Script tab’s read-through. A line that changes has to be read again. Off by default.",
+    line: "For a video about a real person: it can’t be rendered or exported until you have read each line that names someone, on the Script tab’s read-through. A line that changes has to be read again. Off by default.",
   },
 };
 
@@ -230,7 +230,7 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   /* "J-cuts", "carry the sound across the cuts", "split edits" — and "clean cuts", "no J-cuts". */
   if (/\b(clean cuts?|cut clean)\b/.test(t)) return { rule: "joins", on: false };
   /* "Let it breathe", "more pauses" — and "no pauses", "stop pausing". One named place ("more space before the car wash") is a rule on that section (src/film-direction.ts). */
-  if (/\b(let (it|the film|this) breathe|room to breathe|(more|no|fewer|less|without) (pauses|breaths|breathing room))\b/.test(t)) return { rule: "pace", on: !/\b(no|fewer|less|without|don'?t|stop)\b/.test(t) };
+  if (/\b(let (it|the film|the video|this) breathe|room to breathe|(more|no|fewer|less|without) (pauses|breaths|breathing room))\b/.test(t)) return { rule: "pace", on: !/\b(no|fewer|less|without|don'?t|stop)\b/.test(t) };
   /* "No sound effects", "drop the whooshes" — and "add sound effects". */
   if (/\b(sound effects?|sfx|whoosh(es)?|the hits?)\b/.test(t)) return { rule: "touches", on: !OFF.test(t) };
   if (/\b([jl]-?cuts?|split edits?|the joins|sound bridges?|smooth (the )?cuts)\b/.test(t) || /\bcarry\b.{0,24}\b(sound|motion|movement)\b/.test(t)) return { rule: "joins", on: !OFF.test(t) };
@@ -250,22 +250,22 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
 
 const STANDS: Record<WideRule, [on: string, off: string]> = {
   match: ["The clips are matched to each other: about the same light and colour, wherever they are from.", "Every clip has the light and colour it came with."],
-  voice: ["The film is told in your voice.", "The film is told with words on the picture. There is nothing to record."],
-  camera: ["The film keeps a place for each line you say to camera.", "You are not on camera in this film. Those shots are footage Scout looks for."],
-  house: ["The film has the house look: the light, the grain, the chapter marks and the sound.", "The film is its shots, with nothing laid over them."],
-  score: ["The film has its own music, made for it.", "The film has no music of its own."],
+  voice: ["The video is told in your voice.", "The video is told with words on the picture. There is nothing to record."],
+  camera: ["The video keeps a place for each line you say to camera.", "You are not on camera in this video. Those shots are footage Scout looks for."],
+  house: ["The video has the house look: the light, the grain, the chapter marks and the sound.", "The video is its shots, with nothing laid over them."],
+  score: ["The video has its own music, made for it.", "The video has no music of its own."],
   joins: ["A clip starts on its first word and stops as its last one ends, and a title shares its picture with the line after it.", "Every cut is clean: nothing carries across."],
-  pace: ["The film has room to breathe: a pause after each line and clip, and clips that come in on a phrase.", "One thing follows the last with no pause."],
+  pace: ["The video has room to breathe: a pause after each line and clip, and clips that come in on a phrase.", "One thing follows the last with no pause."],
   touches: ["A title lands with a low hit, sections come in on air, and quiet clips are pushed in on slowly.", "No sounds on the cuts, and quiet clips hold still."],
   photos: ["A real photo is filmed on a table: lit, with the camera drifting over it.", "A photo fills the frame and pushes in slowly."],
-  facts: ["The film checks its facts: every claim is traced to a source.", "The film doesn’t ask about sources."],
+  facts: ["The video checks its facts: every claim is traced to a source.", "The video doesn’t ask about sources."],
   captions: ["Captions are on for every spoken line.", "Captions are off."],
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
   dates: ["Each clip’s credit has its channel and the day it was put up.", "Each clip is credited the way the script says it."],
-  dissolve: ["The film dissolves into each new section and cuts within it.", "The film cuts everywhere, with no dissolves."],
-  strict: ["The film is Strict: nothing generated goes over a claim.", "A generated picture can sit over a claim, labelled “Depiction”, and the claim keeps its receipt."],
-  loop: ["The film ends by running back into its start: the last picture holds, then turns into the first frame.", "The film ends on its last shot."],
-  read: ["The film can’t be rendered or exported until every line that names someone is read.", "The film goes out whether or not its lines are read."],
+  dissolve: ["The video dissolves into each new section and cuts within it.", "The video cuts everywhere, with no dissolves."],
+  strict: ["The video is Strict: nothing generated goes over a claim.", "A generated picture can sit over a claim, labelled “Depiction”, and the claim keeps its receipt."],
+  loop: ["The video ends by running back into its start: the last picture holds, then turns into the first frame.", "The video ends on its last shot."],
+  read: ["The video can’t be rendered or exported until every line that names someone is read.", "The video goes out whether or not its lines are read."],
 };
 
 /** How the film stands on one rule, in a sentence. */

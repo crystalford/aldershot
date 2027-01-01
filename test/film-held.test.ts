@@ -29,12 +29,12 @@ test("the rule: off by default, last under Rules, in words that say what it hold
   assert.equal(WIDE_DEFAULT.read, false);
   assert.equal(WIDE_RULES.at(-1), "read");
   assert.equal(WIDE_TEXT.read.name, "Read every line that names someone before it goes out");
-  assert.equal(WIDE_TEXT.read.line, "For a film about a real person: it can’t be rendered or exported until you have read each line that names someone, on the Script tab’s read-through. A line that changes has to be read again. Off by default.");
+  assert.equal(WIDE_TEXT.read.line, "For a video about a real person: it can’t be rendered or exported until you have read each line that names someone, on the Script tab’s read-through. A line that changes has to be read again. Off by default.");
   for (const t of ["I read every line about him before it goes out", "read each line first", "Nothing goes out unread"]) assert.deepEqual(wideAsk(t), { rule: "read", on: true }, t);
   for (const t of ["stop making me read every line", "don't make me read all the lines"]) assert.deepEqual(wideAsk(t), { rule: "read", on: false }, t);
   for (const t of ["read the script", "did I read every line?", "every line needs a picture"]) assert.notEqual(wideAsk(t)?.rule, "read", t);
-  assert.equal(wideSays("read", true, false), "The film can’t be rendered or exported until every line that names someone is read. It’s a rule now, so you can switch it back under Rules.");
-  assert.equal(wideSays("read", false, true), "The film goes out whether or not its lines are read. It was already that way.");
+  assert.equal(wideSays("read", true, false), "The video can’t be rendered or exported until every line that names someone is read. It’s a rule now, so you can switch it back under Rules.");
+  assert.equal(wideSays("read", false, true), "The video goes out whether or not its lines are read. It was already that way.");
 });
 
 test("what holds it: the unread lines that name someone, and nothing else", () => {
@@ -44,8 +44,8 @@ test("what holds it: the unread lines that name someone, and nothing else", () =
   const late = f.sections[0]!.blocks[1]!;
   assert.equal(unreadNames(reviewQueue(f, [], [], new Map([[`${f.sections[0]!.id}:0`, "Dave Marsh drove the van."]]))), 1);
   assert.equal(unreadNames(reviewQueue(f, [], [], new Map([[`${f.sections[0]!.id}:1`, late.sound.text]]))), 2);
-  assert.equal(heldSays(1), "1 line that names someone is still to read. This film can’t be rendered or exported until it is: that is a rule of this film, and it can be switched off under Rules.");
-  assert.equal(heldSays(3), "3 lines that name someone are still to read. This film can’t be rendered or exported until they are: that is a rule of this film, and it can be switched off under Rules.");
+  assert.equal(heldSays(1), "1 line that names someone is still to read. This video can’t be rendered or exported until it is: that is a rule of this video, and it can be switched off under Rules.");
+  assert.equal(heldSays(3), "3 lines that name someone are still to read. This video can’t be rendered or exported until they are: that is a rule of this video, and it can be switched off under Rules.");
 });
 
 test("kept: held only with the rule on, until each named line is read as it stands; a changed line holds it again", async () => {

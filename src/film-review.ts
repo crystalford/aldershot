@@ -157,7 +157,7 @@ export const unreadNames = (r: Review): number => r.left.filter((l) => l.tier ==
 
 /** Why a film held by that rule isn't going out, and when it will. */
 export const heldSays = (k: number): string =>
-  `${n(k, "line that names someone is", "lines that name someone are")} still to read. This film can’t be rendered or exported until ${k === 1 ? "it is" : "they are"}: that is a rule of this film, and it can be switched off under Rules.`;
+  `${n(k, "line that names someone is", "lines that name someone are")} still to read. This video can’t be rendered or exported until ${k === 1 ? "it is" : "they are"}: that is a rule of this video, and it can be switched off under Rules.`;
 
 /** The same, where a button would have been: the whole reason is in the check beside it. */
 export const HELD_SHORT = "Held until the lines that name someone are read.";

@@ -35,7 +35,7 @@ export const AWAY_GAP_MS = 30 * 60_000;
 
 export const AWAY_SAYS = "While you were away:";
 export const AWAY_WATCH = "Watch what changed";
-export const AWAY_END = "That’s what changed. The rest of the film is as you left it.";
+export const AWAY_END = "That’s what changed. The rest of the video is as you left it.";
 
 export interface Landed {
   /** "section:index", for the reel. */

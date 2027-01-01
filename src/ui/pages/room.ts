@@ -169,7 +169,7 @@ export interface RoomData {
 /** A way to start: what it is called, what it does in a sentence, and the words it puts in the box. */
 export interface Start { name: string; what: string; say: string }
 export const STARTS: Start[] = [
-  { name: "A video essay", what: "Say what it argues. It plans the film and looks for what backs it.", say: "a video about " },
+  { name: "A video essay", what: "Say what it argues. It plans the video and looks for what backs it.", say: "a video about " },
   { name: "Tighten a recording", what: "Takes the dead air, the repeats and the tangents out of one recording.", say: "tighten this" },
   { name: "Shorts from a long video", what: "Finds the clips that stand on their own, with the reason for each.", say: "find the bits that stand alone" },
   { name: "React to a video", what: "Somebody else's video, and your answers to it. Paste its link or add the file.", say: "react to " },

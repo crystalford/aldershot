@@ -86,7 +86,7 @@ test("each shot shown the canvas's way, and said what it is", () => {
 
 test("what is heard: your newest take under your line, and the truth about every other line", () => {
   const recorded = at("s2", 2);
-  assert.deepEqual(recorded.sound, { mode: "vo", says: "Voiceover, recorded", text: recorded.sound.text, take: "/media/u1/takes/t2.webm" }, "the newest take, as the booth and the film use");
+  assert.deepEqual(recorded.sound, { mode: "vo", says: "Voiceover, recorded", text: recorded.sound.text, take: "/media/u1/takes/t2.webm" }, "the newest take, as the booth and the video use");
   /* The sample marks lines recorded with no take behind them: said so, rather than "recorded" over silence. */
   const marked = shots.filter((s) => s.sound.mode === "vo" && !s.sound.take && /marked recorded/.test(s.sound.says));
   assert.ok(marked.length > 0);
@@ -113,7 +113,7 @@ test("the player on the page: the first shot still, and the film as data a scrip
   assert.equal(JSON.parse(json).shots.find((s: PlayShot) => s.find).find.href, "https://www.youtube.com/watch?v=abc&t=61s", "the find's link carries its moment");
   assert.match(html, /<span class="now-clock" data-content[^>]*>0:00 \/ 20:00<\/span>/);
   assert.match(html, /Section 1 of 21, shot 1 of 1/);
-  assert.equal(renderNow("p1", [], 0), "", "no film, no player");
+  assert.equal(renderNow("p1", [], 0), "", "no video, no player");
 });
 
 /* ── the script, against a stand-in page ─────────────────────────────── */
@@ -375,7 +375,7 @@ test("credits: a found shot that is in the film carries its credit; one still to
   const of = (list: PlayShot[], section: string, i: number) => list.find((x) => x.section === section && x.shot === i + 1)!;
   assert.equal(of(on, "s6", 0).credit, "Credit: Disney", "the channel Scout found it on");
   assert.equal(of(on, "s7", 0).credit, "Credit: Frau im Mond", "no find behind it: what the plan says it shows, up to its dash or comma");
-  assert.equal(of(on, "s11", 0).credit, null, "a find not yet kept is a preview, and isn't credited as part of the film");
+  assert.equal(of(on, "s11", 0).credit, null, "a find not yet kept is a preview, and isn't credited as part of the video");
   assert.equal(on.filter((x) => x.credit).length, 2);
   assert.equal(on.at(-1)!.look === "credits", false, "credited on screen, so nothing rolls at the end");
   assert.equal(playTotal(on), keptFilm.totalS);
@@ -414,7 +414,7 @@ test("the script obeys them: black clears over a section's first shot, the credi
   p.run(0);
   p.run(200);
   const dark = Number(p.style("now-black", "opacity"));
-  assert.ok(dark > 0 && dark < 0.55, `0.2s into the film's first shot it is part-way clear: ${dark}`);
+  assert.ok(dark > 0 && dark < 0.55, `0.2s into the video's first shot it is part-way clear: ${dark}`);
   p.run(1000);
   assert.equal(Number(p.style("now-black", "opacity")), 0, "clear after 0.8s");
   /* The second shot of a section cuts in: no black at its start. */
@@ -460,7 +460,7 @@ test("the script with the rules off: no black anywhere, and the credits come up 
   p.run(50);
   assert.equal(p.hidden("now-roll"), false);
   assert.equal(p.html("now-roll"), "<div>Credit: Disney</div><div>Credit: Frau im Mond</div>");
-  assert.equal(p.text("now-pos"), "After the film");
+  assert.equal(p.text("now-pos"), "After the video");
   assert.equal(p.hidden("now-draw") && p.hidden("now-framed") && p.hidden("now-you"), true);
   assert.equal(p.hidden("now-credit"), true);
 });
@@ -652,7 +652,7 @@ test("two players sharing a pair play, pause and step together; one unpaired goe
     doc, { href: "http://x/p/1/film/scenes" }, { now: () => clock }, (f: (t: number) => void) => frames.push(f), FakeAudio, () => ({ position: "static" }), URL,
   );
   const run = (ms: number) => { clock += ms; for (const f of frames.splice(0)) f(clock); };
-  assert.equal(a.text("now-pos"), "Section 3 of 21, shot 1 of 3", "the film's scene count, though the player shows one scene");
+  assert.equal(a.text("now-pos"), "Section 3 of 21, shot 1 of 3", "the video's scene count, though the player shows one scene");
   a.els["now-play"].fire("click");
   run(3000);
   assert.deepEqual([a.text("now-state"), b.text("now-state"), alone.text("now-state")], ["playing", "playing", "paused"]);
@@ -681,7 +681,7 @@ test("two players sharing a pair play, pause and step together; one unpaired goe
 
 test("a reel is its shots as stretches of the film: in the film's order, eight seconds of each at most, once each, and only shots the film has", () => {
   const a = shots.find((s) => s.dur < 8)!, b = shots.filter((s) => s.dur > 8).at(-1)!, c = shots.find((s) => s.dur > 8 && s.startS < a.startS) ?? shots[0];
-  assert.ok(c.startS < a.startS && a.startS < b.startS, "three shots in the film's order: a long one, a short one, a long one");
+  assert.ok(c.startS < a.startS && a.startS < b.startS, "three shots in the video's order: a long one, a short one, a long one");
   const key = (s: PlayShot) => `${s.section}:${s.shot - 1}`;
   const items = reelItems(shots, [key(b), key(a), "s99:0", key(a), key(c), "nonsense"], REEL_MOST_S);
   assert.deepEqual(items, [c, a, b].map((s) => ({ from: s.startS, until: s.startS + Math.min(8, s.dur) })));
@@ -717,7 +717,7 @@ test("the script plays a reel: each shot in turn, the button counting, then it s
   const r = reelButton(p, keys);
   const q = stage("", shots, [r.a]);
   const secs = Math.round(Math.min(8, A.dur) + Math.min(8, B.dur));
-  assert.equal(r.len.textContent, ` · 0:${String(secs).padStart(2, "0")}`, "its length, from the film as it stands");
+  assert.equal(r.len.textContent, ` · 0:${String(secs).padStart(2, "0")}`, "its length, from the video as it stands");
   q.click(r.a);
   assert.equal(r.say.textContent, "Watching — 1 of 2");
   assert.equal(r.len.hidden, true);
@@ -747,7 +747,7 @@ test("the script plays a reel: each shot in turn, the button counting, then it s
   assert.equal(r.end.hidden, true);
   q.run(60000);
   q.run(16);
-  assert.equal(q.text("now-state"), "playing", "and the film plays on past where the reel would have stopped it");
+  assert.equal(q.text("now-state"), "playing", "and the video plays on past where the reel would have stopped it");
 });
 
 test("a reel none of whose shots are in the film is not offered; one asked for in the address starts by itself", () => {

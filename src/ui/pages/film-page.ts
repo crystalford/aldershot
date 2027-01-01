@@ -182,7 +182,7 @@ export function fixList(d: PageParts): string {
   const f = fixesOf(d), n = toFix(f);
   return `<div class="fb-head"><h2 data-content>${n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone}</h2><a href="/p/${esc(d.projectId)}/film">${PAGE_WORDS.back}</a></div>
     ${f.map((x) => `<article class="fx"><h3 data-content>${esc(x.name)}</h3>${x.says ? `<p data-content>${esc(x.says)}</p>` : ""}${x.body ?? ""}${x.press ? `<div class="fb-presses">${x.press}</div>` : ""}</article>`).join("")}
-    <div class="fx-end">${d.facts ? `<a href="/p/${esc(d.projectId)}/film?lens=argument">What the film claims, and what backs it</a>` : ""}</div>`;
+    <div class="fx-end">${d.facts ? `<a href="/p/${esc(d.projectId)}/film?lens=argument">What the video claims, and what backs it</a>` : ""}</div>`;
 }
 
 /** What the film is made from: everything on screen in it once, with where, and what was collected and isn't in it. */
@@ -195,12 +195,12 @@ export function libraryList(d: PageParts, pieces: readonly Piece[], used: Readon
   }
   const inFilm = [...by.values()], left = pieces.filter((p) => !p.off_at && !used.has(p.id));
   const KIND: Record<string, string> = { quote: "Quote", clip: "Clip", link: "Link", photo: "Photo", figures: "Figures", note: "Note", question: "Question" };
-  const card = (xs: Spot[]): string => `<article class="fl" data-kind="used"><button type="button" data-play-from="${xs[0].b.startS}" aria-label="Play where it is in the film">${pic(d, xs[0], "span")}</button><b data-content>${esc(blockName(xs[0].b, xs[0].p, xs[0].s.title))}</b><span data-content>${esc(kindName(xs[0].b, xs[0].p))}, ${xs.length === 1 ? `at ${fmt(xs[0].b.startS)}` : `in ${xs.length} places`}</span></article>`;
+  const card = (xs: Spot[]): string => `<article class="fl" data-kind="used"><button type="button" data-play-from="${xs[0].b.startS}" aria-label="Play where it is in the video">${pic(d, xs[0], "span")}</button><b data-content>${esc(blockName(xs[0].b, xs[0].p, xs[0].s.title))}</b><span data-content>${esc(kindName(xs[0].b, xs[0].p))}, ${xs.length === 1 ? `at ${fmt(xs[0].b.startS)}` : `in ${xs.length} places`}</span></article>`;
   const piece = (p: Piece): string => { const pic0 = p.kind === "photo" ? files.get(p.id) : "", t = p.words.trim() || p.note || p.title || p.url || ""; return `<a class="fl" data-kind="left" href="/p/${esc(d.projectId)}/material?piece=${encodeURIComponent(p.id)}">${pic0 ? `<span class="fb-pic"><img src="${esc(pic0)}" alt="" loading="lazy" decoding="async"></span>` : `<span class="fb-pic fl-words" data-content>${esc(cutAt(t, 110))}</span>`}<b data-content>${esc(cutAt(p.note && t !== p.note ? p.note : p.title || p.who || t, 60))}</b><span>${KIND[p.kind]}, not used</span></a>`; };
   return `<div class="fb-head"><h2>${PAGE_WORDS.library}</h2><span data-content>${many(inFilm.length + left.length, "thing", "things")}</span><a href="/p/${esc(d.projectId)}/film">${PAGE_WORDS.back}</a></div>
-    <div class="fl-pick" role="group" aria-label="Which to show"><button type="button" data-show="" aria-pressed="true">Everything</button><button type="button" data-show="left" aria-pressed="false">Not used yet</button><button type="button" data-show="used" aria-pressed="false">In the film</button></div>
+    <div class="fl-pick" role="group" aria-label="Which to show"><button type="button" data-show="" aria-pressed="true">Everything</button><button type="button" data-show="left" aria-pressed="false">Not used yet</button><button type="button" data-show="used" aria-pressed="false">In the video</button></div>
     <div class="fl-row"><input class="fl-find" type="search" placeholder="Find a word" aria-label="Find a word in the library"><a class="fb-press" href="/p/${esc(d.projectId)}/material">Add something</a></div>
-    <div class="fl-all">${left.map(piece).join("")}${inFilm.map(card).join("")}</div>${inFilm.length + left.length ? "" : `<p class="fl-none">Nothing is in it yet. Add a link, a photo, a quote or a note, and it waits here until the film uses it.</p>`}`;
+    <div class="fl-all">${left.map(piece).join("")}${inFilm.map(card).join("")}</div>${inFilm.length + left.length ? "" : `<p class="fl-none">Nothing is in it yet. Add a link, a photo, a quote or a note, and it waits here until the video uses it.</p>`}`;
 }
 
 /** The bar over the page: what film it is, and the four words everything else is behind. */

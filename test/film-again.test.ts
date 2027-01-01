@@ -133,7 +133,7 @@ test("a film that stops somebody too often is told, by how long it is, and where
 
 test("one video for more than a minute, in a film that has others", () => {
   const of = (t: number, url: string) => shot(t, { find: { url, atS: t, source: "x" } as unknown as PlayShot["find"] }), run = (k: number) => Array.from({ length: k }, (_, i) => of(i * 5, "a"));
-  assert.match(pictureLints([...run(14), of(80, "b"), of(85, "c")]).find((x) => x.kind === "same")!.text, /stays on one video for more than 60 seconds/);
+  assert.match(pictureLints([...run(14), of(80, "b"), of(85, "c")]).find((x) => x.kind === "same")!.text, /stays on one clip for more than 60 seconds/);
   assert.equal(pictureLints([...run(11), of(80, "b"), of(85, "c")]).find((x) => x.kind === "same"), undefined);
-  assert.equal(pictureLints([...run(14), of(80, "b")]).find((x) => x.kind === "same"), undefined, "a film about one video is about one video");
+  assert.equal(pictureLints([...run(14), of(80, "b")]).find((x) => x.kind === "same"), undefined, "a video about one video is about one video");
 });

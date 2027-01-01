@@ -16,17 +16,17 @@ import { fmt } from "../../rules.ts";
 import { esc } from "../shell.ts";
 import { C, RADIUS, SIZE } from "../tokens.ts";
 
-export const NAMES_HEAD = "Keep a name out", NAMES_TO = "Keep a name out of the film",
-  NAMES_SAYS = "Give the name once. Every clip in the film is listened to and looked at for it, and each place it is found is listed here for you to say yes or no to. A yes puts a tone over it, or a grey bar.",
+export const NAMES_HEAD = "Keep a name out", NAMES_TO = "Keep a name out of the video",
+  NAMES_SAYS = "Give the name once. Every clip in the video is listened to and looked at for it, and each place it is found is listed here for you to say yes or no to. A yes puts a tone over it, or a grey bar.",
   NAMES_BOX = "Janice, Jan", NAMES_LABEL = "The name", NAMES_GO = "Look for it",
   NAMES_HOW = "Put a comma between the ways one person is said or written.",
   NAMES_SAID = "Said", NAMES_SEEN = "On the screen", NAMES_LESS = "less likely",
   NAMES_BLEEP = "Bleep it", NAMES_COVER = "Cover it", NAMES_LEAVE = "Leave it", NAMES_DROP = "Stop looking for it",
   NAMES_YOURS = "You wrote it yourself", NAMES_YOURS_SAID = "You say it in this line. The tone only goes over clips, so change the line and record it again.", NAMES_YOURS_SHOWN = "It is written on this shot. Change what it says.",
-  NAMES_MISS = "It can miss a name that is shouted over or hard to read, and a short name sounds like other words. Listen through the film before it goes out. In captions the name is written as [name].",
+  NAMES_MISS = "It can miss a name that is shouted over or hard to read, and a short name sounds like other words. Listen through the video before it goes out. In captions the name is written as [name].",
   NAMES_NONE = "It wasn’t found in any clip.", NAMES_WAIT = "Nothing found so far.",
   NAMES_AGAIN = "Try those again";
-export const NAMES_WHY: Record<string, string> = { none: "Write a name to look for, of two letters or more.", many: `A film can keep ${NAMES_MOST} names out. Stop looking for one of them first.` };
+export const NAMES_WHY: Record<string, string> = { none: "Write a name to look for, of two letters or more.", many: `A video can keep ${NAMES_MOST} names out. Stop looking for one of them first.` };
 
 /** One place, with the shot it is on and when that is in the film. */
 export interface NameRow { hit: NameHit; ref: string; n: number; /** In the film, and where it is played from and to in its file. */ at: number; /** What the shot says or shows, to know it by. */ line: string }
@@ -71,7 +71,7 @@ export function renderNames(d: NamesPage): string {
   const p = esc(d.projectId), going = d.left > 0;
   const status = !d.names.length ? "" : `<div id="names-status" role="status" data-going="${going ? 1 : 0}" style="margin-top:18px;${say}"><span data-content>${going ? `${d.of - d.left} of ${d.of} clips gone through. You can leave this page: it carries on.` : d.rows.length ? `All ${d.of} clips have been gone through.` : ""}</span></div>`;
   return `<div>
-    <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
+    <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the video</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${NAMES_HEAD}</h1>
     <p style="margin:10px 0 0;max-width:640px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${NAMES_SAYS}</p>
     <form method="post" action="/p/${p}/film/names" style="margin:20px 0 0;display:flex;gap:8px;flex-wrap:wrap">

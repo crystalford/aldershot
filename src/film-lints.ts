@@ -110,7 +110,7 @@ export function voiceLints(film: ComputedFilm, voiced: ReadonlySet<string>): Scr
     kind: "voices",
     name: "Recordings in a row",
     state: "look",
-    text: `${runs.length === 1 ? `${most} recordings play` : `In ${runs.length} places, up to ${most} recordings play`} one after another. Put something else between them: a line of your own, or music with no words. The same voices do more spread through the film.`,
+    text: `${runs.length === 1 ? `${most} recordings play` : `In ${runs.length} places, up to ${most} recordings play`} one after another. Put something else between them: a line of your own, or music with no words. The same voices do more spread through the video.`,
     items: runs.slice(0, LINT_SHOWS).map((r) => ({ label: shortLine(r[0]!.text), ref: r[0]!.ref, startS: r[0]!.startS, note: `the first of ${r.length}, in scene ${r[0]!.sceneN}` })),
   }];
 }

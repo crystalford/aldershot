@@ -73,7 +73,7 @@ export async function editFilm(db: D1Database, o: EditIn, now = Date.now()): Pro
   }
   /* A film whose script already has something in it that can't be laid out takes no edit at all, and it isn't the edit's fault. */
   try { scriptToFilm({ script: watchScript(film), title: o.project.title || "Untitled" }); }
-  catch (x) { if (!(x instanceof ScriptError)) throw x; if (o.quick && !quickEdit(o.said, film, here)) return null; return { says: `Something already in the film’s script has to be put right first. ${ended(x.message)}`, did: false }; }
+  catch (x) { if (!(x instanceof ScriptError)) throw x; if (o.quick && !quickEdit(o.said, film, here)) return null; return { says: `Something already in the video’s script has to be put right first. ${ended(x.message)}`, did: false }; }
   let edits: Edit[], refused = "";
   const editor = isEditorPass(o.said), quick = editor ? null : quickEdit(o.said, film, here);
   if (quick) edits = [quick];
@@ -106,6 +106,6 @@ export async function editFilm(db: D1Database, o: EditIn, now = Date.now()): Pro
   }
   const rest = [...cant, ...(!edits.length && refused ? [refused] : [])].join(" ");
   if (editor) return says ? { says: `${says} Each one plays back with why, and you can undo any of them.`, did: true } : { says: EDITOR_NONE, did: false };
-  if (!says) return { says: rest || "That didn’t change anything. The film was already like that.", did: false };
+  if (!says) return { says: rest || "That didn’t change anything. The video was already like that.", did: false };
   return { says: `${says}${rest ? ` ${rest}` : ""}`, did: true };
 }

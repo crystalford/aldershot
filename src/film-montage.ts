@@ -345,7 +345,7 @@ export const lookOver = (k: { place?: [number, number, number, number]; corner?:
 /** What the page says. */
 export const MONTAGE_GLITCH = "Each cut arrives torn, then settles";
 export const MONTAGE_COUNT = "Count down across the cuts, to zero on the last";
-export const MONTAGE_MUSIC = "Cut on the bars of the film’s music";
+export const MONTAGE_MUSIC = "Cut on the bars of the video’s music";
 export const MONTAGE_BEEPS = "A beep on every cut, so the rhythm is heard as well as seen";
 /** The least of a shot that passes before its first cut on the music: a bar line sooner than this would flash the first picture by. */
 export const LEAD_LEAST_S = 0.6;

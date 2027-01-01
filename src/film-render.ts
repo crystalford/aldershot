@@ -674,13 +674,13 @@ export async function filmForEncoder(env: Env, projectId: string, now: FilmNow, 
   /* A montage's video cuts aren't pictures to read: their files are signed below, as a clip's is. */
   for (const path of new Set(shots.flatMap((s) => s.scene ? Object.values(s.stage?.pictures ?? {}) : [s.image, ...(s.montage?.cuts.filter((c) => !c.video).map((c) => c.image) ?? [])]).filter((p): p is string => Boolean(p)))) {
     const uri = await pictureUri(env, path);
-    if (!uri) return { problem: "Couldn't read one of the film's pictures." };
+    if (!uri) return { problem: "Couldn't read one of the video's pictures." };
     pictures[path] = uri;
   }
   /* And the depth of every still whose camera needs it, the same way and as loudly: a shot that plays with parallax mustn't go out pushed in because a file went missing. */
   for (const path of new Set(shots.map((s) => (s.scene ? null : s.depth)).filter((p): p is string => Boolean(p)))) {
     const uri = await pictureUri(env, path);
-    if (!uri) return { problem: "Couldn't read the depth of one of the film's generated pictures." };
+    if (!uri) return { problem: "Couldn't read the depth of one of the video's generated pictures." };
     pictures[path] = uri;
   }
   const built = await planNow(env, projectId, now, shots, pictures), signed = await signedPlan(env, built);
@@ -704,8 +704,9 @@ export async function planNow(env: Pick<Env, "DB">, projectId: string, now: Film
  */
 export async function originalOf(env: Env, key: string): Promise<string | null> {
   if (!key.endsWith(".edit.mp4")) return null;
-  const s = await env.DB.prepare("SELECT user_id, r2_key, connection_id FROM sources WHERE proxy_r2_key = ? LIMIT 1").bind(key).first<{ user_id: string; r2_key: string; connection_id: string | null }>();
-  if (!s || s.r2_key === key) return null;
+  const s = await env.DB.prepare("SELECT user_id, r2_key, connection_id, recorded FROM sources WHERE proxy_r2_key = ? LIMIT 1").bind(key).first<{ user_id: string; r2_key: string; connection_id: string | null; recorded: string | null }>();
+  /* One recorded here has no index, and its copy is as good as it is (src/proxy.ts). */
+  if (!s || s.r2_key === key || s.recorded) return null;
   if (s.connection_id) return presignSource(env, s.user_id, s).catch(() => null);
   return (await presignGet(env, s.r2_key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${s.r2_key}` : null);
 }
@@ -735,7 +736,7 @@ export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRende
   const carryUrls = await Promise.all((built.carries ?? []).map((c) => (c.key ? sign(c.key) : null)));
   if ((built.carries ?? []).some((c, i) => c.key && !carryUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
   const musicUrl = built.music?.key ? await sign(built.music.key) : null;
-  if (built.music?.key && !musicUrl) return { problem: "Couldn't give the encoder a way to read the film's music." };
+  if (built.music?.key && !musicUrl) return { problem: "Couldn't give the encoder a way to read the video's music." };
   const cuts = list.map((c, i) => ({
     ...c,
     ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
@@ -769,7 +770,7 @@ export async function planByPlace(env: Pick<Env, "DB">, projectId: string, now: 
 /** The film written down to be made in parts, or one section of it (src/film-long.ts). Its pictures are left by their place in storage, and put in as each part is made. */
 export async function startLong(env: Env, who: MakingWho, now: FilmNow, shots: PlayShot[], section: string | null, over: { format?: FilmRenderPlan["format"]; hear?: true } = {}): Promise<{ problem: string } | Making> {
   const parts = filmParts(shots).filter((p) => section === null || p.section === section);
-  if (!parts.length) return { problem: "That section isn't in the film any more." };
+  if (!parts.length) return { problem: "That section isn't in the video any more." };
   const plan = await planByPlace(env, who.projectId, now, shots);
   return await startMaking(env, who, plan, parts, over);
 }
@@ -825,13 +826,13 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     }
     const owned = await env.DB.prepare(`SELECT id FROM v2_projects WHERE id=? AND user_id=? AND deleted_at IS NULL`).bind(opts.projectId, opts.userId).first();
     const plan = owned ? await getFilmPlan(env.DB, opts.projectId) : null;
-    if (!plan) return void (await fail("That film isn't there any more."));
+    if (!plan) return void (await fail("That video isn't there any more."));
     await startJob(env.DB, jobId, "drawing the shots");
     await env.DB.prepare(`UPDATE renders SET state='running' WHERE id=?`).bind(renderId).run();
 
     const now = await filmNow(env.DB, opts.projectId, plan);
     const shots = shotsNow(now);
-    if (!shots.length) return void (await fail("There's nothing in the film to render yet."));
+    if (!shots.length) return void (await fail("There's nothing in the video to render yet."));
     /* What the film is at this moment, kept on the render: the film moves on, and the list of renders says what each one was (filmRenders). */
     const stood = filmStands(now.film);
     await env.DB.prepare(`UPDATE renders SET made=?, shots=?, recorded=?, lines=? WHERE id=?`).bind(stood.made, stood.shots, stood.recorded, stood.lines, renderId).run();
@@ -871,9 +872,9 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
       await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - since, outcome: "failed" }).catch(() => undefined);
       return { again: true };
     }
-    if (err instanceof EncodeError) return void (await fail(plainWhy(err, RENDER_FAILED, `film render ${renderId}`)));
+    if (err instanceof EncodeError) return void (await fail(plainWhy(err, RENDER_FAILED, `video render ${renderId}`)));
     const timedOut = err instanceof Error && /timeout|abort/i.test(err.name + err.message);
-    await fail(timedOut ? "The encoder didn't finish in time. It may be busy — try again." : plainWhy(err, RENDER_FAILED, `film render ${renderId}`));
+    await fail(timedOut ? "The encoder didn't finish in time. It may be busy — try again." : plainWhy(err, RENDER_FAILED, `video render ${renderId}`));
   }
 
   /** The finished file, kept, and the render and its job closed out. */

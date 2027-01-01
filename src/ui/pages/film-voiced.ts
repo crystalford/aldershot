@@ -8,7 +8,7 @@ import { esc } from "../shell.ts";
 import { C, RADIUS, SIZE } from "../tokens.ts";
 
 export const READ_TITLE = "Have a voice read it", READ_SAYS = "Every line you haven’t recorded, read out. Put right how the names are said first, since a name said wrong is wrong in every line it’s in. Lines you’ve recorded stay as they are unless you ask for the voice there, and your recording can always be put back.";
-export const READ_WHO = "Who reads it", READ_TRY = "Hear it", READ_TRY_LINE = "This is how I would read your film.";
+export const READ_WHO = "Who reads it", READ_TRY = "Hear it", READ_TRY_LINE = "This is how I would read your video.";
 export const READ_NAMES = "How to say the names", READ_NAMES_SAYS = "These are the names in your script. Listen to each, and where it’s wrong, write it the way it sounds. Coble might be “KOH-bull”. Only the voice sees what you write here: the words on screen stay as they are.";
 export const READ_NO_NAMES = "There are no names in this script. Add any word the voice gets wrong.", READ_ADD = "Another word it gets wrong", READ_SAVE = "Save the voice and the names", READ_HOW = "Say it like";
 export const READ_LINES = "The lines", READ_AGAIN = "Read it again", READ_USE = "Use this voice", READ_BACK = "Put my recording back", READ_ALL_BACK = "Put all my recordings back", READ_NO_KEY = "You can also use a voice from your own ElevenLabs account, your own cloned voice among them.", READ_KEY = "Add your key in Settings";
@@ -40,7 +40,7 @@ export function renderRead(d: ReadPage): string {
       ${l.src ? `<button type="button" data-src="${esc(l.src)}" style="${quiet}">${READ_TRY}</button>` : ""}
       ${l.is === "read" && !d.going ? `<button type="submit" name="line" value="${esc(refOf(l))}" style="${quiet}">${READ_AGAIN}</button>` : ""}${l.is === "yours" && !d.going ? `<button type="submit" name="line" value="${esc(refOf(l))}" style="${quiet}">${READ_USE}</button>` : ""}${l.under && !d.going ? `<button type="submit" name="back" value="${esc(refOf(l))}" style="${quiet}">${READ_BACK}</button>` : ""}</li>`;
   return `<div>
-    <a href="/p/${esc(d.projectId)}/film?lens=script" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
+    <a href="/p/${esc(d.projectId)}/film?lens=script" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the video</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${READ_TITLE}</h1>
     ${p(READ_SAYS)}
     ${d.problem ?? d.failed ? `<div data-content role="alert" style="margin-top:12px;max-width:640px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${esc((d.problem ?? d.failed)!)}</div>` : ""}

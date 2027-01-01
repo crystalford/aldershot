@@ -224,7 +224,7 @@ export async function runFilmCheck(env: Env, m: CheckAsk, send: (p: PartAsk) => 
     let plan: unknown = null, promised = 0;
     if (!m.encodeId) {
       const stored = await getFilmPlan(env.DB, m.projectId), now = stored ? await filmNow(env.DB, m.projectId, stored) : null, shots = now ? shotsNow(now) : [];
-      if (!now || !shots.length) return void (await fail("There's nothing in the film to look at yet."));
+      if (!now || !shots.length) return void (await fail("There's nothing in the video to look at yet."));
       /* What it turned out to be a copy of, since the film may have moved on while this waited its turn. */
       await set("of_film = ?", await filmIs(env.DB, m.projectId, now));
       if (row.section !== null || isLong(playTotal(shots))) {
@@ -242,7 +242,7 @@ export async function runFilmCheck(env: Env, m: CheckAsk, send: (p: PartAsk) => 
   } catch (e) {
     if (e instanceof StillEncoding) return { encodeId: e.id, since };
     if (e instanceof Cancelled) return;
-    await fail(e instanceof EncodeError ? plainWhy(e, RENDER_FAILED, `film check ${m.checkId}`) : plainWhy(e, "It stopped before it finished.", `film check ${m.checkId}`));
+    await fail(e instanceof EncodeError ? plainWhy(e, RENDER_FAILED, `video check ${m.checkId}`) : plainWhy(e, "It stopped before it finished.", `video check ${m.checkId}`));
   }
 }
 

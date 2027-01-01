@@ -162,8 +162,8 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
     name: "Generated pictures",
     state: "ok",
     line: gen.length
-      ? `${gen.length} generated, each labelled on screen and in the cue sheet.${dep ? ` ${dep} ${dep === 1 ? "sits" : "sit"} over a claim, labelled “Depiction”. A depiction backs nothing: the claim still stands on its own receipt.` : ""}${p.wide.strict ? " The film is set to Strict, so none sits over a claim." : ""}`
-      : `Nothing generated, so nothing to label.${p.wide.strict ? " The film is set to Strict: nothing generated goes over a claim." : ""}`,
+      ? `${gen.length} generated, each labelled on screen and in the cue sheet.${dep ? ` ${dep} ${dep === 1 ? "sits" : "sit"} over a claim, labelled “Depiction”. A depiction backs nothing: the claim still stands on its own receipt.` : ""}${p.wide.strict ? " The video is set to Strict, so none sits over a claim." : ""}`
+      : `Nothing generated, so nothing to label.${p.wide.strict ? " The video is set to Strict: nothing generated goes over a claim." : ""}`,
     fix: null,
   });
   if (p.names) {
@@ -177,7 +177,7 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
     const v = loudnessVerdict({ ...p.sound, lra: null });
     out.push({ name: "Sound", state: v.ok ? "ok" : "look", line: `${v.ok ? v.summary : v.problems[0]} Measured on the render itself.`, fix: null });
   } else {
-    out.push({ name: "Sound", state: "ok", line: "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the film is rendered.", fix: null });
+    out.push({ name: "Sound", state: "ok", line: "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the video is rendered.", fix: null });
   }
   /* The canvas's last line, and the page it promises (src/film-receipts.ts), one press from here. */
   const n = p.wide.facts ? p.claims.length : 0;
@@ -252,7 +252,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
   const gen = p.shots.filter(isGenerated);
   const genOf = new Map(gen.map((s) => [`${s.section}:${s.shot - 1}`, s]));
   const files: PackageFile[] = [
-    { name: "script.md", what: `The whole film as words: ${film.sections.length} ${film.sections.length === 1 ? "scene" : "scenes"}, every line with its time.`, data: script },
+    { name: "script.md", what: `The whole video as words: ${film.sections.length} ${film.sections.length === 1 ? "scene" : "scenes"}, every line with its time.`, data: script },
     /* The canvas's three, in its words (design/canvas/Studio.dc.html, the package). */
     { name: "edit.xml", what: `The edit for Premiere or Resolve: ${tl.shots} shots on the timeline, ${voiced ? "your voice under them" : "with no recorded voice under them yet"}, and ${tl.markerCount} markers carrying each shot’s source, label and line${p.wide.facts && p.claims.length ? ", and each claim’s receipt" : ""}.`, data: tl.xml },
     { name: "markers.edl", what: "The same markers for Resolve, which reads them from here: Timeline › Import › Timeline Markers from EDL.", data: tl.markers },
@@ -261,20 +261,20 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
     {
       name: "credits.md",
       what: credited.length || voices.length ? `${[credited.length ? `${credited.length} ${credited.length === 1 ? "credit" : "credits"} for other people’s footage, in order` : "", voices.length ? `${voices.length} for ${voices.length === 1 ? "a recording" : "recordings"} heard in it` : ""].filter(Boolean).join(", and ")}.` : "Nothing from outside to credit.",
-      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.montage ? cutsCredit(s.montage.cuts) : s.stock ? `  \n  ${s.stock.url}  \n  ${s.stock.licence}` : s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : voices.length ? "" : "Nothing in this film is someone else’s."}${voices.map((s) => `\n- ${fmt(Math.floor(s.startS))} — ${s.voice!.credit.replace(/^Credit: /, "")}  \n  ${s.voice!.url}  \n  ${s.voice!.licence}`).join("")}\n`,
+      data: `# Credits — ${title}\n\n${credited.length ? credited.map((s) => `- ${fmt(Math.floor(s.startS))} — ${s.by!.replace(/^Credit: /, "")}  \n  ${s.what}${s.montage ? cutsCredit(s.montage.cuts) : s.stock ? `  \n  ${s.stock.url}  \n  ${s.stock.licence}` : s.find ? `  \n  ${s.find.url}` : ""}`).join("\n") : voices.length ? "" : "Nothing in this video is someone else’s."}${voices.map((s) => `\n- ${fmt(Math.floor(s.startS))} — ${s.voice!.credit.replace(/^Credit: /, "")}  \n  ${s.voice!.url}  \n  ${s.voice!.licence}`).join("")}\n`,
     },
   ];
   if (p.youtube) files.push({ name: "youtube.txt", what: "For the description on YouTube: the chapters, and every source in the order it appears.", data: `${p.youtube}\n` });
   files.push({
     name: "cue-sheet.csv",
-    what: gen.length ? `${gen.length} generated ${gen.length === 1 ? "picture" : "pictures"}: what, how and when.` : "Generated pictures — none in this film.",
+    what: gen.length ? `${gen.length} generated ${gen.length === 1 ? "picture" : "pictures"}: what, how and when.` : "Generated pictures — none in this video.",
     data: `${[["at", "length", "what", "made with", "label on screen"], ...gen.map((s) => [fmt(Math.floor(s.startS)), `${Number(s.dur.toFixed(1))}s`, s.what, madeWith(s.made, s), s.label])].map(csvRow).join("\n")}\n`,
   });
   if (p.wide.facts) {
     files.push({
       name: "receipts.md",
       what: `${p.claims.length} ${p.claims.length === 1 ? "claim" : "claims"}, each with what backs it — or that nothing does.`,
-      data: `# Receipts — ${title}\n\nWhat each claim in the film stands on. ${claimStat(p.claims)}.\n\n${p.claims
+      data: `# Receipts — ${title}\n\nWhat each claim in the video stands on. ${claimStat(p.claims)}.\n\n${p.claims
         .map((c, i) => `## ${i + 1}. ${c.line}\n\n${fmt(Math.floor(c.startS))}, “${c.scene}”\n\n${c.receipt ? `“${c.receipt.says}”  \n${c.receipt.from ? `${c.receipt.from}  \n` : ""}${c.receipt.url ? `${c.receipt.url}  \n` : ""}${c.receipt.standing ? `${STANDING_SAYS[c.receipt.standing]}. ` : ""}${receiptSays(c.receipt)}` : "Nothing backs this."}\n`)
         .join("\n")}`,
     });
@@ -320,7 +320,7 @@ export function filmPackage(title: string, claim: string, film: ComputedFilm, p:
   files.push({
     name: "README.txt",
     what: "What each file is.",
-    data: `${title} — the package\n\n${files.map((f) => `${f.name}  —  ${f.what}`).join("\n")}\n\nOpening it in your editor\n\nPremiere Pro: File › Import, and choose edit.xml. The markers come with it.\nDaVinci Resolve: File › Import › Timeline, and choose edit.xml. Then Timeline › Import › Timeline Markers from EDL, and choose markers.edl.\n\nThe shots arrive offline. Each is named for its place in the film and what it shows, in a folder for its kind (yours, found, drawn), so you can relink them as they’re made. The marker on each shot says where it came from and what it needs. Someone else’s footage is linked, never downloaded: its marker says where it is.\n\nThe film itself is not in here: it renders on its own, from the export page, and downloads from there. These are the words, the records and the timeline that go with it.\n`,
+    data: `${title} — the package\n\n${files.map((f) => `${f.name}  —  ${f.what}`).join("\n")}\n\nOpening it in your editor\n\nPremiere Pro: File › Import, and choose edit.xml. The markers come with it.\nDaVinci Resolve: File › Import › Timeline, and choose edit.xml. Then Timeline › Import › Timeline Markers from EDL, and choose markers.edl.\n\nThe shots arrive offline. Each is named for its place in the video and what it shows, in a folder for its kind (yours, found, drawn), so you can relink them as they’re made. The marker on each shot says where it came from and what it needs. Someone else’s footage is linked, never downloaded: its marker says where it is.\n\nThe video itself is not in here: it renders on its own, from the export page, and downloads from there. These are the words, the records and the timeline that go with it.\n`,
   });
   return files;
 }

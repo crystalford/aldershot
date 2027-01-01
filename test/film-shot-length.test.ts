@@ -155,9 +155,9 @@ test("the page: Length, in seconds, with what the page showed beside it and the 
   assert.ok(html.includes(lengthNote(film)));
   /* The note is the canvas's sentence. */
   assert.match(studio, /lenNote: "The film is " \+ fmt\(total\) \+ \(total !== TARGET \? \(total > TARGET \? ", " \+ fmt\(total - TARGET\) \+ " over the 20:00 you asked for" : ", " \+ fmt\(TARGET - total\) \+ " under 20:00"\) : ""\) \+ "\."/);
-  assert.equal(lengthNote({ totalS: 1214, overS: 14 }), "The film is 20:14, 0:14 over the 20:00 you asked for.");
-  assert.equal(lengthNote({ totalS: 1170, overS: -30 }), "The film is 19:30, 0:30 under 20:00.");
-  assert.equal(lengthNote({ totalS: 1200, overS: 0 }), "The film is 20:00.");
+  assert.equal(lengthNote({ totalS: 1214, overS: 14 }), "The video is 20:14, 0:14 over the 20:00 you asked for.");
+  assert.equal(lengthNote({ totalS: 1170, overS: -30 }), "The video is 19:30, 0:30 under 20:00.");
+  assert.equal(lengthNote({ totalS: 1200, overS: 0 }), "The video is 20:00.");
 });
 
 test("the route reads whole seconds only, and what the page showed", () => {
