@@ -2754,6 +2754,70 @@ async function main() {
     return off[0].z === null || "asked for the whole screen, it still goes in: " + JSON.stringify(off);
   });
 
+  /* PICKED UP AND PUT DOWN (decision 218): a block by its handle and by the arrow keys, taken back, and a thing from the library onto the strip. */
+  await press("a block is dragged to another part and back again, moved with the arrows, and a quote from the library is dropped on a shot of the strip", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, moving", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.\n\n# Two\n\nThe wind took it.\n\nPeople left.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    if (!id) return "the video wasn't made: " + made.status();
+    await page.request.post(BASE + "/p/" + id + "/material", { form: { do: "add", add: "\u201cWe lived in the dark for three days.\u201d \u2014 Ada Kearns, 1935", part_of: "" }, maxRedirects: 0 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().addCookies([{ name: "film_page_checks", value: "", url: BASE, expires: 1 }]);
+    try {
+      await go(BASE + "/p/" + id + "/film");
+      const order = () => page.evaluate(() => [...document.querySelectorAll(".fb")].map((x) => x.querySelector(".fb-words").textContent.trim().split(" ").slice(-1)[0]).join(" "));
+      const is = async (want, why) => { const got = await until(async () => (await order()) === want || (await order()), 9000); return got === true ? null : why + ": " + got; };
+      if ((await order()) !== "soil. plow. it. left.") return "it starts as " + (await order());
+      const first = page.locator(".fb").nth(0);
+      await first.hover();
+      const a = await first.locator("[data-grip]").boundingBox(), y = (await page.locator(".fb").nth(2).boundingBox()).y;
+      await page.mouse.move(a.x + 9, a.y + 9); await page.mouse.down(); await page.mouse.move(a.x + 9, a.y + 40, { steps: 4 });
+      const to = (await page.locator(".fb").nth(3).boundingBox()).y; await page.mouse.move(a.x + 9, Math.min(y, to) + 6, { steps: 8 });
+      await until(async () => (await page.locator(".fb-drop").count()) === 1, 2000);
+      await page.mouse.up();
+      let bad = await is("plow. it. soil. left.", "dropped between the two in the second part, the order is");
+      if (bad) return bad;
+      await page.locator("#toasts [role=button]", { hasText: "Undo" }).last().click();
+      if ((bad = await is("soil. plow. it. left.", "taken back, the order is"))) return bad;
+      await page.locator(".fb").nth(1).locator("[data-grip]").focus(); await page.keyboard.press("ArrowDown");
+      if ((bad = await is("soil. plow. it. left.", "moved over the edge of its part, the order is"))) return bad;
+      if ((await until(async () => (await page.locator(".fb-part").nth(1).locator(".fb").count()) === 3, 9000)) !== true) return "past the end of its part, it didn't go into the next one";
+      await go(BASE + "/p/" + id + "/film?lens=library");
+      const c = await page.locator("[data-piece]").first().boundingBox(), st = await page.locator("#film-strip .tl-in").boundingBox();
+      await page.mouse.move(c.x + 40, c.y + 20); await page.mouse.down(); await page.mouse.move(c.x - 30, c.y + 60, { steps: 4 }); await page.mouse.move(st.x + st.width * 0.9, st.y + 15, { steps: 8 });
+      if (!(await page.locator(".fl-ring").isVisible())) return "the shot it would go on isn't ringed";
+      await page.mouse.up();
+      if (!/lens=library/.test(page.url())) return "letting go went somewhere else: " + page.url();
+      const last = async () => JSON.parse(await (await page.request.get(BASE + "/p/" + id + "/film")).text().then((t) => /id="film-play">([\s\S]*?)<\/script>/.exec(t)[1])).shots.filter((s) => s.section).at(-1);
+      return (await until(async () => { const s = await last(); return s.look === "drawing" || Boolean(s.image) || "the last shot is " + s.look; }, 9000));
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
+    }
+  });
+
+  /* WATCHED THROUGH AND TALKED BACK TO (decision 220). */
+  await press("in full screen it is stopped and told what is wrong twice, goes on, and closing it does the one a rule can read and keeps the other for Claude", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, watching", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.\n\nThe wind took it.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+      await go(BASE + "/p/" + id + "/film");
+      await page.locator(".now-full").first().click();
+      if ((await until(async () => page.locator(".now-bar-say").isVisible(), 5000)) !== true) return "full screen has no way to say anything";
+      await page.keyboard.press("n");
+      if ((await until(async () => page.locator(".now-say textarea").isVisible(), 3000)) !== true) return "N didn't open the box";
+      if (await page.evaluate(() => document.getElementById("now").player.isPlaying())) return "it plays on while it is being told";
+      await page.keyboard.type("let it land"); await page.keyboard.press("Enter");
+      if ((await until(async () => page.evaluate(() => document.getElementById("now").player.isPlaying()), 4000)) !== true) return "it didn't go on after";
+      await page.evaluate(() => { const p = document.getElementById("now").player; p.seek(p.shots()[1].startS + 0.2); });
+      await page.locator(".now-bar-say").click(); await page.locator(".now-say textarea").fill("This needs a warmer feeling somehow"); await page.locator(".now-say-ok").click();
+      if (!/\(2\)/.test(await page.locator(".now-bar-say").innerText())) return "it doesn't count what was said: " + (await page.locator(".now-bar-say").innerText());
+      await page.locator(".now-bar-close").click();
+      if ((await until(async () => /One thing is done\. One is kept for Claude/.test(await page.locator("#toasts").innerText()) || (await page.locator("#toasts").innerText()), 9000)) !== true) return "closed, it says: " + (await page.locator("#toasts").innerText());
+      const script = await (await page.request.get(BASE + "/p/" + id + "/film/script")).text();
+      if (!/The grass held the soil\.\s*\[let it land\]/.test(script.replace(/&#10;/g, "\n"))) return "what was asked isn't on the shot it was said on";
+      return (await page.evaluate((k) => localStorage.getItem(k), "aldershot.said." + id)) === null || "it is still kept here after it was sent";
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); }
+  });
+
   await browser.close();
   if (bad.length) {
     console.log("\n✘ presses — " + bad.length + " didn't do what it is for:");

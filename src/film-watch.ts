@@ -138,6 +138,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "black and white") return ["In black and white", "Back in colour", "Black and white"];
     if (h === "colour arrives" || h === "color arrives") return ["The colour comes in" + (first ? " on " + quote(first.replace(/^on /i, "").replace(/^["\u201C]|["\u201D]$/g, ""), 40) : " slowly"), "In colour from the start", "Colour"];
     if (h === "let it land") return ["Said into the quiet, and the picture stays after it", "No longer left to land", "Let it land"];
+    if (h === "keep this") return ["Kept as it is from now on", "No longer kept as it is", "Kept"];
     if (h === "words that move") return ["The words move as they are said", "The words no longer move", "Words"];
     if (h === "speed ramp") return ["Races through " + first + " on a clock", "Takes the clock off", "Speed ramp"];
     if (h === "montage") return ["Cuts through its clips on a beat", "No longer a montage", "Montage"];
