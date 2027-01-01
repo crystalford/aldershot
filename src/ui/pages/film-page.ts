@@ -28,7 +28,9 @@ import { mapReads } from "../../geo-places.ts";
 import { pictureNeed, whoFills } from "../../film-needs.ts";
 import type { OnItsWay } from "../../home-arriving.ts";
 import type { Piece } from "../../material.ts";
+import { usable } from "../../material-use.ts";
 import { esc } from "../shell.ts";
+import { KEEP_OFF, KEEP_ON } from "./over.ts";
 import { fmt } from "../../rules.ts";
 import { kindName, quietSays, shows, sceneFrameAt, shotThumb, unvoiced, type Findable } from "./film-board.ts";
 
@@ -122,13 +124,15 @@ function block(d: PageParts, x: Spot, open: boolean): string {
     line ? `<a class="fb-press" data-record href="${booth(d, at)}"><i class="fb-dot" data-dot="rec"></i>${unvoiced(b) ? PAGE_WORDS.record : PAGE_WORDS.again}</a><a class="fb-press" data-record data-on-camera href="${booth(d, at)}">${PAGE_WORDS.me}</a>` : "",
     way?.clip && way.state === "failed" ? `<form method="post" action="/p/${esc(d.projectId)}/film/shot/fetch" data-again><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="back" value="film"><button type="submit" class="fb-press">${PAGE_WORDS.fetch}</button></form>` : "",
     none ? `<a class="fb-press" href="${shotHref(d, at)}">${b.sound.mode === "sync" ? PAGE_WORDS.addClip : PAGE_WORDS.addPicture}</a>${d.findable.has(at) && !way ? (whoFills(b) === "scout" ? `<form data-scout method="post" action="/p/${esc(d.projectId)}/film/shot/scout"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" class="fb-press">${PAGE_WORDS.find}</button></form>` : `<a class="fb-press" href="/p/${esc(d.projectId)}/film/fill?scene=${encodeURIComponent(x.s.id)}">${PAGE_WORDS.find}</a>`) : ""}` : "",
+    `<form method="post" action="/p/${esc(d.projectId)}/film/shot/over" data-keep><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="back" value="film"><input type="hidden" name="do" value="${b.own?.over?.keep ? "keep-off" : "keep"}"><button type="submit" class="fb-press fb-quiet">${b.own?.over?.keep ? KEEP_OFF : KEEP_ON}</button></form>`,
     `<a class="fb-press fb-quiet" href="${shotHref(d, at)}">${PAGE_WORDS.more}</a>`,
   ].join("");
   const row = (k: string, says: string, to: string): string => `<div class="fb-row"><span>${k}</span><b data-content>${esc(says)}</b>${to ? `<a href="${to}">${PAGE_WORDS.change}</a>` : ""}</div>`;
-  return `<article class="fb film-shot${open ? " is-open" : ""}" data-shot="${esc(at)}" data-card="${esc(at)}" data-from="${b.startS}"${way ? ` data-way="${esc(way.says)}"` : ""}${way?.clip && !shows(p) ? " data-way-clip" : ""}>
+  return `<article class="fb film-shot${open ? " is-open" : ""}" data-shot="${esc(at)}" data-of="${esc((b.sound.text || b.picture.what).slice(0, 80))}" data-card="${esc(at)}" data-from="${b.startS}"${way ? ` data-way="${esc(way.says)}"` : ""}${way?.clip && !shows(p) ? " data-way-clip" : ""}>
     <div class="fb-top"><button type="button" class="fb-play" data-play-from="${b.startS}" aria-label="Play from here">${pic(d, x, "span")}</button>
     <div class="fb-says"><button type="button" class="fb-words film-shot-says${w.quiet ? " fb-hush" : ""}" data-open-block aria-expanded="${open}" data-content>${esc(w.text)}</button>
-      <div class="fb-under">${v.dot ? `<i class="fb-dot" data-dot="${v.dot}"></i>` : ""}<span data-content>${way ? esc(way.says) : `${esc(v.says)}, ${secs(b.dur)}`}</span></div></div></div>
+      <div class="fb-under">${v.dot ? `<i class="fb-dot" data-dot="${v.dot}"></i>` : ""}<span data-content>${way ? esc(way.says) : `${esc(v.says)}, ${secs(b.dur)}${b.own?.over?.keep ? ". Kept as it is" : ""}`}</span></div></div>
+    <button type="button" class="fb-grip" data-grip aria-label="Move this block. Drag it, or press the up and down arrows"><i aria-hidden="true"></i></button></div>
     <div class="fb-more">
       ${row(PAGE_WORDS.picture, none ? (b.sound.mode === "sync" ? PAGE_WORDS.noClip : PAGE_WORDS.noPicture) : kind && kind.toLowerCase() !== name.toLowerCase() ? `${kind}: ${name}` : name, none ? "" : shotHref(d, at))}
       ${row(PAGE_WORDS.voice, v.row, "")}
@@ -196,7 +200,7 @@ export function libraryList(d: PageParts, pieces: readonly Piece[], used: Readon
   const inFilm = [...by.values()], left = pieces.filter((p) => !p.off_at && !used.has(p.id));
   const KIND: Record<string, string> = { quote: "Quote", clip: "Clip", link: "Link", photo: "Photo", figures: "Figures", note: "Note", question: "Question" };
   const card = (xs: Spot[]): string => `<article class="fl" data-kind="used"><button type="button" data-play-from="${xs[0].b.startS}" aria-label="Play where it is in the video">${pic(d, xs[0], "span")}</button><b data-content>${esc(blockName(xs[0].b, xs[0].p, xs[0].s.title))}</b><span data-content>${esc(kindName(xs[0].b, xs[0].p))}, ${xs.length === 1 ? `at ${fmt(xs[0].b.startS)}` : `in ${xs.length} places`}</span></article>`;
-  const piece = (p: Piece): string => { const pic0 = p.kind === "photo" ? files.get(p.id) : "", t = p.words.trim() || p.note || p.title || p.url || ""; return `<a class="fl" data-kind="left" href="/p/${esc(d.projectId)}/material?piece=${encodeURIComponent(p.id)}">${pic0 ? `<span class="fb-pic"><img src="${esc(pic0)}" alt="" loading="lazy" decoding="async"></span>` : `<span class="fb-pic fl-words" data-content>${esc(cutAt(t, 110))}</span>`}<b data-content>${esc(cutAt(p.note && t !== p.note ? p.note : p.title || p.who || t, 60))}</b><span>${KIND[p.kind]}, not used</span></a>`; };
+  const piece = (p: Piece): string => { const pic0 = p.kind === "photo" ? files.get(p.id) : "", t = p.words.trim() || p.note || p.title || p.url || ""; return `<a class="fl" data-kind="left"${usable(p) ? ` data-piece="${esc(p.id)}"` : ""} href="/p/${esc(d.projectId)}/material?piece=${encodeURIComponent(p.id)}">${pic0 ? `<span class="fb-pic"><img src="${esc(pic0)}" alt="" loading="lazy" decoding="async"></span>` : `<span class="fb-pic fl-words" data-content>${esc(cutAt(t, 110))}</span>`}<b data-content>${esc(cutAt(p.note && t !== p.note ? p.note : p.title || p.who || t, 60))}</b><span>${KIND[p.kind]}, not used</span></a>`; };
   return `<div class="fb-head"><h2>${PAGE_WORDS.library}</h2><span data-content>${many(inFilm.length + left.length, "thing", "things")}</span><a href="/p/${esc(d.projectId)}/film">${PAGE_WORDS.back}</a></div>
     <div class="fl-pick" role="group" aria-label="Which to show"><button type="button" data-show="" aria-pressed="true">Everything</button><button type="button" data-show="left" aria-pressed="false">Not used yet</button><button type="button" data-show="used" aria-pressed="false">In the video</button></div>
     <div class="fl-row"><input class="fl-find" type="search" placeholder="Find a word" aria-label="Find a word in the library"><a class="fb-press" href="/p/${esc(d.projectId)}/material">Add something</a></div>
@@ -209,6 +213,104 @@ export function pageTop(d: PageParts, on: PageView | "rules" | "" | "other"): st
   return `<header class="fp-top"><h1 data-content>${esc(d.title)}</h1><span class="fp-long" data-content>${fmt(Math.floor(d.film.totalS))}</span>
     <nav>${on === "fix" ? tab("fix", `${P}?lens=fix`, n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone) : ""}${tab("library", `${P}?lens=library`, PAGE_WORDS.library)}${tab("rules", `${P}?lens=rules`, PAGE_WORDS.style)}<a class="fp-turn" href="/p/${esc(d.projectId)}/turn">${PAGE_WORDS.turn}${d.turn ? ` <b data-content>${d.turn}</b>` : ""}</a>${unread ? `<a class="fp-record" data-record href="${P}/booth"><i class="fb-dot" data-dot="rec"></i><span data-content>${unread === 1 ? "Record 1 line" : `Record ${unread} lines`}</span></a>` : ""}<a class="fp-export${unread ? " fp-second" : ""}" href="${P}/export">${PAGE_WORDS.export}</a></nav></header>`;
 }
+
+/**
+ * PICKED UP AND PUT DOWN (decision 218). A block by its handle, with a mouse,
+ * a finger or the arrow keys: a line shows where it would go. And a thing in
+ * the library onto the strip under the player, where the shot it would go on
+ * is ringed. No backticks inside.
+ */
+const MOVES = `
+const base = location.pathname.replace(/\\/film.*$/, "");
+const tell = (t, undo) => { if (window.toast) window.toast(t, undo); };
+const redraw = (why) => document.dispatchEvent(new CustomEvent("film-changed", { detail: { why, failed: () => location.reload() } }));
+const post = async (path, body) => { const r = await fetch(base + path, { method: "POST", ...body }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "That didn't save. Try it again."); return j; };
+const sendMove = async (body) => post("/film/move", { headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+let moving = false;
+const moveTo = async (b, to) => {
+  if (moving) return;
+  moving = true;
+  try {
+    const j = await sendMove({ at: b.getAttribute("data-shot"), of: b.getAttribute("data-of"), ...to });
+    if (j.same) return;
+    was = ""; redraw("moved");
+    tell("Moved.", j.back ? () => { sendMove({ back: j.back }).then(() => redraw("moved")).catch((e) => tell(e.message)); } : undefined);
+  } catch (e) { tell(e.message); } finally { moving = false; }
+};
+/* In front of which block, or the end of which part, the pointer is. */
+const spotAt = (y, b) => {
+  const parts = [...document.querySelectorAll(".fb-part")];
+  let last = null;
+  for (const p of parts) {
+    for (const x of p.querySelectorAll(".fb")) { if (x === b) continue; const r = x.getBoundingClientRect(); if (y < r.top + r.height / 2) return p.getBoundingClientRect().top > y && last ? last : { to: { before: x.getAttribute("data-shot") }, y: r.top - 1, el: p }; }
+    const rs = [...p.querySelectorAll(".fb")].filter((x) => x !== b), end = rs.length ? rs[rs.length - 1].getBoundingClientRect().bottom : p.querySelector(".fb-head").getBoundingClientRect().bottom;
+    last = { to: { end: p.getAttribute("data-part") }, y: end + 1, el: p };
+  }
+  return last;
+};
+document.addEventListener("pointerdown", (e) => {
+  const g = e.target.closest && e.target.closest("[data-grip]");
+  if (!g || e.button) return;
+  e.preventDefault();
+  const b = g.closest(".fb"), pane = list(), line = document.createElement("div"), y0 = e.clientY;
+  let y = y0, on = false, open = false, spot = null, raf = 0, put = 0;
+  line.className = "fb-drop";
+  const step = () => {
+    const q = pane.getBoundingClientRect(), own = pane.scrollHeight > pane.clientHeight + 4 && getComputedStyle(pane).overflowY !== "visible", top = own ? Math.max(q.top, 0) : 60, bottom = own ? Math.min(q.bottom, innerHeight) : innerHeight, by = y < top + 50 ? -9 : y > bottom - 50 ? 9 : 0;
+    /* Held past the end, it would make the page longer, and that would scroll for ever. */
+    if (by && (by < 0 || drift() < most)) (own ? pane : window).scrollBy(0, by);
+    spot = spotAt(y, b);
+    if (spot) { const r = spot.el.getBoundingClientRect(); line.style.cssText = "left:" + r.left + "px;width:" + r.width + "px;top:" + spot.y + "px;display:" + (spot.y > top - 8 && spot.y < bottom + 8 ? "block" : "none"); }
+    put += y - off - b.getBoundingClientRect().top;
+    b.style.transform = "translateY(" + put + "px)";
+    raf = requestAnimationFrame(step);
+  };
+  const drift = () => (pane.scrollHeight > pane.clientHeight + 4 && getComputedStyle(pane).overflowY !== "visible" ? pane.scrollTop : scrollY), own0 = pane.scrollHeight > pane.clientHeight + 4 && getComputedStyle(pane).overflowY !== "visible", most = own0 ? pane.scrollHeight - pane.clientHeight : document.documentElement.scrollHeight - innerHeight, off = y0 - b.getBoundingClientRect().top;
+  const move = (v) => { y = v.clientY; if (!on && Math.abs(y - y0) > 5) { on = true; document.body.append(line); document.body.classList.add("fb-dragging"); b.classList.add("is-held"); open = b.classList.contains("is-open"); b.classList.remove("is-open"); raf = requestAnimationFrame(step); } };
+  const end = (v) => {
+    cancelAnimationFrame(raf); line.remove(); document.body.classList.remove("fb-dragging"); b.classList.remove("is-held"); if (open) b.classList.add("is-open"); b.style.transform = "";
+    removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); removeEventListener("keydown", stop, true);
+    if (on && v && v.type === "pointerup" && spot) void moveTo(b, spot.to);
+  };
+  const stop = (k) => { if (k.key === "Escape") { k.stopImmediatePropagation(); end(null); } };
+  addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end); addEventListener("keydown", stop, true);
+});
+document.addEventListener("keydown", (e) => {
+  const g = e.target.closest && e.target.closest("[data-grip]");
+  if (!g || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault(); e.stopPropagation();
+  const b = g.closest(".fb"), all = [...document.querySelectorAll(".fb")], k = all.indexOf(b), up = e.key === "ArrowUp", x = all[up ? k - 1 : k + 1], after = all[k + 2], part = (n) => n && n.closest(".fb-part").getAttribute("data-part");
+  if (!x) return;
+  /* Past the edge of its part, it goes to the near end of the next one. */
+  void moveTo(b, up ? (part(x) === part(b) ? { before: x.getAttribute("data-shot") } : { end: part(x) }) : part(x) !== part(b) ? { before: x.getAttribute("data-shot") } : after && part(after) === part(x) ? { before: after.getAttribute("data-shot") } : { end: part(x) });
+});
+/* A thing from the library, onto the strip. */
+document.addEventListener("pointerdown", (e) => {
+  const c = e.target.closest && e.target.closest("[data-piece]"), strip = document.querySelector("#film-strip .tl-in");
+  if (!c || !strip || e.button || e.pointerType === "touch") return;
+  const x0 = e.clientX, y0 = e.clientY, total = Number(strip.getAttribute("data-seek-total")), ring = document.createElement("div");
+  let held = null, on = null;
+  ring.className = "fl-ring";
+  const over = (v) => { const r = strip.getBoundingClientRect(); if (v.clientY < r.top - 24 || v.clientY > r.bottom + 24 || v.clientX < r.left || v.clientX > r.right) return null; const at = ((v.clientX - r.left) / r.width) * 100; return [...strip.querySelectorAll("[data-now-for]")].find((m) => at >= parseFloat(m.style.left) && at < parseFloat(m.style.left) + parseFloat(m.style.width)) || null; };
+  const move = (v) => {
+    if (!held) { if (Math.hypot(v.clientX - x0, v.clientY - y0) < 6) return; held = c.cloneNode(true); held.className = "fl fl-held"; held.style.width = c.offsetWidth + "px"; document.body.append(held, ring); document.body.classList.add("fb-dragging"); }
+    held.style.transform = "translate(" + (v.clientX - 60) + "px," + (v.clientY - 30) + "px)";
+    on = over(v); ring.hidden = !on;
+    if (on) { const r = strip.getBoundingClientRect(); ring.style.cssText = "left:" + (r.left + (parseFloat(on.style.left) / 100) * r.width) + "px;width:" + (parseFloat(on.style.width) / 100) * r.width + "px;top:" + (r.top - 2) + "px;height:" + (r.height + 4) + "px"; }
+  };
+  const end = async (v) => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    if (!held) return;
+    held.remove(); ring.remove(); document.body.classList.remove("fb-dragging");
+    /* Let go of over the card it came from isn't a press on its link. */
+    const no = (k) => { k.preventDefault(); k.stopPropagation(); }; addEventListener("click", no, true); setTimeout(() => removeEventListener("click", no, true), 60);
+    if (v.type !== "pointerup" || !on) { if (v.type === "pointerup") tell("Drop it on a shot in the strip under the picture."); return; }
+    try { await post("/material", { body: new URLSearchParams({ do: "use", from: "strip", piece: c.getAttribute("data-piece"), at: on.getAttribute("data-now-for") }) }); redraw("said"); }
+    catch (x) { tell(x.message); }
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+});
+document.addEventListener("dragstart", (e) => { if (e.target.closest && e.target.closest("[data-piece]")) e.preventDefault(); });`;
 
 /** Opening a block, going between the two pages, and finding things in the library. */
 export const PAGE_SCRIPT = `<script type="module">
@@ -244,6 +346,7 @@ const sift = () => {
 document.addEventListener("input", (e) => { if (e.target.closest && e.target.closest(".fl-find")) sift(); });
 /* The list drawn again after something was said: the block that was open is open. */
 document.addEventListener("film-redrawn", () => { const b = was ? [...document.querySelectorAll(".fb")].find((x) => x.getAttribute("data-shot") === was) : null; if (b) openBlock(b, false); sift(); });
+${MOVES}
 /* From the whole film, or a link to a block: that block, open, with the film at it. */
 const asked = new URL(location.href).searchParams.get("at"), there = asked ? [...document.querySelectorAll(".fb")].find((x) => x.getAttribute("data-shot") === asked) : null;
 if (there) { was = asked; addEventListener("load", () => { openBlock(there, true); there.scrollIntoView({ block: "nearest" }); }); }

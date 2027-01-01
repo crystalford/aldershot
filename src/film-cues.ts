@@ -64,7 +64,7 @@ export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "ou
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|run it back|words that move|through the eye|black and white|let it land|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", "black and white", "colour arrives", "color arrives", "let it land"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", "black and white", "colour arrives", "color arrives", "let it land", "keep this"]);
 /** A shot with its colour out, or coming in (src/film-tone.ts). */
 const TONES = new Map<string, "grey" | "arrives">([["black and white", "grey"], ["colour arrives", "arrives"], ["color arrives", "arrives"]]);
 const TONE_TWICE = "One shot says twice what its colour does. Keep one of [black and white] and [colour arrives].";
@@ -415,12 +415,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       else (open.over ??= {}).cross = cross;
       continue;
     }
-    if (m[2] === undefined && (bare === "let it land" || TONES.has(bare))) {
+    if (m[2] === undefined && (bare === "let it land" || bare === "keep this" || TONES.has(bare))) {
       const words = paragraph.slice(at, m.index).trim();
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
       const has = (open.over ??= {});
       if (bare === "let it land") has.land = true;
+      else if (bare === "keep this") has.keep = true;
       else if (has.tone) problems.push(TONE_TWICE);
       else has.tone = { as: TONES.get(bare)! };
       continue;
@@ -565,6 +566,7 @@ Rules:
 - To cut quickly through several clips or photos on a beat, put them under one line as a clip and [then: …], and write [montage] under them. It can also be on the music, counting down, torn or with beeps: [montage: on the music | counting down].
 - A montage can be for something, and nearly always should be. Write one of these in it. [montage: building up] has each picture on for less time than the one before, on the beat with | on the music: for something growing or getting out of hand. [montage: a list] brings each picture up as the thing it shows is named: put them in the order the line names them, one for each. [montage: time passing] melts each picture into the next: photos of the same kind of view over the years. [montage: then and now] sends a line across the screen from a place then to the same place now: two pictures from the same spot, the old one first, with a year in the corner of each (corner 1935). At least one of any two next to each other has to be a photo for a melt or a line; between two videos it is a cut.
 - To have a shot in black and white, write [black and white] under it. To have the colour come into it, write [colour arrives: on "green"] for the colour to flood in on that word, or [colour arrives] for it to come slowly. It is for one turn in a video, when what is said turns: put [black and white] on the few shots before it so there is something to turn from. The picture has to have been taken in colour. An old photo that was only ever black and white has none to bring back.
+- A shot with [keep this] under it is one I am happy with. Leave its words, its clips and everything under it exactly as they are, [keep this] included, whatever else I ask for. You can move it. Only put [keep this] on a shot if I ask you to.
 - For the one line the whole video was leading to, write [let it land] under it. Everything stops before it, it is said with nothing under it, and the picture stays for two and a half seconds after it with nothing cut to. Once in a video, twice at the most, and never two moves on the same line.
 - To have the video end by running back into its first frame, for something that plays over and over, write [loop the video] on a line of its own at the top.
 - To have a line in my own voice out of one video of mine while the picture shows others, write the words exactly as I say them, and under them [voice: me, Aug 19 | https://aldershot.io/sources/… | 3:18-3:24], then the pictures as usual: a clip and [then: …]. It takes the address of a video on my Footage and the times I say it at, to about the second. It is cut on my first and last word, cleaned up and set to one level with my other lines, and none of the footage under it is heard. Add | exact to use the times as they are.

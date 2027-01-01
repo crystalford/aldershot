@@ -83,6 +83,7 @@ import { addName, askNames, nameRows, namesOut, namesToLook, type NamesAsk } fro
 import { inOrder, plainSubject, searchSaid } from "./said-by-year.ts";
 import { aboutsFor, dayOf } from "./video-about.ts";
 import { youtubeWords } from "./film-youtube.ts";
+import { isKept, keptSays, keptTouched } from "./film-keep-shot.ts";
 import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
 
@@ -459,6 +460,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!x || !part) return no(`There is no shot ${Number(a.shot) || 0}. look_at_film has every shot by its number.`);
       const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), starts = flat(given(a, "starts", 200));
       if (!starts || !flat(part.was).includes(starts)) return no(`Shot ${x.n} isn't the one that starts like that, so nothing was changed. It is now:\n${part.was}`);
+      if (isKept(part.was)) return no(keptSays(keptTouched(now, part.script)));
       const loose = looseIn(text);
       if (loose) return no("There is something in it that would be read out as words: a link written into the line, or a row of a table. Put the link in a cue on its own line under the words, like [clip: what is seen | https://link | 1:02-1:20 | who owns it].");
       const done = await swapIn(db, f.project.id, part.script, f.project.title || "Untitled", Date.now(), true);
@@ -549,6 +551,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const f = await film(a), s = await written(a);
       if (!f) return no(NO_FILM);
       if (typeof s !== "string") return s;
+      const touched = keptTouched(await filmNow(db, f.project.id, f.plan), s);
+      if (touched.length) return no(keptSays(touched));
       const seen = await seeSwap(db, f.project.id, s, f.project.title || "Untitled");
       return seen ? say(`If this script replaced the one “${f.project.title}” has:\n${swapSays(seen)}\nNothing has been changed.`) : no(NO_FILM);
     },
@@ -556,6 +560,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const f = await film(a), s = await written(a);
       if (!f) return no(NO_FILM);
       if (typeof s !== "string") return s;
+      const touched = keptTouched(await filmNow(db, f.project.id, f.plan), s);
+      if (touched.length) return no(keptSays(touched));
       const seen = await swapIn(db, f.project.id, s, f.project.title || "Untitled");
       if (!seen) return no(NO_FILM);
       await wrote(db, userId, grant, "change_script", `Changed the script of “${f.project.title}”`, f.project.id);

@@ -195,6 +195,8 @@ import { answerSet, openSet, setNow } from "./film-set.ts";
 import { answerSays, answerTurn, leftIn, questionsNow, settledKeys, turnsWaiting, unanswer } from "./turn-store.ts";
 import { renderRecordPage } from "./ui/pages/record-page.ts";
 import { recordedScript } from "./recorded-film.ts";
+import { moveScript } from "./film-move.ts";
+import { readRemarks, remarksSay, takeRemarks } from "./film-remarks.ts";
 import { footageLink } from "./film-own-footage.ts";
 import { renderTurn, turnCount, TURN_KINDS, type TurnKind } from "./ui/pages/turn.ts";
 import { dropLooks, SHEET_AT_MOST, SHEET_MOST_BYTES, sheetKey } from "./see-video.ts";
@@ -2700,6 +2702,8 @@ app.post("/p/:id/material", async (c) => {
     case "use": {
       const ref = shotRef(text("at")), p = await pieceOf(db, project.id, text("piece")), shot = `/p/${project.id}/film/shot?at=${encodeURIComponent(text("at"))}`;
       const went = ref && p ? await usePiece(db, project.id, ref, p, (await clipJobs(db, project.id)).get(p.id)) : null;
+      /* Dropped on the strip of the video's page (src/ui/pages/film-page.ts). */
+      if (f.from === "strip") return went ? c.json({ ok: true }) : c.json({ error: "That couldn’t go on that block. Open the block and look at its picture." }, 422);
       if (f.from === "shot") return c.redirect(`${shot}${went === "file" || went === "linked" ? "#clip" : ""}`, 303);
       return went ? back() : materialPage(c, user, project, { open: p?.id ?? null, problem: "That couldn’t go on that line. Open the line and look at its picture." }, 422);
     }
@@ -5277,12 +5281,45 @@ app.post("/p/:id/film/shot/over", async (c) => {
   const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string).replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim() : ""), ref = shotRef(text("at")), plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
   const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" ? "lift" : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
+  if (text("back") === "film") return c.redirect(`/p/${project.id}/film?at=${encodeURIComponent(text("at"))}`, 303);
   if (!problem) {
     const now = await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id)) ?? plan);
     await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
     if (text("do") === "face" || text("do") === "label-face") await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   }
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}${problem ? `&over=${problem}` : ""}#over`, 303);
+});
+/** What was said while it was watched through (src/film-remarks.ts). */
+app.post("/p/:id/film/remarks", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "not found" }, 404);
+  const all = readRemarks(((await c.req.json().catch(() => ({}))) as { said?: unknown }).said);
+  if (!all.length) return c.json({ error: "There was nothing in it to keep." }, 400);
+  const got = await takeRemarks(c.env.DB, user.id, project, all);
+  return c.json({ ok: true, done: got.done, kept: got.kept, says: remarksSay(got) });
+});
+/** A block moved, or the move taken back (src/film-move.ts). Asked by the page, which draws itself again. */
+app.post("/p/:id/film/move", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "not found" }, 404);
+  const db = c.env.DB, f = (await c.req.json().catch(() => ({}))) as { at?: unknown; before?: unknown; end?: unknown; back?: unknown; of?: unknown }, is = (v: unknown): v is string => typeof v === "string" && v.length < 80;
+  if (is(f.back)) return (await scriptsBefore(db, project.id))[0]?.id === f.back && (await putBack(db, project.id, f.back)) ? c.json({ ok: true }) : c.json({ error: "Something else has changed since, so it stays where it is." }, 409);
+  const now = await filmNow(db, project.id, plan);
+  /* What the page had under the pointer, by its words: another tab may have changed the order since. */
+  const ref = is(f.at) ? shotRef(f.at) : null, b = ref ? now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i] : undefined;
+  if (!b || (typeof f.of === "string" && f.of !== (b.sound.text || b.picture.what).slice(0, 80))) return c.json({ error: "The video was changed somewhere else, so nothing was moved. Load the page again." }, 409);
+  const script = moveScript(now, f.at as string, is(f.before) ? { before: f.before } : { end: is(f.end) ? f.end : "" });
+  if (!script) return c.json({ ok: true, same: true });
+  if (script === "stale" || script === "empty" || script === "odd") return c.json({ error: HEAR_PROBLEMS[script] }, 409);
+  try {
+    await swapIn(db, project.id, script, project.title || "Untitled", Date.now(), true);
+  } catch (e) {
+    if (!(e instanceof ScriptError)) throw e;
+    return c.json({ error: e.message }, 422);
+  }
+  return c.json({ ok: true, back: (await scriptsBefore(db, project.id))[0]?.id ?? null });
 });
 /** Take a shot out (decision 131): the script without it, put in as any changed script is, so everything on it is kept and the script before can be put back. */
 app.post("/p/:id/film/shot/out", async (c) => {

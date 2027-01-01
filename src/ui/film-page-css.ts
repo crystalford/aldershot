@@ -57,6 +57,20 @@ ${P}{margin-top:-22px}
 .fb-head>a:hover{color:${C.ink}}
 .fb{padding:13px 14px;border-radius:14px;content-visibility:auto;contain-intrinsic-size:auto 125px;transition:background-color .12s}
 .fb-top{display:grid;grid-template-columns:176px minmax(0,1fr);gap:18px;align-items:start}
+.fb{position:relative}
+/* Its handle: there when a block is under the pointer or open, and always for a finger. */
+.fb-grip{position:absolute;right:6px;top:8px;width:30px;height:36px;padding:0;border:none;border-radius:8px;background:none;display:grid;place-items:center;cursor:grab;touch-action:none;opacity:0;transition:opacity .12s}
+.fb-grip i{width:10px;height:16px;background:radial-gradient(circle,${C.ink70} 1.3px,transparent 1.6px) 0 0/5px 5.34px}
+.fb:hover .fb-grip,.is-open .fb-grip,.fb-grip:focus-visible{opacity:1}
+.fb-grip:hover{background:rgba(236,236,241,0.1)}
+.fb .fb-says{padding-right:22px}
+.fb.is-held{z-index:5;background:${C.raised};box-shadow:0 18px 44px rgba(0,0,0,.5);opacity:.94;transition:none;content-visibility:visible;pointer-events:none}
+.fb-dragging,.fb-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+.fb-drop{position:fixed;z-index:70;height:3px;margin-top:-1px;border-radius:2px;background:${C.ink};pointer-events:none}
+.fl-held{position:fixed;left:0;top:0;z-index:71;opacity:.92;pointer-events:none;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+.fl-ring{position:fixed;z-index:70;box-sizing:border-box;border:3px solid ${C.ink};border-radius:8px;pointer-events:none}
+.fl-ring[hidden]{display:none}
+@media (hover:none){.fb-grip{opacity:1}}
 .fb-play{display:block;width:100%;padding:0;border:none;border-radius:8px;background:none;cursor:pointer}
 .fb-pic{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:7px;background:#1C1C21;color:${C.ink}}
 .fb-pic>svg,.fb-pic>img,.fb-pic>video,.fb-pic>canvas{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}

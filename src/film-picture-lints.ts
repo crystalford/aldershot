@@ -75,7 +75,7 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
   again: "The same moment twice",
   brief: "Words gone before they can be read",
   closer: "Jumping in too often",
-  cutins: "Lines from videos close together",
+  cutins: "Lines from films close together",
   worn: "A move used too many times",
   beat: "Effects on a timer",
   busy: "A lot going on at once",

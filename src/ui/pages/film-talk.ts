@@ -482,7 +482,7 @@ if (talk) {
     return w;
   };
   /* The one thing said here that takes a while (src/film-edit.ts, EDITOR_SAY). */
-  const EDITOR_SAY = /^go over the whole film/i;
+  const EDITOR_SAY = /^go over the whole (?:film|video)/i;
   const thinking = (says) => {
     const w = document.createElement("div");
     w.className = "film-dots";

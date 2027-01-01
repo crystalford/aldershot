@@ -589,7 +589,7 @@ function checkWiring() {
   /* ln-page, ln-t and ln-s are the front page's type (decision 60): a link or a button there takes its size from one of them and sets none of its own. */
   /* mat-offer, mat-put and mat-line are a row, a form and a line of Material (src/ui/pages/material.ts): each works as the plain form or link it is, and its press is caught by data-swap. */
   /* lib-form and lib-offer are plain forms of Footage's, and a lib-o is pressed by its data-f (src/ui/pages/footage-library.ts). */
-  const PRESENTATIONAL = new Set([/* the film's page: presses that are links, and what the page's script finds by attribute */ 'fb-press', 'fb-quiet', 'fb-solid', 'fwh-block', 'fp-record', 'fp-turn', 'yt-said', 'yt-opt', 'yt-main', 'yt-quiet', 'yt-pic', 'yt-rec', 'fp-export', 'fp-back', /* the Mail page's links and its box for telling Claude what to say: plain links and a form */ 'ml-row', 'ml-back', 'ml-steer', 'lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
+  const PRESENTATIONAL = new Set([/* the film's page: presses that are links, and what the page's script finds by attribute */ 'fb-press', 'fb-grip', 'now-say-ok', 'fb-quiet', 'fb-solid', 'fwh-block', 'fp-record', 'fp-turn', 'yt-said', 'yt-opt', 'yt-main', 'yt-quiet', 'yt-pic', 'yt-rec', 'fp-export', 'fp-back', /* the Mail page's links and its box for telling Claude what to say: plain links and a form */ 'ml-row', 'ml-back', 'ml-steer', 'lib-form', 'lib-offer', 'lib-o', 'mat-offer', 'mat-put', 'mat-line', 'chip', 'editor-aside', 'nav-anchor', 'sel-box', 'seg-pill', 'rec-bar', 'blk-frame', 'scn-f', 'ln-page', 'ln-t', 'ln-s', 'hf-in', 'hf-go', 'hf-btn', 'hf-th', 'ph-clean', 'pick', 'pick-ask']);
   const orphanClasses = [...rendered]
     .filter((c) => !PRESENTATIONAL.has(c))
     .filter((c) => !new RegExp(`["'.]${c.replace(/[-]/g, '\\-')}\\b`).test(client));
@@ -677,6 +677,11 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  ["Keep this as it is", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],
+  ["Let it change", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],
+  ["Nothing you ask for, here or in Claude, changes its words, its picture or what's done to it. It can still be moved, and you can still change it yourself.", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],
+  ["Say what's wrong", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],
+  ["Add it and go on", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],
   ["Record yourself or your screen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
   ["‹ Back to Footage", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
   ["Yourself, or your screen with your voice over it. Nothing is sent until you keep it.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],

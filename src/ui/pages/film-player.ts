@@ -139,10 +139,12 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;right:4%;bottom:6%;width:10cqw;height:10cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:3.6cqw;cursor:pointer;padding-left:0.5cqw">▶</button>
       <div class="now-embed" hidden style="position:absolute;inset:0;z-index:5;background:#000"></div>
     </div>
+    <form class="now-say" hidden><textarea rows="2" maxlength="600" aria-label="What’s wrong here" placeholder="What’s wrong here? It goes on this shot."></textarea><div><button type="button" class="now-say-mic">Speak</button><span class="now-say-n" data-content></span><button type="button" class="now-say-no">Cancel</button><button type="submit" class="now-say-ok">Add it and go on</button></div></form>
     <div class="now-bar" hidden>
       <button type="button" class="now-bar-play" title="Play" aria-label="Play">▶</button>
       <input class="now-bar-at" type="range" min="0" max="${Math.round(totalS * 10) / 10}" step="0.1" value="0" aria-label="Where in the video">
       <span class="now-bar-clock" data-content>0:00 / ${fmt(Math.floor(totalS))}</span>
+      <button type="button" class="now-bar-say">Say what’s wrong</button>
       <button type="button" class="now-bar-close">Close</button>
     </div>
     </div>
@@ -1216,6 +1218,7 @@ function mount(root, dataEl, drive) {
       theatre.classList.remove("now-idle", "now-wide"); home.replaceWith(theatre); document.documentElement.classList.remove("now-still"); bar.hidden = true; size(960); render();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       full.focus();
+      if (root.handRemarks) root.handRemarks();
     };
     full.addEventListener("click", () => {
       wide = true; theatre.classList.add("now-wide");
@@ -1225,6 +1228,49 @@ function mount(root, dataEl, drive) {
       if (theatre.requestFullscreen) theatre.requestFullscreen().then(on, on); else on();
       stirred(); follow(); barPlay.focus(); drive("play");
     });
+    /* TALKED BACK TO (src/film-remarks.ts): stopped where something is wrong, said, and on again. Kept on this device until it is sent, so closing the page loses none of it. */
+    const sayBox = q("now-say"), sayBtn = q("now-bar-say"), pid = root.getAttribute("data-project");
+    if (sayBox && sayBtn && pid) {
+      const words = sayBox.querySelector("textarea"), micB = sayBox.querySelector(".now-say-mic"), count = sayBox.querySelector(".now-say-n"), KEY = "aldershot.said." + pid;
+      let said = [], spot = null, rec = null;
+      try { said = JSON.parse(localStorage.getItem(KEY) || "[]"); if (!Array.isArray(said)) said = []; } catch (e) {}
+      const keep = () => { try { if (said.length) localStorage.setItem(KEY, JSON.stringify(said)); else localStorage.removeItem(KEY); } catch (e) {} sayBtn.textContent = said.length ? "Say what\u2019s wrong (" + said.length + ")" : "Say what\u2019s wrong"; };
+      const shut = (on) => { if (rec) { rec.onstop = null; rec.stop(); rec.stream.getTracks().forEach((t) => t.stop()); rec = null; } sayBox.hidden = true; spot = null; words.value = ""; micB.textContent = "Speak"; if (on) drive("play"); };
+      const ask = () => { if (!sayBox.hidden) return; const k = shotAt(shots, T), s = shots[Math.min(k, shots.length - 1)]; if (!s || !s.section) return; if (playing) drive("toggle"); spot = { at: s.section + ":" + (s.shot - 1), s: Math.round(T * 10) / 10 }; count.textContent = ""; sayBox.hidden = false; words.focus(); };
+      sayBtn.addEventListener("click", ask);
+      sayBox.querySelector(".now-say-no").addEventListener("click", () => shut(true));
+      const add = () => { const t = words.value.trim(); if (t && spot) { said.push({ ...spot, text: t }); keep(); } shut(true); barPlay.focus(); };
+      sayBox.addEventListener("submit", (e) => { e.preventDefault(); add(); });
+      words.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } else if (e.key === "Escape") { e.preventDefault(); shut(true); } });
+      micB.addEventListener("click", async () => {
+        if (rec) { rec.stop(); return; }
+        let st;
+        try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { count.textContent = "Your microphone can\u2019t be reached. Type it instead."; return; }
+        const bits = [];
+        rec = new MediaRecorder(st); rec.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); };
+        rec.onstop = async () => {
+          st.getTracks().forEach((t) => t.stop()); rec = null; micB.textContent = "Hearing it"; micB.disabled = true;
+          try { const b = new Blob(bits, { type: bits[0] ? bits[0].type : "audio/webm" }), r = await fetch("/api/dictate", { method: "POST", headers: { "content-type": b.type || "audio/webm" }, body: b }), j = await r.json(); if (!r.ok || !j.text) throw new Error(j.error || ""); words.value = (words.value.trim() ? words.value.trim() + " " : "") + j.text; count.textContent = ""; }
+          catch (e) { count.textContent = "I didn\u2019t catch that. Try again, or type it."; }
+          micB.disabled = false; micB.textContent = "Speak"; words.focus();
+        };
+        rec.start(); micB.textContent = "Listening. Press when done";
+      });
+      document.addEventListener("keydown", (e) => { if (wide && sayBox.hidden && (e.key === "n" || e.key === "N") && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); ask(); } });
+      const tell = (t) => { if (window.toast) window.toast(t); };
+      const hand = async () => {
+        if (!said.length) return;
+        const all = said; said = []; keep();
+        try {
+          const r = await fetch("/p/" + encodeURIComponent(pid) + "/film/remarks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ said: all }) }), j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || "");
+          tell(j.says);
+          if (j.done) document.dispatchEvent(new CustomEvent("film-changed", { detail: { why: "said", said: j.says, failed: () => location.reload() } }));
+        } catch (e) { said = all.concat(said); keep(); tell("What you said couldn\u2019t be sent. It\u2019s kept here: open full screen and close it to try again."); }
+      };
+      root.handRemarks = () => { if (!sayBox.hidden) shut(false); void hand(); };
+      keep();
+    }
     q("now-bar-close").addEventListener("click", close);
     barPlay.addEventListener("click", () => { stirred(); drive("toggle"); });
     at.addEventListener("input", () => { stirred(); drive("seek", Number(at.value)); });
@@ -1232,7 +1278,7 @@ function mount(root, dataEl, drive) {
     frame.addEventListener("click", (e) => { if (!wide || e.target.closest("button, a")) return; const hid = theatre.classList.contains("now-idle"); stirred(); if (!hid) drive("toggle"); });
     for (const k of ["pointermove", "keydown"]) theatre.addEventListener(k, stirred);
     document.addEventListener("fullscreenchange", () => { if (wide && !document.fullscreenElement && theatre.requestFullscreen) close(); });
-    document.addEventListener("keydown", (e) => { if (wide && e.key === "Escape") close(); });
+    document.addEventListener("keydown", (e) => { if (wide && e.key === "Escape" && !e.defaultPrevented) close(); });
   }
   render();
   board();

@@ -875,6 +875,15 @@ p,div{text-wrap:pretty}
 .now-bar-clock{flex:none;font-size:12.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.8)}
 .now-idle{cursor:none}
 .now-idle .now-bar{opacity:0;pointer-events:none}
+@media (max-width:560px){.now-bar{flex-wrap:wrap;gap:6px 10px}.now-bar-at{order:-1;flex:1 0 100%}.now-bar-clock{margin-right:auto}.now-say{bottom:max(144px,calc(130px + env(safe-area-inset-bottom)))}.now-say-n{order:5;flex-basis:100%}.now-say-no{margin-left:auto}}
+/* Said while it is watched through (src/film-remarks.ts). */
+.now-say[hidden]{display:none}
+.now-say{position:absolute;left:50%;bottom:max(84px,calc(70px + env(safe-area-inset-bottom)));transform:translateX(-50%);z-index:12;width:min(620px,calc(100% - 28px));box-sizing:border-box;margin:0;padding:14px;border-radius:14px;background:#1A1A1F;box-shadow:0 18px 50px rgba(0,0,0,0.6)}
+.now-say textarea{display:block;width:100%;box-sizing:border-box;resize:none;border:none;outline:none;background:none;color:#ECECF1;font:inherit;font-size:17px;line-height:1.45}
+.now-say>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.now-say-n{flex:1 1 60px;min-width:0;font-size:13px;line-height:1.4;color:rgba(236,236,241,0.7)}
+.now-say button{min-height:40px;padding:0 14px;border-radius:9px;border:none;background:rgba(236,236,241,0.12);color:#ECECF1;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.now-say .now-say-ok{background:#ECECF1;color:#101013}
 .film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
 /* The lines take the room they need and no more, so the box is right under the last of them: at the top while the conversation is short, at the foot of the window once it is long, when the lines scroll. It used to be held at the foot always, and a conversation of one line was a tall empty column with a box under it. */
 /*

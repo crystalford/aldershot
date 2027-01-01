@@ -7,6 +7,7 @@
  * and the page plays each of them with an Undo of its own
  * (src/ui/pages/film-watch.ts).
  */
+import { isKept } from "./film-keep-shot.ts";
 import { applyEdits, becauseOf, cantSays, editorEdits, editorSystem, editorUser, isEditorPass, editSystem, editUser, EDITS, EDIT_ROOM, EDIT_VERSION, editShots, ended, isUndo, quickEdit, quoted, readEdits, type Edit } from "./film-edit.ts";
 import { filmChanges, watchFilm, watchScript, WATCH_MOST, type WatchFilm } from "./film-watch.ts";
 import { ScriptError, scriptToFilm } from "./film-script.ts";
@@ -52,6 +53,7 @@ export function editSaid(was: WatchFilm, now: WatchFilm): string {
 
 export const EDIT_UNREAD = "I couldn’t read that one just now. Say it again in a moment, or say it plainer: “freeze him”, “run that back”, “cut this shot”.";
 
+export const KEPT_SAYS = "You’ve kept that shot as it is, so I left it. Press “Let it change” on it first.";
 export const EDITOR_NONE = "I went over it and there is nothing I would change.";
 
 export interface EditIn { userId: string; project: { id: string; title: string | null }; said: string; /** The shot the player is on, as "section:index". */ at?: string | null; /** Only what can be read by rule. */ quick?: boolean; ask?: AskEdit | null; /** What was said just before, oldest first. */ before?: string[]; /** What the film's own checks say about its pictures, for an editor going over it (src/film-standing.ts). */ measured?: (now: FilmNow) => string[] }
@@ -93,7 +95,10 @@ export async function editFilm(db: D1Database, o: EditIn, now = Date.now()): Pro
   for (const e of edits) if (e.do === "kept" && e.text && !kept.has(e.text)) {
     try { kept.set(e.text, (await withKept(db, o.userId, `[kept: ${e.text}]`)).trim()); } catch (x) { if (!(x instanceof ScriptError)) throw x; missing.push(x.message); }
   }
-  const doable = edits.filter((e) => e.do !== "kept" || kept.has(e.text ?? ""));
+  /* A shot they asked to keep is left alone, and said (src/film-keep-shot.ts). */
+  const held = edits.filter((e) => isKept(film.shots[e.shot - 1]?.t ?? ""));
+  if (held.length) missing.push(KEPT_SAYS);
+  const doable = edits.filter((e) => !held.includes(e) && (e.do !== "kept" || kept.has(e.text ?? "")));
   const done = applyEdits(film, doable, o.project.title || "Untitled", (s) => s.replace(/\[kept: ([^\]]*)\]/g, (all, name: string) => { for (const [k, cue] of kept) if (k.replace(/[[\]|]/g, " ").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim() === name) return cue; return all; }));
   const all = editShots(film), cant = [...done.cant.map((c) => cantSays(c.edit, c.why, all[c.edit.shot - 1]?.words)), ...missing].slice(0, 3);
   let says = "";
