@@ -2818,6 +2818,76 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); }
   });
 
+  /* TRIMMING A LINE (src/film-trim.ts): words pressed out of a recording, heard without them, and sent. What the machine makes of it is test/film-trim.test.ts's. */
+  await press("words are pressed out of a recorded line, it is heard without them, and what is sent is those words", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, trimming", claim: "", script: "# One\n\nHe kept, you know, every letter.\n\nShe never knew.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    const at = ["he", "kept", "you", "know", "every", "letter"].map((w, k) => ({ w, s: 0.5 + k * 0.5 + (k > 1 ? 1 : 0), e: 0.8 + k * 0.5 + (k > 1 ? 1 : 0) })), N = 4.6 * 16000, wav = Buffer.alloc(44 + N * 2);
+    wav.write("RIFF", 0); wav.writeUInt32LE(36 + N * 2, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(N * 2, 40);
+    for (let i = 0; i < N; i++) wav.writeInt16LE(Math.round(3000 * Math.sin(i / 8)), 44 + i * 2);
+    const up = await page.request.post(BASE + "/api/films/" + id + "/takes?line=" + encodeURIComponent("s1:0"), { headers: { "content-type": "audio/wav", "x-duration-ms": "4600" }, data: wav });
+    if (up.status() !== 200) return "the recording wasn't taken: " + up.status();
+    const dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject"), { DatabaseSync } = require("node:sqlite");
+    for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); try { d.exec("PRAGMA busy_timeout = 5000"); d.prepare("UPDATE film_takes SET verdict = 'matches', words = ?, measured_ms = 3800 WHERE project_id = ?").run(JSON.stringify(at), id); } catch (e) { if (!/no such table/.test(String(e))) throw e; } finally { d.close(); } }
+    try {
+      await go(BASE + "/p/" + id + "/film/hear");
+      if ((await page.locator("[data-trim]").count()) !== 1) return "only the recorded line can be trimmed";
+      await page.locator("[data-trim]").click();
+      const word = (w) => page.locator(".trim-words button", { hasText: w });
+      await word("you").waitFor({ timeout: 8000 });
+      if (!/1\.2 s pause/.test(await page.locator(".trim-words").innerText())) return "the long pause isn't shown: " + (await page.locator(".trim-words").innerText());
+      const go2 = page.locator(".trim button", { hasText: "Trim it" });
+      if (await go2.isEnabled()) return "there is something to do before a word is pressed";
+      await word("you").click(); await word("know").click();
+      await page.evaluate(() => { window.__starts = []; const was = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.__starts.push(a.slice(1)); return was.apply(this, a); }; });
+      await page.locator(".trim button", { hasText: "Hear it" }).click();
+      if ((await until(async () => page.evaluate(() => window.__starts.length === 2), 8000)) !== true) return "it isn't heard as two parts: " + JSON.stringify(await page.evaluate(() => window.__starts));
+      const [[a, len], [b]] = await page.evaluate(() => window.__starts);
+      if (a + len > 2.5 || b < 3.3 || b > 3.5) return "the words that go are in what is heard: " + JSON.stringify([a, len, b]);
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      let sent = "";
+      await page.route("**/film/trim", (r) => (r.request().method() === "POST" ? ((sent = r.request().postData() || ""), r.fulfill({ status: 200, contentType: "text/html", body: "sent" })) : r.continue()));
+      await go2.click();
+      await until(async () => Boolean(sent), 5000);
+      await page.unroute("**/film/trim");
+      return sent === "do=line&at=s1%3A0&out=2%2C3&air=" || "what was sent: " + sent;
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
+  /* HOW YOU LIKE YOUR VIDEOS (src/own-style.ts): the same change in two videos is asked about on the Style page, yes starts the next one that way, and the rule is in Settings with its switch. */
+  await press("the same change in two videos is asked about, yes starts a new one that way, and Settings switches it off", async () => {
+    const made = [], make = async (title) => { const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title, claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1]; made.push(id); return id; };
+    const turn = (id, on) => page.request.post(BASE + "/p/" + id + "/film/wide/captions", { form: { on }, maxRedirects: 0 });
+    const caps = () => page.evaluate(() => document.querySelector("form[action$='/wide/captions'] [role=switch]").getAttribute("aria-checked"));
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+      const a = await make("Presses, habit one"), b = await make("Presses, habit two");
+      await turn(a, "1"); await turn(b, "1");
+      await go(BASE + "/p/" + b + "/film?lens=rules");
+      const ask = page.locator("[data-offer]", { hasText: "habit" });
+      if (!(await ask.count())) return "it isn't asked";
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      await Promise.all([page.waitForNavigation(), ask.locator("button", { hasText: "Yes" }).click()]);
+      if (!/Every new video will start that way/.test(await page.locator("#own-style [role=status]").innerText())) return "yes isn't said back";
+      await go(BASE + "/p/" + (await make("Presses, habit three")) + "/film?lens=rules");
+      if ((await caps()) !== "true") return "the new one didn't start that way";
+      await go(BASE + "/settings#own-style");
+      const rule = page.locator(".own-rule", { hasText: "habit two" });
+      if (!(await rule.isVisible())) return "the rule isn't open in Settings";
+      if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
+      await Promise.all([page.waitForNavigation(), rule.locator("[role=switch]").click()]);
+      await page.locator("#own-style input[name=text]").fill("Presses: never a whip pan");
+      await Promise.all([page.waitForNavigation(), page.locator("#own-style button", { hasText: "Add it" }).click()]);
+      if (!(await page.locator(".own-rule", { hasText: "never a whip pan" }).count())) return "his own words weren't kept";
+      await go(BASE + "/p/" + (await make("Presses, habit four")) + "/film?lens=rules");
+      return (await caps()) === "false" || "switched off, a new one still starts that way";
+    } finally {
+      await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
+      for (const id of made) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {});
+      await go(BASE + "/settings#own-style");
+      for (const id of await page.evaluate(() => [...document.querySelectorAll(".own-rule")].filter((x) => /Presses/.test(x.textContent)).map((x) => x.dataset.own))) await page.request.post(BASE + "/settings/own-style", { form: { do: "set", id, to: "no" }, maxRedirects: 0 });
+    }
+  });
+
   /* THE STYLE OF ANOTHER VIDEO (src/film-style-from.ts): taken on the Style page, said what changed, and put back. */
   await press("the style of another video is taken, what changed is said, and one press puts it back", async () => {
     const make = async (title) => (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title, claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];

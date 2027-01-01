@@ -161,6 +161,7 @@ COPY tall.mjs .
 COPY hold.mjs .
 # Where things happened on a recording of a screen, for the zoom.
 COPY moves.mjs .
+COPY trim.mjs .
 COPY mix.mjs .
 COPY names.mjs .
 COPY parts.mjs .

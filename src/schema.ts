@@ -745,6 +745,17 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_said_searches_by_shot ON film_said_searches(project_id, at, asked_at)`,
 
+  /* How somebody likes their videos (src/own-style.ts): a setting every new one starts with, or a rule in their own words. */
+  `CREATE TABLE IF NOT EXISTS own_style (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES v2_users(id),
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    state TEXT NOT NULL,
+    seen TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS own_style_by_user ON own_style(user_id, created_at)`,
   `CREATE TABLE IF NOT EXISTS film_takes (
      id TEXT PRIMARY KEY,
      project_id TEXT NOT NULL REFERENCES v2_projects(id),
@@ -2712,6 +2723,7 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "quiet", ddl: "ALTER TABLE film_clips ADD COLUMN quiet TEXT" },
   /* A take that is a line of somebody's recording, not the person's own reading: whose it is and where it came from (src/film-voices.ts). */
   { table: "film_takes", column: "voice", ddl: "ALTER TABLE film_takes ADD COLUMN voice TEXT" },
+  { table: "film_takes", column: "trim", ddl: "ALTER TABLE film_takes ADD COLUMN trim TEXT" },
   { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
   { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },
   /*

@@ -7,6 +7,7 @@
  * and the page plays each of them with an Undo of its own
  * (src/ui/pages/film-watch.ts).
  */
+import { ownBrief } from "./own-style.ts";
 import { isKept } from "./film-keep-shot.ts";
 import { applyEdits, becauseOf, cantSays, editorEdits, editorSystem, editorUser, isEditorPass, editSystem, editUser, EDITS, EDIT_ROOM, EDIT_VERSION, editShots, ended, isUndo, quickEdit, quoted, readEdits, type Edit } from "./film-edit.ts";
 import { filmChanges, watchFilm, watchScript, WATCH_MOST, type WatchFilm } from "./film-watch.ts";
@@ -83,7 +84,8 @@ export async function editFilm(db: D1Database, o: EditIn, now = Date.now()): Pro
   else {
     const shelf = editor ? [] : (await shelfOf(db, o.userId)).map((k) => k.name);
     /* Said to be an edit and not read: said so, rather than answered as if it had been a question. */
-    const raw = await (editor ? o.ask(editorSystem(), editorUser(film, o.measured?.(as) ?? [])) : o.ask(editSystem(), editUser(film, o.said, here, { shelf, before: o.before }))).catch((x) => { console.log(`[edit] ${o.project.id}: ${x instanceof Error ? x.message : String(x)}`); return undefined; });
+    const own = await ownBrief(db, o.userId), told = own ? `\n\n${own}` : "";
+    const raw = await (editor ? o.ask(editorSystem(), editorUser(film, o.measured?.(as) ?? []) + told) : o.ask(editSystem(), editUser(film, o.said, here, { shelf, before: o.before }) + told)).catch((x) => { console.log(`[edit] ${o.project.id}: ${x instanceof Error ? x.message : String(x)}`); return undefined; });
     if (raw === undefined) return { says: EDIT_UNREAD, did: false };
     const got = readEdits(raw, film.shots.length);
     if (editor) { if (!got) return { says: EDIT_UNREAD, did: false }; got.edits = editorEdits(got.edits); if (!got.edits.length) return { says: EDITOR_NONE, did: false }; }

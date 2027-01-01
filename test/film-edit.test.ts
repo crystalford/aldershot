@@ -1,4 +1,5 @@
 import test from "node:test";
+import { sayRule } from "../src/own-style.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
@@ -276,4 +277,13 @@ test("on their own key the edit is read by Claude, asked for no temperature; and
   const f = await film(), a = await f.at(), b = { ...a, shots: a.shots.slice(1, 2) };
   assert.match(editSaid(a, b), /^Done\. 4 things changed\. Takes out “He told everybody[^;]*; takes out [^;]*; takes out [^;]*, and 1 more\.$/);
   assert.equal(editSaid(a, a), "");
+});
+
+test("the editor is told how they like their videos before it changes one, and goes over one by it too", async () => {
+  const f = await film(), told: string[] = [], ask = async (_: string, u: string) => { told.push(u); return { response: { edits: [] } }; };
+  await sayRule(f.db, "u1", "Never use a whip pan");
+  await sayRule(f.db, "u2", "Only whip pans");
+  await f.say("make this bit feel colder somehow", 2, ask);
+  await f.say(EDITOR_SAY, 0, ask);
+  assert.deepEqual(told.map((u) => [u.includes("- Never use a whip pan"), u.includes("Only whip pans")]), [[true, false], [true, false]]);
 });

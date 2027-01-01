@@ -187,7 +187,7 @@ export async function runRead(env: Env, userId: string, projectId: string, o: { 
 /** Their own recording back on a line, or on every line that has one under the voice: a copy of its row on top, since nothing is taken away. Says how many. */
 export async function putBackMine(db: D1Database, projectId: string, now: Pick<FilmNow, "film" | "takes">, line?: string, at = Date.now()): Promise<number> {
   const back = linesToRead(now.film, now.takes, FIRST_READER, []).filter((l) => l.under && (!line || refOf(l) === line)).map((l) => now.takes.filter((t) => t.ref.section === l.ref.section && t.ref.i === l.ref.i && !t.voice && readWay(t) === null).at(-1)!);
-  for (let k = 0; k < back.length; k += 50) await db.batch(back.slice(k, k + 50).map((t) => db.prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, layout, voice, verdict, reason, words, measured_ms, in_ms, out_ms) SELECT ?, project_id, section, block, r2_key, dur_ms, ?, mime, layout, voice, verdict, reason, words, measured_ms, in_ms, out_ms FROM film_takes WHERE id = ? AND project_id = ?").bind(ulid(at), at, t.id, projectId)));
+  for (let k = 0; k < back.length; k += 50) await db.batch(back.slice(k, k + 50).map((t) => db.prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, layout, voice, verdict, reason, words, measured_ms, in_ms, out_ms, trim) SELECT ?, project_id, section, block, r2_key, dur_ms, ?, mime, layout, voice, verdict, reason, words, measured_ms, in_ms, out_ms, trim FROM film_takes WHERE id = ? AND project_id = ?").bind(ulid(at), at, t.id, projectId)));
   return back.length;
 }
 

@@ -163,7 +163,7 @@ test("the routes: whose film, what kind of file and how big before the body is r
   assert.match(mix, /\[film\]\[m\]amix=inputs=2:\$\{UNDER\}/);
   assert.match(mix, /\["-map", "0:v", "-map", "\[a\]", "-c:v", "copy", "-c:a", "aac"/);
   /* The finished file's measurement is the last loudnorm report in the encoder; the per-part one for matching levels (container/levels.mjs) comes before the join. */
-  assert.ok(enc.indexOf("await laySounds({") > 0 && enc.indexOf("await laySounds({") < enc.indexOf("await closeOut({ id, job, outPath, said, ends, t0"), "the music is mixed after the loudness is measured");
+  assert.ok(enc.indexOf("await laySounds({") > 0 && enc.indexOf("await laySounds({") < enc.indexOf("await closeOut({ id, job, outPath, said, ends, starts, t0"), "the music is mixed after the loudness is measured");
   /* The client: a backtick would end the template it lives in. */
   const client = readFileSync("src/ui/client.ts", "utf8");
   const h = client.slice(client.indexOf('document.querySelectorAll(".music-file")'), client.indexOf('document.querySelectorAll(".clip-file")'));

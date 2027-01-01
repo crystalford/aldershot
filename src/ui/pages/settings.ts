@@ -31,6 +31,7 @@ import { isPlan, PAID, PLANS, type Plan } from "../../plans.ts";
 import { ASK_MODES, MODE_DOES, type AskMode } from "../../decide.ts";
 import type { OutsidePref } from "../../outside.ts";
 import { dial } from "./home.ts";
+import { OWN_HEAD, ownBlock, type OwnData, ownState } from "./own-style.ts";
 import { scoutRow } from "./room.ts";
 import type { KeptError } from "../../site-errors.ts";
 
@@ -68,6 +69,8 @@ export interface SettingsData {
   librariesOff?: ReadonlySet<LibraryId>;
   /** How much the assistant decides by itself, and whether Scout looks outside your footage. They were on the screen for starting something; they are defaults, so they are here. Absent: the block isn't shown. */
   prefs?: { askMode: AskMode; outsidePref: OutsidePref };
+  /** How they like their videos (src/own-style.ts). */
+  own?: OwnData;
   /** The home downloader (src/home-fetch.ts), the owner's alone for now: where it is, and the site's address for the line that removes it. Absent: the block isn't drawn. */
   fetcher?: { status: FetcherStatus; now?: ComputerNow | null; site: string; removed?: boolean };
   /** The person's key for an agent (src/agent.ts): its last four characters and when it was last used, or null for none. Absent: the block isn't drawn. */
@@ -1196,6 +1199,7 @@ export function renderSettings(d: SettingsData): string {
   const you = [
     line({ name: "Your account", state: d.email, body: account(d.name, d.email) }),
     ...(d.prefs ? [line({ name: PREFS_HEAD, state: "What it decides by itself, and where it looks", body: prefsBlock(d.prefs) })] : []),
+    ...(d.own ? [line({ name: OWN_HEAD, state: ownState(d.own), body: ownBlock(d.own), open: Boolean(d.own.said) })] : []),
     ...(d.arrivals ? [line({ name: "Email", state: d.arrivals.on ? "On" : "Off", tone: d.arrivals.on ? "good" : "quiet", body: arrivalsBlock(d.arrivals, d.email) })] : []),
   ].join("");
   const developers = [

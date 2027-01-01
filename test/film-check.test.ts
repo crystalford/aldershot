@@ -54,6 +54,15 @@ test("ACCEPTANCE: somebody still talking when their clip stops is said, by what 
   assert.deepEqual(kinds([shot(0, him()), shot(1, him({ fromS: 40 }))], film([-20, -20], [-20, -20], on)), ["s1:0 cut-off"], "another part of it isn't");
 });
 
+test("ACCEPTANCE: a line of their own whose first or last word is cut off is said, at the end it happens, and one with quiet round it isn't", () => {
+  const mine = [shot(0, { sound: { mode: "vo", text: "He kept every letter.", take: "/media/t.wav" } }), shot(1)], loud = { loud: -20, before: -22, after: -21 }, f = (ends: object[], starts: object[]) => ({ ...film([-20, -90], [-20, -25], ends as Heard["ends"]), starts: starts as Heard["ends"] });
+  assert.deepEqual(kinds(mine, f([{ cut: 0, ...loud }], [])), ["s1:0 clipped"]);
+  assert.match(heardFindings(mine, f([{ cut: 0, ...loud }], []))[0].text, /^You are still talking when “He kept every letter\.” stops at 0:05, so its last word may be cut off\.$/);
+  assert.match(heardFindings(mine, f([], [{ cut: 0, ...loud }]))[0].text, /starts at 0:00, so its first word may be cut off\.$/);
+  for (const e of [{ before: -60, after: -21 }, { before: -21, after: -60 }]) assert.deepEqual(kinds(mine, f([{ cut: 0, loud: -20, ...e }], [{ cut: 0, loud: -20, ...e }])), []);
+  assert.deepEqual(heardOf({ hz: 20, said: [-20], all: [-20], ends: [], starts: [{ cut: 0, ...loud }, { cut: "x" }] })!.starts, [{ cut: 0, ...loud }]);
+});
+
 test("ACCEPTANCE: what is under a voice is said where it is nearly as loud, and not where it is under it", () => {
   const take = shot(0, { sound: { mode: "vo", text: "And then he left.", take: "/media/t.webm" } });
   /* Two as loud as each other are three louder together. */
@@ -215,7 +224,7 @@ test("the export page: a button, how far it has got, what is wrong by its shot, 
 });
 
 test("the machine's ear: a tone is as loud as it is, silence is nothing, and a clip is heard past where it stops", { skip: spawnSync("ffmpeg", ["-version"]).status !== 0 }, async () => {
-  const { endIn, heardIn, NOTHING_DB } = await import("../container/heard.mjs" as string) as { endIn: (f: string, a: number, b: number) => Promise<Heard["ends"][number]>; heardIn: (f: string) => Promise<number[]>; NOTHING_DB: number };
+  const { endIn, heardIn, startIn, NOTHING_DB } = await import("../container/heard.mjs" as string) as { endIn: (f: string, a: number, b: number) => Promise<Heard["ends"][number]>; heardIn: (f: string) => Promise<number[]>; startIn: (f: string, a: number, b: number) => Promise<Heard["ends"][number]>; NOTHING_DB: number };
   const file = `/tmp/heard-${process.pid}.wav`;
   /* Two seconds of a tone, one of nothing. */
   assert.equal(spawnSync("ffmpeg", ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "aevalsrc='0.1*sin(2*PI*440*t)*lt(t,2)':s=48000:d=3", file]).status, 0);
@@ -224,6 +233,16 @@ test("the machine's ear: a tone is as loud as it is, silence is nothing, and a c
   assert.deepEqual([all[10], all[50]], [-23, NOTHING_DB]);
   assert.deepEqual(await endIn(file, 0.5, 1.5), { loud: -23, before: -23, after: -23 });
   assert.equal((await endIn(file, 0.5, 2)).after, NOTHING_DB);
+  /* A start in the middle of a sound has it either side; one at the very top of a file has nothing before it. */
+  assert.deepEqual(await startIn(file, 0.5, 1.5), { loud: -23, before: -23, after: -23 });
+  assert.deepEqual(await startIn(file, 0, 1.5), { loud: -23, before: NOTHING_DB, after: -23 });
+  /* A browser's own recording, which can't be sought in: the same answers. */
+  const webm = file.replace("wav", "webm");
+  if (spawnSync("ffmpeg", ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "aevalsrc='0.1*sin(2*PI*440*t)*gt(t,1)*lt(t,2)':s=48000:d=3", "-c:a", "libopus", "-f", "webm", "-live", "1", webm]).status === 0) {
+    const s = await startIn(webm, 1.1, 1.9), q = await startIn(webm, 0.95, 1.9);
+    assert.ok(Math.abs(s.before + 23) <= 5 && Math.abs(s.after + 23) <= 2, JSON.stringify(s));
+    assert.ok(q.before < -50, JSON.stringify(q));
+  }
   await assert.rejects(heardIn("/tmp/nothing-here.wav"));
 });
 

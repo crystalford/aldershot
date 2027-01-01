@@ -318,7 +318,7 @@ export function schema(db: DatabaseSync): void {
       from_s REAL, to_s REAL, part_of TEXT, r2_key TEXT, mime TEXT, created_at INTEGER NOT NULL, off_at INTEGER);
     CREATE TABLE film_takes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,
       block INTEGER NOT NULL, r2_key TEXT NOT NULL, dur_ms INTEGER, created_at INTEGER NOT NULL,
-      verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER, mime TEXT, layout TEXT, voice TEXT, in_ms INTEGER, out_ms INTEGER);
+      verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER, mime TEXT, layout TEXT, voice TEXT, in_ms INTEGER, out_ms INTEGER, trim TEXT);
     CREATE TABLE library_off (user_id TEXT NOT NULL, library TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, library));
     CREATE TABLE piles (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT, title TEXT NOT NULL, docs TEXT NOT NULL, sorted TEXT, written TEXT, scripts TEXT NOT NULL DEFAULT '{}', doing TEXT, why TEXT, usd REAL NOT NULL DEFAULT 0, asked_at INTEGER, away_at INTEGER, created_at INTEGER NOT NULL);
     CREATE TABLE film_voices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, item_id TEXT NOT NULL, title TEXT NOT NULL, who TEXT, made TEXT, place TEXT, about TEXT,
@@ -335,6 +335,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_directions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, talk_id TEXT, text TEXT NOT NULL, where_name TEXT NOT NULL,
       steps TEXT NOT NULL, cleared INTEGER NOT NULL DEFAULT 0, done_at INTEGER, created_at INTEGER NOT NULL);
     CREATE TABLE film_sittings (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, items TEXT NOT NULL, created_at INTEGER NOT NULL);
+    CREATE TABLE own_style (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, state TEXT NOT NULL, seen TEXT, created_at INTEGER NOT NULL);
     CREATE TABLE film_wide_rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, rule TEXT NOT NULL, on_ INTEGER NOT NULL, created_at INTEGER NOT NULL, value TEXT);
     CREATE TABLE film_rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, rule TEXT NOT NULL,
       active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);

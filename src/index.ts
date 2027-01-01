@@ -241,6 +241,7 @@ import { askTakes } from "./film-take-run.ts";
 import { askRead, costToRead, everyLine, hearWord, putBackMine, leftToRead, linesToRead, namesIn, readerOf, saysOf, setReader, setSay } from "./film-voiced.ts";
 import { elevenVoices, FIRST_READER, nameOf, VoiceError, type Reader, type VoiceOffered } from "./voice-makers.ts";
 import { renderRead } from "./ui/pages/film-voiced.ts";
+import { AIRS, askTrims, pausesIn, readWant, toTrim, trimGoing, trimProblem, TRIM_NO, TRIM_WRONG, type ToTrim } from "./film-trim.ts";
 import { askLifts, liftOn, liftsWrong } from "./film-lift.ts";
 import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesToLook, namesWaiting } from "./film-names-store.ts";
 import { namesWritten } from "./film-names.ts";
@@ -254,6 +255,8 @@ import { postsToRead, readPosts } from "./film-posts.ts";
 import { fromShelf, keepShot, KEEP_SAYS, renameKept, scriptWithKept, setKeptOff, shelfOf, withKept, type KeepProblem } from "./shelf.ts";
 import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
+import { answerNoticed, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
+import { isOwnSaid, type OWN_SAID } from "./ui/pages/own-style.ts";
 import { namesOf, styleFrom, stylePutBack } from "./film-style-from.ts";
 import { getRef, getStyle, pictureKind, refGiven, refKey, refProblem, REF_BYTES, REF_PROBLEMS, REF_SAID, setRef, setStyle, type SceneRoom } from "./film-style.ts";
 import { budgetView, getBudget, isBudget, recFor, setBudget, stillPrice, type RecWay } from "./film-budget.ts";
@@ -2861,7 +2864,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "rules" ? { styleFrom: await styleFromData(c.env.DB, user.id, project.id, c.req.query("took"), c.req.query("was")) } : {}), ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, set: turn?.set ?? null, left: turn?.left, turn: turn ? turnCount(turn) : 0, setMoved: c.req.query("set") === "moved", gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
+      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "rules" ? { own: { offers: await offers(c.env.DB, user.id), said: ownSaidOf(c.req.query("own")) }, styleFrom: await styleFromData(c.env.DB, user.id, project.id, c.req.query("took"), c.req.query("was")) } : {}), ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, set: turn?.set ?? null, left: turn?.left, turn: turn ? turnCount(turn) : 0, setMoved: c.req.query("set") === "moved", gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });
@@ -3091,14 +3094,51 @@ app.get("/p/:id/film/script/:version", async (c) => {
   return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email: user.email }, renderVersion({ projectId: project.id, title: project.title, version: v, newest: (await scriptsBefore(c.env.DB, project.id))[0].id, script: filmScript(then) })));
 });
 /** The film as voice and pauses, its lines moved and taken out before there is anything to look at (src/film-hear.ts). */
+/** The page for listening to a film's words, with what can be trimmed of them (src/film-hear.ts, src/film-trim.ts). */
+async function hearPage(c: Ctx, userId: string, email: string, project: { id: string; title: string }, plan: FilmPlan, more: { problem?: HearProblem; says?: string; saved?: boolean } = {}): Promise<string> {
+  const db = c.env.DB, now = await filmNow(db, project.id, plan), job = await trimGoing(db, userId, project.id), lines = hearLines(now, shotsNow(now));
+  return page({ title: project.title, view: "room", screenLabel: "Words", email }, `${liveMarkerAt(`/p/${project.id}/film/hear/stamp`, trimStamp(job), Boolean(job?.going))}${renderHear({
+    projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines, ...more,
+    trims: { going: Boolean(job?.going), error: job?.error, pauses: [null, ...AIRS.map(([v]) => Number(v))].map((air) => { const p = pausesIn(now, air); return { air: air === null ? "" : String(air), lines: p.lines.length, saves: p.saves }; }) },
+  })}${liveScript()}`);
+}
+const trimStamp = (j: { id: string; state: string } | null): string => (j ? `${j.id}:${j.state}` : "");
 app.get("/p/:id/film/hear", async (c) => {
   await ensureV2Schema(c.env.DB);
-  const user = await requireUser(c);
-  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
   if (!project) return c.notFound();
   if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
-  const now = await filmNow(c.env.DB, project.id, plan), why = c.req.query("why");
-  return c.html(page({ title: project.title, view: "room", screenLabel: "Words", email: user.email }, renderHear({ projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines: hearLines(now, shotsNow(now)), ...(why && why in HEAR_PROBLEMS ? { problem: why as HearProblem } : {}), saved: c.req.query("saved") === "1" })));
+  const why = c.req.query("why");
+  return c.html(await hearPage(c, user.id, user.email, project, plan, { ...(why && why in HEAR_PROBLEMS ? { problem: why as HearProblem } : {}), saved: c.req.query("saved") === "1" }));
+});
+app.get("/p/:id/film/hear/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.json({ error: "not found" }, 404);
+  const j = await trimGoing(c.env.DB, user.id, project.id);
+  return c.json({ stamp: trimStamp(j), waiting: Boolean(j?.going) });
+});
+/** One recorded line, word by word, to be trimmed: or why it can't be. */
+app.get("/p/:id/film/trim", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "not found" }, 404);
+  const l = toTrim(await filmNow(c.env.DB, project.id, plan), c.req.query("at") ?? "");
+  return c.json(typeof l === "string" ? { no: TRIM_NO[l] } : { said: l.said, out: l.base.out, air: l.base.air, span: l.span, src: `/media/${l.base.key}` });
+});
+app.post("/p/:id/film/trim", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const db = c.env.DB, f = await c.req.parseBody(), now = await filmNow(db, project.id, plan), wrong = async (says: string) => c.html(await hearPage(c, user.id, user.email, project, plan, { says }), 422);
+  const w = readWant(f.do === "pauses" ? "s:0" : f.at, f.out, f.air);
+  if (!w) return wrong(TRIM_WRONG.odd);
+  let wants = [w];
+  if (f.do === "pauses") wants = pausesIn(now, w.air).lines.map((at) => ({ at, out: (toTrim(now, at) as ToTrim).base.out, air: w.air }));
+  else { const why = await trimProblem(db, project.id, project.title || "Untitled", now, w); if (why) return wrong(why); }
+  if (wants.length && !(await askTrims(db, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, wants))) return wrong(TRIM_WRONG.going);
+  return c.redirect(`/p/${project.id}/film/hear`, 303);
 });
 app.post("/p/:id/film/hear", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -3116,7 +3156,7 @@ app.post("/p/:id/film/hear", async (c) => {
   } catch (e) {
     /* A stopped frame or something run back, moved away from the clip it is of: said, with nothing changed. */
     if (!(e instanceof ScriptError)) throw e;
-    return c.html(page({ title: project.title, view: "room", screenLabel: "Words", email: user.email }, renderHear({ projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines: hearLines(now, shotsNow(now)), says: e.message })), 422);
+    return c.html(await hearPage(c, user.id, user.email, project, plan, { says: e.message }), 422);
   }
   return c.redirect(`${at}?saved=1`, 303);
 });
@@ -11865,6 +11905,19 @@ app.post("/settings/service-key", async (c) => {
 });
 
 /* A library switched on or off (src/libraries.ts): off, nothing asks it. */
+const ownSaidOf = (v: string | undefined): keyof typeof OWN_SAID | undefined => (isOwnSaid(v) ? v : undefined);
+/** How they like their videos (src/own-style.ts): what was noticed answered, a rule written, one switched or removed. */
+app.post("/settings/own-style", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), f = await c.req.parseBody(), t = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "");
+  let said = "";
+  if (f.do === "answer") { if (await answerNoticed(c.env.DB, user.id, t("key"), t("value"), f.yes === "1")) said = f.yes === "1" ? "yes" : "no"; }
+  else if (f.do === "say") { const how = await sayRule(c.env.DB, user.id, t("text")); if (how !== "added") said = how; }
+  else if (f.do === "set" && (f.to === "on" || f.to === "off" || f.to === "no")) await setOwn(c.env.DB, user.id, t("id"), f.to);
+  const at = t("back") ? await getProject(c.env.DB, t("back"), user.id) : null;
+  return c.redirect(at ? `/p/${at.id}/film?lens=rules${said ? `&own=${said}` : ""}#own-style` : `/settings${said ? `?own=${said}` : ""}#own-style`, 303);
+});
+
 app.post("/settings/library", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -12274,6 +12327,7 @@ app.get("/settings", async (c) => {
       "Settings — Aldershot",
       renderSettings({
         prefs: { askMode: await readMode(c.env.DB, user.id), outsidePref: await readPref(c.env.DB, user.id) },
+        own: { rules: await ownRules(c.env.DB, user.id), offers: await offers(c.env.DB, user.id), said: ownSaidOf(c.req.query("own")) },
         name: user.name,
         email: user.email,
         plan: user.plan,

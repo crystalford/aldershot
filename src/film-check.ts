@@ -42,10 +42,10 @@ import { meter } from "./usage.ts";
 // ── what is heard ───────────────────────────────────────────────────────
 
 /** How loud the file is, `hz` times a second, in decibels under full: its words alone, and all of it. */
-export interface Heard { hz: number; said: number[]; all: number[]; /** For each shot somebody in a clip is heard on, by its place in the film: how loud they are, just before it stops, and in the fifth of a second their recording goes on after it. */ ends: Array<{ cut: number; loud: number; before: number; after: number }>; /** When the picture changes all at once, in seconds, the film's own cuts among them. Absent where it wasn't looked for. */ cuts?: number[] }
+export interface Heard { hz: number; said: number[]; all: number[]; /** For each shot somebody in a clip is heard on, by its place in the film: how loud they are, just before it stops, and in the fifth of a second their recording goes on after it. */ ends: Array<{ cut: number; loud: number; before: number; after: number }>; /** The same of each line the person recorded, where it starts: just before it is heard from, and just after. Those lines are in `ends` too. */ starts?: Array<{ cut: number; loud: number; before: number; after: number }>; /** When the picture changes all at once, in seconds, the film's own cuts among them. Absent where it wasn't looked for. */ cuts?: number[] }
 export function heardOf(v: unknown): Heard | null {
   const o = v as Heard | null, list = (x: unknown): boolean => Array.isArray(x) && x.length > 0 && x.length <= 400_000 && x.every((n) => typeof n === "number" && Number.isFinite(n) && n <= 6 && n >= -120);
-  return o && typeof o === "object" && Number.isInteger(o.hz) && o.hz >= 5 && o.hz <= 100 && list(o.said) && list(o.all) ? { hz: o.hz, said: o.said, all: o.all, ends: (Array.isArray(o.ends) ? o.ends : []).filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))), ...(Array.isArray(o.cuts) ? { cuts: o.cuts.filter((n) => typeof n === "number" && Number.isFinite(n) && n >= 0).slice(0, 5000) } : {}) } : null;
+  return o && typeof o === "object" && Number.isInteger(o.hz) && o.hz >= 5 && o.hz <= 100 && list(o.said) && list(o.all) ? { hz: o.hz, said: o.said, all: o.all, ends: (Array.isArray(o.ends) ? o.ends : []).filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))), ...(Array.isArray(o.starts) ? { starts: o.starts.filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))) } : {}), ...(Array.isArray(o.cuts) ? { cuts: o.cuts.filter((n) => typeof n === "number" && Number.isFinite(n) && n >= 0).slice(0, 5000) } : {}) } : null;
 }
 
 /** Under this there is next to nothing to hear: the hum the house look puts under a film is quieter. */
@@ -59,7 +59,7 @@ export const COVER_DB = 1;
 /** How far apart two people heard one after the other are, before the second makes somebody reach for the volume. */
 export const JUMP_DB = 7;
 
-export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "covered" | "edited" | "jump"; text: string }
+export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "clipped" | "covered" | "edited" | "jump"; text: string }
 const db = (l: number[]): number => (l.length ? 10 * Math.log10(l.reduce((k, x) => k + 10 ** (x / 10), 0) / l.length) : -Infinity);
 const loud = (l: number[]): number => [...l].sort((a, b) => b - a)[Math.floor(l.length * 0.3)] ?? -Infinity;
 /** Whoever is heard on it: somebody in its clip, or the person's own recording. */
@@ -83,10 +83,16 @@ export function heardFindings(shots: ReadonlyArray<PlayShot>, h: Heard, placed: 
   /* The recording goes on talking past where the clip stops, and nobody asked for it to stop there on a word. */
   for (const e of h.ends) {
     const s = shots[e.cut], next = shots[e.cut + 1];
+    /* Their own line: the recording is as loud just after it stops being heard as just before, so its last word isn't all there. */
+    if (s && !s.clip?.sound && s.sound.take && e.loud >= QUIET_DB - 10 && Math.min(e.before, e.after) > e.loud - STILL_DB) { out.push({ ref: ref(s), startS: s.startS, kind: "clipped", text: `You are still talking when ${whose(s)} stops at ${fmt(s.startS + s.dur)}, so its last word may be cut off.` }); continue; }
     if (!s?.clip?.sound || placed.has(ref(s)) || e.loud < QUIET_DB - 10) continue;
     /* The next shot is the same clip going on. */
     if (next?.clip?.sound && next.clip.src === s.clip.src && Math.abs(next.clip.fromS - (s.clip.fromS + s.dur)) < 0.15) continue;
     if (Math.min(e.before, e.after) > e.loud - STILL_DB) out.push({ ref: ref(s), startS: s.startS, kind: "cut-off", text: `${whose(s)} stops at ${fmt(s.startS + s.dur)} while they are still talking. It may be in the middle of a word.` });
+  }
+  for (const e of h.starts ?? []) {
+    const s = shots[e.cut];
+    if (s?.sound.take && !s.clip?.sound && e.loud >= QUIET_DB - 10 && Math.min(e.before, e.after) > e.loud - STILL_DB) out.push({ ref: ref(s), startS: s.startS, kind: "clipped", text: `You are talking already when ${whose(s)} starts at ${fmt(s.startS)}, so its first word may be cut off.` });
   }
   shots.forEach((s) => {
     if (!talks(s)) return;

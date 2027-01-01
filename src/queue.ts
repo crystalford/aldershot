@@ -47,6 +47,7 @@ import { runTake } from "./take-run.ts";
 import { askTakes, runFilmTake } from "./film-take-run.ts";
 import { runFilmWords } from "./film-words.ts";
 import { runLifts } from "./film-lift.ts";
+import { runTrims, type TrimWant } from "./film-trim.ts";
 import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runFilmFaces } from "./film-faces.ts";
@@ -196,6 +197,8 @@ export type JobMessage =
   | { type: "film-words"; jobId: string; userId: string; projectId: string }
   /* Taking lines' voices out of the person's own videos (src/film-lift.ts). */
   | { type: "film-lift"; jobId: string; userId: string; projectId: string }
+  /* Trimming recorded lines (src/film-trim.ts). */
+  | { type: "film-trim"; jobId: string; userId: string; projectId: string; wants: TrimWant[] }
   /* Having a voice read a film's lines (src/film-voiced.ts). */
   | { type: "film-read"; jobId: string; userId: string; projectId: string; /** One line, read over again: "section:block". */ line?: string; /** Every line, those they recorded as well. */ every?: true }
   /* Finding words on photos of pages (src/page-words.ts). */
@@ -577,6 +580,14 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
     case "film-lift": {
       await startJob(env.DB, msg.jobId, "taking your voice out of your videos");
       await runLifts(env, msg.userId, msg.projectId, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `took your voice out for ${n} of ${of} ${of === 1 ? "line" : "lines"}`));
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "film-trim": {
+      await startJob(env.DB, msg.jobId, "trimming");
+      const out = await runTrims(env, msg.userId, msg.projectId, msg.wants, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `trimmed ${n} of ${of} ${of === 1 ? "line" : "lines"}`));
+      /* What was done is on its lines. What wasn't is said, and never as done (invariant 7). */
+      if (out.wrong.length) return void (await failJob(env.DB, msg.jobId, out.wrong.length === 1 ? out.wrong[0] : `${out.done} of ${msg.wants.length} lines were trimmed. ${out.wrong[0]}`));
       await finishJob(env.DB, msg.jobId);
       return;
     }
