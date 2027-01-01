@@ -8,7 +8,7 @@ import { C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 
 export const HANDOFF_HEAD = "Worked it out with Claude?";
-export const HANDOFF_SAYS = "Copy this into that chat. It gives you back the whole film, with every clip, its link and its times, ready to paste into the box. Each clip lands on the line it was found for.";
+export const HANDOFF_SAYS = "Copy this into that chat. It gives you back the whole video, with every clip, its link and its times, ready to paste into the box. Each clip lands on the line it was found for.";
 export const HANDOFF_COPY = "Copy the instructions", HANDOFF_COPIED = "Copied";
 export const CUE_SAYS = "What is seen goes in square brackets under the words it goes with, like this:";
 export const CUE_LIKE = "[clip: what is seen | https://link | 1:02-1:20 | who owns it]";

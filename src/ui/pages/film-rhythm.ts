@@ -74,7 +74,7 @@ export function renderRhythm(d: RhythmPageData): string {
     <div style="margin-top:22px;font-size:${SIZE.secondary};color:${C.ink45}">${RHYTHM_GONE}</div>`;
   };
   return `<div>
-    <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
+    <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the video</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${RHYTHM_HEAD}</h1>
     <p style="margin:10px 0 0;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${RHYTHM_SAYS}</p>
     <form method="post" action="/p/${p}/film/rhythm" style="margin:20px 0 0;display:flex;gap:8px;flex-wrap:wrap">

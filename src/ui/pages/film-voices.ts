@@ -104,7 +104,7 @@ function lineCard(d: VoicesPageData, v: Voice, l: VoiceLine, find: boolean): str
     </div>
     <form method="post" action="/p/${esc(d.projectId)}/film/voices/use" class="voice-use" style="margin:10px 0 0 46px;display:flex;gap:10px 14px;align-items:flex-start;flex-wrap:wrap">
       <input type="hidden" name="at" value="${esc(d.at)}"><input type="hidden" name="v" value="${esc(v.id)}"><input type="hidden" name="from" value="${l.from}">
-      ${on ? `<span style="font-size:${SIZE.secondary};color:${C.ink45};padding:7px 0">In your film</span>` : ""}
+      ${on ? `<span style="font-size:${SIZE.secondary};color:${C.ink45};padding:7px 0">In your video</span>` : ""}
       <button type="submit" style="${quiet}">${VOICES_USE}</button>
       <details style="flex:1 1 200px;min-width:0"><summary style="cursor:pointer;font-size:${SIZE.secondary};color:${C.ink70};padding:7px 0">${VOICES_FIX}</summary>
         <textarea data-content name="says" rows="3" maxlength="600" aria-label="The words" style="${field};display:block;width:100%;margin-top:6px;line-height:1.5;resize:vertical">${esc(l.text)}</textarea>

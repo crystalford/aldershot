@@ -221,7 +221,7 @@ async function main() {
     if (!(await until(() => page.evaluate(() => { const v = document.querySelector('.rr-you video'); return !v.closest('[hidden]') && v.videoWidth > 0; })))) fail('the camera isn’t shown before recording');
     await page.keyboard.press('Space'); await rolling(); await tap(900); await voice(true); await tap(1400); await shot('10-camera'); await voice(false); await tap(400);
     await page.keyboard.press('Space'); await until(async () => /Got it|quiet|crackle/.test(await says()));
-    await page.keyboard.press('Enter'); await until(async () => /whole film/.test(await says())); await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter'); await until(async () => /whole video/.test(await says())); await page.keyboard.press('Escape');
     const filmed = await until(async () => (await film()).shots.some((s) => s.inset), 8000);
     if (!filmed) fail('the take read to camera isn’t in the film');
     else {

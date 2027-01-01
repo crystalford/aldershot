@@ -14,7 +14,7 @@ import { esc, noDevNotes, page } from "../shell.ts";
 
 export const GUIDE_TITLE = "Everything it can do";
 export const GUIDE_INTRO = "Each thing Aldershot can do, what it’s for, and what to write or press. Copy an example into a script and change it.";
-export const GUIDE_CHAT = "A chat connected to your account can read all of this, and use it. Ask it what a film could do with.";
+export const GUIDE_CHAT = "A chat connected to your account can read all of this, and use it. Ask it what a video could do with.";
 export const GUIDE_FIND = "Find something: faces, music, title…";
 export const GUIDE_NONE = "Nothing here is called that. It may be something Aldershot can’t do yet.";
 

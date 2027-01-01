@@ -87,7 +87,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   assert.equal(by["Other people’s footage"].line, "1 shot is someone else’s — each credited on screen. They’re linked, never downloaded.");
   assert.equal(by.Captions.line, "A subtitle file goes with it, timed to your lines.");
   /* Sound, from the render itself: said once there is one, and what is off said first. */
-  assert.equal(by.Sound.line, "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the film is rendered.");
+  assert.equal(by.Sound.line, "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the video is rendered.");
   const heard = (sound: { lufs: number | null; truePeak: number | null }) => filmChecks(film, { ...parts(), sound }).find((c) => c.name === "Sound")!;
   assert.equal(heard({ lufs: -14.1, truePeak: -1.6 }).state, "ok");
   assert.match(heard({ lufs: -14.1, truePeak: -1.6 }).line, /^-14\.1 LUFS, peaks -1\.6 dBTP\. Measured on the render itself\.$/);
@@ -106,7 +106,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   /* The film doesn't check its facts: nothing asks about sources. Credits at the end: said. */
   const plain = filmChecks(film, parts({ ...WIDE_DEFAULT, credits: false }));
   assert.ok(!plain.some((c) => c.name === "Claims"));
-  assert.equal(plain.find((c) => c.name === "Receipts")!.line, "Every source goes in the manifest and on a receipts page viewers can open.", "no claims counted when the film doesn't check them");
+  assert.equal(plain.find((c) => c.name === "Receipts")!.line, "Every source goes in the manifest and on a receipts page viewers can open.", "no claims counted when the video doesn't check them");
   assert.match(plain.find((c) => c.name === "Other people’s footage")!.line, /credited together at the end/);
   /* Everything in: every line says so, and nothing has a fix but the choice about credits. */
   const one = scriptToPlan({ title: "t", script: "A line." });
@@ -120,7 +120,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
     ["ok", "Nothing in it is someone else’s.", null],
     ["ok", "Nothing generated, so nothing to label.", null],
     ["ok", "A subtitle file goes with it, timed to your lines.", null],
-    ["ok", "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the film is rendered.", null],
+    ["ok", "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the video is rendered.", null],
     ["ok", "Every source goes in the manifest and on a receipts page viewers can open.", { label: "Receipts for viewers", to: "receipts" }],
   ]);
 });
@@ -158,7 +158,7 @@ test("the package: the script, the captions, the credits, the receipts and the r
   /* The README lists every file before it, and says what isn't there. */
   const readme = file("README.txt").data;
   for (const f of files.slice(0, -1)) assert.ok(readme.includes(`${f.name}  —  ${f.what}`));
-  assert.ok(readme.includes("The film itself is not in here: it renders on its own, from the export page, and downloads from there."));
+  assert.ok(readme.includes("The video itself is not in here: it renders on its own, from the export page, and downloads from there."));
 
   /* A film that doesn't check its facts takes no receipts file and no claims in its record. */
   const plain = filmPackage("t", "t", film, parts({ ...WIDE_DEFAULT }), MADE);
@@ -167,7 +167,7 @@ test("the package: the script, the captions, the credits, the receipts and the r
   /* Nothing found: the credits file says so. */
   const own = filmFrom(scriptToPlan({ title: "t", script: "A line." }), {});
   const none = filmPackage("t", "t", own, { claims: [], wide: WIDE_DEFAULT, shots: playerShots(own, {}) }, MADE).find((f) => f.name === "credits.md")!;
-  assert.deepEqual([none.what, none.data], ["Nothing from outside to credit.", "# Credits — t\n\nNothing in this film is someone else’s.\n"]);
+  assert.deepEqual([none.what, none.data], ["Nothing from outside to credit.", "# Credits — t\n\nNothing in this video is someone else’s.\n"]);
 });
 
 test("one .zip of all of it, that an unzipper opens", () => {
@@ -188,7 +188,7 @@ test("the page: the film to render, the check with its fixes going to the right 
   const checks = filmChecks(film, parts());
   const files = filmPackage("NASA as a medium", plan.claim, film, parts(), MADE);
   const html = renderFilmExport({ projectId: "p1", title: "NASA as a medium", length: "20:00", checks, files, zipName: "nasa-as-a-medium.zip" });
-  assert.ok(html.includes('id="film"') && html.includes('action="/p/p1/film/render"'), "the film itself, to render (test/film-render.test.ts holds its states)");
+  assert.ok(html.includes('id="film"') && html.includes('action="/p/p1/film/render"'), "the video itself, to render (test/film-render.test.ts holds its states)");
   assert.match(html, /href="\/p\/p1\/receipts"[^>]*>Receipts for viewers<\/a>/);
   assert.ok(html.includes("One thing to fix before this goes out."), "a claim with nothing behind it");
   assert.match(html, /href="\/p\/p1\/film\/shot\?at=s4%3A0#claim"[^>]*>Back it<\/a>/);

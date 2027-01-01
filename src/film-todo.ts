@@ -89,7 +89,7 @@ const GROUPS: Array<Omit<TodoGroup, "items">> = [
   { kind: "fits", name: "Already in your footage", why: "Empty shots, and a moment you already have that says the same thing. Look, and use it if it’s right.", action: "Look" },
   { kind: "record", name: "Yours to record", why: "Your lines, sized to their shot. Phone, mic or the car.", action: "Record" },
   { kind: "check", name: "Scout found, yours to check", why: "Previews until you check them; then the real thing comes in, credited.", action: "Check it" },
-  { kind: "fill", name: "To fill", why: "Empty shots. Or let “Fill the film” do the lot.", action: "Fill" },
+  { kind: "fill", name: "To fill", why: "Empty shots. Or let “Fill the video” do the lot.", action: "Fill" },
   { kind: "approve", name: "Yours to approve", why: "Sketch’s drawings and figures to check against their source.", action: "Approve" },
   /* The canvas's words and its button: a link of yours waits for your eye like any find (src/film-crew.ts, linkFinds). */
   { kind: "looking", name: "Wanted, Scout’s looking", why: "If you already know where one is, paste the link — it stays at its source.", action: "Paste a link" },
@@ -163,7 +163,7 @@ export function todo(
 export function todoStat(film: ComputedFilm, groups: TodoGroup[], busy: ReadonlySet<string> = new Set(), unbacked: ReadonlySet<string> = new Set()): string {
   const n = groups.reduce((a, g) => a + g.items.length, 0);
   const ready = film.sections.filter((s) => sectionNeed(s, busy, unbacked).kind === "done").length;
-  return `${n} small ${n === 1 ? "thing" : "things"} between you and the whole film · ${ready} of ${film.sections.length} sections ready`;
+  return `${n} small ${n === 1 ? "thing" : "things"} between you and the whole video · ${ready} of ${film.sections.length} sections ready`;
 }
 
 // ── the script ───────────────────────────────────────────────────────────

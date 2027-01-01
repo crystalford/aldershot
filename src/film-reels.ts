@@ -270,10 +270,10 @@ const LOOK: LookThrough = async (env, name, key) => {
 };
 
 export const REEL_PROBLEMS = {
-  copy: "The film couldn’t be copied from the Internet Archive. Try again in a minute.",
-  machine: "The render machine couldn’t be reached, so the film wasn’t gone through. Try again in a minute.",
-  updating: "The render machine is being updated, so the film wasn’t gone through yet. It is copied in. Try again in half an hour.",
-  look: "The film was copied in and couldn’t be read. Try again, or choose another copy of it.",
+  copy: "The video couldn’t be copied from the Internet Archive. Try again in a minute.",
+  machine: "The render machine couldn’t be reached, so the video wasn’t gone through. Try again in a minute.",
+  updating: "The render machine is being updated, so the video wasn’t gone through yet. It is copied in. Try again in half an hour.",
+  look: "The video was copied in and couldn’t be read. Try again, or choose another copy of it.",
 } as const;
 
 /**
@@ -293,7 +293,7 @@ export async function runReel(
     .prepare(`SELECT ${COLS.split(", ").map((c) => `r.${c}`).join(", ")} FROM film_reels r JOIN v2_projects p ON p.id = r.project_id WHERE r.id = ? AND r.project_id = ? AND p.user_id = ? AND p.deleted_at IS NULL`)
     .bind(msg.id, msg.projectId, msg.userId)
     .first<Row>();
-  if (!row) throw new Error("that film isn't here any more");
+  if (!row) throw new Error("that video isn't here any more");
   if (row.shots) return true;
   /* The person gets a sentence; the reason itself goes to the log and to the owner's list of what went wrong, scrubbed. The first failure on the live site was in neither place anybody could look. */
   const fail = async (why: string, because: string): Promise<boolean> => {
@@ -305,7 +305,7 @@ export async function runReel(
 
   let key = row.r2_key;
   if (!key) {
-    await step("copying the film in", 0, 10);
+    await step("copying the video in", 0, 10);
     const got = await archiveOpen(get, row.item_id, REEL_MAX_BYTES);
     if ("problem" in got) {
       return fail(REEL_PROBLEMS.copy, `the Archive said ${got.problem}`);
@@ -335,7 +335,7 @@ export async function runReel(
   await meter(db, { user_id: msg.userId, job_type: "shots", cpu_ms: Date.now() - started, outcome: "found" }).catch(() => undefined);
   const read = readShots(said);
   if (!read) {
-    return fail(REEL_PROBLEMS.look, `the machine answered something that isn't a film's shots: ${JSON.stringify(said).slice(0, 200)}`);
+    return fail(REEL_PROBLEMS.look, `the machine answered something that isn't a video's shots: ${JSON.stringify(said).slice(0, 200)}`);
   }
   let stillsKey: string | null = null;
   if (read.stills) {

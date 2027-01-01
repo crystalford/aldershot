@@ -42,7 +42,7 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; /** The n
   const button = (label: string) => d.held ? `<span data-held data-content style="font-size:12.5px;line-height:1.5;color:${C.ink70}">${HELD_SHORT}</span>` : `<form method="post" action="/p/${esc(d.projectId)}/film/render" style="margin:0"><button type="submit" style="font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border:0;border-radius:8px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">${label}</button></form>`;
   /* The length in its own span: the words are the canvas's, the number is the film's. */
   const cost = d.price ? `<span data-content> · ${esc(d.price)}</span>` : "";
-  const go = button(`Render the film · <span data-content>${esc(d.renderLength ?? "")}</span>${cost}`);
+  const go = button(`Render the video · <span data-content>${esc(d.renderLength ?? "")}</span>${cost}`);
   const what = `<div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each shot as it stands, held for its length, with your recorded lines under it. Drawings move as they do in the player, a shot not made yet says so on screen, and someone else’s footage is a card with its credit: it’s linked, never downloaded.</div>`;
   /* A finished file, to watch here or take away. It stays while another is made, and when that one fails (decision 194): a render that stopped used to take the last good film off the page. */
   const finished = (f: FilmRender, again: string): string => {
@@ -53,16 +53,16 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; /** The n
       ${playerBar(d.renderLength ?? "0:00")}
     </div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <a href="${src}?download=1" style="font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;background:${C.ink};color:${C.canvas};text-decoration:none">Download the film (.mp4)</a>
+        <a href="${src}?download=1" style="font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;background:${C.ink};color:${C.canvas};text-decoration:none">Download the video (.mp4)</a>
         ${again}
       </div>
-      <div data-content style="margin-top:6px;font-size:12.5px;color:rgba(236,236,241,0.6)">Rendered ${ago((d.now ?? Date.now()) - (f.aliveAt ?? f.createdAt))}, from the film as it stood then.</div>`;
+      <div data-content style="margin-top:6px;font-size:12.5px;color:rgba(236,236,241,0.6)">Rendered ${ago((d.now ?? Date.now()) - (f.aliveAt ?? f.createdAt))}, from the video as it stood then.</div>`;
   };
   const again = button(`Render it again · <span data-content>${esc(d.renderLength ?? "")}</span>${cost}`);
   const good = r?.state === "ready" && r.r2Key ? r : d.lastGood?.r2Key ? d.lastGood : null;
   let body: string;
   if (r && (r.state === "queued" || r.state === "running")) {
-    body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.6)">It renders on our machines. This page shows the film when it’s ready, and you can close it until then.</div>${good ? `<div style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink70}">${LAST_GOOD}</div>${finished(good, "")}` : ""}`;
+    body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.6)">It renders on our machines. This page shows the video when it’s ready, and you can close it until then.</div>${good ? `<div style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink70}">${LAST_GOOD}</div>${finished(good, "")}` : ""}`;
   } else if (r && r.state === "ready" && good) {
     body = finished(good, again);
   } else {
@@ -70,16 +70,16 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; /** The n
     body = good ? `${failed}<div style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink70}">${LAST_GOOD}</div>${finished(good, again)}` : `${failed}${what}<div style="margin-top:10px">${go}</div>`;
   }
   return `<div id="film" style="margin-top:22px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
-      <div style="font-size:15px;font-weight:600">The film</div>${body}
+      <div style="font-size:15px;font-weight:600">The video</div>${body}
     </div>`;
 }
 
 /** The small copy of the film, and what is wrong with how it sounds (src/film-check.ts). */
 export type CheckSeen = FilmCheck & { /** It is of the film as it is now. */ same: boolean; wrong: Array<HeardFinding & { n: number }> | null };
 export const CHECK_HEAD = "Check it first", CHECK_GO = "Check it", CHECK_AGAIN = "Check it again",
-  CHECK_SAYS = "A small copy of the film is made and measured. It finds where there is nothing to hear, where somebody is cut off, where music covers a voice, and where a clip was edited before you got it.",
+  CHECK_SAYS = "A small copy of the video is made and measured. It finds where there is nothing to hear, where somebody is cut off, where music covers a voice, and where a clip was edited before you got it.",
   CHECK_GOOD = "Nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, and no clip has somebody else’s cuts in it.",
-  CHECK_OLD = "The film has changed since this was checked.", CHECK_UNMEASURED = "It couldn’t be measured this time.", CHECK_MANY = "That is as many as can be made in a day. Try again tomorrow.";
+  CHECK_OLD = "The video has changed since this was checked.", CHECK_UNMEASURED = "It couldn’t be measured this time.", CHECK_MANY = "That is as many as can be made in a day. Try again tomorrow.";
 /** How many things the check found are shown before the rest are folded away. */
 export const CHECK_SHOWN = 12;
 /** Sound first, then clips that were edited before they got here: a long film has many of those, and they are the less urgent. All of them are there, folded after the first dozen. */
@@ -105,7 +105,7 @@ function checkBlock(projectId: string, c: CheckSeen | null, many: boolean): stri
 
 /** One section of the film, and what was last made of it by itself. */
 export interface Piece { id: string; title: string; length: string; render?: FilmRender; check?: CheckSeen }
-export const PIECE_HEAD = "One section at a time", PIECE_SAYS = "Export or check one section by itself. In a film over ten minutes, a section made here is used again when you export the whole film, so it isn’t made twice.", PIECE_EXPORT = "Export this section", PIECE_CHECK = "Check this section";
+export const PIECE_HEAD = "One section at a time", PIECE_SAYS = "Export or check one section by itself. In a video over ten minutes, a section made here is used again when you export the whole video, so it isn’t made twice.", PIECE_EXPORT = "Export this section", PIECE_CHECK = "Check this section";
 /** One section exported, or checked, by itself: pick it, press, and what came of it is listed under. */
 function sectionsBlock(projectId: string, all: Piece[], picked: string | null, held: boolean): string {
   if (all.length < 2) return "";
@@ -129,7 +129,7 @@ function sectionsBlock(projectId: string, all: Piece[], picked: string | null, h
 }
 
 /** What the list of a film's renders says above it. */
-export const KEPT_SAYS = "Every render is kept. This is the film as it stood each time.";
+export const KEPT_SAYS = "Every render is kept. This is the video as it stood each time.";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** A day as a person writes it: "9 Dec 2026". In UTC: the page has no clock of the person's to ask. */
 export const keptDay = (ms: number): string => {
@@ -148,7 +148,7 @@ export const keptStood = (k: KeptRender): string =>
 function keptList(kept: KeptRender[]): string {
   if (kept.length < 2) return "";
   return `<div id="kept" style="margin-top:26px;scroll-margin-top:96px">
-    <div style="font-size:15px;font-weight:600">The film so far</div>
+    <div style="font-size:15px;font-weight:600">The video so far</div>
     <div style="margin-top:4px;font-size:${SIZE.secondary};color:${C.ink70}">${KEPT_SAYS}</div>
     <div style="margin-top:12px;display:flex;flex-direction:column;gap:2px">${kept
       .map(
@@ -166,7 +166,7 @@ function keptList(kept: KeptRender[]): string {
 
 /** What the weekly copy does, said beside its switch. */
 export const KEEP_NAME = "Keep a copy each week";
-export const KEEP_SAYS = "Once a week, if the film has changed since it was last rendered, it is rendered by itself and kept here. A week with no changes makes no copy.";
+export const KEEP_SAYS = "Once a week, if the video has changed since it was last rendered, it is rendered by itself and kept here. A week with no changes makes no copy.";
 
 /** The switch for a kept copy each week (src/film-keep.ts): off until the person turns it on. */
 function keepSwitch(projectId: string, on: boolean): string {
@@ -183,8 +183,8 @@ function keepSwitch(projectId: string, on: boolean): string {
 }
 
 /** What goes under it on YouTube (src/film-youtube.ts, decision 170): to copy, below what the person says about it. */
-export const YT_HEAD = "For the description on YouTube", YT_SAYS = "The chapters and every source, in the order they appear, as the film is now. Say what it is about above them.",
-  YT_COPY = "Copy it", YT_NONE = "This film has no sections to make chapters of, and nothing in it has a link.";
+export const YT_HEAD = "For the description on YouTube", YT_SAYS = "The chapters and every source, in the order they appear, as the video is now. Say what it is about above them.",
+  YT_COPY = "Copy it", YT_NONE = "This video has no sections to make chapters of, and nothing in it has a link.";
 function youtubeBlock(y: YouTubeWords): string {
   const small = `margin-top:6px;font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}`;
   return `<div id="youtube" style="margin-top:28px;scroll-margin-top:96px">

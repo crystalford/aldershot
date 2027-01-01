@@ -75,7 +75,7 @@ const sourceSays = (s: Source, titled: boolean): string => {
 };
 
 export const CHAPTERS_HEAD = "Chapters", SOURCES_HEAD = "Sources, in the order they appear";
-export const NO_CHAPTERS = `YouTube shows chapters when there are three or more of them, each ten seconds or longer. This film has too few sections for that.`;
+export const NO_CHAPTERS = `YouTube shows chapters when there are three or more of them, each ten seconds or longer. This video has too few sections for that.`;
 /** All of it. Where it is more than YouTube takes, the videos' titles go first, and then the last of the sources, and how many is said. */
 export function youtubeWords(shots: readonly PlayShot[], finds: readonly Find[], clips: readonly FilmClip[], abouts: Abouts): YouTubeWords {
   const all = chaptersOf(shots), chapters = all.length >= CHAPTERS_LEAST ? all : [], sources = sourcesOf(shots, finds, clips, abouts);

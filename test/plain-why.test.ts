@@ -45,13 +45,13 @@ test("ACCEPTANCE: a machine's words are replaced by ours and logged; a sentence 
   try {
     for (const m of MACHINE) {
       assert.equal(isSentence(m), false, m);
-      assert.equal(plainWhy(new Error(m), RENDER_FAILED, "film render r1"), RENDER_FAILED, m);
-      assert.equal(plainWhy(new EncodeError(m), RENDER_FAILED, "film render r1"), RENDER_FAILED, m);
-      assert.equal(plainWhy(m, RENDER_FAILED, "film render r1"), RENDER_FAILED, m);
+      assert.equal(plainWhy(new Error(m), RENDER_FAILED, "video render r1"), RENDER_FAILED, m);
+      assert.equal(plainWhy(new EncodeError(m), RENDER_FAILED, "video render r1"), RENDER_FAILED, m);
+      assert.equal(plainWhy(m, RENDER_FAILED, "video render r1"), RENDER_FAILED, m);
     }
     /* Every one of them went to the log, with where it came from and what it said. */
     assert.equal(logged.length, MACHINE.length * 3);
-    assert.ok(logged.every((l) => l.startsWith("[why] film render r1: ")));
+    assert.ok(logged.every((l) => l.startsWith("[why] video render r1: ")));
     assert.ok(logged.some((l) => l.includes("spawn /opt/venv/bin/python ENOENT")));
     logged.length = 0;
     for (const s of OURS) {
@@ -99,8 +99,8 @@ test("no row is written with an error's own message after a colon: every such pl
   assert.deepEqual(bad, []);
   /* The renders, the short, the passes and Sketch: each names its own sentence. */
   const at = (f: string) => readFileSync(join(src, f), "utf8");
-  assert.match(at("film-render.ts"), /if \(err instanceof EncodeError\) return void \(await fail\(plainWhy\(err, RENDER_FAILED, `film render \$\{renderId\}`\)\)\);/);
-  assert.match(at("film-render.ts"), /: plainWhy\(err, RENDER_FAILED, `film render \$\{renderId\}`\)\);/);
+  assert.match(at("film-render.ts"), /if \(err instanceof EncodeError\) return void \(await fail\(plainWhy\(err, RENDER_FAILED, `video render \$\{renderId\}`\)\)\);/);
+  assert.match(at("film-render.ts"), /: plainWhy\(err, RENDER_FAILED, `video render \$\{renderId\}`\)\);/);
   assert.match(at("render-job.ts"), /if \(err instanceof EncodeError\) return void \(await fail\(plainWhy\(err, RENDER_FAILED, `render \$\{renderId\}`\)\)\);/);
   assert.match(at("render-job.ts"), /: plainWhy\(err, RENDER_FAILED, `render \$\{renderId\}`\),/);
   assert.match(at("short-render.ts"), /await fail\(plainWhy\(err, SHORT_FAILED, "short render"\)\);/);

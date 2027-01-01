@@ -125,7 +125,7 @@ export type ArchiveProblem = keyof typeof ARCHIVE_PROBLEMS;
 export const ARCHIVE_PROBLEMS = {
   aaway: "The Internet Archive couldn’t be reached. Try again in a minute.",
   agone: "That item isn’t on the Internet Archive any more, or it has no MP4 this can play.",
-  anot: "That item doesn’t say it is public domain or under a Creative Commons licence a film may use, so it isn’t copied.",
+  anot: "That item doesn’t say it is public domain or under a Creative Commons licence a video may use, so it isn’t copied.",
   abig: "The Archive keeps no MP4 of that item under 95 MB. Press “Find its shots” to go through a longer one.",
   ahuge: "The Archive keeps no MP4 of that film under 700 MB, so it can’t be gone through here.",
   aroom: "There isn’t room for that film in your storage. Delete something for good first.",
@@ -226,8 +226,8 @@ export const ARCHIVE_NOTE = "Internet Archive · ";
 
 /** What the page says. */
 export const ARCHIVE_HEAD = "Film from the Internet Archive";
-export const ARCHIVE_SAYS = "Old films, newsreels and home movies, Prelinger’s among them, marked public domain or under a Creative Commons licence a film may use. Use a clip and it is copied into this film and credited where the film’s credits go.";
-export const ARCHIVE_CARE = "Only items that say their licence are offered; one marked for non-commercial use, for no changes, or to share alike is left out. The Archive’s word is the item’s uploader’s: a film that earns money is worth a look at the item’s page first.";
+export const ARCHIVE_SAYS = "Old films, newsreels and home movies, Prelinger’s among them, marked public domain or under a Creative Commons licence a video may use. Use a clip and it is copied into your video and credited where your video’s credits go.";
+export const ARCHIVE_CARE = "Only items that say their licence are offered; one marked for non-commercial use, for no changes, or to share alike is left out. The Archive’s word is the item’s uploader’s: a video that earns money is worth a look at the item’s page first.";
 export const ARCHIVE_NONE = "Nothing on the Archive under those licences for those words.";
 export const ARCHIVE_USE = "Use this clip";
 /** The other press on an item: the whole film copied in and gone through shot by shot (src/film-reels.ts). */

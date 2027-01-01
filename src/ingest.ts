@@ -204,7 +204,7 @@ export async function readSource(env: Env, src: Source, opts: IngestOpts): Promi
         console.log(`[ingest] read ${src.id}: the email about new footage was not tried — ${err instanceof Error ? err.name : "error"}`);
       }
     } catch (err) {
-      console.log(`[ingest] read ${src.id}: the films were not checked — ${err instanceof Error ? err.message : String(err)}`);
+      console.log(`[ingest] read ${src.id}: the videos were not checked — ${err instanceof Error ? err.message : String(err)}`);
     }
 
     /*

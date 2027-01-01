@@ -35,7 +35,8 @@ import { renderFilm } from "../src/ui/pages/film.ts";
 import { REC_SAYS, renderShot } from "../src/ui/pages/film-shot.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
-const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
+/* The canvas says film; the word is video now (decision 215). */
+const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8").replace(/(?<!to )\b(f)ilm(s?)\b(?=[^"]*")/gi, (_, f, n) => (f === "F" ? "Video" : "video") + n);
 const plan = sampleFilmPlan();
 const film = filmFrom(plan, {});
 const OURS: PictureOffer = { can: true, says: "FLUX.2 [dev], which comes with your plan. $0.00 of your $50.00 limit this month.", price: "$0.07 each", eachUsd: 0.07, leftUsd: 50 };
@@ -66,7 +67,7 @@ test("ACCEPTANCE: what Aldershot recommends is the canvas's rule, sentence for s
     '["camera", "It’s you — nobody else can shoot it."]', '["clip", "It’s already in your archive."]', '["archive", "Something real goes here. The archives have it — free, and credited on screen."]',
     '["card", "Words on screen do this best, and they’re free."]', '["hold", "A held frame gives the line room."]',
     '"It carries a claim — a diagram drawn from the facts says it best, and it’s free." : "A diagram says this best — drawn in code, free, at any budget."',
-    '["motion", "On a free film: drawn in code, moving, costs nothing."]', '"A little budget: one generated picture with a slow push in — 12¢, and only because nothing here is claimed."',
+    '["motion", "On a free video: drawn in code, moving, costs nothing."]', '"A little budget: one generated picture with a slow push in — 12¢, and only because nothing here is claimed."',
   ]) assert.ok(studio.includes(s), s);
 
   /* Whatever the budget, and whether or not a picture can be had: these never change. */
@@ -83,7 +84,7 @@ test("ACCEPTANCE: what Aldershot recommends is the canvas's rule, sentence for s
 
   /* A moment made to be felt: a drawing under a breath or a silence. */
   for (const mode of ["breathe", "silence"]) {
-    assert.deepEqual(recFor(shot("sketch", mode), "free", OURS), { way: "sketch", why: "On a film with no generated pictures: drawn in code, moving, for under a cent." });
+    assert.deepEqual(recFor(shot("sketch", mode), "free", OURS), { way: "sketch", why: "On a video with no generated pictures: drawn in code, moving, for under a cent." });
     assert.deepEqual(recFor(shot("sketch", mode), "little", OURS), { way: "gen", why: "A little budget: one generated picture with a slow push in — 7¢, and only because nothing here is claimed." });
     assert.deepEqual(recFor(shot("sketch", mode), "little", THEIRS), { way: "gen", why: "A little budget: one generated picture with a slow push in — on your key, and only because nothing here is claimed." });
   }
@@ -109,7 +110,7 @@ test("ACCEPTANCE: the sum under the card — the shots still to make, what Alder
   assert.ok(v.mix.every((m) => /^\d+ × [a-z ]+$/.test(m)) && !v.mix.some((m) => m.includes("generated still")));
   assert.equal(v.mix.reduce((n, m) => n + Number(m.split(" ")[0]), 0), todo, "every shot still to make is in the mix once");
   assert.deepEqual(v.mix.map((m) => Number(m.split(" ")[0])), [...v.mix.map((m) => Number(m.split(" ")[0]))].sort((a, b) => b - a), "most first");
-  assert.equal(v.note, `Money only changes the shots made to be felt — ${moods} in this film. Over a claim, a generated picture is labelled a depiction and the claim keeps its receipt.`);
+  assert.equal(v.note, `Money only changes the shots made to be felt — ${moods} in this video. Over a claim, a generated picture is labelled a depiction and the claim keeps its receipt.`);
   assert.ok(studio.includes('"Money only changes the shots made to be felt — "') && studio.includes('"Over a claim, a generated picture is labelled a depiction and the claim keeps its receipt."'));
   assert.equal(v.moods, moods);
 
@@ -128,8 +129,8 @@ test("ACCEPTANCE: the sum under the card — the shots still to make, what Alder
   v = budgetView(film, plan, "little", NONE, false);
   assert.deepEqual([v.sum, v.mix], [free.sum, free.mix]);
   /* A strict film says what stays. */
-  assert.ok(budgetView(film, plan, "free", OURS, true).note.endsWith("Facts stay drawn or found at any budget — the film is set to Strict."));
-  assert.ok(studio.includes('"Facts stay drawn or found at any budget — the film is set to Strict."'));
+  assert.ok(budgetView(film, plan, "free", OURS, true).note.endsWith("Facts stay drawn or found at any budget — the video is set to Strict."));
+  assert.ok(studio.includes('"Facts stay drawn or found at any budget — the video is set to Strict."'));
 
   /* One left to make reads as one. */
   const one = filmFrom({ ...plan, sections: plan.sections.slice(0, 1) }, {});
@@ -245,7 +246,7 @@ test("ACCEPTANCE: a direction that asks for a free film makes it one — a step 
   let p = planDirection(film, "keep the whole film free, no budget", null, NOBODY, 2, undefined, room({ budget: "little" }));
   assert.deepEqual(p.steps.filter((s) => s.kind === "rule").map((s) => [s.label, s.budget]), [["Pictures cost next to nothing — drawn, found and words only", "free"]]);
   /* Already free: nothing to change. In one scene: the film's rule is left alone. */
-  assert.ok(!planDirection(film, "keep the whole film free, no budget", null, NOBODY, 2, undefined, room()).steps.some((s) => s.budget));
+  assert.ok(!planDirection(film, "keep the whole video free, no budget", null, NOBODY, 2, undefined, room()).steps.some((s) => s.budget));
   assert.ok(!planDirection(film, "make it free", "s3", NOBODY, 2, undefined, room({ budget: "little" })).steps.some((s) => s.budget));
   /* A plan made before doesn't set it twice. */
   assert.equal(stillToDo(p, film, NOBODY, undefined, undefined, "little").filter((s) => s.budget).length, 1);
@@ -298,8 +299,8 @@ test("ACCEPTANCE: Scene by scene offers Generate a depiction on a drawing still 
   assert.equal(card("s3", 1, { ...CAN, price: "on your key" }).acts[1].kind === "post" && (card("s3", 1, { ...CAN, price: "on your key" }).acts[1] as { price?: string }).price, "on your key");
   /* Strict keeps one off this shot: the button is there, can't be pressed, and says why in the canvas's sentence. */
   c = card("s3", 1, { ...CAN, off: new Set(["s3:1"]) });
-  assert.deepEqual(c.acts[1], { label: "Generate", kind: "off", primary: false, title: "This film is Strict: nothing generated over a claim" });
-  assert.equal(STRICT_OFF, "This film is Strict: nothing generated over a claim");
+  assert.deepEqual(c.acts[1], { label: "Generate", kind: "off", primary: false, title: "This video is Strict: nothing generated over a claim" });
+  assert.equal(STRICT_OFF, "This video is Strict: nothing generated over a claim");
   /* No picture can be had for the account, or the page wasn't told: only the drawing. */
   assert.deepEqual(card("s3", 1, { ...CAN, price: null }).acts.map((a) => a.label), ["Keep it drawn"]);
   assert.deepEqual(card("s3", 1).acts.map((a) => a.label), ["Keep it drawn"]);
@@ -313,7 +314,7 @@ test("ACCEPTANCE: Scene by scene offers Generate a depiction on a drawing still 
   assert.match(html, /<input type="hidden" name="section" value="s3"><input type="hidden" name="block" value="1"><input type="hidden" name="do" value="generate"><button type="submit" title="From the sketch, painted, labelled"[^>]*>Generate a depiction <span data-content>· 7¢<\/span><\/button>/);
   html = renderScenes({ projectId: "p1", title: "T", v: view({ ...CAN, off: new Set(["s3:1"]) }) });
   /* The canvas dims the button; this build shows no control that can't be pressed, so the sentence stands where it would be. */
-  assert.match(html, /<span class="scene-off"[^>]*>This film is Strict: nothing generated over a claim\.<\/span>/);
+  assert.match(html, /<span class="scene-off"[^>]*>This video is Strict: nothing generated over a claim\.<\/span>/);
   assert.ok(!html.includes("disabled"));
   assert.ok(!html.includes('name="block" value="1"><input type="hidden" name="do" value="generate"'), "the kept-off shot has no press");
 });

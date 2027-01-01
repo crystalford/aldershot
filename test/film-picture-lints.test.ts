@@ -114,7 +114,7 @@ test("a film with something wrong in how it looks is not Strong, and says why", 
   assert.equal(whyOf(c({ findings: 2, pictured: 11 })), "1 shot still has no picture.");
   assert.equal(whyOf(c({ findings: 2, own: 2 })), "Only 2 of its 12 shots are real footage. The rest are drawn.");
   /* No move promises Strong while a finding stands. */
-  assert.deepEqual(movesOf(c({ findings: 1, own: 2 })).map((m) => m.worth), ["Real footage is what makes a film Strong."]);
+  assert.deepEqual(movesOf(c({ findings: 1, own: 2 })).map((m) => m.worth), ["Real footage is what makes a video Strong."]);
   assert.deepEqual(movesOf(c({ own: 2 })).map((m) => m.worth), ["That takes it from Watchable to Strong."]);
 });
 
@@ -183,7 +183,7 @@ test("the narrator talks for a long time before anybody else is heard: said with
   const f = one(film(them(), ...talk, them(), them()), "talk");
   assert.match(f.text, new RegExp(`^In one place you talk for more than ${TALK_S} seconds`));
   assert.deepEqual(f.items.map((i) => [i.ref, i.note]), [["s1:1", "42 seconds from here"]]);
-  assert.deepEqual(kinds(film(them(), ...talk, them())), [], "two people heard is not that kind of film");
+  assert.deepEqual(kinds(film(them(), ...talk, them())), [], "two people heard is not that kind of video");
   assert.deepEqual(kinds(film(them(), over(), over(), over(), them(), over(), over(), over(), over(), them())), []);
 });
 
@@ -241,7 +241,7 @@ test("ACCEPTANCE: a film of somebody else talking is never told that you talk to
 test("ACCEPTANCE: one clip out of order in a film told by date is named, with both dates", () => {
   const seven = film(...Array.from({ length: 7 }, (_, i) => theirClip(i))), ups = upped("2013-01-05", "2013-06-01", "2015-02-02", "2014-03-14", "2016-01-01", "2017-01-01", "2018-01-01");
   const f = pictureLints(seven, new Set(), ups).find((x) => x.kind === "order")!;
-  assert.match(f.text, /^The film goes by date, and 1 clip is earlier than the one before\./);
+  assert.match(f.text, /^The video goes by date, and 1 clip is earlier than the one before\./);
   assert.deepEqual(f.items.map((x) => [x.ref, x.note]), [["s1:3", "14 Mar 2014, after 2 Feb 2015"]]);
   assert.ok(!lint(seven, upped("2013-01-05", "2013-06-01", "2015-02-02", "2015-03-14", "2016-01-01", "2017-01-01", "2018-01-01")).includes("order"), "in order");
   assert.ok(!lint(seven, upped("2013-01-05", "2018-06-01", "2014-02-02", "2017-03-14", "2015-01-01", "2016-01-01", "2013-01-01")).includes("order"), "back and forth is on purpose");
@@ -255,5 +255,5 @@ test("ACCEPTANCE: a clip with no year on the screen is named when the rest have 
   assert.match(one.text, /^1 clip has no year on the screen, and the rest do\./);
   assert.deepEqual(one.items.map((x) => [x.ref, x.note]), [["s1:1", "put up 1 Jun 2013"]]);
   assert.ok(!lint(f([]), ups).includes("undated"));
-  assert.ok(!lint(f([0, 1, 2, 3, 4]), ups).includes("undated"), "a film that doesn't say years isn't missing one");
+  assert.ok(!lint(f([0, 1, 2, 3, 4]), ups).includes("undated"), "a video that doesn't say years isn't missing one");
 });

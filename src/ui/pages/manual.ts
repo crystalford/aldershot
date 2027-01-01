@@ -58,7 +58,7 @@ const CHAPTERS: Array<[string, string]> = [
 ];
 
 const KINDS: Array<[string, string, number]> = [
-  ["Essay", "An argument, researched and planned as a film you can play from the first minute.", 1],
+  ["Essay", "An argument, researched and planned as a video you can play from the first minute.", 1],
   ["Cut", "Your recordings, cut down by rules you can read.", 1],
   ["Shorts", "Vertical clips from the strongest moments, each with why.", 1],
   ["React", "Their video, your answers. Scout finds the original and links it.", 0.55],
@@ -70,7 +70,7 @@ const DIRECT_STEPS: Array<[string, string, string]> = [
   ["You say it", "One sentence, typed or said. A look, a source, a scene, a budget — or all of them at once.", "rgba(236,236,241,0.6)"],
   ["It plans", "The steps it would take, which shots each touches, and what it costs against your limit.", WORK],
   ["It works", "Scout finds and Sketch draws, while you keep going.", WORK],
-  ["You look", "Approve what you like right in the film; redo the rest.", GREEN],
+  ["You look", "Approve what you like right in the video; redo the rest.", GREEN],
 ];
 
 const WAYS: Array<[string, string, string, string]> = [
@@ -88,7 +88,7 @@ const DEVICES: Array<[string, boolean]> = [
 
 const SCOUT: Array<[string, string, string, string, string]> = [
   ["Linked", GREEN, "none", "Found, checked, credited on screen when it plays. It plays from its own source.", ""],
-  ["A ghost", "transparent", `inset 0 0 0 1.5px ${ROSE}`, "Found but not cleared, or not found yet. It sits in the film, visibly, and can’t go out until it’s settled.", ""],
+  ["A ghost", "transparent", `inset 0 0 0 1.5px ${ROSE}`, "Found but not cleared, or not found yet. It sits in the video, visibly, and can’t go out until it’s settled.", ""],
   ["Traced", WORK, "none", "Followed back to where it first appeared — the programme, the paper, the date.", ""],
   ["Nothing backs this", ROSE, "none", "A real answer. The claim stays flagged on screen until something does, or you cut it.", ""],
 ];
@@ -263,7 +263,7 @@ export function renderManual(d: ManualData): string {
       <div style="min-width:0">
         <div style="font-size:13px;color:rgba(236,236,241,0.6)">The manual</div>
         <h1 style="margin:8px 0 0;font-weight:700;font-size:clamp(38px,6vw,60px);line-height:1;letter-spacing:-0.04em">How Aldershot works</h1>
-        ${p("You say what you’re making. Aldershot plans the film, goes through the footage you have, finds what’s missing, and puts it together. You decide; it shows you why it did each thing. If it can check a fact, it checks it — and if it can’t find a source, it tells you.", "font-size:17px;max-width:640px;color:rgba(236,236,241,0.78)")}
+        ${p("You say what you’re making. Aldershot plans the video, goes through the footage you have, finds what’s missing, and puts it together. You decide; it shows you why it did each thing. If it can check a fact, it checks it — and if it can’t find a source, it tells you.", "font-size:17px;max-width:640px;color:rgba(236,236,241,0.78)")}
         ${p("Two of the examples below are live — the same engine as the Studio, running on the sample vlogs.", "font-size:13.5px;color:rgba(236,236,241,0.6)")}
 
         <p style="margin:18px 0 0"><a href="/manual/all" style="display:inline-block;font-size:13.5px;font-weight:600;padding:9px 15px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2)">${GUIDE_TITLE}</a></p>
@@ -278,16 +278,16 @@ export function renderManual(d: ManualData): string {
           ${p("A project opens in the Studio. Whatever you’re making, the room is the same: on the left you talk to it; in the middle is the work, top to bottom; on the right is what’s playing now — or a take, when you’re recording.")}
           <div class="mn-cols" style="margin-top:20px">
             <div style="${card};padding:14px"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.6)">Left</div><div style="margin-top:6px;font-size:14px;font-weight:600">The conversation</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Say a change or ask a question — typed, or held-mic. Aldershot proposes things here too, one at a time, with the one it recommends marked.</div></div>
-            <div style="border-radius:12px;background:#141418;padding:14px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.18)"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.6)">Middle</div><div style="margin-top:6px;font-size:14px;font-weight:600">The work</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">The film or the cut, top to bottom, with its tabs across the top. Click any picture to change that shot; click any moment to play from it.</div>
-              <div style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><div style="font-size:12px;line-height:1.5"><span style="font-weight:600">An essay:</span> <span style="color:rgba(236,236,241,0.6)">Film · To do · Script · Argument · Rules</span></div><div style="font-size:12px;line-height:1.5"><span style="font-weight:600">A cut:</span> <span style="color:rgba(236,236,241,0.6)">Cut · Words · Footage · Shorts · Rules</span></div></div></div>
+            <div style="border-radius:12px;background:#141418;padding:14px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.18)"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.6)">Middle</div><div style="margin-top:6px;font-size:14px;font-weight:600">The work</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">The video or the cut, top to bottom, with its tabs across the top. Click any picture to change that shot; click any moment to play from it.</div>
+              <div style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><div style="font-size:12px;line-height:1.5"><span style="font-weight:600">An essay:</span> <span style="color:rgba(236,236,241,0.6)">Video · To do · Script · Argument · Rules</span></div><div style="font-size:12px;line-height:1.5"><span style="font-weight:600">A cut:</span> <span style="color:rgba(236,236,241,0.6)">Cut · Words · Footage · Shorts · Rules</span></div></div></div>
             <div style="${card};padding:14px"><div style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.6)">Right</div><div style="margin-top:6px;font-size:14px;font-weight:600">Now</div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">The player, with the words as they’re said. When you record, it becomes the take — the line to say, a countdown, and whether it fit.</div></div>
           </div>
           ${p("There is no timeline. Every shot is a picture and a sentence; cutting a word cuts the video.", quiet)}`)}
 
         ${ch("direct", 3, "Direct it, and let it work", `
           <!-- The canvas's paragraph without its second sentence, whose plan card lists "which moments could be generated and what that costs". -->
-          ${p("The quickest way is one button: <b>Fill the film</b>. Say go, and keep working. When the crew is back, it walks you through what came back one shot at a time: <b>Keep it</b>, <b>Another</b>, or <b>Skip</b>. Each scene does the same on a smaller scale: it tells you the one thing it needs, with one button for it.")}
-          ${p("The conversation follows you. Open a scene, or one of its shots, and what you say is about that scene: “fill it”, “what does this scene need?”, “make it painted, NASA footage wherever it exists” all stay inside it. A small tag above the box says which scene you’re talking about; close it, or say “the whole film”, to go wider.")}
+          ${p("The quickest way is one button: <b>Fill the video</b>. Say go, and keep working. When the crew is back, it walks you through what came back one shot at a time: <b>Keep it</b>, <b>Another</b>, or <b>Skip</b>. Each scene does the same on a smaller scale: it tells you the one thing it needs, with one button for it.")}
+          ${p("The conversation follows you. Open a scene, or one of its shots, and what you say is about that scene: “fill it”, “what does this scene need?”, “make it painted, NASA footage wherever it exists” all stay inside it. A small tag above the box says which scene you’re talking about; close it, or say “the whole video”, to go wider.")}
           ${p("You don’t have to do it shot by shot. Give Aldershot a direction the way you’d give it to an editor — “make act two feel like an old documentary, NASA footage wherever it exists, a painted depiction for Kepler’s dream” — and it answers with a plan: the steps, which shots, what it costs. Press Go and carry on with anything else while the crew works through it, with the list beside the conversation showing where it’s up to.")}
           <div style="${card};margin-top:20px;padding:16px 18px">
             ${DIRECT_STEPS.map(([name, what, dot], i) => `<div style="display:flex;gap:12px;align-items:baseline;padding:8px 0;${i ? "border-top:1px solid rgba(255,255,255,0.05)" : ""}"><span style="flex:none;width:8px;height:8px;border-radius:50%;background:${dot};transform:translateY(-1px)"></span><span style="flex:none;width:110px;font-size:13.5px;font-weight:600">${name}</span><span style="flex:1;font-size:13px;line-height:1.5;color:rgba(236,236,241,0.65)">${what}</span></div>`).join("")}
@@ -319,36 +319,36 @@ export function renderManual(d: ManualData): string {
           </div>`)}
 
         ${ch("shots", 6, "Every shot is a choice", `
-          <!-- The canvas's paragraph without its last sentence: one rule for the whole film on what the pictures can cost is a choice among generated pictures, and nothing here generates one. -->
+          <!-- The canvas's paragraph without its last sentence: one rule for the whole video on what the pictures can cost is a choice among generated pictures, and nothing here generates one. -->
           ${p("Click any picture in the Studio and you see every way that shot could be filled, the one Aldershot recommends first and why.")}
           <div class="mn-ways" style="margin-top:20px">
             ${WAYS.map(([name, cost, what, color]) => `<div style="${card};padding:14px"><div style="display:flex;gap:8px;align-items:baseline"><span style="font-size:14px;font-weight:600">${name}</span><span style="margin-left:auto;font-size:11.5px;font-weight:600;color:${color}">${cost}</span></div><div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.62)">${what}</div></div>`).join("")}
           </div>`)}
 
         ${ch("tell", 7, "Ways to tell a scene", `
-          ${p("A shot can hold more than one picture. Open a scene and Aldershot pitches ways to tell it, made from what that scene contains — a countdown montage, the document read word by word, five months in fifteen seconds. Or describe it your way, in a sentence, and it becomes a shot list. <b>Ways to tell the film</b> does this across every scene at once, and never the same way twice in a row.")}
+          ${p("A shot can hold more than one picture. Open a scene and Aldershot pitches ways to tell it, made from what that scene contains — a countdown montage, the document read word by word, five months in fifteen seconds. Or describe it your way, in a sentence, and it becomes a shot list. <b>Ways to tell the video</b> does this across every scene at once, and never the same way twice in a row.")}
           <div style="margin-top:18px;display:flex;gap:6px;flex-wrap:wrap">${DEVICES.map(([name, built]) => `<span title="${built ? "Built" : "Designed, not built yet"}" style="font-size:12.5px;padding:5px 11px;border-radius:99px;background:${built ? "rgba(236,236,241,0.09)" : "transparent"};color:${built ? INK : "rgba(236,236,241,0.45)"}">${name}</span>`).join("")}</div>
           ${p("The model chooses the devices and the sources. Code places every cut — the model never sets a time.", quiet)}`, "Planned")}
 
         ${ch("scout", 8, "Scout finds what’s missing", `
-          ${p("Scout is how a film gets better than your footage alone. It looks for what each part needs — the proof behind a claim, the other side, the original a clip came from, someone else making the same point — in archives, libraries, podcasts and the open web. It links what it finds and checks whether it can be used. It never downloads anything.")}
+          ${p("Scout is how a video gets better than your footage alone. It looks for what each part needs — the proof behind a claim, the other side, the original a clip came from, someone else making the same point — in archives, libraries, podcasts and the open web. It links what it finds and checks whether it can be used. It never downloads anything.")}
           <div style="${card};margin-top:18px">
             ${SCOUT.map(([name, dot, ring, what, state], i) => `<div style="display:flex;gap:14px;align-items:baseline;padding:12px 16px;${i ? "border-top:1px solid rgba(255,255,255,0.05)" : ""}"><span style="flex:none;width:9px;height:9px;border-radius:50%;background:${dot};box-shadow:${ring};transform:translateY(-1px)"></span><span style="flex:none;width:130px;font-size:13.5px;font-weight:600">${name}${state ? `<span style="display:block;font-size:11.5px;font-weight:600;color:#B9C6FF">${state}</span>` : ""}</span><span style="flex:1;font-size:13px;line-height:1.5;color:rgba(236,236,241,0.65)">${what}</span></div>`).join("")}
           </div>`)}
 
         ${ch("voice", 9, "Your voice, twenty minutes at a time", `
-          ${p("The film plays from the first minute, with every line you haven’t recorded yet shown as words. <b>Today</b> picks a sitting — about twenty minutes, whole sections, so you finish things. Press Record on any line and the take opens with that line, a countdown, and whether it fit its space. Keep it or go again.")}
-          ${p("Or record the whole script first. Open <b>Script</b> and choose <b>Record the whole script</b>: one line at a time, in film order, with the line before and after it on screen. Space starts and stops, Enter keeps the take and moves on. Each shot then follows your reading and keeps the pause it was planned with, so the pictures are cut to your voice rather than the other way round. If you say a line differently from how it’s written, it offers to change the line to what you said.")}
+          ${p("The video plays from the first minute, with every line you haven’t recorded yet shown as words. <b>Today</b> picks a sitting — about twenty minutes, whole sections, so you finish things. Press Record on any line and the take opens with that line, a countdown, and whether it fit its space. Keep it or go again.")}
+          ${p("Or record the whole script first. Open <b>Script</b> and choose <b>Record the whole script</b>: one line at a time, in video order, with the line before and after it on screen. Space starts and stops, Enter keeps the take and moves on. Each shot then follows your reading and keeps the pause it was planned with, so the pictures are cut to your voice rather than the other way round. If you say a line differently from how it’s written, it offers to change the line to what you said.")}
           ${p("Nothing is thrown away. Every take of a line is kept, and so is every picture a shot has had. Open a shot to see its earlier versions and takes, and pick one to put it back.")}
-          ${p("<b>Scene by scene</b> is the same film, one scene at a time: its rough cut on the left, what it’s becoming on the right, and under them a card for every shot with the one thing to do next. Finish a scene and it says so, and offers the next.")}`)}
+          ${p("<b>Scene by scene</b> is the same video, one scene at a time: its rough cut on the left, what it’s becoming on the right, and under them a card for every shot with the one thing to do next. Finish a scene and it says so, and offers the next.")}`)}
 
         ${ch("out", 10, "Before it goes out", `
           <!-- The canvas's check also lists "what was generated and how it's labelled": nothing is generated, so the check has no such line. -->
-          ${p("Export opens a check, in plain sentences: what’s still a placeholder, which lines aren’t in your voice, any claim with nothing behind it, whose footage it uses and how it’s credited. Each comes with the fix that matters first. A rough cut can go out — labelled so nobody mistakes it for the finished film.")}
+          ${p("Export opens a check, in plain sentences: what’s still a placeholder, which lines aren’t in your voice, any claim with nothing behind it, whose footage it uses and how it’s credited. Each comes with the fix that matters first. A rough cut can go out — labelled so nobody mistakes it for the finished video.")}
           <div style="margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px">
             ${PKG.map(([name, what]) => `<div style="${card};padding:11px 13px"><div style="font-size:13px;font-weight:600">${name}</div><div style="margin-top:3px;font-size:12px;line-height:1.5;color:rgba(236,236,241,0.58)">${what}</div></div>`).join("")}
           </div>
-          ${p("The package downloads as one file. The timeline opens in Premiere and Resolve, so you can always take the film somewhere else. Each shot arrives as a clip named for what it shows, with a marker saying where it came from, what it needs, and what backs any claim over it.", quiet)}`)}
+          ${p("The package downloads as one file. The timeline opens in Premiere and Resolve, so you can always take the video somewhere else. Each shot arrives as a clip named for what it shows, with a marker saying where it came from, what it needs, and what backs any claim over it.", quiet)}`)}
 
         ${ch("cost", 11, "What it costs", `
           <!-- The canvas's paragraph less its prices for generated pictures (per second, per clip, per still), which nothing here makes yet. -->
@@ -361,7 +361,7 @@ export function renderManual(d: ManualData): string {
           </div>`)}
 
         <div style="margin-top:64px;display:flex;gap:10px;flex-wrap:wrap">
-          ${d.signedIn ? button("/", "Start something", true) : button("/#start", "Start a film", true) + button("/signin", "Sign in", false)}
+          ${d.signedIn ? button("/", "Start something", true) : button("/#start", "Start a video", true) + button("/signin", "Sign in", false)}
         </div>
       </div>
     </div>
@@ -374,7 +374,7 @@ export function renderManual(d: ManualData): string {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>How Aldershot works</title>
-<meta name="description" content="You say what you’re making. Aldershot plans the film, goes through the footage you have, finds what’s missing, and puts it together."/>
+<meta name="description" content="You say what you’re making. Aldershot plans the video, goes through the footage you have, finds what’s missing, and puts it together."/>
 <style>${FONT_CSS}</style>
 <style>
   *,*::before,*::after{box-sizing:border-box}
@@ -388,7 +388,7 @@ ${css}</style>
     <a href="/" aria-label="Aldershot home" style="display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:15.5px;letter-spacing:-0.01em">aldershot<span aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2.5px;transform:translateY(-1px)"><span style="width:5.5px;height:11px;background:${INK};border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.5;border-radius:2px"></span><span style="width:5.5px;height:11px;background:${INK};opacity:.22;border-radius:2px"></span></span></a>
     ${d.signedIn ? `<div style="display:flex;gap:18px;font-size:13px;color:rgba(236,236,241,0.6)"><a href="/">Projects</a><a href="/footage">Footage</a><a href="/make">New</a></div>` : ""}
     <div style="flex:1"></div>
-    ${d.signedIn ? "" : `<a href="/signin" style="font-size:13px;color:rgba(236,236,241,0.7)">Sign in</a><a href="/#start" style="font-size:13px;font-weight:600;padding:7px 13px;border-radius:7px;background:${INK};color:#101013">Start a film</a>`}
+    ${d.signedIn ? "" : `<a href="/signin" style="font-size:13px;color:rgba(236,236,241,0.7)">Sign in</a><a href="/#start" style="font-size:13px;font-weight:600;padding:7px 13px;border-radius:7px;background:${INK};color:#101013">Start a video</a>`}
   </div>
 
 ${main}</div>

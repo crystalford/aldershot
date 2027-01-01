@@ -161,7 +161,7 @@ test("only a fill run's finds count, and only this film's", async () => {
   const elsewhere = await openSampleFilm(db, "u2");
   const run = await sendFill(db, elsewhere, [ref], 1000);
   verifiedFind(raw, run, ref, 2000, 2);
-  assert.equal((await crewFinds(db, id)).length, 0, "somebody else's film");
+  assert.equal((await crewFinds(db, id)).length, 0, "somebody else's video");
 });
 
 test("a run that came back without a shot says so; one that failed says so", async () => {
@@ -207,7 +207,7 @@ test("the sheet: the plan and its ceiling before anything is spent", () => {
   const f = filmFrom(sampleFilmPlan());
   const plan = planFill(f);
   const html = renderFill({ projectId: "p1", scene: null, plan, busy: 0, total: 40, ceilingUsd: 1.5 });
-  assert.match(html, />Fill the film</);
+  assert.match(html, />Fill the video</);
   assert.match(html, /Scout finds 5 real things/);
   assert.match(html, /up to \$1\.50/);
   assert.match(html, /Nothing is spent until you press it\./);

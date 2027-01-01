@@ -79,7 +79,7 @@ test("ACCEPTANCE: one of them undone by itself puts that shot back and keeps the
   t = await put({ do: "move", find: closer.from!, after: moved.after });
   assert.deepEqual(t.map((x) => x.slice(0, 8)), a.shots.map((x) => x.t.slice(0, 8)), "in the order it was");
   t = await put({ do: "put", find: stutter.to!, text: stutter.from! });
-  assert.deepEqual(t, a.shots.map((x) => x.t), "and with all of them undone it is the film it was");
+  assert.deepEqual(t, a.shots.map((x) => x.t), "and with all of them undone it is the video it was");
   t = await put({ do: "put", find: stutter.from!, text: stutter.to! });
   assert.ok(t.join().includes("[stutter]"));
   assert.equal(redone(await f.now(), { do: "put", find: "Not in it.", text: "x" }), null);
@@ -99,7 +99,7 @@ test("a title and a shot of nothing but a clip are still themselves with somethi
 test("a film changed all over says the first of it and how much is left, and a finish is said of the whole film", async () => {
   const many = Array.from({ length: 20 }, (_, k) => `Line number ${k} is about something of its own.\n${clip(`c${"abcdefghijklmnopqrst"[k]}`)}`), f = await film(script(...many)), { steps } = await f.steps(`[finish: cold]\n\n${script(...many.map((x) => `${x}\n[stutter]`))}`);
   assert.equal(steps.length, WATCH_MOST);
-  assert.equal(steps[0].says, "Puts the cold finish on the film");
+  assert.equal(steps[0].says, "Puts the cold finish on the video");
   assert.equal(steps.at(-1)!.says, "And 10 more");
 });
 
@@ -135,7 +135,7 @@ test("ACCEPTANCE: all of it put back is the film as it was, headings, words, cli
   assert.equal(await undoAll(f.db, { id: f.id, title: "One" }, a, Date.now() + 14000), true);
   const n = await f.now(), b = watchFilm(n);
   assert.deepEqual([b.shots.map((s) => [s.h, s.t]), n.film.sections.map((s) => s.title), await files()], [a.shots.map((s) => [s.h, s.t]), ["One", "Two"], had]);
-  assert.equal(await undoAll(f.db, { id: f.id, title: "One" }, { asks: [], shots: [] }), false, "nothing is no film, and the film is left as it is");
+  assert.equal(await undoAll(f.db, { id: f.id, title: "One" }, { asks: [], shots: [] }), false, "nothing is no video, and the video is left as it is");
   assert.equal((await f.now()).film.sections.length, 2);
 });
 
@@ -160,7 +160,7 @@ test("a finish put on by the change comes off with all of it", async () => {
   await undoAll(f.db, { id: f.id, title: "One" }, a, Date.now() + 14000);
   const off = watchFilm(await f.now());
   assert.deepEqual(off.asks, []);
-  assert.equal(filmChanges({ ...off, asks: ["[finish: cold]"] }, off, WATCH_MOST).steps[0].says, "Takes the cold finish off the film");
+  assert.equal(filmChanges({ ...off, asks: ["[finish: cold]"] }, off, WATCH_MOST).steps[0].says, "Takes the cold finish off the video");
 });
 
 test("all of it isn't put back over a film that has been changed again since, and a page can ask for nothing but an undo", async () => {

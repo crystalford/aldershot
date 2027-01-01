@@ -77,10 +77,10 @@ test("the export page: the list once there is more than one, each with its day, 
   const page = (kept: KeptRender[]) => renderFilmExport({ projectId: "p1", title: "t", length: "4:01", checks: [], files: [], zipName: "t.zip", kept });
   const three = [k("r3", T, 241, { made: 64, shots: 64, recorded: 30, lines: 30 }), k("r2", T - 7 * DAY, 180, { made: 41, shots: 64, recorded: 12, lines: 30 }), k("r1", T - 30 * DAY, 95, null)];
   /* One render is the card above it: no list of one. */
-  assert.doesNotMatch(page([three[0]]), /The film so far/);
-  assert.doesNotMatch(page([]), /The film so far/);
+  assert.doesNotMatch(page([three[0]]), /The video so far/);
+  assert.doesNotMatch(page([]), /The video so far/);
   const html = page(three);
-  assert.ok(html.includes("The film so far") && html.includes(KEPT_SAYS));
+  assert.ok(html.includes("The video so far") && html.includes(KEPT_SAYS));
   const rows = [...html.matchAll(/<span data-content style="flex:none;min-width:92px[^>]*>([^<]*)<\/span>\s*<span data-content[^>]*>([^<]*)<\/span>\s*<span data-content[^>]*>([^<]*)<\/span>\s*<a href="([^"]*)"[^>]*>Watch<\/a>\s*<a href="([^"]*)"[^>]*>Download<\/a>/g)].map((m) => m.slice(1));
   assert.deepEqual(rows, [
     ["9 Dec 2026", "4:01", "64 of 64 shots made, 30 of 30 lines recorded · the newest", "/media/u/u1/renders/r3.mp4", "/media/u/u1/renders/r3.mp4?download=1"],

@@ -52,8 +52,8 @@ export function hearLines(now: Pick<FilmNow, "film">, shots: readonly PlayShot[]
 }
 
 export const HEAR_PROBLEMS = {
-  stale: "The film was changed somewhere else while this was open, so nothing was saved. Here it is as it is now.",
-  empty: "That takes out every line, so nothing was saved. A film needs at least one.",
+  stale: "The video was changed somewhere else while this was open, so nothing was saved. Here it is as it is now.",
+  empty: "That takes out every line, so nothing was saved. A video needs at least one.",
   odd: "That order couldn’t be read, so nothing was saved. Try it again from here.",
 } as const;
 export type HearProblem = keyof typeof HEAR_PROBLEMS;

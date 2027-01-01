@@ -36,10 +36,10 @@ const SCHEMA = {
 } as const;
 
 /** What is true of Aldershot, for a reply to stand on. The refund is the page's own rule (src/ui/pages/legal.ts). */
-export const FACTS = `Aldershot (aldershot.io) makes finished videos out of your own footage, or a film out of a script, with every edit shown as a rule you can switch off.
+export const FACTS = `Aldershot (aldershot.io) makes finished videos out of your own footage, or a video out of a script, with every edit shown as a rule you can switch off.
 Signing in: a link sent by email, which works once and runs out in a few minutes, or Google. There is no password. If the link doesn't come, look in spam, then ask for another.
-Exporting: open the project, then Export. A long film takes several minutes, and the page can be closed while it works.
-Deleting: things deleted can be brought back for 30 days. Closing the account is in Settings, under your name, and deletes the videos, films and exports straight away.
+Exporting: open the project, then Export. A long video takes several minutes, and the page can be closed while it works.
+Deleting: things deleted can be brought back for 30 days. Closing the account is in Settings, under your name, and deletes the footage, videos and exports straight away.
 Money: money that hasn't been used can be refunded for 60 days after it was added. Payments are taken by Stripe. Card details are never seen by us.
 Keys: people can add their own Claude key in Settings, under Connections. Never ask anybody for a key, a password or a card number.
 The manual: aldershot.io/manual/all`;

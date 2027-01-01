@@ -74,7 +74,7 @@ test("rules are stored one by one, in order, and switch off without being delete
   let rules = await getFilmRules(db, "p1", 3);
   assert.deepEqual(rules.map((r) => [r.id, r.on]), [[a, true], [b, true]]);
   assert.equal(await setFilmRule(db, "p1", a, false), true);
-  assert.equal(await setFilmRule(db, "p2", b, false), false, "not that film's rule");
+  assert.equal(await setFilmRule(db, "p2", b, false), false, "not that video's rule");
   rules = await getFilmRules(db, "p1", 3);
   assert.deepEqual(rules.map((r) => [r.id, r.on]), [[a, false], [b, true]]);
   /* A rule that wouldn't read back is never written. */
@@ -117,7 +117,7 @@ test("ACCEPTANCE: walking the sample film — keep, another, skip — reaches th
   }
   assert.equal(seen.length, 11);
   assert.equal(new Set(seen).size, 11, "no shot shown twice");
-  assert.deepEqual(seen, reviewOrder(computeFilm(plan)).map(skipKey), "in the order the film plays");
+  assert.deepEqual(seen, reviewOrder(computeFilm(plan)).map(skipKey), "in the order the video plays");
   const end = await film();
   /* Four kept, four sent for another (each back to a sketch), three skipped. */
   assert.equal(lookSummary(end, s), `You kept 4, 3 skipped for now. ${sketches + 4} shots are still a sketch.`);
@@ -166,5 +166,5 @@ test("the page: one shot, the canvas's three answers as a form, and the end line
   const done = renderLook({ projectId: "p1", film: f, state: { ...fresh(), skip: reviewOrder(f).map(skipKey) }, undo: null });
   assert.doesNotMatch(done, /name="do"/);
   assert.match(done, />11 skipped for now\./);
-  assert.match(done, /href="\/p\/p1\/film"[^>]*>Back to the film</);
+  assert.match(done, /href="\/p\/p1\/film"[^>]*>Back to the video</);
 });

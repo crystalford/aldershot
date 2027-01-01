@@ -82,7 +82,7 @@ test("counted in things: what's between you and the whole film, and how many sec
   const groups = todo(film);
   const n = groups.reduce((a, g) => a + g.items.length, 0);
   const ready = film.sections.filter((s) => sectionNeed(s, NONE).kind === "done").length;
-  assert.equal(todoStat(film, groups), `${n} small things between you and the whole film · ${ready} of ${film.sections.length} sections ready`);
+  assert.equal(todoStat(film, groups), `${n} small things between you and the whole video · ${ready} of ${film.sections.length} sections ready`);
   assert.ok(studio.includes(" small things between you and the whole film · ") && studio.includes(" sections ready"));
   assert.doesNotMatch(todoStat(film, groups), /%/);
   const one = filmFrom(scriptToPlan({ title: "t", script: "A line." }), {});
@@ -98,7 +98,7 @@ test("the To do lens: each thing with its time, what it is, where, and the one b
       const at = encodeURIComponent(`${it.ref.section}:${it.ref.i}`);
       const href = g.kind === "record" ? `/p/p1/film/booth?line=${at}` : g.kind === "fill" ? `/p/p1/film/fill?scene=${it.ref.section}` : g.kind === "film" ? `/p/p1/film/shot?at=${at}#clip` : `/p/p1/film/look?scene=${it.ref.section}`;
       if (g.action) assert.ok(html.includes(`<a href="${href}"`), `${g.name}: ${href}`);
-      assert.ok(html.includes(`data-play-from="${it.startS}"`), "its time plays the film from there");
+      assert.ok(html.includes(`data-play-from="${it.startS}"`), "its time plays the video from there");
       assert.ok(html.includes(`href="/p/p1/film/shot?at=${at}"`), "and it opens its shot");
     }
   }
@@ -117,7 +117,7 @@ test("the To do lens: each thing with its time, what it is, where, and the one b
   const done = filmFrom(scriptToPlan({ title: "t", script: "A line." }), { rules: [{ id: 1, on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 } as SectionRule], takes: [take("s1", 0, 10)] });
   const empty = todoLens("p1", done, NONE);
   assert.ok(empty.includes("Nothing is waiting on you."));
-  assert.match(empty, /0 small things between you and the whole film · 1 of 1 sections ready/);
+  assert.match(empty, /0 small things between you and the whole video · 1 of 1 sections ready/);
   /* What the plan says can't break out. */
   const evil = filmFrom(scriptToPlan({ title: "t", script: "# <b>x</b>\n\nA <script>y</script> line." }), {});
   assert.doesNotMatch(todoLens("p1", evil, NONE) + scriptLens("p1", evil), /<script>y|<b>x/);

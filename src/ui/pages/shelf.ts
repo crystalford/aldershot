@@ -8,9 +8,9 @@ import { C, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 
 export const SHELF_HEAD = "On your shelf";
-export const SHELF_WHAT = "Clips and moves you kept. Use one in any film by writing its name, or from a shot’s page.";
+export const SHELF_WHAT = "Clips and moves you kept. Use one in any video by writing its name, or from a shot’s page.";
 export const SHELF_NAME = "Its name", SHELF_RENAME = "Rename", SHELF_OFF = "Take it off", SHELF_COPY = "Copy";
-export const KEEP_IT = "Keep it", KEEP_SAID = "Keep this on your shelf, with everything done to it, to use in any film. Give it a name.";
+export const KEEP_IT = "Keep it", KEEP_SAID = "Keep this on your shelf, with everything done to it, to use in any video. Give it a name.";
 export const KEPT_SAID = "Kept. It’s on your shelf in Footage.";
 export const USE_HEAD = "Use something from your shelf", USE_IT = "Use it here";
 

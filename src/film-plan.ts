@@ -455,9 +455,9 @@ function parseSection(v: unknown, path: string, actCount: number): PlanSection {
 /** A plan from JSON, or a PlanShapeError naming the first thing wrong with it. */
 export function parseFilmPlan(v: unknown): FilmPlan {
   const o = exactKeys(v, "plan", ["claim", "targetS", "acts", "sections"]);
-  if (!Array.isArray(o.acts) || o.acts.length === 0) fail("plan.acts", "a film needs at least one act");
+  if (!Array.isArray(o.acts) || o.acts.length === 0) fail("plan.acts", "a video needs at least one act");
   const acts = (o.acts as unknown[]).map((a, i) => str(a, `plan.acts[${i}]`));
-  if (!Array.isArray(o.sections) || o.sections.length === 0) fail("plan.sections", "a film needs at least one section");
+  if (!Array.isArray(o.sections) || o.sections.length === 0) fail("plan.sections", "a video needs at least one section");
   const sections = (o.sections as unknown[]).map((s, i) => parseSection(s, `plan.sections[${i}]`, acts.length));
   const seen = new Set<string>();
   sections.forEach((s, i) => {
@@ -785,8 +785,8 @@ export type StrictWhy = "claim" | "real";
 
 /** The canvas's sentence for each (Studio.dc.html, `routesFor`). */
 export const STRICT_SAYS: Record<StrictWhy, string> = {
-  claim: "This film is set to Strict: nothing generated goes over a claim. Switch it to Depict in Rules to allow a labelled depiction.",
-  real: "This shot is meant to show something real, and the film is set to Strict.",
+  claim: "This video is set to Strict: nothing generated goes over a claim. Switch it to Depict in Rules to allow a labelled depiction.",
+  real: "This shot is meant to show something real, and the video is set to Strict.",
 };
 
 const REAL_KINDS: readonly PictureKind[] = ["archive", "found", "wanted", "you"];
@@ -919,9 +919,9 @@ export function computeFilm(plan: FilmPlan, rules: SectionRule[] = []): Computed
   // 1. Sections somebody said yes to.
   for (const r of on.filter((r) => r.kind === "declare")) {
     if (!r.declared) { problems.push(`Rule ${r.id} adds a section and doesn't say what it is.`); continue; }
-    if (list.some((s) => s.id === r.declared!.id)) { problems.push(`“${r.declared.title}” is already in the film.`); continue; }
+    if (list.some((s) => s.id === r.declared!.id)) { problems.push(`“${r.declared.title}” is already in the video.`); continue; }
     const at = r.after === undefined ? list.length : list.findIndex((s) => s.id === r.after) + 1;
-    if (at === 0) { problems.push(`“${r.declared.title}” goes after a section that isn't in the film.`); continue; }
+    if (at === 0) { problems.push(`“${r.declared.title}” goes after a section that isn't in the video.`); continue; }
     list.splice(at, 0, { ...r.declared, blocks: r.declared.blocks.map((b) => ({ ...b })) });
   }
 

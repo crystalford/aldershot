@@ -140,7 +140,7 @@ const plain = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'").trim();
 
 /** Said about the whole film, which widens a scoped conversation (the canvas's `saysWholeFilm`). */
 export function saysWholeFilm(t: string): boolean {
-  return /(whole film|the film|everything|all of it|every scene|everywhere|\bact (one|two|three|1|2|3)\b|\b(first|second|third) act\b)/.test(plain(t));
+  return /(whole (?:film|video)|the (?:film|video(?! (?:of|from|where|with|that|about|in shot|on shot|clip)))\b|everything|all of it|every scene|everywhere|\bact (one|two|three|1|2|3)\b|\b(first|second|third) act\b)/.test(plain(t));
 }
 
 /** A scene's state in the four counts the canvas answers with (`sceneNeed`). */
@@ -189,14 +189,14 @@ export function sceneNeedAnswer(s: ComputedSection, busy: ReadonlySet<string>): 
 export function voiceLeft(film: ComputedFilm): string {
   const { recordedS, totalS } = film.voice;
   const left = Math.max(0, totalS - recordedS);
-  if (!totalS) return `The film is ${fmt(film.totalS)}, and none of it is in your voice: there are no lines of yours in it.`;
-  if (left < 0.5) return `The film is ${fmt(film.totalS)}. Every line is in your voice.`;
+  if (!totalS) return `The video is ${fmt(film.totalS)}, and none of it is in your voice: there are no lines of yours in it.`;
+  if (left < 0.5) return `The video is ${fmt(film.totalS)}. Every line is in your voice.`;
   const bySection = film.sections
     .map((s) => ({ title: s.title, s: s.blocks.filter((b) => b.sound.mode === "vo" && b.sound.status !== "rec").reduce((a, b) => a + b.dur, 0) }))
     .sort((a, b) => b.s - a.s)[0];
   /* "About", so to the nearest fifty, as the canvas says it. */
   const words = (Math.round(film.voice.wordsToGo / 50) * 50).toLocaleString("en-US");
-  return `The film is ${fmt(film.totalS)}. Your voice: ${fmt(recordedS)} recorded of ${fmt(totalS)} — about ${words} words to go. The biggest stretch is ${quote(bySection.title)}, ${fmt(bySection.s)} of drafts.`;
+  return `The video is ${fmt(film.totalS)}. Your voice: ${fmt(recordedS)} recorded of ${fmt(totalS)} — about ${words} words to go. The biggest stretch is ${quote(bySection.title)}, ${fmt(bySection.s)} of drafts.`;
 }
 
 /** "Make it shorter" — where the film stands against the length it was planned at. */
@@ -218,8 +218,8 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   const here = scoped ? sc : null;
   const none = { offer: null, go: null, pin: false, about: here?.id ?? null, ask: false };
 
-  if (/^(please )?(fill|finish|do) (it|this|this scene|them|the rest|the empty shots|what'?s left|everything|the film|the whole film)\b|^fill\b/.test(t)) {
-    return { ...none, says: here ? `Here’s what the crew would do for ${quote(here.title)}.` : "Here’s the plan for the whole film.", go: { to: "fill", scene: here?.id ?? null } };
+  if (/^(please )?(fill|finish|do) (it|this|this scene|them|the rest|the empty shots|what'?s left|everything|the (?:whole )?(?:film|video))\b|^fill\b/.test(t)) {
+    return { ...none, says: here ? `Here’s what the crew would do for ${quote(here.title)}.` : "Here’s the plan for the whole video.", go: { to: "fill", scene: here?.id ?? null } };
   }
   if (here && /(what('?s| is| does)?.*(need|left|missing|to do)|where (are|am) (we|i)|is (it|this) done)/.test(t)) {
     const a = sceneNeedAnswer(here, busy);
@@ -230,12 +230,12 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
     return {
       ...none,
       says: left.length
-        ? `Opening the booth. ${left.length === 1 ? "One line is" : `${left.length} lines are`} left, in film order.`
+        ? `Opening the booth. ${left.length === 1 ? "One line is" : `${left.length} lines are`} left, in video order.`
         : "Every line is already in your voice. The booth is open if you want to redo any of them.",
       go: { to: "booth", line: left[0] ?? null },
     };
   }
-  if (force === "note") return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film." };
+  if (force === "note") return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the video." };
   /* The film's finish, before it is read as work for the crew: "make the whole film black and white" is one choice, not a shot at a time. */
   const fin = force ? null : finishAsk(text), had = wide.finish ?? FINISH_DEFAULT;
   /* "Cut it like this one", with a link or without: it is measured on a page of its own (src/film-rhythm.ts). */
@@ -246,7 +246,7 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
   if (who !== undefined) return { ...none, about: null, says: who ? `Look for “${who}” here. Nothing is bleeped or covered until you say yes to it.` : "Give me the name on this page, and I’ll find every place it is.", go: { to: "names", name: who } };
   /* How much room is left after each line (src/film-pace.ts): one choice too. */
   const to = force ? null : roomAsk(text);
-  if (to) return { ...none, about: null, says: to === (wide.room ?? "usual") ? `${ROOM_SAYS[to]}: it is that way already.` : `Done. ${ROOM_SAYS[to]}, across the film. It is under Rules, where you can change it back.`, ...(to === (wide.room ?? "usual") ? {} : { room: to }) };
+  if (to) return { ...none, about: null, says: to === (wide.room ?? "usual") ? `${ROOM_SAYS[to]}: it is that way already.` : `Done. ${ROOM_SAYS[to]}, across the video. It is under Rules, where you can change it back.`, ...(to === (wide.room ?? "usual") ? {} : { room: to }) };
   if (fin) return { ...none, about: null, says: finishSays(fin, fin === had && wide.house), ...(fin === had ? {} : { finish: { to: fin, was: had } }), ...(wide.house ? {} : { rule: { rule: "house" as const, on: true } }) };
   if (force === "direction" || (isDirection(t) && !spaceAsk(text, film, scope))) {
     /* A direction answers with a plan, not a note — and goes wider than the
@@ -256,7 +256,7 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
     if (!p.steps.length) {
       /* Nothing to send the crew for — so what was said is kept as a note,
          rather than answered and lost. */
-      return { ...none, says: `${planSays(p)} ${about ? "It’s pinned on the scene." : "It’s pinned on the film."}`, pin: true, about };
+      return { ...none, says: `${planSays(p)} ${about ? "It’s pinned on the scene." : "It’s pinned on the video."}`, pin: true, about };
     }
     const offer: TalkOffer = { kind: "direction", scene: scope, head: planHead(p), yes: "Go (Recommended)", no: "Not now", diff: plural(p.steps.length, "step", "steps"), plan: p };
     return { ...none, says: planSays(p), offer, about };
@@ -294,10 +294,10 @@ export function answer(film: ComputedFilm, targetS: number, text: string, scope:
      it. A word or two that matched nothing ("greag") is not a note anyone
      meant to leave: it gets the truth, and the offer to keep it anyway. */
   if (!isNote(text)) {
-    const offer: TalkOffer = { kind: "note", scene: here?.id ?? null, head: here ? `Keep it as a note on ${quote(here.title)}?` : "Keep it as a note on the film?", yes: "Keep it as a note", no: "Leave it", diff: "" };
-    return { ...none, says: `I didn’t follow ${quote(text.trim())}. Say what to change, ask about the film, or keep it as a note.`, offer, unrouted: true };
+    const offer: TalkOffer = { kind: "note", scene: here?.id ?? null, head: here ? `Keep it as a note on ${quote(here.title)}?` : "Keep it as a note on the video?", yes: "Keep it as a note", no: "Leave it", diff: "" };
+    return { ...none, says: `I didn’t follow ${quote(text.trim())}. Say what to change, ask about the video, or keep it as a note.`, offer, unrouted: true };
   }
-  return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the film.", unrouted: true };
+  return { ...none, pin: true, says: here ? `Noted in ${quote(here.title)} — it’s pinned on the scene.` : "Noted — it’s pinned on the video.", unrouted: true };
 }
 
 /**
@@ -322,7 +322,7 @@ export function suggestions(film: ComputedFilm, scope: string | null, busy: Read
   const gaps = film.sections.some((s) => sceneCounts(s, busy).empty);
   /* All there, and enough of it for an editor to have something to say about. */
   const pictured = film.sections.reduce((n, s) => n + s.blocks.filter((b) => isReal(b.picture.kind)).length, 0);
-  return [gaps ? "Fill the film" : pictured >= EDITOR_FROM ? EDITOR_SAY : "", doable(doc) ? doc : "", film.voice.totalS ? "How much is left to record?" : ""].filter(Boolean);
+  return [gaps ? "Fill the video" : pictured >= EDITOR_FROM ? EDITOR_SAY : "", doable(doc) ? doc : "", film.voice.totalS ? "How much is left to record?" : ""].filter(Boolean);
 }
 
 /** How many shots of something real a film has before going over it is offered. */

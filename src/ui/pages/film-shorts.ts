@@ -15,11 +15,11 @@ import { playerBar } from "../player-bar.ts";
 import { esc } from "../shell.ts";
 import { C, RADIUS, SIZE } from "../tokens.ts";
 
-export const SHORTS_HEAD = "Shorts from the film", SHORTS_TO = "Make shorts from it", SHORTS_LINK_HEAD = "Shorts", SHORTS_LINK_SAYS = "The strongest exchanges in the film, and vertical versions of the ones you pick.",
+export const SHORTS_HEAD = "Shorts from the video", SHORTS_TO = "Make shorts from it", SHORTS_LINK_HEAD = "Shorts", SHORTS_LINK_SAYS = "The strongest exchanges in the video, and vertical versions of the ones you pick.",
   SHORTS_SAYS = "The exchanges that would make sense by themselves, with the reason for each. The ones you pick are made vertical, with the words underneath.",
-  SHORTS_HOW = "Somebody talking fills the frame and is followed. Anything with writing, a drawing or a mark on it is shown whole. The film isn’t changed.",
-  SHORTS_MADE = "Made", SHORTS_PICKS = "Exchanges worth a short", SHORTS_NONE = `Nothing in the film is somebody in a clip and an answer to them in ${SHORT_LEAST_S} seconds to a minute. You can still pick a stretch yourself.`,
-  SHORT_MAKE = "Make it vertical", SHORT_AGAIN = "Make it again", SHORT_GET = "Download", SHORT_SEE = "See it in the film",
+  SHORTS_HOW = "Somebody talking fills the frame and is followed. Anything with writing, a drawing or a mark on it is shown whole. The video isn’t changed.",
+  SHORTS_MADE = "Made", SHORTS_PICKS = "Exchanges worth a short", SHORTS_NONE = `Nothing in the video is somebody in a clip and an answer to them in ${SHORT_LEAST_S} seconds to a minute. You can still pick a stretch yourself.`,
+  SHORT_MAKE = "Make it vertical", SHORT_AGAIN = "Make it again", SHORT_GET = "Download", SHORT_SEE = "See it in the video",
   SHORT_OWN = "Pick a stretch yourself", SHORT_FROM = "Starts with", SHORT_TILL = "Ends with", SHORT_YOU = "You", SHORT_CLIP = "In the clip",
   SHORT_LONG = "A short can be a minute and a half at most. Pick a later start or an earlier end.", SHORT_BRIEF = "That is under five seconds. Pick a later end.", SHORT_BACK = "It has to end after it starts.",
   SHORT_BUSY = "Three are being made already. Ask for this one when one of them is done.", SHORT_WAIT = "This takes a few minutes. You can leave this page.", SHORT_QUIET = "It stopped part way. Make it again.";

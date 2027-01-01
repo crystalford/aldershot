@@ -179,7 +179,7 @@ if (live) {
     n.id = "film-told";
     n.setAttribute("role", "status");
     n.setAttribute("data-content", "");
-    t.textContent = (by ? "Claude just " + by.charAt(0).toLowerCase() + by.slice(1).replace(/ (?:of|to) “[^”]*”/, "") + "." : "This film was just changed.") + (fresh.length ? " " + fresh.length + (fresh.length === 1 ? " shot is" : " shots are") + " different." : "");
+    t.textContent = (by ? "Claude just " + by.charAt(0).toLowerCase() + by.slice(1).replace(/ (?:of|to) “[^”]*”/, "") + "." : "This video was just changed.") + (fresh.length ? " " + fresh.length + (fresh.length === 1 ? " shot is" : " shots are") + " different." : "");
     n.append(t);
     if (fresh.length) {
       const b = document.createElement("button");

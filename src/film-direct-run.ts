@@ -21,12 +21,12 @@ export const stageJob = (db: D1Database, projectId: string): Promise<JobNow> => 
 /** The steps directing says as it goes. */
 export const STAGE_STEPS = {
   reading: (done: number, total: number) => (done ? `Choosing what each shot shows: ${countOf(done, total)} shots chosen.` : `Reading the script to choose what each of ${total} shots shows.`),
-  placing: (done: number, total: number) => `Putting the choices into the film: ${countOf(done, total)}.`,
+  placing: (done: number, total: number) => `Putting the choices into the video: ${countOf(done, total)}.`,
 };
 
 export async function runStage(env: Env, userId: string, projectId: string, now = Date.now(), ask: StageAsk = stageAsk(env), say: Say = quiet): Promise<string> {
   const plan = await getFilmPlan(env.DB, projectId);
-  if (!plan) return "That film isn't there any more.";
+  if (!plan) return "That video isn't there any more.";
   const stands = await filmNow(env.DB, projectId, plan);
   const user = await getUserById(env.DB, userId);
   /* A depiction only where the film may have one: a maker to make it, a budget that allows spending, and a film that isn't Strict. */

@@ -117,8 +117,8 @@ test("ACCEPTANCE: a question answered with the lines, each with its receipt — 
   );
   assert.equal(a.unchecked, false);
   const film1 = a.lines.find((l) => l.receipt.kind === "film")!;
-  assert.ok(film1, "a line of the film");
-  assert.deepEqual(film1.receipt, { kind: "film", section: PICK.s.id, sceneTitle: PICK.s.title, shot: PICK.i + 1, atS: PICK.b.startS }, "the time is the film's own, whatever the model volunteered");
+  assert.ok(film1, "a line of the video");
+  assert.deepEqual(film1.receipt, { kind: "film", section: PICK.s.id, sceneTitle: PICK.s.title, shot: PICK.i + 1, atS: PICK.b.startS }, "the time is the video's own, whatever the model volunteered");
   assert.ok(PICK.b.sound.text.includes(film1.line!), "the sentence is rebuilt from our own text");
   const find = a.lines.find((l) => l.receipt.kind === "find")!;
   assert.deepEqual(find.receipt, { kind: "find", section: "s5", sceneTitle: "The man who wrote the dream", shot: 1, url: FIND.url, source: "Man in Space (1955) · Archive channel", atS: 192.4 });
@@ -130,20 +130,20 @@ test("nothing says it, nearest things, couldn't check: four answers that never c
   /* Nothing backs it, something is near. */
   const near = await askFilm(model([{ has: "rent", verdict: "related" }]), "u1", film, [], "what did we pay for the studio?", deps());
   assert.deepEqual([near.lines.length, near.nearby.length > 0, near.unchecked], [0, true, false]);
-  assert.equal(filmAnswerLead(near), "Nothing in the film or your footage says that. These are the nearest things to it.");
+  assert.equal(filmAnswerLead(near), "Nothing in the video or your footage says that. These are the nearest things to it.");
 
   /* The judge can't be reached: "couldn't check", never "nothing says that". */
   const down = await askFilm(model([], { failJudge: true }), "u1", film, [], "what did we say about the rocket?", deps());
   assert.equal(down.unchecked, true);
   assert.equal(down.lines.length, 0);
   assert.equal(filmAnswerLead(down), "Found these, but couldn’t check them against the question.");
-  assert.equal(filmAnswerLead({ question: "x", lines: [], nearby: [], unchecked: true }), "Couldn’t check the film or your footage just now.");
+  assert.equal(filmAnswerLead({ question: "x", lines: [], nearby: [], unchecked: true }), "Couldn’t check the video or your footage just now.");
 
   /* Nothing to read at all: an empty film and an empty library. */
   const empty = filmFrom({ ...plan, sections: plan.sections.map((s) => ({ ...s, blocks: s.blocks.map((b) => ({ ...b, sound: { ...b.sound, mode: "silence" as const, text: "" } })) })) }, {});
   const none = await askFilm(model([]), "u1", empty, [], "what did we say about the rocket?", deps([], "words"));
   assert.deepEqual(none, { question: "what did we say about the rocket?", lines: [], nearby: [], unchecked: false });
-  assert.equal(filmAnswerLead(none), "Nothing in the film or your footage is about that.");
+  assert.equal(filmAnswerLead(none), "Nothing in the video or your footage is about that.");
 
   /* The library's "most recent" fallback is never an answer. */
   let judged = 0;
@@ -162,7 +162,7 @@ test("in the conversation: a question is asked, the lines kept with the answer, 
   for (const t of ["What did we say about money?", "where is the launch", "did we mention the fire?", "Is the budget line in act three"]) assert.ok(isQuestion(t), t);
   for (const t of ["Hold the hatch shot longer here", "The film needs a quieter mix than the trailer"]) assert.ok(!isQuestion(t), t);
   assert.equal(answer(film, plan.targetS, "What did we say about money?", "s3", NONE, 2).ask, true);
-  assert.equal(answer(film, plan.targetS, "What does this scene need?", "s3", NONE, 2).ask, false, "a question the film answers by counting stays counted");
+  assert.equal(answer(film, plan.targetS, "What does this scene need?", "s3", NONE, 2).ask, false, "a question the video answers by counting stays counted");
   assert.equal(answer(film, plan.targetS, "How much is left to record?", null, NONE, 2).ask, false);
 
   const d = new DatabaseSync(":memory:");
@@ -188,20 +188,20 @@ test("in the conversation: a question is asked, the lines kept with the answer, 
   assert.deepEqual(talk.map((m) => [m.who, m.text, m.pinned]), [["you", "What did we say about the rocket?", false], ["story", "2 lines say it.", false]]);
   assert.deepEqual(talk[1].answer, { lines: got.lines, nearby: got.nearby });
   assert.equal((await sayToFilm(db, id, ctx, "What does this scene need?", null, 2000)).go, null);
-  assert.deepEqual(asked.length, 2, "with no scene open, the scene question is asked of the film rather than pinned");
+  assert.deepEqual(asked.length, 2, "with no scene open, the scene question is asked of the video rather than pinned");
 
   /* A question asked with no way to ask it is "couldn't check", never "nothing says that". */
   await sayToFilm(db, id, { ...ctx, ask: undefined }, "Did we say when the fire was?", null, 3000);
-  assert.equal((await filmTalk(db, id)).at(-1)!.text, "Couldn’t check the film or your footage just now.");
+  assert.equal((await filmTalk(db, id)).at(-1)!.text, "Couldn’t check the video or your footage just now.");
   await sayToFilm(db, id, { ...ctx, ask: async () => { throw new Error("down"); } }, "Did we say when the fire was?", null, 4000);
-  assert.equal((await filmTalk(db, id)).at(-1)!.text, "Couldn’t check the film or your footage just now.");
+  assert.equal((await filmTalk(db, id)).at(-1)!.text, "Couldn’t check the video or your footage just now.");
 
   /* On the page: the answering sentence lit, and each line linked where it can be heard. */
   const page = renderFilm({ projectId: id, title: "t", plan: p, rules: [], talk: await filmTalk(db, id), scope: null });
   assert.match(page, new RegExp(`href="https://www.youtube.com/watch\\?v=abc&amp;t=192s" target="_blank"`), "the find opens at its moment");
-  assert.match(page, new RegExp(`href="/p/${id}/film\\?scene=${PICK.s.id}#talk"`), "the film's line opens its scene");
+  assert.match(page, new RegExp(`href="/p/${id}/film\\?scene=${PICK.s.id}#talk"`), "the video's line opens its scene");
   assert.match(page, /href="\/sources\/s1\?t=65"/, "your footage opens at its time");
-  assert.match(page, /In the film · <span data-content>“[^”]+”, shot \d+ · \d+:\d\d<\/span>/);
+  assert.match(page, /In the video · <span data-content>“[^”]+”, shot \d+ · \d+:\d\d<\/span>/);
   assert.match(page, /Open it at <span data-content>3:12<\/span>/);
   assert.match(page, /Also on the subject/);
   assert.match(page, /<span style="color:#ECECF1">Here is the rocket that will carry men to the moon\.<\/span>/);

@@ -84,7 +84,7 @@ test("another film's clips in front of this one's count, since the computer take
   raw.prepare("UPDATE home_fetch_jobs SET url = url || 'x' WHERE project_id = 'first' AND block = 2").run();
   assert.match(arrivingStrip("p", a, T0), /Your computer is getting 2 clips for something else first\./);
   raw.prepare("UPDATE home_fetch_jobs SET status = 'claimed' WHERE project_id = 'first' AND block = 1").run();
-  assert.equal((await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!.first, 2, "the one being fetched for another film counts too");
+  assert.equal((await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!.first, 2, "the one being fetched for another video counts too");
 });
 
 test("a stretch already here goes on the next shot from the right second, and isn't asked for again", async () => {
@@ -120,7 +120,7 @@ test("what no shot wants comes off the list and comes back if the shot does; one
   assert.deepEqual(states(raw), ["0 queued", "1 queued", "2 claimed", "3 queued", "4 queued"]);
   raw.prepare("UPDATE home_fetch_jobs SET status = 'failed', tries = 3").run();
   assert.equal(await againAll(db, "u2", "p"), 0, "only their own");
-  assert.equal(await againAll(db, "u1", "p"), 4, "the film's four, and not the material piece");
+  assert.equal(await againAll(db, "u1", "p"), 4, "the video's four, and not the material piece");
 });
 
 test("every page says what is going on, with what it is for, and says once what is going on twice", async () => {
@@ -207,7 +207,7 @@ test("ACCEPTANCE: the bar always says what the home downloader is doing, nothing
   assert.match(a.stalled!, /in about 14 minutes, at up to 20 videos an hour\.$/);
   assert.equal(a.left, null, "and no time is promised that leaves the wait out");
   assert.ok(c.next.length > 1 && c.next.every((x) => /in line$/.test(x.says)), "nor for each");
-  assert.match(clipsSay(a), /^Tell the person: their computer is on and going slowly on purpose\. 0 of 1 clips of this film are here, and the rest come by themselves\. YouTube asked your computer to slow down/);
+  assert.match(clipsSay(a), /^Tell the person: their computer is on and going slowly on purpose\. 0 of 1 clips of this video are here, and the rest come by themselves\. YouTube asked your computer to slow down/);
   assert.equal((await computerNow(db, "u1", T0 + 3_600_000))!.state, "off");
   /* The hour's worth asked for: waiting on purpose, and said to be. */
   raw.prepare("UPDATE home_fetchers SET pause_until = NULL, asked = ?").run(JSON.stringify(Array.from({ length: 20 }, (_, k) => T0 - 2_400_000 + k * 60_000)));

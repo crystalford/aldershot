@@ -2895,7 +2895,7 @@ function ghostRow(projectId: string, g: CutGhost): string {
         <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span style="font-size:11.5px;color:${GHOST}">A ghost</span>${why}</div>
         <div data-content style="font-size:15px;line-height:1.45;color:${C.ink}">“${esc(g.quote)}”</div>
         <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
-          <span style="flex:1 1 200px;font-size:12px;line-height:1.45;color:${C.ink45}">Found but not cleared, or not found yet. It sits in the film, visibly, and can’t go out until it’s settled.</span>
+          <span style="flex:1 1 200px;font-size:12px;line-height:1.45;color:${C.ink45}">Found but not cleared, or not found yet. It sits in the video, visibly, and can’t go out until it’s settled.</span>
           ${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener noreferrer" style="${btn}">Open at ${t(g.inS)}</a>` : ""}
           <form method="post" action="/p/${esc(projectId)}/footage/finds/${esc(encodeURIComponent(g.ledgerId))}/out?back=cut" style="margin:0;flex:none"><button type="submit" style="${btn}">Take it out</button></form>
         </div>

@@ -27,7 +27,7 @@ test("the level is three rules and nothing else: pictures and lines make it Watc
   assert.equal(levelOf(c({ own: 1, library: 3 })), "Strong", "a library's footage is real footage too");
   assert.equal(levelOf(c({ own: 12, pictured: 11 })), "Watchable", "one shot with no picture keeps it from Strong");
   assert.equal(levelOf(c({ own: 12, recorded: 5 })), "Watchable");
-  assert.equal(levelOf(c({ lines: 0, recorded: 0, own: 4 })), "Strong", "a film nobody speaks in has no lines to hold it back");
+  assert.equal(levelOf(c({ lines: 0, recorded: 0, own: 4 })), "Strong", "a video nobody speaks in has no lines to hold it back");
   assert.equal(levelOf(c({ shots: 0, pictured: 0 })), "Rough");
 });
 
@@ -66,11 +66,11 @@ test("the next move is the one that leaves the film strongest, said with what it
   /* Two things left, neither enough alone: the one finished soonest is first, and it says the level holds. */
   const two = movesOf(c({ pictured: 11, recorded: 5, own: 6 }));
   assert.deepEqual(two.map((m) => [m.kind, m.worth]), [["record", "It stays Watchable until the rest is done too."], ["fill", "It stays Watchable until the rest is done too."]]);
-  assert.deepEqual(movesOf(c({ own: 4 })), [], "a Strong film has no next move");
+  assert.deepEqual(movesOf(c({ own: 4 })), [], "a Strong video has no next move");
   /* Every shot still without a picture is a clip somebody speaks in: the move is to add it, and nothing offers to find pictures. */
   const clip = movesOf(c({ pictured: 11, clips: 1 }));
-  assert.deepEqual(clip.map((m) => [m.kind, m.says, m.label]), [["clip", "Add the clip the film is missing.", "Add the clip"], ["footage", "Put footage of your own on 4 more shots.", "Add footage"]]);
-  assert.deepEqual([movesOf(c({ pictured: 9, clips: 3 }))[0].says, movesOf(c({ pictured: 9, clips: 3 }))[0].label], ["Add the 3 clips the film is missing.", "Add the clips"]);
+  assert.deepEqual(clip.map((m) => [m.kind, m.says, m.label]), [["clip", "Add the clip the video is missing.", "Add the clip"], ["footage", "Put footage of your own on 4 more shots.", "Add footage"]]);
+  assert.deepEqual([movesOf(c({ pictured: 9, clips: 3 }))[0].says, movesOf(c({ pictured: 9, clips: 3 }))[0].label], ["Add the 3 clips the video is missing.", "Add the clips"]);
   /* One of several is a clip: the rest can be found, so finding is the move. */
   assert.deepEqual(movesOf(c({ pictured: 9, clips: 1 })).map((m) => m.kind), ["fill", "footage"]);
   assert.equal(movesOf(c({ pictured: 11, waiting: 1, clips: 1 })).filter((m) => m.kind === "fill").length, 0, "one waiting to be looked at is not one to find");
@@ -113,7 +113,7 @@ test("the film page says it: what was counted, the level with its reason, one ne
   /* A card under the player, inside it, so it stays beside the film with it. */
   const card = /<section id="stands" data-level="(\w+)" class="sb-stands">([\s\S]*?)<\/section>/.exec(html)!;
   assert.equal(card[1], s.level);
-  assert.ok(html.indexOf('<section id="stands"') > html.indexOf('id="film-play"') && html.indexOf('<section id="stands"') < html.indexOf('<div class="film-main">'), "under the player, before the film");
+  assert.ok(html.indexOf('<section id="stands"') > html.indexOf('id="film-play"') && html.indexOf('<section id="stands"') < html.indexOf('<div class="film-main">'), "under the player, before the video");
   /* The three levels as three stops, the film's own lit and the ones behind it passed. */
   assert.deepEqual([...card[2].matchAll(/<span( class="(\w+)")?>(\w+)<\/span>/g)].slice(0, 3).map((m) => [m[3], m[2] ?? ""]), [["Rough", "on"], ["Watchable", ""], ["Strong", ""]]);
   assert.ok(card[2].includes(`>${s.why}</div>`), "why it is there");
@@ -172,7 +172,7 @@ test("the next move is the one solid button; the other ways to work on a film ar
   assert.ok(ways.includes(WAYS_HEAD));
   const rows = ways.split('class="film-way"').slice(1);
   const read = rows.map((r) => [/>([^<]+)<\/(?:a|button)>/.exec(r)![1], /<span style="flex:1 1 220px[^>]*>([^<]*)<\/span>/.exec(r)?.[1] ?? ""]);
-  assert.deepEqual(read, [["Find pictures for every shot", FILL_WHY], ["Direct the film", DIRECT_WHY], ["Scene by scene", SCENES_WHY]]);
+  assert.deepEqual(read, [["Find pictures for every shot", FILL_WHY], ["Direct the video", DIRECT_WHY], ["Scene by scene", SCENES_WHY]]);
   assert.ok(!/background:#ECECF1|background:rgb\(236/.test(ways.replace(/rgba\([^)]*\)/g, "")) && rows.every((r) => r.includes("background:transparent")), "none of them is solid: the next move is");
   /* They are under the film, after its last section and the box for its next part: the film is what the page opens on. */
   assert.ok(html.indexOf('<div id="ways"') > html.lastIndexOf("</details>") && html.indexOf('<div id="ways"') > html.indexOf('class="sb-card"'));

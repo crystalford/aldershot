@@ -21,16 +21,16 @@ import { pageHeading } from "./empty.ts";
 import type { SourceRow } from "./footage.ts";
 
 export const LIB = {
-  says: "Everything you have to make a film from.", search: "Search titles, channels and films", add: "Add footage", upload: "Upload videos", doc: "Add a document",
-  link: "Or paste links to videos", linkSays: "One or many. They’re kept here with their title and channel, ready to use in any film.", keep: "Keep them",
+  says: "Everything you have to make a video from.", search: "Search titles, channels and projects", add: "Add footage", upload: "Upload videos", doc: "Add a document",
+  link: "Or paste links to videos", linkSays: "One or many. They’re kept here with their title and channel, ready to use in any project.", keep: "Keep them",
   groups: "Groups", every: "Everything", fresh: "New group", name: "Name", words: "Names to look for", wordsSays: "With commas between them. Any video with one in its title or channel goes in by itself, now and later.", make: "Make the group", save: "Save", drop: "Delete the group", edit: "Edit this group",
-  kind: "What it is", state: "Where it stands", films: "Films", who: "Channels", more: "Also here", clear: "Clear all", none: "Nothing matches that.", noneSays: "Take something off, or look for the words in what’s said.",
+  kind: "What it is", state: "Where it stands", films: "Projects", who: "Channels", more: "Also here", clear: "Clear all", none: "Nothing matches that.", noneSays: "Take something off, or look for the words in what’s said.",
   narrow: "Groups and filters", sort: "Sort", by: "Gather by", grid: "Grid", list: "List", said: "Look in what’s said", offer: "Make a group", hand: "Nothing goes in by itself. Tick videos and put them in.",
 } as const;
 export const KIND_SAYS = { mine: "Your own videos", web: "From the web", photo: "Photos" } as const;
-export const STATE_SAYS = { used: "Used in a film", unused: "Not used yet", coming: "On its way" } as const;
+export const STATE_SAYS = { used: "Used in a project", unused: "Not used yet", coming: "On its way" } as const;
 const SORTS = { added: "Recently added", up: "Newest video", old: "Oldest video", used: "Most used", long: "Longest", name: "Name" } as const;
-const GATHER = { "": "Nothing", who: "Channel", film: "Film", year: "Year" } as const;
+const GATHER = { "": "Nothing", who: "Channel", film: "Project", year: "Year" } as const;
 /** How many films and channels are listed before the rest are asked for. */
 export const LIB_LISTS = 7;
 
@@ -41,7 +41,7 @@ const FACE = "display:block;width:100%;height:100%;object-fit:cover";
 const where = (i: LibItem): string => {
   const used = i.films.filter((f) => f.used).sort((a, b) => b.used - a.used), on = i.films.filter((f) => !f.used);
   const some = (f: LibItem["films"][number]): string => (i.kind === "photo" ? `Used ${f.used === 1 ? "once" : `${f.used} times`} in ${f.name}` : `${f.used} ${f.used === 1 ? "clip" : "clips"} in ${f.name}`);
-  if (used.length) return used.length === 1 ? some(used[0]) : `${some(used[0])} and ${used.length - 1} more ${used.length === 2 ? "film" : "films"}`;
+  if (used.length) return used.length === 1 ? some(used[0]) : `${some(used[0])} and ${used.length - 1} more ${used.length === 2 ? "project" : "projects"}`;
   return on.length ? `${i.coming ? "Wanted for" : "Saved in"} ${on[0].name}` : "Not used yet";
 };
 /** What a video of theirs says over its picture while it can't be used. */
@@ -104,7 +104,7 @@ export function renderLibrary(d: LibraryView): string {
     <div id="footage-grid"><div class="lib-g">${items.map((i) => libCard(i, i.kind === "mine" ? d.sources.get(i.id.slice(2)) : undefined)).join("")}</div></div>
     <div id="lib-none" hidden><b>${LIB.none}</b> <span>${LIB.noneSays}</span></div></div>`;
   const bar = `<div id="lib-picked" hidden><span id="lib-pn" data-content role="status"></span>
-    <select id="lib-to" aria-label="Where to put them"><option value="">Put them in…</option><optgroup label="A group">${groups.map((g) => `<option value="g:${esc(g.id)}" data-content>${esc(g.name)}</option>`).join("")}<option value="g:+">A new group…</option></optgroup><optgroup label="A film">${d.films.map((f) => `<option value="f:${esc(f.id)}" data-content>${esc(f.title || "Untitled")}</option>`).join("")}</optgroup></select>
+    <select id="lib-to" aria-label="Where to put them"><option value="">Put them in…</option><optgroup label="A group">${groups.map((g) => `<option value="g:${esc(g.id)}" data-content>${esc(g.name)}</option>`).join("")}<option value="g:+">A new group…</option></optgroup><optgroup label="A project">${d.films.map((f) => `<option value="f:${esc(f.id)}" data-content>${esc(f.title || "Untitled")}</option>`).join("")}</optgroup></select>
     <button type="button" id="lib-out" hidden>Take out of this group</button><button type="button" id="lib-del" hidden>Delete</button><button type="button" id="lib-un">Clear</button></div>`;
   const data = items.map((i) => ({ i: i.id, t: `${i.title} ${i.who ?? ""} ${i.films.map((f) => f.name).join(" ")}`.toLowerCase(), n: i.title, k: [i.kind], w: i.who ? [i.who] : [], f: i.films.map((f) => f.id), s: [usedN(i) ? "used" : "unused", ...(i.coming ? ["coming"] : [])], g: i.groups, d: i.day ?? "", a: i.added, l: i.secs ?? 0, u: usedN(i), y: (i.day ?? "").slice(0, 4), m: [...i.films].sort((a, b) => b.used - a.used)[0]?.name ?? "" }));
   return `${head}<div class="lib">${rail}${main}</div>${bar}<script type="application/json" id="lib-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>${LIB_CSS}${LIB_SCRIPT}`;
@@ -165,7 +165,7 @@ const LIB_SCRIPT = `<script type="module">
   const many = (n) => n + (n === 1 ? " item" : " items");
   const draw = () => {
     const ws = words(), list = all.filter((x) => fits(x, ws)).sort(ORDER[sort.value]), parts = new Map();
-    for (const x of list) { const k = by.value === "who" ? x.w[0] || "No channel" : by.value === "film" ? x.m || "Not in a film" : by.value === "year" ? x.y || "No date" : ""; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(x); }
+    for (const x of list) { const k = by.value === "who" ? x.w[0] || "No channel" : by.value === "film" ? x.m || "Not in a project" : by.value === "year" ? x.y || "No date" : ""; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(x); }
     const out = [];
     for (const [k, xs] of parts) {
       if (k) { const h = document.createElement("h3"), n = document.createElement("span"); h.className = "lib-h"; h.textContent = k; n.textContent = xs.length; h.append(n); out.push(h); }

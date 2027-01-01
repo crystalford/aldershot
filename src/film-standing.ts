@@ -132,14 +132,14 @@ export function movesOf(c: Counts): Move[] {
   if (c.waiting) tries.push({ kind: "look", after: { ...c, waiting: 0 }, says: `Check the ${n(c.waiting, "new picture", "new pictures")} that came back.`, label: "Check the pictures" });
   if (unrec) tries.push({ kind: "record", after: { ...c, recorded: c.lines }, says: `Record ${unrec === c.lines ? `your ${n(unrec, "line", "lines")}` : `the ${n(unrec, "line", "lines")} left`}.`, label: c.recorded ? "Record the rest" : "Record the script" });
   /* Every shot still without a picture is a clip somebody speaks in: nothing can be found or drawn for those, and the move is the person's. */
-  if (noPic > 0 && (c.clips ?? 0) >= noPic) tries.push({ kind: "clip", after: { ...c, pictured: c.pictured + noPic }, says: noPic === 1 ? "Add the clip the film is missing." : `Add the ${noPic} clips the film is missing.`, label: noPic === 1 ? "Add the clip" : "Add the clips" });
+  if (noPic > 0 && (c.clips ?? 0) >= noPic) tries.push({ kind: "clip", after: { ...c, pictured: c.pictured + noPic }, says: noPic === 1 ? "Add the clip the video is missing." : `Add the ${noPic} clips the video is missing.`, label: noPic === 1 ? "Add the clip" : "Add the clips" });
   else if (noPic > 0) tries.push({ kind: "fill", after: { ...c, pictured: c.pictured + noPic }, says: `Find pictures for the ${n(noPic, "shot", "shots")} that ${noPic === 1 ? "has" : "have"} none.`, label: "Find pictures" });
   if (short > 0) tries.push({ kind: "footage", after: { ...c, own: c.own + short }, says: `Put footage of your own on ${n(short, "more shot", "more shots")}.`, label: "Add footage" });
   const rank = (l: Level) => LEVELS.indexOf(l);
   return tries
     .map((t, i) => ({ t, i, to: levelOf(t.after) }))
     .sort((a, b) => rank(b.to) - rank(a.to) || a.i - b.i)
-    .map(({ t, to }) => ({ kind: t.kind, says: t.says, label: t.label, worth: to !== now ? `That takes it from ${now} to ${to}.` : t.kind === "footage" ? "Real footage is what makes a film Strong." : `It stays ${now} until the rest is done too.` }));
+    .map(({ t, to }) => ({ kind: t.kind, says: t.says, label: t.label, worth: to !== now ? `That takes it from ${now} to ${to}.` : t.kind === "footage" ? "Real footage is what makes a video Strong." : `It stays ${now} until the rest is done too.` }));
 }
 
 export interface Standing { counts: Counts; level: Level; why: string; moves: Move[]; /** What the picture's own checks found, each a sentence with its shots. */ findings: PictureFinding[] }

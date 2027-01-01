@@ -135,7 +135,7 @@ test("ACCEPTANCE: what you hear before keeping a take is what the film does with
     if (k + 1 < real.length) near(rough[k + 1].startS, real[k + 1].startS, "and what follows starts when it will", 0.02);
     if (k === 1) { near(rough[0].tail!, real[0].tail!, "he goes on low under it, for as long", 0.15); assert.equal(rough[0].under, real[0].under); near(rough[1].mix!.dur, rough[0].tail!, "and is seen for that long"); near(rough[1].montage!.edges![1], real[1].montage!.edges![1], "its second clip comes in when it will", 0.6); }
   }
-  assert.deepEqual(before, await shots(), "and nothing of the film's own was changed");
+  assert.deepEqual(before, await shots(), "and nothing of the video's own was changed");
   /* To camera, over the picture and as the picture. */
   const at = (layout: "full" | "corner") => withRough(before, 1, { src: "blob:a", from: 1, to: 3, film: { src: "blob:v", layout } }, TAKE_ROOM, montageCuts)[1];
   assert.deepEqual(at("corner").inset, { src: "blob:v", durS: null, layout: "corner", fromS: 1 });
@@ -189,6 +189,6 @@ test("Record opens over the film: the recorder is on the film's page, with its s
   const page = renderRecorder("p1"), script = /<script type="module">([\s\S]*)<\/script>$/.exec(page)![1];
   assert.doesNotThrow(() => new Function(script.replace(/^\s*import .*$/gm, "")));
   assert.ok(!script.includes("undefined;") && /const forReading = function forReading|const forReading = /.test(script));
-  for (const words of ["Hear it in the film", "Keep, next line", "Read straight through", "Voice only", "On camera"]) assert.ok(page.includes(words), words);
+  for (const words of ["Hear it in the video", "Keep, next line", "Read straight through", "Voice only", "On camera"]) assert.ok(page.includes(words), words);
   assert.match(readFileSync("src/index.ts", "utf8"), /app\.get\("\/p\/:id\/film\/booth", \(c\) => \{[\s\S]{0,260}\/film\?record=/);
 });

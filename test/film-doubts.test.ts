@@ -56,9 +56,9 @@ test("what a row comes to: the claims that answer it, the ones with nothing behi
   assert.equal(answersSay("holds", [CLAIMS[0]], 0), "Answered by 1 claim");
   assert.equal(answersSay("turns", [CLAIMS[0], CLAIMS[1]], 0), "Answered by 2 claims · 1 has nothing behind it");
   assert.equal(answersSay("turns", [CLAIMS[1], claim("s9", 0, "x", null)], 0), "Answered by 2 claims · 2 have nothing behind them");
-  assert.equal(answersSay("holds", [CLAIMS[0]], 1), "Answered by 1 claim · 1 claim it named is no longer in the film");
-  assert.equal(answersSay("holds", [], 2), "No claim in the film answers it · 2 claims it named are no longer in the film");
-  assert.equal(answersSay("turns", [], 0), "No claim in the film answers it");
+  assert.equal(answersSay("holds", [CLAIMS[0]], 1), "Answered by 1 claim · 1 claim it named is no longer in the video");
+  assert.equal(answersSay("holds", [], 2), "No claim in the video answers it · 2 claims it named are no longer in the video");
+  assert.equal(answersSay("turns", [], 0), "No claim in the video answers it");
   /* A doubt that can't be settled has no claim that could answer it, and that is not a fault. */
   assert.equal(answersSay("open", [], 0), "No claim answers it, and none could");
 });
@@ -71,7 +71,7 @@ test("doubts laid against the film's claims: in the order written, answers in fi
   assert.deepEqual(rows.map((r) => r.doubt.text), ["First", "Second", "Open"]);
   assert.deepEqual(rows[1].answers.map((c) => c.ref.section), ["s1", "s3"]);
   assert.equal(rows[1].gone, 1);
-  assert.equal(rows[1].says, "Answered by 2 claims · 1 claim it named is no longer in the film");
+  assert.equal(rows[1].says, "Answered by 2 claims · 1 claim it named is no longer in the video");
   /* Said to hold up, with nothing shown for it: the film asserts it and doesn't show it. */
   assert.equal(rows[0].bare, true);
   assert.equal(rows[1].bare, false);

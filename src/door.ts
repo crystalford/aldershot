@@ -53,7 +53,7 @@ export function doorOf(o: { text: string; video: boolean; empty?: boolean }): Do
 /** What the box says it will make, before anything is pressed. */
 export const DOOR_SAYS: Record<Door, string> = {
   shorts: "A video, nothing typed: once it’s read, this finds your ten best shorts.",
-  film: "A script: this becomes a film, scene by scene, in your words.",
+  film: "A script: this becomes a video, scene by scene, in your words.",
   essay: "A subject: this plans an essay and looks for what backs it.",
   ask: "A question: this answers with the lines in your footage that say it, and when.",
   cut: "",
@@ -64,7 +64,7 @@ export function scriptTitle(script: string): string {
   const head = /^#{1,3} (.+)$/m.exec(script)?.[1];
   const first = (head ?? script.trim().split("\n")[0] ?? "").replace(/^#+\s*/, "").trim();
   const words = first.split(/\s+/).slice(0, 10).join(" ");
-  return (words.length > 80 ? `${words.slice(0, 79)}…` : words) || "Untitled film";
+  return (words.length > 80 ? `${words.slice(0, 79)}…` : words) || "Untitled video";
 }
 
 /**

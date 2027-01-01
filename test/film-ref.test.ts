@@ -45,10 +45,10 @@ test("the picture is a rule of its own: the newest given, a new row each time, t
   assert.deepEqual([await getRef(db, id), await getStyle(db, id)], ["u/u1/b.png", "Slow and dark"], "the words and the picture are kept apart");
   assert.deepEqual([await setRef(db, id, "", 5), await getRef(db, id), rows(), await setRef(db, id, "", 6)], [true, "", 3, false]);
   assert.equal(await getStyle(db, id), "Slow and dark");
-  assert.deepEqual([await getWide(db, id), await getLook(db, id)], [{ ...JSON.parse(wide), words: "Slow and dark" }, look], "and no other rule of the film is moved by it");
+  assert.deepEqual([await getWide(db, id), await getLook(db, id)], [{ ...JSON.parse(wide), words: "Slow and dark" }, look], "and no other rule of the video is moved by it");
   const other = await openSampleScene(db, "u2");
   await setRef(db, id, "u/u1/c.jpg", 7);
-  assert.equal(await getRef(db, other), "", "one film's is not another's");
+  assert.equal(await getRef(db, other), "", "one video's is not another's");
 });
 
 test("given in the conversation it is kept, free; where the film has scenes and they can be made, the offer to make them again with it in view, at what that costs", async () => {
@@ -102,7 +102,7 @@ test("ACCEPTANCE: a scene made in a film with a picture to go by is made with it
   const get = (async () => new Response("{}", { headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
   let log: Asked[] = [];
   assert.ok(!(await runScene(env, "u1", id, sec, "", "", undefined, get, asks(log))).includes(MADE_BLIND));
-  assert.ok(log.find((x) => x.what === "scene")!.images.every((i) => i.name !== REF_NAME), "a film with none is made as it always was");
+  assert.ok(log.find((x) => x.what === "scene")!.images.every((i) => i.name !== REF_NAME), "a video with none is made as it always was");
   await setRef(db, id, key);
   log = [];
   const said = await runScene(env, "u1", id, sec, "", "", undefined, get, asks(log));
@@ -135,7 +135,7 @@ test("on Rules it is under the style's words: what is there, one control that gi
   assert.ok(has.includes(`>${REF_RULE.change}<input`) && !has.includes(`>${REF_RULE.add}<input`) && has.includes(`name="do" value="clear"`) && has.includes(`>${REF_RULE.clear}</button>`));
   for (const why of ["kind", "big", "empty"] as const) assert.ok(card(page({ refWhy: why })).includes(`role="status"`) && page({ refWhy: why }).includes(REF_PROBLEMS[why]));
   assert.ok(!page({}).includes(REF_PROBLEMS.kind));
-  assert.ok(!renderFilm({ projectId: id, title: "t", plan, rules: [], lens: "rules", style: null, styleRef: "/media/x.jpg" } as never).includes("data-look-shown"), "a film that can have no scene shows neither");
+  assert.ok(!renderFilm({ projectId: id, title: "t", plan, rules: [], lens: "rules", style: null, styleRef: "/media/x.jpg" } as never).includes("data-look-shown"), "a video that can have no scene shows neither");
   assert.ok(page({ styleRef: '/media/"><b>' }).includes('src="/media/&quot;&gt;&lt;b&gt;"'));
 });
 
@@ -153,7 +153,7 @@ test("the conversation takes one beside the microphone only where a scene can be
   assert.ok(LOOK_SCRIPT.includes(`say(where, "${LOOK_SENDING}")`) && LOOK_SCRIPT.includes(`out.error || "${LOOK_LOST}"`) && !LOOK_SENDING.includes('"') && !LOOK_LOST.includes('"'));
   assert.ok(LOOK_SCRIPT.includes('const MOST = 1568') && LOOK_SCRIPT.includes('cv.toBlob((b) => ok(b || file), "image/jpeg", 0.88)'));
   assert.ok(LOOK_SCRIPT.includes('fetch(to + (where === "talk" ? "?from=talk" : ""), { method: "POST", headers: { "content-type": body.type || "application/octet-stream" }, body })'));
-  assert.ok(CAN_SAY.some((x) => x.includes("the plus beside this box") && x.includes("never shown in the film")), "and the conversation's own voice can say where one is given");
+  assert.ok(CAN_SAY.some((x) => x.includes("the plus beside this box") && x.includes("never shown in the video")), "and the conversation's own voice can say where one is given");
   assert.ok(LOOK_SCRIPT.includes('document.addEventListener("paste"') && LOOK_SCRIPT.includes('e.target.closest("#talk form.film-say textarea")') && LOOK_SCRIPT.includes('if (!file) return;\n  e.preventDefault();'), "text pasted into the box is still text");
 });
 

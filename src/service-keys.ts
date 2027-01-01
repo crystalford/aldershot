@@ -42,7 +42,7 @@ const PIXABAY_SAYS: Record<ServiceCheck["code"], string> = {
 };
 
 const ELEVENLABS_SAYS: Record<ServiceCheck["code"], string> = {
-  ok: "It works. Your ElevenLabs voices can read your films now.",
+  ok: "It works. Your ElevenLabs voices can read your videos now.",
   empty: "Paste your key first.",
   shape: "That doesn’t look like an ElevenLabs key. It’s one long run of letters and numbers, usually starting with sk_.",
   refused: "ElevenLabs turned that key down. Check that it is allowed to read voices and make speech.",

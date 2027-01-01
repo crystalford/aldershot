@@ -40,7 +40,7 @@ test("ACCEPTANCE: where the music is heard comes from the plan — full where a 
   /* On the sample film: every kind of shot is there, and each gets its level. */
   const w = await open();
   const modes = new Set(w.shots.map((s) => s.sound.mode));
-  for (const m of ["vo", "breathe", "silence"] as const) assert.ok(modes.has(m), `the sample film has no ${m} shot`);
+  for (const m of ["vo", "breathe", "silence"] as const) assert.ok(modes.has(m), `the sample video has no ${m} shot`);
   for (const s of w.shots) assert.equal(musicLevel(s), s.look === "credits" || s.sound.mode === "breathe" ? MUSIC_FULL : s.sound.mode === "silence" ? 0 : MUSIC_UNDER);
 });
 
@@ -144,7 +144,7 @@ test("the routes: whose film, what kind of file and how big before the body is r
   assert.ok(MUSIC_MIMES.includes("audio/mpeg") && MUSIC_MIMES.includes("audio/wav") && !MUSIC_MIMES.includes("video/mp4"));
   const src = readFileSync("src/index.ts", "utf8");
   const up = src.slice(src.indexOf('app.post("/api/films/:id/music"'), src.indexOf('app.post("/p/:id/film/music/off"'));
-  assert.match(up, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\s+if \(!project\) return c\.json\(\{ error: "no such film" \}, 404\);/);
+  assert.match(up, /const project = await getProject\(c\.env\.DB, c\.req\.param\("id"\) \?\? "", user\.id\);\s+if \(!project\) return c\.json\(\{ error: "no such video" \}, 404\);/);
   assert.match(up, /if \(!MUSIC_MIMES\.includes\(mime\)\) return c\.json\(\{ error: [^}]+\}, 415\);/);
   assert.match(up, /if \(Number\(c\.req\.header\("content-length"\)\) > MUSIC_MAX_BYTES\) return c\.json\(\{ error: over \}, 413\);\s+const bytes = await c\.req\.arrayBuffer\(\);/);
   assert.match(up, /if \(bytes\.byteLength > MUSIC_MAX_BYTES\) return c\.json\(\{ error: over \}, 413\);/);
@@ -153,7 +153,7 @@ test("the routes: whose film, what kind of file and how big before the body is r
   const off = src.slice(src.indexOf('app.post("/p/:id/film/music/off"'));
   assert.match(off.slice(0, 600), /if \(!project\) return c\.notFound\(\);\s+await dropFilmMusic\(c\.env\.DB, project\.id\);/);
   const job = readFileSync("src/film-render.ts", "utf8");
-  assert.match(job, /const track = await filmMusic\(env\.DB, projectId\);[\s\S]+?const musicUrl = built\.music\?\.key \? await sign\(built\.music\.key\) : null;\s+if \(built\.music\?\.key && !musicUrl\) return \{ problem: "Couldn't give the encoder a way to read the film's music\." \};/);
+  assert.match(job, /const track = await filmMusic\(env\.DB, projectId\);[\s\S]+?const musicUrl = built\.music\?\.key \? await sign\(built\.music\.key\) : null;\s+if \(built\.music\?\.key && !musicUrl\) return \{ problem: "Couldn't give the encoder a way to read the video's music\." \};/);
   assert.match(job, /\.\.\.\(track \? \{ music: \{ key: track\.key, spans: musicSpans\(shots\), ramp: MUSIC_RAMP_S, end: built\.durationS, out: MUSIC_OUT_S \} \} : \{\}\)/);
   /* The encoder: a curve from the spans, the track looped, ending with the film, the picture untouched, before loudness is measured. */
   const enc = readFileSync("container/render.mjs", "utf8"), mix = readFileSync("container/mix.mjs", "utf8");

@@ -205,7 +205,7 @@ export const pixabayRow = (p: PixItem): { credit: string; url: string; licence: 
 
 /** What the page says. */
 export const PIXABAY_HEAD = "Photos and video from Pixabay";
-export const PIXABAY_SAYS = "On your own Pixabay key. Free to use in a film, credit or not; the credit is kept beside it anyway. Only what you use is copied.";
+export const PIXABAY_SAYS = "On your own Pixabay key. Free to use in a video, credit or not; the credit is kept beside it anyway. Only what you use is copied.";
 export const PIXABAY_USE = "Use this";
 export const PIXABAY_NONE = "Pixabay has nothing for that. Try fewer words.";
 export const PIXABAY_NO_KEY = "Pixabay’s photos and videos come with your own key, in Settings under Connections.";

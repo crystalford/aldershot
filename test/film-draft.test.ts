@@ -133,14 +133,14 @@ test("on the page: a sentence and Draft a script, above the script box; the draf
   const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
   const route = src.slice(src.indexOf('app.post("/film/draft"'), src.indexOf('app.post("/api/film/sample"'));
   assert.ok(route.indexOf("underAsk(c.env.DB, user.id, Date.now(), payFirst(c.env))") > 0 && route.indexOf("underAsk(c.env.DB, user.id, Date.now(), payFirst(c.env))") < route.indexOf("draftFilm("), "the brake is before the model");
-  assert.doesNotMatch(route, /createFilmFromScript|createProject|saveFilmPlan|\.run\(\)/, "a draft is not a film");
+  assert.doesNotMatch(route, /createFilmFromScript|createProject|saveFilmPlan|\.run\(\)/, "a draft is not a video");
   assert.match(route, /renderFilmNew\(\{ topic, told: toldAsked\(f\.told\), \.\.\.d \}\)/);
 });
 
 test("an essay sentence typed on Home, with no footage in the library, arrives in the sentence box with why", () => {
   const sent = renderFilmNew({ topic: "why rent outran wages", fromHome: true });
   assert.ok(sent.includes('name="topic" type="text" required maxlength="600" value="why rent outran wages"'));
-  assert.match(sent, /class="film-from-home" role="status"[^>]*>There’s no footage in your library yet, so this starts as a film you write\. Press Draft a script, or paste your own below\.</);
+  assert.match(sent, /class="film-from-home" role="status"[^>]*>There’s no footage in your library yet, so this starts as a video you write\. Press Draft a script, or paste your own below\.</);
   assert.ok(!renderFilmNew({ topic: "typed here" }).includes("film-from-home"), "typed on this page, there is nothing to explain");
   const src = readFileSync(join(import.meta.dirname, "..", "src", "index.ts"), "utf8");
   /* Home: only an essay, only with nothing attached, only an empty library; before the plan's model call. The route drafts nothing itself;

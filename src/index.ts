@@ -1105,10 +1105,10 @@ async function projectsHandler(c: Ctx, userId: string, email: string) {
     if (!films.has(p.id)) return { ...base, kind: "Cut", secs: p.runtime_s, parts: null };
     /* The newest few are worked out; past those, a card says less rather than the page taking longer. */
     const plan = i < 24 ? await getFilmPlan(db, p.id).catch(() => null) : null, now = plan ? await filmNow(db, p.id, plan) : null;
-    if (!now) return { ...base, kind: "Film", secs: null, parts: null };
+    if (!now) return { ...base, kind: "Video", secs: null, parts: null };
     /* Where it stands, what has come back for it since it was last open, and every shot of it that could be its picture. */
     const shots = shotsNow(now), st = standing(now.film, shots, now.abouts), was = seenAt.get(p.id);
-    return { ...base, kind: "Film", secs: now.film.totalS, parts: now.film.sections.length, faces: filmFaces(shots), landed: was ? landedSince(was, now.film, now.finds, now.drawings, []).length : 0, stands: { level: st.level, why: st.why, done: st.counts.pictured + st.counts.recorded, of: st.counts.shots + st.counts.lines }, unread: Math.max(0, st.counts.lines - st.counts.recorded), turn: turns.has(p.id) };
+    return { ...base, kind: "Video", secs: now.film.totalS, parts: now.film.sections.length, faces: filmFaces(shots), landed: was ? landedSince(was, now.film, now.finds, now.drawings, []).length : 0, stands: { level: st.level, why: st.why, done: st.counts.pictured + st.counts.recorded, of: st.counts.shots + st.counts.lines }, unread: Math.max(0, st.counts.lines - st.counts.recorded), turn: turns.has(p.id) };
   }));
   /* A frame of its own for each, from the top: the one the person chose, or the first that no project above it is showing. */
   const taken = new Set<string>();
@@ -1571,10 +1571,10 @@ app.post("/footage/picked", async (c) => {
     return n === null ? c.json({ says: "That group isn’t there any more." }, 404) : c.json({ says: b.out === true ? `${n} taken out` : `${n} put in`, group });
   }
   const project = typeof b.film === "string" ? await getProject(db, b.film, user.id) : null;
-  if (!project) return c.json({ says: "That film isn’t there any more." }, 404);
+  if (!project) return c.json({ says: "That video isn’t there any more." }, 404);
   /* A link and not a clip: a clip is asked of his computer whole, and nobody has said which part. */
   const have = await materialOf(db, project.id), from = new URL(c.req.url).origin, all = items.map((i) => ({ kind: "link" as const, url: i.url ?? (i.id.startsWith("s:") ? `${from}/sources/${i.id.slice(2)}` : null), title: i.title, who: i.who })), fresh = all.filter((p) => p.url && !already(p, have));
-  if (fresh.length && !(await addPieces(db, project.id, user.id, fresh))) return c.json({ says: "That film is holding as much as it can." }, 400);
+  if (fresh.length && !(await addPieces(db, project.id, user.id, fresh))) return c.json({ says: "That video is holding as much as it can." }, 400);
   const lost = all.filter((p) => !p.url).length;
   return c.json({ says: `${fresh.length} saved in ${project.title || "Untitled"}${all.length - lost - fresh.length ? `, ${all.length - lost - fresh.length} already there` : ""}${lost ? `. ${lost} can’t be: ${lost === 1 ? "it has" : "they have"} no link` : ""}` });
 });
@@ -3858,11 +3858,11 @@ app.post("/api/films/:id/clips", async (c) => {
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.json({ error: "not found" }, 404);
   const plan = await getFilmPlan(c.env.DB, project.id);
-  if (!plan) return c.json({ error: "this project has no film" }, 404);
+  if (!plan) return c.json({ error: "this project has no video" }, 404);
   const ref = shotRef(c.req.query("at"));
   const now = await filmNow(c.env.DB, project.id, plan);
   const b = ref ? now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i] : undefined;
-  if (!ref || !b) return c.json({ error: "that isn't one of this film's shots" }, 422);
+  if (!ref || !b) return c.json({ error: "that isn't one of this video's shots" }, 422);
   if (!CLIP_KINDS.includes(b.picture.kind)) return c.json({ error: "a clip goes on a shot of you, one from your archive, or one of footage from somewhere else" }, 422);
   const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
   /* A photo is a clip that doesn't move (src/film-clips.ts): the same shots and the same rows, a much smaller file. */
@@ -4290,7 +4290,7 @@ app.put("/p/:id/film/rhythm/file", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
-  if (!project || !(await getFilmPlan(c.env.DB, project.id))) return c.json({ error: "that film isn't here any more" }, 404);
+  if (!project || !(await getFilmPlan(c.env.DB, project.id))) return c.json({ error: "that video isn't here any more" }, 404);
   const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
   if (!CLIP_MIMES.includes(mime)) return c.json({ error: "That isn’t a video this can read: an MP4, a MOV or a WebM." }, 415);
   if (Number(c.req.header("content-length")) > CLIP_MAX_BYTES) return c.json({ error: RHYTHM_BIG }, 413);
@@ -4792,7 +4792,7 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
     ? await attachFetched(c.env.DB, j, { find: cuts[cut] ?? null, kind: b.picture.kind, hasClip: now.clips.some((x) => x.ref.section === ref.section && x.ref.i === ref.i && x.cut === cut && x.stock?.url === j.url), sync: false, cut })
     : b && now && plan
     ? await attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === "sync" })
-    : { onShot: false, why: "The film isn't there any more." };
+    : { onShot: false, why: "The video isn't there any more." };
   if (put.onShot && on && !cuts) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);
   /* Somebody speaking, and all of it is here: the shot is as long as they speak for, as a rule that can be switched off. A length set by hand is left, and so is one the script gave: a clip with its own in and out plays from the one to the other (decision 95). */
   const whole = put.onShot && !cuts && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;
@@ -5114,8 +5114,8 @@ app.post("/api/films/:id/music", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
-  if (!project) return c.json({ error: "no such film" }, 404);
-  if (!(await getFilmPlan(c.env.DB, project.id))) return c.json({ error: "no such film" }, 404);
+  if (!project) return c.json({ error: "no such video" }, 404);
+  if (!(await getFilmPlan(c.env.DB, project.id))) return c.json({ error: "no such video" }, 404);
   const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
   if (!MUSIC_MIMES.includes(mime)) return c.json({ error: "that isn't an audio file this can play: an MP3, an M4A, a WAV, an OGG or a FLAC" }, 415);
   const over = "that file is over 40 MB. An MP3 or an M4A of it will be smaller.";
@@ -5372,10 +5372,10 @@ app.post("/api/films/:id/takes", async (c) => {
   const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.json({ error: "not found" }, 404);
   const plan = await getFilmPlan(c.env.DB, project.id);
-  if (!plan) return c.json({ error: "this project has no film" }, 404);
+  if (!plan) return c.json({ error: "this project has no video" }, 404);
   const before = await filmNow(c.env.DB, project.id, plan);
   const ref = readLine(before.film, c.req.query("line"));
-  if (!ref) return c.json({ error: "That line isn’t in the film any more: its script was changed. Your recording is still here." }, 422);
+  if (!ref) return c.json({ error: "That line isn’t in the video any more: its script was changed. Your recording is still here." }, 422);
   /* Sound only, or filmed with the camera: the browser says which it recorded (src/film-takes.ts, `takeFile`). */
   const kind = takeFile(c.req.header("content-type"));
   const audio = await c.req.arrayBuffer();
@@ -6108,7 +6108,7 @@ app.get("/film/new", async (c) => {
   const topic = (c.req.query("topic") ?? "").slice(0, TOPIC_MAX);
   /* From the room's essay door (src/door.ts): the draft is asked for at once, so one sentence is all it took. */
   const go = Boolean(topic) && c.req.query("go") === "1";
-  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew(topic ? { topic, fromHome: !go, drafting: go, told: toldAsked(c.req.query("told")) } : { told: toldAsked(c.req.query("told")) })));
+  return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New video", email: user.email }, renderFilmNew(topic ? { topic, fromHome: !go, drafting: go, told: toldAsked(c.req.query("told")) } : { told: toldAsked(c.req.query("told")) })));
 });
 
 app.post("/film/new", async (c) => {
@@ -6119,7 +6119,7 @@ app.post("/film/new", async (c) => {
   const input = { title: text("title").slice(0, 140), claim: text("claim").slice(0, 300), script: text("script") };
   /* Not a script yet: said, with the offer to have it sorted, before anything is made of it (src/pile.ts, looseIn). A pile's own script was sorted already. */
   const notYet = text("asis") === "1" || text("pile") ? 0 : looseIn(input.script);
-  if (notYet) return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), loose: notYet, told: toldAsked(f.told) })), 422);
+  if (notYet) return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New video", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), loose: notYet, told: toldAsked(f.told) })), 422);
   try {
     const id = await createFilmFromScript(c.env.DB, user.id, { ...input, script: await withKept(c.env.DB, user.id, input.script) });
     /* How it is told, chosen on the form: two film-wide rules, there to read and switch under Rules (decision 61). */
@@ -6133,7 +6133,7 @@ app.post("/film/new", async (c) => {
     return c.redirect(`/p/${id}/film`, 303);
   } catch (e) {
     if (!(e instanceof ScriptError)) throw e;
-    return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), problem: e.message, told: toldAsked(f.told) })), 422);
+    return c.html(page({ title: "Start from your script", view: "room", screenLabel: "New video", email: user.email }, renderFilmNew({ ...input, script: input.script.slice(0, SCRIPT_MAX), problem: e.message, told: toldAsked(f.told) })), 422);
   }
 });
 
@@ -6171,7 +6171,7 @@ async function pilePage(c: Ctx, user: { id: string; email: string }, id: string,
 }
 async function pilesPage(c: Ctx, user: { id: string; email: string }, forId: string, problems: string[] = [], status: 200 | 422 = 200) {
   const into = forId ? await getProject(c.env.DB, forId, user.id) : null;
-  return c.html(page({ title: "Sort a pile into a film", view: "room", screenLabel: "Piles", email: user.email }, renderPiles({ piles: await pilesOf(c.env.DB, user.id), problems, into })), status);
+  return c.html(page({ title: "Sort a pile into a video", view: "room", screenLabel: "Piles", email: user.email }, renderPiles({ piles: await pilesOf(c.env.DB, user.id), problems, into })), status);
 }
 app.get("/pile", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -6379,7 +6379,7 @@ app.post("/film/draft", async (c) => {
   const f = await c.req.parseBody();
   const topic = (typeof f.topic === "string" ? f.topic : "").slice(0, TOPIC_MAX);
   const show = (d: Parameters<typeof renderFilmNew>[0], status: 200 | 400 | 402 | 503 = 200) =>
-    c.html(page({ title: "Start from your script", view: "room", screenLabel: "New film", email: user.email }, renderFilmNew({ topic, told: toldAsked(f.told), ...d })), status);
+    c.html(page({ title: "Start from your script", view: "room", screenLabel: "New video", email: user.email }, renderFilmNew({ topic, told: toldAsked(f.told), ...d })), status);
   /* A model call the person asked for: the same brake as the others (a free account's is the brake itself, src/spend.ts). */
   const limit = await underAsk(c.env.DB, user.id, Date.now(), payFirst(c.env));
   if (!limit.allowed) return show({ topicProblem: limit.says }, 402);
@@ -11921,7 +11921,7 @@ async function siteCost(c: Context<{ Bindings: Env }>, userId: string, now: Date
          its provider said it cost, and none that an account's own key paid. */
       judge: ["Checking what backs a claim", ACCENT_GOLD, "the judge, per call"],
       draw: ["Sketch drawing shots", ACCENT_VIOLET, "one call a drawn shot"],
-      route: ["The film's conversation", ACCENT_CYAN, "reading what was meant, per sentence"],
+      route: ["The video's conversation", ACCENT_CYAN, "reading what was meant, per sentence"],
       name: ["Naming cuts", ACCENT_CYAN, "one short call a video"],
       scout: ["Scout", ACCENT_GREEN, "searches and frontier calls"],
       decompose: ["Scout", ACCENT_GREEN, "searches and frontier calls"],

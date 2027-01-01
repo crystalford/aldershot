@@ -27,7 +27,8 @@ import { argumentLens } from "../src/ui/pages/film-lenses.ts";
 import { renderShot } from "../src/ui/pages/film-shot.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
-const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
+/* The canvas says film; the word is video now (decision 215). */
+const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8").replace(/(?<!to )\b(f)ilm(s?)\b(?=[^"]*")/gi, (_, f, n) => (f === "F" ? "Video" : "video") + n);
 const plan = sampleFilmPlan();
 const film = filmFrom(plan, {});
 const R: Receipt = { url: "https://example.org/letter", says: "purely rear-view mirror", from: "McLuhan, a letter, 1977" };
@@ -109,7 +110,7 @@ test("a scene isn't done until its claims are backed — and the claim is the la
   /* To do: listed once the shot needs nothing else, with the line; and the scene isn't counted ready. */
   const groups = todo(ready, new Set(), new Set(["s1:0"]));
   assert.deepEqual(groups.map((g) => [g.kind, g.name, g.action, g.items.map((it) => it.text)]), [["claim", "Claims with nothing behind them", "Back it", [`“${s.blocks[0].sound.text}”`]]]);
-  assert.match(todoStat(ready, groups, new Set(), new Set(["s1:0"])), /^1 small thing between you and the whole film · 0 of 1 sections ready$/);
+  assert.match(todoStat(ready, groups, new Set(), new Set(["s1:0"])), /^1 small thing between you and the whole video · 0 of 1 sections ready$/);
   assert.deepEqual(todo(filmFrom(one, {}), new Set(), new Set(["s1:0"])).map((g) => g.kind), ["fill"], "a shot still to fill says that, not its claim");
 });
 
@@ -151,8 +152,8 @@ test("ACCEPTANCE: marked, backed, changed, and said not to be a claim — each a
 test("the Argument lens: every claim with what stands behind it — or that nothing does", () => {
   const claims = claimsOf(film, [claim(1, "s3", 1, R), claim(2, "s4", 0), claim(3, "s7", 1, { ...R, find: "l1", url: 'https://x/"><script>y</script>' })]);
   const html = argumentLens("p1", claims);
-  assert.ok(html.includes("The argument") && html.includes("3 claims · 2 sourced · 1 unsourced") && html.includes("What the film stands on."));
-  assert.ok(studio.includes("The argument") && studio.includes("What the film stands on."));
+  assert.ok(html.includes("The argument") && html.includes("3 claims · 2 sourced · 1 unsourced") && html.includes("What the video stands on."));
+  assert.ok(studio.includes("The argument") && studio.includes("What the video stands on."));
   assert.ok(html.includes("“purely rear-view mirror”") && html.includes("McLuhan, a letter, 1977"));
   assert.equal(html.split("Your source, not checked by Aldershot.").length - 1, 1);
   assert.equal(html.split("Scout checked the words are there.").length - 1, 1);
@@ -168,7 +169,7 @@ test("on the film page: Argument is on the bar only while the film checks its fa
   const rules = [claim(1, "s3", 1)];
   const off = renderFilm({ projectId: "p1", title: "t", plan, rules });
   assert.doesNotMatch(off, />Argument<\/a>/);
-  assert.ok(renderFilm({ projectId: "p1", title: "t", plan, rules, lens: "argument" }).includes("<details data-scene"), "asked for with the rule off, it is the film");
+  assert.ok(renderFilm({ projectId: "p1", title: "t", plan, rules, lens: "argument" }).includes("<details data-scene"), "asked for with the rule off, it is the video");
   const on = renderFilm({ projectId: "p1", title: "t", plan, rules, wide: FACTS });
   assert.match(on, /<a href="\/p\/p1\/film\?lens=argument"[^>]*>Argument<\/a>/);
   const arg = renderFilm({ projectId: "p1", title: "t", plan, rules, wide: FACTS, lens: "argument" });

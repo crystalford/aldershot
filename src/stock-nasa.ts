@@ -191,7 +191,7 @@ export const STOCK_PROBLEMS = {
   away: "NASA’s library couldn’t be reached. Try again in a minute.",
   gone: "That picture isn’t in NASA’s library any more, or isn’t a still this can use.",
   theirs: "That picture is marked as somebody else’s copyright, so it isn’t copied.",
-  big: "The library has no copy of that picture small enough for a film’s still.",
+  big: "The library has no copy of that picture small enough for a video’s still.",
   vgone: "That video isn’t in NASA’s library any more, or it has no MP4 this can play.",
   vtheirs: "That video is marked as somebody else’s copyright, so it isn’t copied.",
   vbig: "NASA keeps no copy of that video under 95 MB. One that long is footage to read: download it from NASA and add it from the front door.",
@@ -370,12 +370,12 @@ export const stockRow = (p: StockPicture): { credit: string; url: string; licenc
 
 /** What the page says. */
 export const STOCK_HEAD = "A picture from NASA’s library";
-export const STOCK_SAYS = "Stills NASA has published, free to use in a film when NASA is credited. Use one and it is copied into this film and credited where the film’s credits go.";
-export const STOCK_CARE = "NASA asks that nothing suggest it endorses the film. A picture of a person you can recognise can need that person’s permission in a film that earns money; nothing here can tell who is in a picture.";
+export const STOCK_SAYS = "Stills NASA has published, free to use in a video when NASA is credited. Use one and it is copied into this video and credited where the video’s credits go.";
+export const STOCK_CARE = "NASA asks that nothing suggest it endorses the video. A picture of a person you can recognise can need that person’s permission in a video that earns money; nothing here can tell who is in a picture.";
 export const STOCK_NONE = "NASA’s library has no still for those words. Try others.";
 export const STOCK_USE = "Use this picture";
 export const STOCK_VIDEO_HEAD = "Video from NASA’s library";
-export const STOCK_VIDEO_SAYS = "On the same terms. Use a clip and it is copied into this film and plays from its start for the shot’s length; where it starts can be moved once it is on the shot. Its own sound is off until you say.";
+export const STOCK_VIDEO_SAYS = "On the same terms. Use a clip and it is copied into this video and plays from its start for the shot’s length; where it starts can be moved once it is on the shot. Its own sound is off until you say.";
 export const STOCK_USE_VIDEO = "Use this clip";
 export const STOCK_VIDEO_NONE = "No video for those words.";
 export const longSays = (n: number): string => `${n} ${n === 1 ? "was" : "were"} left out for being too long to copy: NASA keeps no copy of ${n === 1 ? "it" : "them"} under 95 MB.`;

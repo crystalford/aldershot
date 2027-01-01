@@ -152,7 +152,7 @@ export function doneSays(d: FilmDirection, p: DirectionProgress): { text: string
   const got = [p.rules ? n(p.rules, "change to the rules", "changes to the rules") : "", p.drawn ? `${n(p.drawn, "picture", "pictures")} to approve` : "", p.found ? `${n(p.found, "find", "finds")} to check` : ""].filter(Boolean).join(", ");
   const lost = [
     p.missed ? `${n(p.missed, "shot", "shots")} couldn’t be found — the board says what Scout tried` : "",
-    p.failedDraw ? `${n(p.failedDraw, "shot", "shots")} couldn’t be drawn — the film page says why` : "",
+    p.failedDraw ? `${n(p.failedDraw, "shot", "shots")} couldn’t be drawn — the video page says why` : "",
   ].filter(Boolean);
   const text = `Done with “${short}”.${got ? ` ${got.charAt(0).toUpperCase()}${got.slice(1)}.` : ""}${lost.length ? ` ${lost.join("; ")}.` : ""}`;
   const ready = p.drawn + p.found;

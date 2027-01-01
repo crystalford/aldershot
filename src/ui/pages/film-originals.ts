@@ -20,12 +20,12 @@ export const ORIG_HEAD = "Find the originals", ORIG_TO = "Find the originals of 
   ORIG_WHOSE = "Whose own videos should the clips come from?", ORIG_WHOSE_SAYS = "Pick their channel, or paste a link to it.",
   ORIG_LABEL = "Their channel", ORIG_BOX = "youtube.com/@name", ORIG_ADD = "Use this channel", ORIG_DROP = "Take it off", ORIG_ANOTHER = "Add another channel of theirs",
   ORIG_BAD = "That isn’t a YouTube channel. Paste its address, like youtube.com/@name.", ORIG_MANY = "Four channels is the most.",
-  ORIG_COST = "It costs nothing. Your computer reads the captions, in turn with everything else it fetches, so a whole film can take hours. You can leave this page.",
+  ORIG_COST = "It costs nothing. Your computer reads the captions, in turn with everything else it fetches, so a whole video can take hours. You can leave this page.",
   ORIG_NO_COMPUTER = "This is done by your own computer, and none is connected. Connect it in Settings, under Your computer.",
   ORIG_AWAY = "Your computer is off, asleep or offline. It starts when the computer is back on.",
-  ORIG_NONE = "This film has no clips from YouTube yet.", ORIG_ALL_OWN = "Every clip whose channel is known is from their own videos already.",
-  ORIG_USE = "Use the original", ORIG_USED = "In the film", ORIG_LOOK = "Look for it", ORIG_AGAIN = "Look again",
-  ORIG_NOW = "In the film now", ORIG_THEIRS = "Their own video", ORIG_LESS = "The words are the same but the pace isn’t, so this may be another time they said it. Play both.",
+  ORIG_NONE = "This video has no clips from YouTube yet.", ORIG_ALL_OWN = "Every clip whose channel is known is from their own videos already.",
+  ORIG_USE = "Use the original", ORIG_USED = "In the video", ORIG_LOOK = "Look for it", ORIG_AGAIN = "Look again",
+  ORIG_NOW = "In the video now", ORIG_THEIRS = "Their own video", ORIG_LESS = "The words are the same but the pace isn’t, so this may be another time they said it. Play both.",
   ORIG_AFTER = "It went up after the other one, so it may not be the first.", ORIG_ALSO = "It is said in other videos of theirs too",
   ORIG_UNKNOWN = "Channel not known yet",
   ORIG_USING = "Using the original changes the clip’s link, its time and whose it is. A crop, and anything pointing at a place in the picture, is taken off, because the picture is laid out differently.";
@@ -57,7 +57,7 @@ function side(head: string, video: string, from: number, till: number, title: st
   </div>`;
 }
 /** What was cut out of the copy, in the words that went. */
-export const leftSays = (p: Pick<Place, "left">): string[] => p.left.map((l) => { const w = l.words.split(/\s+/), text = w.length > 60 ? `${w.slice(0, 30).join(" ")} … ${w.slice(-20).join(" ")}` : l.words; return `The clip in the film leaves out ${count(Math.round(l.secs), "second")} here: “${text}”`; });
+export const leftSays = (p: Pick<Place, "left">): string[] => p.left.map((l) => { const w = l.words.split(/\s+/), text = w.length > 60 ? `${w.slice(0, 30).join(" ")} … ${w.slice(-20).join(" ")}` : l.words; return `The clip in the video leaves out ${count(Math.round(l.secs), "second")} here: “${text}”`; });
 
 function card(d: OriginalsData, x: OriginalsData["clips"][number]): string {
   const { clip: c, row: o } = x, a = d.abouts.get(c.video), p = o?.places[0], key = `${c.video}:${c.from}`, open = o && originalOpen(o);
@@ -94,7 +94,7 @@ export function renderOriginals(d: OriginalsData): string {
   const state = !d.own.length || !d.clips.length ? "" : `<div id="orig-state" role="status" style="margin-top:18px;${say}"><span data-content>${others.length ? `${count(others.length, "clip is", "clips are")} from somebody else’s videos${mine ? `, and ${mine} from their own` : ""}.${found ? ` ${count(found, "original")} found.` : ""}${going ? ` ${going} being looked for.` : ""}` : ORIG_ALL_OWN}</span>${going && d.computer === "away" ? ` <span>${ORIG_AWAY}</span>` : ""}</div>
     ${left && d.computer === "none" ? `<div style="margin-top:8px;${say}">${ORIG_NO_COMPUTER}</div>` : left ? `<form method="post" action="/p/${p}/film/originals" style="margin:12px 0 0"><input type="hidden" name="do" value="look"><button type="submit" style="${strong}"><span data-content>${left === 1 ? "Look for the one left" : `Look for all ${left}`}</span></button></form><div style="margin-top:8px;max-width:640px;${small}">${ORIG_COST}</div>` : ""}`;
   return `<div id="originals"${going ? ' data-going="1"' : ""}>
-    <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the film</a>
+    <a href="/p/${p}/film" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back to the video</a>
     <h1 style="margin:10px 0 0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em">${ORIG_HEAD}</h1>
     <p style="margin:10px 0 0;max-width:640px;font-size:${SIZE.body};line-height:1.6;color:${C.ink70}">${ORIG_SAYS}</p>
     ${d.problem ? `<div role="alert" style="margin-top:14px;font-size:${SIZE.body}">${d.problem === "many" ? ORIG_MANY : ORIG_BAD}</div>` : ""}

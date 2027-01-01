@@ -278,7 +278,7 @@ export function clipsSay(a: Arriving | null): string {
   if (!a) return "";
   const n = (k: number) => `${k} clip${k === 1 ? "" : "s"}`;
   return [
-    a.resting ? `Tell the person: their computer is on and going slowly on purpose. ${a.in} of ${a.of} clips of this film are here, and the rest come by themselves.` : a.stalled ? `Tell the person: their computer is off, asleep or offline, and ${n(a.of - a.in)} of this film can’t come in until it is back. ${a.in} of ${a.of} are here.` : `Their computer is fetching this film’s clips: ${a.in} of ${a.of} are in${a.left ? `, ${a.left}` : ""}.`,
+    a.resting ? `Tell the person: their computer is on and going slowly on purpose. ${a.in} of ${a.of} clips of this video are here, and the rest come by themselves.` : a.stalled ? `Tell the person: their computer is off, asleep or offline, and ${n(a.of - a.in)} of this video can’t come in until it is back. ${a.in} of ${a.of} are here.` : `Their computer is fetching this video’s clips: ${a.in} of ${a.of} are in${a.left ? `, ${a.left}` : ""}.`,
     a.stalled ?? (a.now ? `Now: ${a.now.what}.` : a.first ? `It has ${n(a.first)} for something else to get first.` : ""),
     a.failed ? `${n(a.failed)} didn’t come.` : "",
   ].filter(Boolean).join(" ");

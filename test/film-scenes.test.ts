@@ -84,7 +84,7 @@ test("the scene: its five steps, what's next, and the strip of every scene", () 
   assert.deepEqual(v.scene.question, { kind: "Raises", text: sec("s4").question.text });
   assert.deepEqual([v.prev, v.next], ["s3", "s5"]);
   assert.deepEqual(v.steps.map((x) => [x.name, x.done]), [["Written", true], ["Proven", true], ["Voiced", false], ["Pictured", false], ["Watched", false]]);
-  assert.equal(v.steps[1].detail, "Your own argument.", "the film doesn't check its facts");
+  assert.equal(v.steps[1].detail, "Your own argument.", "the video doesn't check its facts");
   assert.equal(v.nextStep, 2);
   assert.equal(v.nextLine, "Next: voiced — the first card on the left with a blue button.");
   assert.equal(v.watchNext, false);
@@ -104,7 +104,7 @@ test("the scene: its five steps, what's next, and the strip of every scene", () 
   assert.deepEqual([proven.steps[1].done, proven.steps[1].detail], [false, "2 claims still need their receipt."]);
   assert.equal(sceneView(film, "s4", opts({ facts: true, unbacked: new Set(["s4:0"]) }))!.steps[1].detail, "1 claim still needs its receipt.");
   assert.equal(sceneView(film, "s4", opts({ facts: true }))!.steps[1].detail, "Every claim sourced.");
-  assert.deepEqual(sceneView(film, "s4", opts({ facts: false, unbacked: new Set(["s4:0"]) }))!.steps[1], { name: "Proven", done: true, detail: "Your own argument." }, "claims aren't counted while the film doesn't check them");
+  assert.deepEqual(sceneView(film, "s4", opts({ facts: false, unbacked: new Set(["s4:0"]) }))!.steps[1], { name: "Proven", done: true, detail: "Your own argument." }, "claims aren't counted while the video doesn't check them");
   /* The next one offered is the next not finished: s3 finished too, so s4. */
   const s3done: SectionRule[] = [0, 1, 2].map((i) => ({ id: `p${i}`, on: true, kind: "picture", section: "s3", block: i, status: "approved", at: 9 }) as SectionRule).concat([{ id: "v", on: true, kind: "sound", section: "s3", block: 1, sound: "rec", at: 9 } as SectionRule]);
   const fin3 = filmFrom(sampleFilmPlan(), { rules: s3done });
@@ -119,11 +119,11 @@ test("the scene: its five steps, what's next, and the strip of every scene", () 
 test("the page: every scene a link, each card's button a form or a page, and watching it through one press", () => {
   const v = sceneView(film, "s1", opts())!;
   const html = renderScenes({ projectId: "p1", title: "NASA as a medium", v });
-  assert.doesNotMatch(html, /<script/, "without the film's shots, no players and no script");
+  assert.doesNotMatch(html, /<script/, "without the video's shots, no players and no script");
   assert.equal((html.match(/href="\/p\/p1\/film\/scenes\?scene=s\d+"/g) ?? []).length >= 21, true);
   assert.match(html, /<form method="post" action="\/p\/p1\/film\/scenes"[^>]*><input type="hidden" name="scene" value="s1"><input type="hidden" name="section" value="s1"><input type="hidden" name="block" value="0"><input type="hidden" name="do" value="use"><button type="submit"[^>]*>Use it<\/button><\/form>/);
   assert.match(html, /<input type="hidden" name="do" value="another"><button type="submit"[^>]*>Find another<\/button>/);
-  assert.match(html, /href="\/p\/p1\/film\?scene=s1"[^>]*>The whole film</);
+  assert.match(html, /href="\/p\/p1\/film\?scene=s1"[^>]*>The whole video</);
   assert.doesNotMatch(html, /film\/scenes\/watched/, "nothing to watch through until everything's made");
   assert.ok(html.includes("Next: <span data-content>pictured</span><span> — the first card on the left with a blue button.</span>"));
   const s5 = renderScenes({ projectId: "p1", title: "t", v: sceneView(film, "s5", opts())! });
@@ -161,7 +161,7 @@ test("the two players: the scene from its own start, and the rough beside it —
   assert.deepEqual(sceneShots(all, "nope"), []);
   const now = sceneShots(all, "s1"), rough = roughShots(now);
   assert.deepEqual([now[0].look, now[0].cited], ["drawing", true], "a find drawn as what it says");
-  assert.ok(now[0].find && now[0].credit, "the film as it stands: found, kept, credited");
+  assert.ok(now[0].find && now[0].credit, "the video as it stands: found, kept, credited");
   assert.deepEqual([rough[0].look, rough[0].label, rough[0].faint, rough[0].find, rough[0].credit], ["ghost", "A sketch of what goes here", true, null, null]);
   assert.deepEqual(rough.map((x) => [x.startS, x.dur]), now.map((x) => [x.startS, x.dur]), "in step");
   /* A drawing is drawn in code on day one too; a line is never recorded in the rough. */
@@ -170,7 +170,7 @@ test("the two players: the scene from its own start, and the rough beside it —
   assert.deepEqual([card.look, card.label, card.faint], ["drawing", "Drawn in code", false]);
   const TAKE = { id: "t", ref: { section: "s2", i: 2 }, r2Key: "u/u1/t.webm", durMs: 9000, at: 9, verdict: null, reason: null, measuredMs: null };
   const withTake = playerShots(f, { finds: [FIND], takes: [TAKE] });
-  assert.ok(sceneShots(withTake, "s2").some((x) => x.sound.take), "the film as it stands has the take");
+  assert.ok(sceneShots(withTake, "s2").some((x) => x.sound.take), "the video as it stands has the take");
   const r2 = roughShots(sceneShots(withTake, "s2"));
   const vo = r2.find((x) => x.sound.mode === "vo")!;
   assert.deepEqual([vo.sound.take, vo.sound.says], [null, "Your voice, not recorded yet"]);
@@ -201,9 +201,9 @@ test("Today: what you did to the film since your own day began — rules, takes,
   const since = Date.UTC(2026, 11, 2, 5);
   assert.equal(doneSince({ rules: [{ at: since - 1 }, { at: since }, { at: since + 9 }, {}], takes: [{ at: since + 1 }, { at: 1 }] }, [since + 5, since - 5], since), 4);
   assert.deepEqual(todayCard(0), { line: "Nothing yet today. Each card’s blue button is the one thing to do next.", dots: [false, false, false, false, false, false] });
-  assert.deepEqual(todayCard(1).line, "1 thing done today. Stop whenever you like — the film keeps everything.");
+  assert.deepEqual(todayCard(1).line, "1 thing done today. Stop whenever you like — the video keeps everything.");
   const nine = todayCard(9);
-  assert.deepEqual([nine.line, nine.dots.length, nine.dots.every(Boolean)], ["9 things done today. Stop whenever you like — the film keeps everything.", 9, true]);
+  assert.deepEqual([nine.line, nine.dots.length, nine.dots.every(Boolean)], ["9 things done today. Stop whenever you like — the video keeps everything.", 9, true]);
   assert.equal(todayCard(2).dots.filter(Boolean).length, 2);
   for (const t of ["Nothing yet today. Each card’s blue button is the one thing to do next.", " done today. Stop whenever you like — the film keeps everything.", "Today"]) assert.ok(canvas.includes(t), t);
   const html = renderScenes({ projectId: "p1", title: "t", v: sceneView(film, "s1", opts())!, today: todayCard(2) });

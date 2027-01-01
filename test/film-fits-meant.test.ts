@@ -44,7 +44,7 @@ const T = 1_800_000_000_000;
 
 test("ACCEPTANCE: a moment near enough in meaning is offered for the shot; the nearest thing that isn't near enough is not", async () => {
   const w = await open();
-  assert.ok(w.shots.length >= 3, "the sample film was meant to have several empty shots a clip could fill");
+  assert.ok(w.shots.length >= 3, "the sample video was meant to have several empty shots a clip could fill");
   const [a, b, c] = w.shots;
   w.moment("m-near", "We watched it go over the falls just after ten", T);
   w.moment("m-far", "The dog would not get in the car", T);
@@ -232,5 +232,5 @@ test("a line that is no longer true is taken back; someone else's films aren't t
   assert.equal(CHECKED_FILMS, 12);
   /* And it is the read that calls it, without being able to fail the read. */
   const ingest = readFileSync("src/ingest.ts", "utf8");
-  assert.match(ingest, /await fillLibrary\(env\.DB, src\);\s+\/\*[^*]*\*\/\s+try \{\s+const \{ fresh \} = await checkFilmsNew\(env, src\.user_id\);[\s\S]{0,420}\} catch \(err\) \{\s+console\.log\(`\[ingest\] read \$\{src\.id\}: the films were not checked/);
+  assert.match(ingest, /await fillLibrary\(env\.DB, src\);\s+\/\*[^*]*\*\/\s+try \{\s+const \{ fresh \} = await checkFilmsNew\(env, src\.user_id\);[\s\S]{0,420}\} catch \(err\) \{\s+console\.log\(`\[ingest\] read \$\{src\.id\}: the videos were not checked/);
 });

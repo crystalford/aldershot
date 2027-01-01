@@ -35,7 +35,7 @@ export async function runFilmTake(env: Pick<Env, "DB">, userId: string, takeId: 
 
   const plan = await getFilmPlan(env.DB, row.project_id);
   const line = plan?.sections.find((s) => s.id === row.section)?.blocks[row.block];
-  if (!line || line.sound.mode !== "vo") throw new Error("that line isn't in the film any more");
+  if (!line || line.sound.mode !== "vo") throw new Error("that line isn't in the video any more");
 
   const words = scriptWords(line.sound.text);
   const take = readTake(await align(row.r2_key, words), words.length);

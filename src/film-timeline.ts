@@ -142,8 +142,8 @@ const STW: Record<string, string> = {
   found: "Scout’s find, not checked yet",
   drafted: "a draft, not approved yet",
   figures: "drawn from figures to check",
-  have: "in the film",
-  approved: "in the film",
+  have: "in the video",
+  approved: "in the video",
 };
 const REEL: Record<string, string> = { you: "YOU", archive: "ARCHIVE", found: "FOUND", wanted: "WANTED", sketch: "DRAWN", card: "CARD" };
 

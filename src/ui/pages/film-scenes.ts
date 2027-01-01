@@ -153,7 +153,7 @@ export function renderScenes(d: { projectId: string; title: string; v: SceneView
       <span data-content style="font-size:15px;font-weight:600">${esc(d.title)}</span>
       <span style="font-size:12.5px;color:rgba(236,236,241,0.6)">Scene by scene</span>
       <span data-content style="margin-left:auto;font-size:12.5px;color:rgba(236,236,241,0.6)">${esc(v.tally)}</span>
-      <a href="${p}?scene=${encodeURIComponent(s.id)}" style="font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);color:${C.ink};text-decoration:none">The whole film</a>
+      <a href="${p}?scene=${encodeURIComponent(s.id)}" style="font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);color:${C.ink};text-decoration:none">The whole video</a>
     </div>
 
     <div style="margin-top:22px;padding:5px;border-radius:10px;background:rgba(236,236,241,0.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.05)"><div style="display:flex;gap:3px;height:46px">${strip}</div></div>

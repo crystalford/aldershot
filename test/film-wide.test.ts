@@ -24,7 +24,8 @@ import { directionProgress, filmDirections, goDirection, settleDirections } from
 import { renderFilm } from "../src/ui/pages/film.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
-const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8");
+/* The canvas says film; the word is video now (decision 215). */
+const studio = readFileSync(join(import.meta.dirname, "..", "design", "canvas", "Studio.dc.html"), "utf8").replace(/(?<!to )\b(f)ilm(s?)\b(?=[^"]*")/gi, (_, f, n) => (f === "F" ? "Video" : "video") + n);
 const plan = sampleFilmPlan();
 const film = filmFrom(plan, {});
 const NONE: ReadonlySet<string> = new Set();
@@ -42,7 +43,7 @@ test("where the rules stand: the canvas's defaults, then the newest switch of ea
   assert.deepEqual(wideFrom([{ rule: "captions", on: true }, { rule: "dissolve", on: false }, { rule: "captions", on: false }, { rule: "captions", on: true }]), { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, photos: true, facts: false, credits: true, dates: false, dissolve: false, captions: true, strict: false, read: false, loop: false });
   /* And the canvas's default for generated pictures and the facts: depict, which is not strict. */
   assert.match(studio, /genfacts: "depict"/);
-  assert.deepEqual(wideFrom([{ rule: "budget", on: true }]), WIDE_DEFAULT, "a rule the film doesn't have changes nothing");
+  assert.deepEqual(wideFrom([{ rule: "budget", on: true }]), WIDE_DEFAULT, "a rule the video doesn't have changes nothing");
   assert.ok(isWideRule("credits") && !isWideRule("budget") && !isWideRule(undefined));
 });
 
@@ -58,7 +59,7 @@ test("each rule is in the canvas's words", () => {
 test("a switch is a new row, never an update; switching to where it stands writes nothing", async () => {
   const { db, raw } = fresh();
   const id = await openSampleFilm(db, "u1");
-  assert.deepEqual(await getWide(db, id), WIDE_DEFAULT, "a film nobody has switched anything on stands on the defaults");
+  assert.deepEqual(await getWide(db, id), WIDE_DEFAULT, "a video nobody has switched anything on stands on the defaults");
   assert.equal(await setWide(db, id, "captions", true, 100), true);
   assert.equal(await setWide(db, id, "captions", true, 101), false, "already on");
   assert.equal(await setWide(db, id, "credits", true, 102), false, "on by default");
@@ -105,12 +106,12 @@ test("in the conversation: the rule is switched and said; already that way, noth
   const on = answer(film, plan.targetS, "captions on", "s3", NONE, 2);
   assert.deepEqual(on.rule, { rule: "captions", on: true });
   assert.equal(on.says, "Captions are on for every spoken line. It’s a rule now, so you can switch it back under Rules.");
-  assert.deepEqual([on.pin, on.offer, on.about], [false, null, null], "about the whole film, whichever scene is open; not a note");
+  assert.deepEqual([on.pin, on.offer, on.about], [false, null, null], "about the whole video, whichever scene is open; not a note");
   const already = answer(film, plan.targetS, "captions on", null, NONE, 2, { ...WIDE_DEFAULT, captions: true });
   assert.equal(already.rule, undefined);
   assert.equal(already.says, "Captions are on for every spoken line. It was already that way.");
   assert.equal(wideSays("credits", false, false), "Found shots are credited together at the end. It’s a rule now, so you can switch it back under Rules.");
-  assert.equal(wideSays("dissolve", false, false), "The film cuts everywhere, with no dissolves. It’s a rule now, so you can switch it back under Rules.");
+  assert.equal(wideSays("dissolve", false, false), "The video cuts everywhere, with no dissolves. It’s a rule now, so you can switch it back under Rules.");
 
   /* Said to the film: stored, and the next read of the film has it. */
   const { db, raw } = fresh();
@@ -217,12 +218,12 @@ test("said in the conversation, the film starts checking its facts — and the A
   const id = await openSampleFilm(db, "u1");
   const p = (await getFilmPlan(db, id))!;
   let now = await filmNow(db, id, p);
-  assert.equal(answer(now.film, p.targetS, "check the facts", null, NONE, 2, now.wide).says, "The film checks its facts: every claim is traced to a source. It’s a rule now, so you can switch it back under Rules.");
+  assert.equal(answer(now.film, p.targetS, "check the facts", null, NONE, 2, now.wide).says, "The video checks its facts: every claim is traced to a source. It’s a rule now, so you can switch it back under Rules.");
   await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: 2, busy: now.busy, wide: now.wide }, "check the facts", null, 1000);
   now = await filmNow(db, id, p);
   assert.equal(now.wide.facts, true);
   assert.match(renderFilm({ projectId: id, title: "t", plan: p, rules: now.rules, wide: now.wide }), />Argument<\/a>/);
   await sayToFilm(db, id, { film: now.film, targetS: p.targetS, ceilingUsd: 2, busy: now.busy, wide: now.wide }, "stop checking the facts", null, 2000);
   assert.equal((await filmNow(db, id, p)).wide.facts, false);
-  assert.equal((await filmTalk(db, id)).at(-1)!.text, "The film doesn’t ask about sources. It’s a rule now, so you can switch it back under Rules.");
+  assert.equal((await filmTalk(db, id)).at(-1)!.text, "The video doesn’t ask about sources. It’s a rule now, so you can switch it back under Rules.");
 });

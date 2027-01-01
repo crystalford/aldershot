@@ -74,12 +74,12 @@ test("ACCEPTANCE: an older take picked is the one in the film — the player pla
   const plays = async () => { const n = await filmNow(db, id, plan); return playerShots(n.film, { takes: n.takes }).find((x) => x.section === "s3" && x.shot === 2)!.sound.take; };
   assert.equal(await inFilm(), t3, "the newest, until one is picked");
 
-  assert.equal(await pick(db, id, plan, LINE, { take: t3 }), 0, "already the one in the film");
+  assert.equal(await pick(db, id, plan, LINE, { take: t3 }), 0, "already the one in the video");
   assert.equal(await pick(db, id, plan, LINE, { take: "nope" }), 0);
   assert.equal(await pick(db, id, plan, { section: "s4", i: 0 }, { take: t1 }), 0, "another line's take");
   assert.equal(await pick(db, id, plan, LINE, { take: t1 }, 4000), 1);
   assert.equal(await pick(db, id, plan, LINE, { take: t1 }, 4001), 0, "picked twice writes once");
-  assert.equal((await getFilmRules(db, id, plan.acts.length)).at(-1)!.text, "“What he meant”, shot 2: take 1 is the one in the film.");
+  assert.equal((await getFilmRules(db, id, plan.acts.length)).at(-1)!.text, "“What he meant”, shot 2: take 1 is the one in the video.");
   assert.equal(await inFilm(), t1);
   assert.equal(await plays(), "/media/u1/takes/t1.webm", "and it is what plays under the line");
 
@@ -111,7 +111,7 @@ test("ACCEPTANCE: an earlier drawing picked is back in the film, kept — and th
   assert.equal(drawingOf(n.drawings, LINE)!.id, "d2");
   assert.equal(pictureNeed(b), "waiting", "the newest drawing, waiting for your eye");
 
-  assert.equal(await pick(db, id, plan, LINE, { drawing: "d2" }), 0, "already the one in the film");
+  assert.equal(await pick(db, id, plan, LINE, { drawing: "d2" }), 0, "already the one in the video");
   assert.equal(await pick(db, id, plan, LINE, { drawing: "d1" }, 3000), 1);
   ({ n, b } = await shot());
   assert.equal(drawingOf(n.drawings, LINE)!.id, "d1");
@@ -150,12 +150,12 @@ test("the shot page: every take with the one in the film, every earlier picture 
     assert.ok(html.includes("31.2s · 10 min ago") && html.includes(">5 min ago<"), "how long, when");
     assert.match(html, /href="\/media\/u1\/takes\/t1\.webm"[^>]*>Play</);
     assert.match(html, /name="take" value="t1"[^>]*>Use this one</);
-    assert.doesNotMatch(html, /name="take" value="t2"/, "the one in the film has nothing to press");
-    assert.ok(html.includes(">In the film<"));
+    assert.doesNotMatch(html, /name="take" value="t2"/, "the one in the video has nothing to press");
+    assert.ok(html.includes(">In the video<"));
     assert.ok(html.includes("Versions · One earlier picture, kept. Pick one to put it back."));
     assert.match(html, /name="drawing" value="d2"/);
-    assert.ok(html.includes("in the film now"));
-    assert.ok(html.includes("Take 1 is back in the film."));
+    assert.ok(html.includes("in the video now"));
+    assert.ok(html.includes("Take 1 is back in the video."));
     for (const s of ["Versions · ", "One earlier picture, kept.", " earlier pictures, kept.", "Pick one to put it back.", "in the film now", "Use this one", "In the film", "Play", "Take ", " min ago", "just now", "The one you had is kept here too."]) assert.ok(studio.includes(s), s);
     /* One take and one drawing: nothing to choose between. */
     assert.doesNotMatch(renderShot({ ...d, takes: takes.slice(0, 1), versions: versions.slice(0, 1) }), /id="pick"/);

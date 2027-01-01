@@ -116,7 +116,7 @@ test("it says less than the canvas wherever the build does less", () => {
 test("the bar and the limit: a visitor is offered the way in, and someone signed in their own number", () => {
   const out = page(false, 50);
   assert.match(out, /href="\/signin"[^>]*>Sign in</);
-  assert.match(out, /href="\/#start"[^>]*>Start a film</);
+  assert.match(out, /href="\/#start"[^>]*>Start a video</);
   assert.match(out, />\$50</);
   assert.doesNotMatch(out, /href="\/make"/);
   const none = page(true, 0);

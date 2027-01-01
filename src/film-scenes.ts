@@ -75,7 +75,7 @@ export type ShotAct =
 export interface SceneGen { price: string | null; off: ReadonlySet<string>; look: string }
 
 /** The canvas's sentence on the button a strict film won't let be pressed. */
-export const STRICT_OFF = "This film is Strict: nothing generated over a claim";
+export const STRICT_OFF = "This video is Strict: nothing generated over a claim";
 
 export interface ShotCard {
   ref: BlockRef;
@@ -164,7 +164,7 @@ export function shotCard(s: ComputedSection, i: number, busy: ReadonlySet<string
     } else if (who === "gen") {
       /* The canvas's route for it (`ROUTE.gen`), name and line. */
       acts = [{ label: "Generate it", kind: "go", href: "fill", primary: true }];
-      why = "Made with AI, in the film’s look, and labelled wherever it plays.";
+      why = "Made with AI, in the video’s look, and labelled wherever it plays.";
     } else {
       acts = [{ label: "Keep it drawn", kind: "go", href: "fill", primary: true }];
       why = "Drawn in code from a design and a few words.";
@@ -317,7 +317,7 @@ export function doneSince(now: { rules: Array<{ at?: number }>; takes: Array<{ a
 /** The canvas's Today card: how much got done, and the squares for it — six at least. */
 export function todayCard(n: number): { line: string; dots: boolean[] } {
   return {
-    line: n ? `${n} ${n === 1 ? "thing" : "things"} done today. Stop whenever you like — the film keeps everything.` : "Nothing yet today. Each card’s blue button is the one thing to do next.",
+    line: n ? `${n} ${n === 1 ? "thing" : "things"} done today. Stop whenever you like — the video keeps everything.` : "Nothing yet today. Each card’s blue button is the one thing to do next.",
     dots: Array.from({ length: Math.max(6, n) }, (_, i) => i < n),
   };
 }

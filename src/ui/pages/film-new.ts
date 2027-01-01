@@ -60,8 +60,8 @@ export function renderFilmNew(d: FilmNewData = {}): string {
     <summary style="cursor:pointer;font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${NO_SCRIPT}</summary>
     <form method="post" action="/film/draft" id="film-draft-form" style="margin:12px 0 0;padding:14px 16px;border-radius:10px;background:#141418">
       <label for="film-topic" style="display:block;font-size:${SIZE.secondary};font-weight:600">Start from a sentence</label>
-      <div style="margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Say what the film is about and a first draft of the script is written into the box below, for you to read and change. Nothing becomes a film until you lay it out.</div>
-      ${d.fromHome ? `<div class="film-from-home" role="status" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">There’s no footage in your library yet, so this starts as a film you write. Press Draft a script, or paste your own below.</div>` : ""}
+      <div style="margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">Say what the video is about and a first draft of the script is written into the box below, for you to read and change. Nothing becomes a video until you lay it out.</div>
+      ${d.fromHome ? `<div class="film-from-home" role="status" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">There’s no footage in your library yet, so this starts as a video you write. Press Draft a script, or paste your own below.</div>` : ""}
       ${d.drafting ? `<div class="film-drafting" role="status" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(DRAFTING)}</div>` : ""}
       ${d.topicProblem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.topicProblem)}</div>` : ""}
       <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -70,7 +70,7 @@ export function renderFilmNew(d: FilmNewData = {}): string {
         <button type="submit" style="flex:none;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};border:none;background:${C.pill};color:${C.ink};cursor:pointer">Draft a script</button>
       </div>
     </form>
-    <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Got notes, documents and links and no script yet? <a href="/pile" style="color:${C.ink}">Sort a pile into a film</a></div>
+    <div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Got notes, documents and links and no script yet? <a href="/pile" style="color:${C.ink}">Sort a pile into a video</a></div>
     </details>
     ${d.drafted ? `<div class="film-drafted" data-content role="status" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.drafted)}</div>` : ""}
     ${d.problem ? `<div data-content role="alert" style="margin-top:14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink}">${esc(d.problem)}</div>` : ""}

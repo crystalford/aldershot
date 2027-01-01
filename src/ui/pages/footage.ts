@@ -70,7 +70,7 @@ export function hms(totalSeconds: number): string {
  * more than fits has a page of all of it, with the way back.
  */
 export const KINDS: Partial<Record<FootTab, string>> = { moments: "Clips", threads: "Threads", documents: "Documents", edits: "Edits", exports: "Finished videos", find: "Find", kept: "Kept to use again" };
-export const FOOT = { says: "Everything you have to make a film from.", none: "Nothing here yet", noneSays: "Add a video of yours. What is said in it becomes words you can search and cut. Clips and photos you put in a film show up here too.", add: "Add a video", addDoc: "Add a document" } as const;
+export const FOOT = { says: "Everything you have to make a video from.", none: "Nothing here yet", noneSays: "Add a video of yours. What is said in it becomes words you can search and cut. Clips and photos you put in a video show up here too.", add: "Add a video", addDoc: "Add a document" } as const;
 
 const back = (tab: FootTab): string => `<a href="/footage" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Footage</a><div style="height:12px"></div>${pageHeading(KINDS[tab] ?? "Footage")}`;
 const uploadPress = (label: string): string => `<label style="flex:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:${RADIUS.button};background:${C.ink};color:#131316;cursor:pointer;white-space:nowrap">${label}<input type="file" accept="video/*" multiple id="footageUpload" style="display:none"/></label>`;
@@ -528,7 +528,7 @@ export function renderFootageFull(d: FootageData): string {
 
   if (d.tab === "find") return head + findPanel();
 
-  if (d.tab === "kept") return head + (shelfCards(d.shelf ?? [], d.shelfSays) || emptyState("Nothing kept yet. On a shot with a clip, keep it to use in other films."));
+  if (d.tab === "kept") return head + (shelfCards(d.shelf ?? [], d.shelfSays) || emptyState("Nothing kept yet. On a shot with a clip, keep it to use in other videos."));
 
   if (d.tab === "documents") return head + documentsPanel(d.documents ?? []);
 

@@ -140,7 +140,7 @@ test("ACCEPTANCE: a script says it at the top, a chat reads it back, and a scrip
   assert.ok(n.film.sections[0].blocks.every((b) => !/finish|match/.test(b.sound.text)), "they aren't words to say");
   assert.equal((await seeSwap(f.db, f.id, said, "One"))!.changes, false, "its own script changes nothing");
   assert.equal((await seeSwap(f.db, f.id, said.replace("black and white", "cold"), "One"))!.changes, true);
-  assert.deepEqual((await seeSwap(f.db, f.id, said.replace("black and white", "cold"), "One"))!.film, ["The finish over the whole film becomes Cold."]);
+  assert.deepEqual((await seeSwap(f.db, f.id, said.replace("black and white", "cold"), "One"))!.film, ["The finish over the whole video becomes Cold."]);
   await swapIn(f.db, f.id, SCRIPT, "One");
   assert.deepEqual(await w(), ["mono", true]);
   await swapIn(f.db, f.id, `[finish: house]\n\n${SCRIPT}`, "One");

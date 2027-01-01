@@ -171,7 +171,7 @@ async function joinIt(env: Env, who: MakingWho, making: Making, at: Joining, gon
       await Promise.all(todo.slice(k, k + SLICES_AT_ONCE).map(async (n) => {
         if (!got.has(n)) {
           const slice = await ask(`/render/slice?id=${id}&n=${n}`, undefined, 5 * 60_000);
-          if (!slice.ok) throw new EncodeError(`Couldn't collect the finished film (${slice.status})`);
+          if (!slice.ok) throw new EncodeError(`Couldn't collect the finished video (${slice.status})`);
           got.set(n, (await partFromResponse(upload, n, slice)).etag);
         }
       }));
@@ -255,7 +255,7 @@ export async function runFilmPart(env: Env, m: PartAsk, now = Date.now): Promise
     if (e instanceof StillEncoding) return { encodeId: e.id, since };
     /* Stopped, or somebody else's now: whatever still wants it asks again. */
     if (e instanceof Error && e.name === "Cancelled") return void (await set("state = 'waiting', pct = 0"));
-    console.log(`film part ${m.name}: ${e instanceof Error ? e.message : String(e)}`);
+    console.log(`video part ${m.name}: ${e instanceof Error ? e.message : String(e)}`);
     await again(e instanceof EncodeError && /restarted partway/.test(e.message) ? "its machine was restarted" : plainWhy(e, "it stopped before it finished", `film part ${m.name}`).replace(/[.\s]+$/, ""));
   }
 }

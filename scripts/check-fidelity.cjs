@@ -643,7 +643,9 @@ function checkWiring() {
  * checkCopy below uses it without a browser. checkStrings still owns the
  * crawl, which really does need one.
  */
-const normalise = (s) => s.replace(/\s+/g, ' ').replace(/[\u2019']/g, "'").trim();
+/* The owner's word is video (decision 215); the designs and the sign-offs under them say film. Either is the same word here, and `npm test`'s said-video is what keeps film off the page. */
+const oneWord = (s) => s.replace(/\b([Ff])ilm(s?)\b(?![\w-]*=)/g, (_, f, n) => (f === 'F' ? 'Video' : 'video') + n);
+const normalise = (s) => oneWord(s.replace(/\s+/g, ' ').replace(/[\u2019']/g, "'").trim());
 const proto = normalise(PROTO.replace(/<[^>]+>/g, ' '));
 const protoRaw = normalise(PROTO);
 
@@ -3176,7 +3178,7 @@ const SIGNED_OFF = new Map([
   ["Running the site", "Settings as five rows that say how things stand, and money in credits (decision 195, 30 Dec 2026; the owner agreed the rows from a sketch)."],
   ["Upload videos", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["Or paste links to videos", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
-  ["One or many. They're kept here with their title and channel, ready to use in any film.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
+  ["One or many. They're kept here with their title and channel, ready to use in any project.", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["Keep them", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["Groups and filters", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
   ["New group", "Footage as one library: searched, narrowed, gathered, grouped and grown (decision 197, 30 Dec 2026; the owner: a database of footage people want to grow and find things in)."],
@@ -4336,15 +4338,17 @@ const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * not a boundary.
  */
 const PROTO_WORDS = PROTO.replace(/(?<=\w)\u2019(?=\w)/g, "'");
+const PROTO_VIDEO = oneWord(PROTO_WORDS);
+const SIGNED_WORDS = new Set([...SIGNED_OFF.keys()].map(oneWord));
 const onBoundary = (t) => {
   const re = new RegExp(`(?:"|'|>)\\s*${escapeRe(t)}\\s*(?:"|'|<)`);
-  return re.test(PROTO) || re.test(PROTO_WORDS);
+  return re.test(PROTO) || re.test(PROTO_WORDS) || re.test(PROTO_VIDEO);
 };
 
 /* The arrow is a glyph; the prototype assembles these as "← " + surface name. */
 const strip = (t) => t.replace(/^[\u2190]\s*/, "");
 const known = (t) => {
-  if (SIGNED_OFF.has(t.trim())) return true;
+  if (SIGNED_OFF.has(t.trim()) || SIGNED_WORDS.has(oneWord(t.trim()))) return true;
   const v = strip(t);
   return v.length <= SHORT ? onBoundary(v) : proto.includes(v) || protoRaw.includes(v);
 };
@@ -4671,7 +4675,7 @@ async function checkStrings() {
   } else if (promises.length) {
     fail('strings', 'A promise on screen that nothing can keep. Make it pressable or stop saying it.', promises.join('\n'));
   } else {
-    const used = [...SIGNED_OFF.keys()].filter((k) => seen.has(k));
+    const used = [...SIGNED_OFF.keys()].filter((k) => seen.has(k) || seen.has(oneWord(k)));
     pass(
       'strings',
       `${seen.size} rendered strings across ${routes.length} surfaces, all verbatim from the prototype, every promised click pressable` +

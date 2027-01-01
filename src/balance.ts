@@ -183,5 +183,5 @@ export async function lately(db: D1Database, userId: string, most = 8): Promise<
     )
     .bind(userId, first, most)
     .all<{ t: string; usd: number; back: number; at: number; of_: string | null }>();
-  return results.map((r) => ({ what: DID[r.t] ?? "Worked on your film", of: DID[r.t] && r.t !== "keeping" ? r.of_ : null, usd: r.usd * MACHINE_TIMES, back: Boolean(r.back), at: r.at }));
+  return results.map((r) => ({ what: DID[r.t] ?? "Worked on your video", of: DID[r.t] && r.t !== "keeping" ? r.of_ : null, usd: r.usd * MACHINE_TIMES, back: Boolean(r.back), at: r.at }));
 }

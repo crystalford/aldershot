@@ -133,7 +133,7 @@ export function renderRecorder(projectId: string): string {
       </div>
     </div>
     <div class="rr-side">
-      <span class="rr-seg rr-sits" role="group" aria-label="How it sits in the film" hidden style="align-self:flex-start;margin-bottom:12px;flex-wrap:wrap">${TAKE_LAYOUTS.map(([k, n]) => `<button type="button" data-sits="${k}" aria-pressed="${k === TAKE_LAYOUT_FIRST}">${n}</button>`).join("")}</span>
+      <span class="rr-seg rr-sits" role="group" aria-label="How it sits in the video" hidden style="align-self:flex-start;margin-bottom:12px;flex-wrap:wrap">${TAKE_LAYOUTS.map(([k, n]) => `<button type="button" data-sits="${k}" aria-pressed="${k === TAKE_LAYOUT_FIRST}">${n}</button>`).join("")}</span>
       <select class="rr-pick" aria-label="Microphone" hidden></select>
       <div class="rr-lines"></div>
     </div>
@@ -343,7 +343,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     const sq = state === "rolling";
     el.dot.style.borderRadius = sq ? "4px" : "50%";
     const x = lines[at], recorded = done(x) && !take;
-    el.left.replaceChildren(...(ended ? [button("Hear it in the film", "H", play), button("Again", "R", again)] : state === "hearing" ? [button("Stop", "Space", halt)] : state === "rolling" && way === "roll" ? [button("Say it again", "R", () => redo(at)), ...(at > 0 ? [button("Back one", "←", () => redo(at - 1), "rr-bare")] : [])] : busy ? [button("Cancel", "Esc", cancel, "rr-bare")] : [...(at > 0 ? [button("Back", "←", () => to(at - 1), "rr-bare")] : []), ...(recorded ? [button("Hear it", "H", play, "rr-bare")] : [])]));
+    el.left.replaceChildren(...(ended ? [button("Hear it in the video", "H", play), button("Again", "R", again)] : state === "hearing" ? [button("Stop", "Space", halt)] : state === "rolling" && way === "roll" ? [button("Say it again", "R", () => redo(at)), ...(at > 0 ? [button("Back one", "←", () => redo(at - 1), "rr-bare")] : [])] : busy ? [button("Cancel", "Esc", cancel, "rr-bare")] : [...(at > 0 ? [button("Back", "←", () => to(at - 1), "rr-bare")] : []), ...(recorded ? [button("Hear it", "H", play, "rr-bare")] : [])]));
     el.right.replaceChildren(...(ended ? [button(open(at) < 0 ? "Keep it" : "Keep, next line", "Enter", keepIt, "rr-main")] : busy ? (state === "rolling" && way === "roll" ? [button("Stop here", "S", () => stop(true), "rr-bare")] : []) : at < lines.length - 1 ? [button(recorded ? "Next" : "Skip", "→", () => to(at + 1), "rr-bare")] : []));
   };
   /* The next to read on from a line, to the end of the film and no further. */
@@ -467,7 +467,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     begin(); say("From the start of this line.");
   };
   const again = () => { if (state === "done" || state === "hearing") { player.pause(); ready(); void start(); } };
-  const halt = () => { if (state !== "hearing") return; player.pause(); if (take) { state = "done"; light(-1); dock(); say("That is how it sits in the film."); } else ready(); };
+  const halt = () => { if (state !== "hearing") return; player.pause(); if (take) { state = "done"; light(-1); dock(); say("That is how it sits in the video."); } else ready(); };
   /* Heard in the film: what comes before, the line over its picture, what comes after. */
   const play = () => {
     const x = lines[at];
@@ -622,7 +622,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
       if (was && was !== sits && !(h && h.is !== "kept")) {
         changed = true;
         const to = sits;
-        fetch("/p/" + encodeURIComponent(project) + "/film/booth/layout", { method: "POST", redirect: "manual", body: new URLSearchParams({ line: x.key, layout: to }) }).then((r) => { if (!r.ok && r.type !== "opaqueredirect") throw new Error("no"); if (state !== "off") say("That take sits that way in the film now."); }).catch(() => { if (state !== "off") say("That didn't save. Press it again.", RED); });
+        fetch("/p/" + encodeURIComponent(project) + "/film/booth/layout", { method: "POST", redirect: "manual", body: new URLSearchParams({ line: x.key, layout: to }) }).then((r) => { if (!r.ok && r.type !== "opaqueredirect") throw new Error("no"); if (state !== "off") say("That take sits that way in the video now."); }).catch(() => { if (state !== "off") say("That didn't save. Press it again.", RED); });
         return press();
       }
     }

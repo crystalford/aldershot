@@ -818,7 +818,7 @@ async function main() {
     /* Home's cards led to an address with no route for a day (22 Dec): every one said "nothing at this address", and no check pressed one. */
     await press("each kind of project opens from its card on Home: a film on its film page, a cut in the editor", async () => {
       await go(BASE + "/?all=1");
-      const cards = await page.evaluate(() => [...document.querySelectorAll(".proj-card > a")].map((a) => ({ href: a.getAttribute("href"), film: /Film/.test(a.textContent) })));
+      const cards = await page.evaluate(() => [...document.querySelectorAll(".proj-card > a")].map((a) => ({ href: a.getAttribute("href"), film: /Video/.test(a.textContent) })));
       if (!cards.length) return "Home has no cards";
       for (const want of [true, false]) {
         const c = cards.find((x) => x.film === want);
@@ -1075,7 +1075,7 @@ async function main() {
       const title = "Presses, a package", script = "# One\n\nThe grass held the soil.\n[clip: Prairie grass | https://example.org/grass | 0:30-0:36 | Prelinger | public domain]\n\n[quiet: Wind in the grass | 6 seconds]\n\nThen the wind came.";
       await go(BASE + "/film/new");
       await page.locator(".handoff summary").click();
-      if (!/Give me the finished film/.test(await page.locator("#handoff-text").innerText())) return "the words to give Claude aren't there";
+      if (!/Give me the finished video/.test(await page.locator("#handoff-text").innerText())) return "the words to give Claude aren't there";
       await page.locator("#film-title").fill(title);
       await page.locator("#film-script").fill(script + "\n[foo: a thing]");
       await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "Lay it out" }).click()]);
@@ -1253,7 +1253,7 @@ async function main() {
       await Promise.all([page.waitForNavigation(), page.locator(".pile-doc button").first().click()]);
       await Promise.all([page.waitForNavigation(), page.locator(".pile-whole button").click()]);
       await page.locator("#pile-title").fill("Presses, a pile");
-      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "Make it a film" }).click()]);
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "Make it a video" }).click()]);
       if (!/\/p\/.+\/film/.test(page.url())) return "it isn't a film: " + page.url();
       await go(BASE + pid);
       return (await page.locator("#pile-into option:checked").innerText()) === "Presses, a pile" || "the pile doesn't know its film";
@@ -2060,7 +2060,7 @@ async function main() {
     const box = page.locator("#composer #brief");
     if (!(await box.count())) return "the room has no box";
     await box.fill("# The launch\n\nOn the fourth of October a ball of aluminium went up from Baikonur. It beeped.\n\n# The reply\n\nEngineers in America were told to catch up, and the papers said so, every morning, for a year.");
-    const says = await until(async () => /becomes a film/.test(await page.locator("#doorSays").innerText({ timeout: 2000 }).catch(() => "")) || "the line under the box doesn't say it becomes a film");
+    const says = await until(async () => /becomes a video/.test(await page.locator("#doorSays").innerText({ timeout: 2000 }).catch(() => "")) || "the line under the box doesn't say it becomes a video");
     if (says !== true) return says;
     await page.locator('#composer button[type="submit"]').click();
     const went = await until(async () => /\/p\/[^/]+\/film$/.test(new URL(page.url()).pathname) || "it stayed on " + page.url().replace(BASE, ""), 15000);
@@ -2079,7 +2079,7 @@ async function main() {
     const went = await until(async () => /\/p\/[^/]+\/film$/.test(new URL(page.url()).pathname) || "it stayed on " + page.url().replace(BASE, ""), 15000);
     if (went !== true) return went;
     const text = await page.locator("body").innerText();
-    return /The film is being directed\.|Directing stopped before it finished|Directing the film\./.test(text) || "the film doesn't say the director was sent";
+    return /The video is being directed\.|Directing stopped before it finished|Directing the video\./.test(text) || "the film doesn't say the director was sent";
   });
 
   /* REAL VOICES (src/film-voices.ts): the fixture's recording, on the sample film. Typing keeps the lines that say it, a new name is kept, and with no machine to cut a line the page says so and the shot is as it was. */
@@ -2174,7 +2174,7 @@ async function main() {
     /* The page has asked once before it can know what is new. */
     await page.waitForResponse((r) => /\/film\/pulse$/.test(r.url()), { timeout: 15000 });
     await change("The banks knew first.\n\n" + A + "\n\nThen the wind came, and it took all of it.");
-    const told = await until(async () => /This film was just changed\. \d shots? (is|are) different/.test(await page.locator("#film-told").innerText().catch(() => "")) || "the open page never said so", 15000);
+    const told = await until(async () => /This video was just changed\. \d shots? (is|are) different/.test(await page.locator("#film-told").innerText().catch(() => "")) || "the open page never said so", 15000);
     if (told !== true) return told;
     if (!(await page.evaluate(() => window.__same))) return "the page was loaded again";
     if ((await page.locator(".sb-card").count()) !== 3) return "the page still shows the film it had";
@@ -2454,7 +2454,7 @@ async function main() {
     /* Its line says "line", "runs" and "dark", as the quote does: it is offered there, and one press makes it the line's picture. */
     if ((await page.locator('.mat-meets[data-need="empty"] form.mat-offer').count()) !== 1) return "the quote wasn't offered on the line it fits";
     await page.locator('.mat-meets form.mat-offer button').click();
-    const used = await until(async () => ((await page.locator('.mat-meets[data-need="done"]').count()) === 1 && /In the film/.test(await page.locator('.mat-card[data-kind="quote"]').innerText())) || "the quote didn't go on its line");
+    const used = await until(async () => ((await page.locator('.mat-meets[data-need="done"]').count()) === 1 && /In the video/.test(await page.locator('.mat-card[data-kind="quote"]').innerText())) || "the quote didn't go on its line");
     if (used !== true) return used;
     if (!(await page.evaluate(() => window.__same === true))) return "the page was loaded again";
     const line = await page.locator(".mat-meets .mat-line").first().getAttribute("href");

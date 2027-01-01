@@ -20,8 +20,8 @@ import { TOLD_FIRST } from "../../film-wide.ts";
 import { whenSays } from "./home-projects.ts";
 
 export const PILE = {
-  head: "Sort a pile into a film",
-  says: "Put in everything you have for one film: research, notes, old drafts, a storyboard, a list of links. Claude sorts it into a script, with each clip on the line it goes with, and keeps the rest beside it.",
+  head: "Sort a pile into a video",
+  says: "Put in everything you have for one video: research, notes, old drafts, a storyboard, a list of links. Claude sorts it into a script, with each clip on the line it goes with, and keeps the rest beside it.",
   drop: "Drop files here",
   choose: "Choose files",
   kinds: "Word, PDF, text, web pages and spreadsheets",
@@ -47,10 +47,10 @@ export const PILE = {
   againSays: "Your own words stay here too, and you can switch between the two.",
   yours: "Your own words",
   draft: "Claude’s draft",
-  draftSays: "Claude wrote this from your notes. Anything marked [check: …] isn’t in them. Fix or remove each mark before you make the film.",
-  make: "Make it a film",
+  draftSays: "Claude wrote this from your notes. Anything marked [check: …] isn’t in them. Fix or remove each mark before you make the video.",
+  make: "Make it a video",
   title: "What it’s called",
-  into: "Or put it into a film you have",
+  into: "Or put it into a video you have",
   intoGo: "See what changes",
   empty: "Everything in the pile is in the script.",
   put: "Add to the script",
@@ -68,8 +68,8 @@ export const PILE_GROUPS = {
   check: { name: "To check", says: "Your notes say these need checking, or two of them disagree.", tint: ACCENT.red },
   left: { name: "Not placed", says: "Claude couldn’t tell where these go.", tint: null },
   clips: { name: "Clips without a line", says: "Add one, then move it under the words it goes with.", tint: ACCENT.cyan },
-  sources: { name: "Facts and sources", says: "Where things in the film come from.", tint: ACCENT.green },
-  notes: { name: "Your plans", says: "Notes on how to make it. None of this is said in the film.", tint: ACCENT.violet },
+  sources: { name: "Facts and sources", says: "Where things in the video come from.", tint: ACCENT.green },
+  notes: { name: "Your plans", says: "Notes on how to make it. None of this is said in the video.", tint: ACCENT.violet },
   same: { name: "Other versions", says: "Earlier wording of lines that are in the script.", tint: null },
 } as const;
 export const PILE_STATES: Record<PileCard["state"], string> = { waiting: "Not sorted yet", working: "Being sorted", sorted: "Sorted", written: "Draft written" };

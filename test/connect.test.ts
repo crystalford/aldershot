@@ -393,7 +393,7 @@ test("ACCEPTANCE: a film a chat starts or changes has its clips asked for then, 
   const jobs = () => (raw.prepare("SELECT user_id, title, status FROM home_fetch_jobs ORDER BY rowid").all() as Array<{ user_id: string; title: string; status: string }>).map((j) => `${j.user_id} ${j.title} ${j.status}`);
   const s = connectServer(db, "u1", "g", SITE), started = said(await s.call("start_film", { title: "Dust", script: one }));
   assert.deepEqual(jobs(), ["u1 The dust queued"], "and it is listed by what its shot shows");
-  assert.match(started, /Their computer is fetching this film’s clips: 0 of 1 are in\./);
+  assert.match(started, /Their computer is fetching this video’s clips: 0 of 1 are in\./);
   assert.doesNotMatch(started, /fetch the clips from that page/);
   const id = /\/p\/([^/]+)\/film/.exec(started)![1];
   assert.match(said(await s.call("change_script", { film_id: id, script: two })), /0 of 2 are in/);
@@ -438,9 +438,9 @@ test("ACCEPTANCE: a chat reads how the whole film is cut, changes it, and is tol
   /* Several at once, each said by what it was. A finish brings the house look back with it, and that is said though nobody asked for it. */
   await s.call("change_film_style", { film_id: id, switches: { house: false } });
   const done = said(await s.call("change_film_style", { film_id: id, switches: { captions: true, score: false }, finish: "cold", room: "tight", generated_look: "photo", running_count: "Times it rained", scene_words: "slow, like Dune" }));
-  for (const line of ["- captions (Captions on every spoken line): was off, now on", "- score (Music made for the film): was on, now off", "- house (The house look): was off, now on", "- finish: was house, now cold", "- room: was usual, now tight", "- generated_look: was drawn, now photo", "- running_count: was none, now “Times it rained”", "- scene_words: was none, now “slow, like Dune”"]) assert.ok(done.includes(line), `${line}\n${done}`);
+  for (const line of ["- captions (Captions on every spoken line): was off, now on", "- score (Music made for the video): was on, now off", "- house (The house look): was off, now on", "- finish: was house, now cold", "- room: was usual, now tight", "- generated_look: was drawn, now photo", "- running_count: was none, now “Times it rained”", "- scene_words: was none, now “slow, like Dune”"]) assert.ok(done.includes(line), `${line}\n${done}`);
   const now = said(await s.call("get_film", { film_id: id }));
-  assert.match(now, /Set for the whole film: .*Captions are on for every spoken line\..*The finish is Cold\. Less room after each line\. Generated pictures are photoreal\./);
+  assert.match(now, /Set for the whole video: .*Captions are on for every spoken line\..*The finish is Cold\. Less room after each line\. Generated pictures are photoreal\./);
 
   /* And back, with what it was told. */
   await s.call("change_film_style", { film_id: id, switches: { captions: false, score: true }, finish: "house", room: "usual", generated_look: "drawn", running_count: "", scene_words: "" });

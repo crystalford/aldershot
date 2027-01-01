@@ -79,7 +79,7 @@ export function recFor(planned: Pick<ComputedBlock, "picture" | "sound"> | { pic
   const spoken = mode === "vo" || mode === "sync" || mode === "words";
   const mood = kind === "sketch" && (mode === "breathe" || mode === "silence") && !(claimed && spoken);
   if (!mood) return { way: "sketch", why: claimed && spoken ? "It carries a claim — a diagram drawn from the facts says it best, for under a cent." : "A diagram says this best — drawn in code, for under a cent, at any budget." };
-  if (budget === "free") return { way: "sketch", why: "On a film with no generated pictures: drawn in code, moving, for under a cent." };
+  if (budget === "free") return { way: "sketch", why: "On a video with no generated pictures: drawn in code, moving, for under a cent." };
   /* A little to spend, and no picture to be had for this account right now: the drawing, and the sentence that says why. */
   if (!offer?.can) return { way: "sketch", why: `Drawn in code, for under a cent. ${offer?.says ?? "Generated pictures aren’t set up here."}` };
   return { way: "gen", why: `A little budget: one generated picture with a slow push in — ${stillPrice(offer)}, and only because nothing here is claimed.` };
@@ -126,7 +126,7 @@ export function budgetView(film: ComputedFilm, planned: FilmPlan, budget: Budget
   return {
     sum: !todo ? "Every shot is made, so there is nothing left to pay for." : `${todo} ${todo === 1 ? "shot" : "shots"} still to make. ${parts.length ? `${parts.join("; ").replace(/^./, (c) => c.toUpperCase())}.` : "At this budget they cost nothing."}`,
     mix: [...mix.entries()].sort((a, b) => b[1] - a[1]).map(([w, n]) => `${n} × ${WAY_NAME[w].toLowerCase()}`),
-    note: `Money only changes the shots made to be felt — ${moods} in this film. ${strict ? "Facts stay drawn or found at any budget — the film is set to Strict." : "Over a claim, a generated picture is labelled a depiction and the claim keeps its receipt."}`,
+    note: `Money only changes the shots made to be felt — ${moods} in this video. ${strict ? "Facts stay drawn or found at any budget — the video is set to Strict." : "Over a claim, a generated picture is labelled a depiction and the claim keeps its receipt."}`,
     moods,
   };
 }

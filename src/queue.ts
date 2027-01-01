@@ -539,7 +539,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     case "stage": {
-      await startJob(env.DB, msg.jobId, "directing the film");
+      await startJob(env.DB, msg.jobId, "directing the video");
       try {
         await runStage(env, msg.userId, msg.projectId, undefined, undefined, stepper(env.DB, msg.jobId, 5, 95));
       } catch (err) {
@@ -560,7 +560,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
     case "film-draw": {
       await startJob(env.DB, msg.jobId, "drawing");
       const plan = await getFilmPlan(env.DB, msg.projectId);
-      if (!plan) throw new Error("that film isn't here any more");
+      if (!plan) throw new Error("that video isn't here any more");
       const { film } = await filmNow(env.DB, msg.projectId, plan);
       const out = await runFilmDraw(env, msg.userId, msg.projectId, msg.ids, film, undefined, undefined, stepper(env.DB, msg.jobId, 2, 98));
       /* A shot Sketch couldn't draw is said on its own row and on the film
@@ -681,7 +681,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       return;
     }
     case "film-reel": {
-      await startJob(env.DB, msg.jobId, "copying the film in");
+      await startJob(env.DB, msg.jobId, "copying the video in");
       await runReel(env, msg);
       /* A film that couldn't be gone through says why on its own row and page; the job that tried is still a finished job. */
       await finishJob(env.DB, msg.jobId);

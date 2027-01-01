@@ -122,7 +122,7 @@ test("what it asks for is the script as written: its own length to the minute ab
   const film = computeFilm(plan);
   assert.equal(film.totalS, 94, "six shots of 36 words (14s) and one of 24 (10s)");
   assert.equal(plan.targetS, 120);
-  assert.ok(film.overS <= 0, "a film laid out from its script is never over what was asked");
+  assert.ok(film.overS <= 0, "a video laid out from its script is never over what was asked");
   assert.equal(plan.claim, "My film");
   assert.equal(scriptToPlan({ title: "t", claim: " NASA is a medium ", script: "A line." }).claim, "NASA is a medium");
   assert.equal(scriptToPlan({ title: "t", script: "A line." }).targetS, 60);
@@ -133,10 +133,10 @@ test("a script that can't be laid out says why, as a sentence", () => {
     try { scriptToPlan(input); } catch (e) { assert.ok(e instanceof ScriptError); return (e as Error).message; }
     return null;
   };
-  assert.equal(why({ title: " ", script: "A line." }), "Give the film a name.");
+  assert.equal(why({ title: " ", script: "A line." }), "Give the video a name.");
   assert.equal(why({ title: "t", script: "  \n\n " }), "There’s nothing to lay out yet. Paste the words you’ll say.");
   assert.equal(why({ title: "t", script: "# Only\n\n# Headings" }), "There’s nothing to lay out yet. Paste the words you’ll say.");
-  assert.equal(why({ title: "t", script: "x".repeat(SCRIPT_MAX + 1) }), "That’s longer than one film takes — about three hours of speech. Paste a shorter script.");
+  assert.equal(why({ title: "t", script: "x".repeat(SCRIPT_MAX + 1) }), "That’s longer than one video takes — about three hours of speech. Paste a shorter script.");
   assert.equal(why({ title: "t", script: "A line." }), null);
 });
 
@@ -153,7 +153,7 @@ test("ACCEPTANCE: pasted, it is a film of your own — listed, drawn, and with e
   const id = await createFilmFromScript(db, "u1", { title: "My film", claim: "NASA is a medium", script: ESSAY });
   assert.deepEqual((await listFilms(db, "u1")).map((f) => ({ ...f })), [{ id, title: "My film", sample: false }]);
   assert.deepEqual(await listFilms(db, "u2"), [], "yours, and nobody else's");
-  assert.equal((raw.prepare("SELECT sample FROM film_plans WHERE project_id = ?").get(id) as { sample: number }).sample, 0, "not the sample: pressing for the sample opens a different film");
+  assert.equal((raw.prepare("SELECT sample FROM film_plans WHERE project_id = ?").get(id) as { sample: number }).sample, 0, "not the sample: pressing for the sample opens a different video");
   const plan = (await getFilmPlan(db, id))!;
   assert.equal(plan.claim, "NASA is a medium");
   const now = await filmNow(db, id, plan);
@@ -171,7 +171,7 @@ test("ACCEPTANCE: pasted, it is a film of your own — listed, drawn, and with e
   /* The page draws it. */
   const html = renderFilm({ projectId: id, title: "My film", plan, rules: now.rules, drawings: now.drawings, takes: now.takes });
   assert.ok(html.includes("The hook") && html.includes("Why did a rocket need a television studio?"));
-  assert.ok(html.includes("Fill the film"));
+  assert.ok(html.includes("Fill the video"));
   const main = html.split('<div class="film-main">')[1];
   assert.equal((main.match(/padding-bottom:10px">/g) ?? []).length, 0, "the question it asks is one of its lines, and isn't said by itself above them as well");
 });
@@ -196,9 +196,9 @@ test("a film with nothing real to look for isn't offered real footage, and askin
   const film = filmFrom(scriptToPlan({ title: "One minute", script: "A line. Another line." }), {});
   const p = planDirection(film, "Use real footage here wherever it exists", null, new Set(), 2);
   assert.deepEqual(p.steps, [], "Sketch isn't sent in Scout's place");
-  assert.deepEqual(suggestions(film, null, new Set()), ["Fill the film", "How much is left to record?"]);
+  assert.deepEqual(suggestions(film, null, new Set()), ["Fill the video", "How much is left to record?"]);
   /* Asked to draw, he draws. */
-  assert.deepEqual(planDirection(film, "draw everything in the whole film, and make it clear", null, new Set(), 2).steps.map((s) => s.kind), ["sketch"]);
+  assert.deepEqual(planDirection(film, "draw everything in the whole video, and make it clear", null, new Set(), 2).steps.map((s) => s.kind), ["sketch"]);
   /* And a one-minute film says "minute". */
   const html = renderFilm({ projectId: "p", title: "One minute", plan: scriptToPlan({ title: "One minute", script: "A line. Another line." }), rules: [] });
   assert.ok(html.includes("Video essay, 1 minute<"));

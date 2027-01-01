@@ -50,7 +50,7 @@ const WORK = "#6F8CFF";
 
 const PLACEHOLDER = {
   scene: "Say what to change in this scene, or ask about it",
-  film: "Say an edit, like “freeze him there”, or ask about the film",
+  film: "Say an edit, like “freeze him there”, or ask about the video",
 };
 
 /** Aldershot's three bars, as the canvas marks its replies. */
@@ -75,7 +75,7 @@ function answerLine(projectId: string, l: FilmLine, backs: boolean): string {
     `<a href="${esc(href)}"${out ? ' target="_blank" rel="noopener"' : ""} style="color:rgba(236,236,241,0.62);text-decoration:none">${text}</a>`;
   const where =
     r.kind === "film"
-      ? link(`/p/${projectId}/film?scene=${encodeURIComponent(r.section)}#talk`, `In the film · <span data-content>“${esc(r.sceneTitle)}”, shot ${r.shot} · ${fmt(Math.floor(r.atS))}</span>`)
+      ? link(`/p/${projectId}/film?scene=${encodeURIComponent(r.section)}#talk`, `In the video · <span data-content>“${esc(r.sceneTitle)}”, shot ${r.shot} · ${fmt(Math.floor(r.atS))}</span>`)
       : r.kind === "find"
         ? `<span>Scout’s find for <span data-content>“${esc(r.sceneTitle)}”</span> · </span>${link(atMoment(r.url, r.atS), `<span data-content>${esc(r.source)}</span> · Open it at <span data-content>${fmt(Math.floor(r.atS))}</span> &nearr;`, true)}`
         : link(`/sources/${encodeURIComponent(r.sourceId)}?t=${Math.floor(r.atMs / 1000)}`, `Your footage · <span data-content>${esc(r.sourceTitle)} · ${fmt(Math.floor(r.atMs / 1000))}</span>`);
@@ -118,7 +118,7 @@ function line(projectId: string, m: TalkLine): string {
    */
   const keys = (o?.reel ?? []).filter((k) => /^[\w-]+:\d+$/.test(k));
   const reel = keys.length
-    ? `<div style="margin-top:10px"><a class="talk-reel" data-reel="${esc(keys.join(","))}" href="/p/${esc(projectId)}/film?reel=${encodeURIComponent(keys.join(","))}" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:6px;background:${C.ink};color:${C.canvas};text-decoration:none">▶ <span class="reel-say">${away ? AWAY_WATCH : "Watch what it did"}</span><span class="reel-len" data-content style="font-variant-numeric:tabular-nums"></span></a><div class="reel-end" hidden style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${away ? AWAY_END : "That’s everything from that direction. Approve what you like right in the film — or redo any of it."}</div></div>`
+    ? `<div style="margin-top:10px"><a class="talk-reel" data-reel="${esc(keys.join(","))}" href="/p/${esc(projectId)}/film?reel=${encodeURIComponent(keys.join(","))}" style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:6px;background:${C.ink};color:${C.canvas};text-decoration:none">▶ <span class="reel-say">${away ? AWAY_WATCH : "Watch what it did"}</span><span class="reel-len" data-content style="font-variant-numeric:tabular-nums"></span></a><div class="reel-end" hidden style="margin-top:8px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${away ? AWAY_END : "That’s everything from that direction. Approve what you like right in the video — or redo any of it."}</div></div>`
     : "";
   /* A direction's steps, listed under what it says, as the canvas lists them — and what landed while you were away, the same way. */
   const listed = away ? (o?.list ?? []) : o?.kind === "direction" && o.plan ? o.plan.steps.map((x) => x.label) : [];
@@ -152,9 +152,9 @@ function scopeBlock(projectId: string, film: ComputedFilm, busy: ReadonlySet<str
   const sec = scope ? film.sections.find((s) => s.id === scope) : undefined;
   const tag = sec
     ? `<div style="margin-bottom:8px;display:flex;align-items:center;gap:8px">
-        <span title="What you say is about this scene. Say “the whole film” to go wider." style="display:inline-flex;align-items:center;gap:7px;font-size:${SIZE.meta};padding:4px 6px 4px 10px;border-radius:999px;background:${PROPOSE.tag};color:${PROPOSE.ink};max-width:100%">
+        <span title="What you say is about this scene. Say “the whole video” to go wider." style="display:inline-flex;align-items:center;gap:7px;font-size:${SIZE.meta};padding:4px 6px 4px 10px;border-radius:999px;background:${PROPOSE.tag};color:${PROPOSE.ink};max-width:100%">
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">About <span data-content>“${esc(sec.title)}”</span></span>
-          <a href="/p/${esc(projectId)}/film#talk" data-scope-off title="Talk about the whole film instead" style="flex:none;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:${SIZE.meta};color:${PROPOSE.ink};text-decoration:none">×</a>
+          <a href="/p/${esc(projectId)}/film#talk" data-scope-off title="Talk about the whole video instead" style="flex:none;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:${SIZE.meta};color:${PROPOSE.ink};text-decoration:none">×</a>
         </span>
       </div>`
     : "";
@@ -224,10 +224,10 @@ export interface TalkData {
 }
 
 /** What the picture button beside the microphone is for. */
-export const TALK_LOOK = "Show it a picture of how the film should look";
+export const TALK_LOOK = "Show it a picture of how the video should look";
 
 /** Over the box before anything has been said, and what its button says. */
-export const TALK_HELLO = { head: "Talk to your film", line: "Say what to change, or ask about the film. It answers here." } as const;
+export const TALK_HELLO = { head: "Talk to your video", line: "Say what to change, or ask about the video. It answers here." } as const;
 export const TALK_SEND = "Send";
 
 export function renderTalk(d: TalkData): string {
@@ -644,7 +644,7 @@ if (talk) {
     if (f === form) { meant = null; follow(); }
     sending = true;
     if (said) list().appendChild(bubble(said));
-    const dots = thinking(EDITOR_SAY.test(said) ? "Reading the whole film. This can take a minute." : "");
+    const dots = thinking(EDITOR_SAY.test(said) ? "Reading the whole video. This can take a minute." : "");
     list().appendChild(dots);
     toBottom();
     if (f === form) { box.value = ""; grow(); }
@@ -674,7 +674,7 @@ if (talk) {
   const sc = talk.querySelector(".film-talk-scroll");
   if (sc) sc.scrollTop = sc.scrollHeight;
   /* Back from saying something: on a phone the conversation is under the
-     film and the address takes you to it. Beside the film it is already in
+     video and the address takes you to it. Beside the video it is already in
      view, so the scene it was about is brought back instead. */
   if (location.hash === "#talk" && getComputedStyle(talk).position === "sticky") {
     /* After load, or the browser's own jump to #talk lands after this. */

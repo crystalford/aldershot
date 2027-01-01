@@ -298,7 +298,7 @@ test("ACCEPTANCE: over a line marked as a claim it is a depiction and says so, w
   assert.equal(playerShots(s.now.film, { drawings: s.now.drawings }).find((x) => x.section === "s3" && x.shot === 2)!.label, "Made with AI");
   for (const file of ["index.ts", "film-render.ts", "film-receipts.ts", "ui/pages/film.ts"]) {
     const src = readFileSync(join(import.meta.dirname, "..", "src", file), "utf8");
-    assert.ok(!/playerShots\(/.test(src), `${file} asks for the film's shots through shotsNow`);
+    assert.ok(!/playerShots\(/.test(src), `${file} asks for the video's shots through shotsNow`);
     assert.ok(/shotsNow\(/.test(src), file);
   }
 });
@@ -389,7 +389,7 @@ test("the render reads a picture from storage as a data URI, and says when it ca
   assert.equal(await pictureUri(env, "/media/u/u1/films/p/pictures/y.bin"), null, "only a picture is set into a frame");
   /* The job stops rather than render a film without its picture. */
   const src = readFileSync(join(import.meta.dirname, "..", "src", "film-render.ts"), "utf8");
-  assert.match(src, /if \(!uri\) return \{ problem: "Couldn't read one of the film's pictures\." \};/);
+  assert.match(src, /if \(!uri\) return \{ problem: "Couldn't read one of the video's pictures\." \};/);
 });
 
 // ── going out ──────────────────────────────────────────────────────────
@@ -418,7 +418,7 @@ test("before it goes out: generated pictures are counted, a depiction is named, 
   assert.equal(manifest.shots.filter((x) => x.generated).length, 2, "the two that are, and no other");
   /* With none, the file is there and says so. */
   const none = filmPackage("T", "c", f, { ...plan, shots: [] }, new Date(0)).find((x) => x.name === "cue-sheet.csv")!;
-  assert.deepEqual([none.what, none.data], ["Generated pictures — none in this film.", "at,length,what,made with,label on screen\n"]);
+  assert.deepEqual([none.what, none.data], ["Generated pictures — none in this video.", "at,length,what,made with,label on screen\n"]);
 });
 
 // ── the pages ──────────────────────────────────────────────────────────
@@ -491,7 +491,7 @@ test("the walk-through and the scene card: shown as the picture, in the canvas's
   let s = await f.state();
   /* Not made: the scene card's one button and why. */
   const row = () => sceneView(s.now.film, "s3", { touched: new Set(), watched: new Set(), busy: s.now.busy, unbacked: new Set(), facts: false })!.shots[1];
-  assert.deepEqual([row().acts.map((a) => a.label), row().why], [["Generate it"], "Made with AI, in the film’s look, and labelled wherever it plays."]);
+  assert.deepEqual([row().acts.map((a) => a.label), row().why], [["Generate it"], "Made with AI, in the video’s look, and labelled wherever it plays."]);
   /* Being made. */
   const ids = await startDrawings(f.db, f.id, [S31]);
   s = await f.state();

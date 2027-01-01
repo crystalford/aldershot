@@ -22,7 +22,7 @@ export const FILE_HOSTS: readonly string[] = [COMMONS_FILES, "thumb.wikimedia.or
 export const COMMONS_LEAST = 600;
 const WAIT_MS = 12_000;
 /** Wikimedia asks every program to say what it is. */
-export const COMMONS_AGENT = "Aldershot/1.0 (https://aldershot.io; a film editor)";
+export const COMMONS_AGENT = "Aldershot/1.0 (https://aldershot.io; a video editor)";
 
 /** A picture there, and where the copy that would be taken is. */
 export interface CommonsPicture extends StockPicture { file: string; /** Its page's own name there, "File:Name.jpg": what it is asked for again by. */ name: string; /** Its terms, as its record names them. */ terms: string }
@@ -106,5 +106,5 @@ export const COMMONS_NOTE = "From Wikimedia Commons: ";
 export const commonsRow = (p: CommonsPicture): { credit: string; url: string; licence: string; note: string } => ({ credit: p.credit, url: p.page, licence: p.terms, note: `${COMMONS_NOTE}${p.title}` });
 
 export const COMMONS_HEAD = "Photographs from Wikimedia Commons";
-export const COMMONS_SAYS = "Real people, places and things. Each is free to use in a film, credited to who made it.";
+export const COMMONS_SAYS = "Real people, places and things. Each is free to use in a video, credited to who made it.";
 export const COMMONS_NONE = "Commons has no photograph for that. Try just the name.";

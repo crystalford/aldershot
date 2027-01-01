@@ -26,13 +26,13 @@ import { handoff, loose } from "./handoff.ts";
 import { touched } from "./projects.ts";
 
 export const SWAP_HEAD = "Change the script";
-export const SWAP_SAYS = "This is the script as it is now. Change it here, or paste a new one over it. You’ll see what it does to the film before anything changes.";
+export const SWAP_SAYS = "This is the script as it is now. Change it here, or paste a new one over it. You’ll see what it does to the video before anything changes.";
 export const SWAP_SEE = "See what changes";
 export const SWAP_AS_IS = "See what changes as it is";
 export const SWAP_USE = "Use this script";
 export const SWAP_EDIT = "Back to the script";
 export const SWAP_SAFE = "Nothing is deleted. You can put the old script back with one press.";
-export const SWAP_SAME = "That’s the script the film has now. Nothing would change.";
+export const SWAP_SAME = "That’s the script the video has now. Nothing would change.";
 export const SWAP_ASIDE = "Set aside";
 export const SWAP_ASIDE_SAYS = "The new script has no place for these. They’re kept, and their clips can go on another shot.";
 export const SWAP_WHOLE = "Nothing changes here";
@@ -45,8 +45,8 @@ export const SWAP_BEST = "Its clips on the best of their face", SWAP_NO_BEST = "
 export const SWAP_HAS = { clip: "clip", photo: "photo", picture: "picture", take: "recording", find: "link", claim: "source" } as const;
 export const BACK_HEAD = "Earlier versions";
 export const BACK_GO = "Go back to it";
-export const BACK_SAYS = "The film as it was before each change of its script, with the clips and pictures that were on it. The film as it is now is kept too, so you can come back to it.";
-export const VERSION_SEE = "Read it", VERSION_COPY = "Make a separate film of it", VERSION_MORE = "Older ones", VERSION_LATEST = "Before the last change";
+export const BACK_SAYS = "The video as it was before each change of its script, with the clips and pictures that were on it. The video as it is now is kept too, so you can come back to it.";
+export const VERSION_SEE = "Read it", VERSION_COPY = "Make a separate video of it", VERSION_MORE = "Older ones", VERSION_LATEST = "Before the last change";
 export const LEFT_HEAD = "Clips set aside";
 export const LEFT_SAYS = "These were on lines the script no longer has. Put one on a shot and it plays there.";
 export const LEFT_ON = "Put it on";
@@ -109,7 +109,7 @@ function lineRow(l: Line): string {
 }
 
 /** The film moved on while this script was open: what would be undone, and the way to start from the one there is. */
-export const SINCE_HEAD = "The film has changed since you opened this", SINCE_NOW = "See the script as it is now";
+export const SINCE_HEAD = "The video has changed since you opened this", SINCE_NOW = "See the script as it is now";
 const sinceSays = (d: SwapPageData): string => `<div role="alert" class="swap-since" style="margin-top:18px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface}">
       <div style="font-size:${SIZE.body};font-weight:600">${SINCE_HEAD}</div>
       <div data-content style="margin-top:4px;${say}">${d.since!.by ? `Claude, ${agoWords(d.since!.by.at)}: ${esc(d.since!.by.says)}. ` : ""}Nothing has been saved yet. Using your script puts it in place of the one there now, that change included.</div>
@@ -155,14 +155,14 @@ function versions(d: SwapPageData): string {
 /** One version, to be read, gone back to, or made a film of its own. */
 export function renderVersion(d: { projectId: string; title: string; version: Version; newest: string; script: string }): string {
   return `<div class="swap"><a href="/p/${esc(d.projectId)}/film/script#versions" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the script</a>
-    <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">The film until <span data-content>${touched(d.version.till)}</span></h1>
+    <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">The video until <span data-content>${touched(d.version.till)}</span></h1>
     <div data-content style="margin-top:8px;${say}">${versionSays(d.version)}</div>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${versionPost(d.projectId, "version", d.version.id, d.newest, BACK_GO, strong)}${versionPost(d.projectId, "copy", d.version.id, d.newest, VERSION_COPY)}</div>
     <pre data-content style="margin:22px 0 0;padding:18px;border-radius:${RADIUS.card};background:${C.surface};white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:${SIZE.body};line-height:1.65">${esc(d.script)}</pre></div>`;
 }
 
 export function renderSwap(d: SwapPageData): string {
-  const head = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the film</a>
+  const head = `<a href="/p/${esc(d.projectId)}/film" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ Back to the video</a>
     <h1 style="margin:14px 0 0;font-size:26px;line-height:1.25;font-weight:600">${SWAP_HEAD}</h1>`;
   if (d.seen) return `<div class="swap">${head}${d.since ? sinceSays(d) : ""}${preview(d, d.seen)}</div>`;
   const post = (inner: string, id = ""): string => `<form method="post" action="/p/${esc(d.projectId)}/film/script"${id ? ` id="${id}"` : ""} style="margin:0">${inner}</form>`;

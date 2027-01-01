@@ -48,8 +48,8 @@ test("the rule is the canvas's: its name, its line, its two choices, and Depict 
   assert.ok(studio.includes('"). Switch it to Depict in Rules to allow a labelled depiction."'));
   assert.ok(studio.includes('"This shot is meant to show something real, and the film is set to Strict."'));
   assert.deepEqual(STRICT_SAYS, {
-    claim: "This film is set to Strict: nothing generated goes over a claim. Switch it to Depict in Rules to allow a labelled depiction.",
-    real: "This shot is meant to show something real, and the film is set to Strict.",
+    claim: "This video is set to Strict: nothing generated goes over a claim. Switch it to Depict in Rules to allow a labelled depiction.",
+    real: "This shot is meant to show something real, and the video is set to Strict.",
   });
 });
 
@@ -69,8 +69,8 @@ test("the Rules lens: a choice of two, the one it stands on marked, each a butto
 test("said in the conversation: strict, or depict — and what it answers", () => {
   for (const t of ["make it strict", "Strict please", "nothing generated over a claim", "no generated pictures over the facts"]) assert.deepEqual(wideAsk(t), { rule: "strict", on: true }, t);
   for (const t of ["allow depictions", "depict it, labelled", "not strict", "it isn't strict any more", "stop being strict"]) assert.deepEqual(wideAsk(t), { rule: "strict", on: false }, t);
-  assert.equal(wideAsk("is the film strict?"), null, "a question is not an ask");
-  assert.equal(wideSays("strict", true, false), "The film is Strict: nothing generated goes over a claim. It’s a rule now, so you can switch it back under Rules.");
+  assert.equal(wideAsk("is the video strict?"), null, "a question is not an ask");
+  assert.equal(wideSays("strict", true, false), "The video is Strict: nothing generated goes over a claim. It’s a rule now, so you can switch it back under Rules.");
   assert.equal(wideSays("strict", false, true), "A generated picture can sit over a claim, labelled “Depiction”, and the claim keeps its receipt. It was already that way.");
 });
 
@@ -156,7 +156,7 @@ test("ACCEPTANCE: set to Strict, a generated picture over a claim is back as pla
   assert.deepEqual([s.sh.bare, s.sh.image, s.sh.label], [true, null, "No picture yet"]);
   assert.ok(shotsNow(s.now).every((x) => x.look !== "picture"));
   assert.equal(pictureNeed(s.b), "empty");
-  assert.equal(filmChecks(s.now.film, { claims: [], wide: s.now.wide, shots: shotsNow(s.now) }).find((c) => c.name === "Generated pictures")!.line, "Nothing generated, so nothing to label. The film is set to Strict: nothing generated goes over a claim.");
+  assert.equal(filmChecks(s.now.film, { claims: [], wide: s.now.wide, shots: shotsNow(s.now) }).find((c) => c.name === "Generated pictures")!.line, "Nothing generated, so nothing to label. The video is set to Strict: nothing generated goes over a claim.");
   /* Fill sends Sketch for it, not a picture maker. */
   const P = planFill(s.now.film, null, s.now.busy);
   assert.ok(P.draw.some((r) => r.section === "s3" && r.i === 1) && P.gen.length === 0);
@@ -174,7 +174,7 @@ test("ACCEPTANCE: set to Strict, a generated picture over a claim is back as pla
   await setClaim(f.db, f.id, (await f.state()).plan, S31, { claim: false });
   s = await f.state();
   assert.deepEqual([s.b.picture.kind, s.sh.look, s.sh.label], ["gen", "picture", "Made with AI"]);
-  assert.equal(filmChecks(s.now.film, { claims: [], wide: s.now.wide, shots: shotsNow(s.now) }).find((c) => c.name === "Generated pictures")!.line, "1 generated, each labelled on screen and in the cue sheet. The film is set to Strict, so none sits over a claim.");
+  assert.equal(filmChecks(s.now.film, { claims: [], wide: s.now.wide, shots: shotsNow(s.now) }).find((c) => c.name === "Generated pictures")!.line, "1 generated, each labelled on screen and in the cue sheet. The video is set to Strict, so none sits over a claim.");
 });
 
 test("a film that isn't Strict is read as it always was: nothing held, and nothing asked that it doesn't need", async () => {
@@ -184,7 +184,7 @@ test("a film that isn't Strict is read as it always was: nothing held, and nothi
   const rules = await getFilmRules(f.db, f.id, 3);
   assert.ok(rules.every((r) => !r.held));
   assert.ok(rules.some((r) => r.on && r.kind === "claim" && r.section === "s3" && r.block === 1), "the claim is there");
-  assert.equal(await strictFor(f.db, f.id, WIDE_DEFAULT, rules, S31), null, "and a film that isn't Strict keeps nothing off it");
+  assert.equal(await strictFor(f.db, f.id, WIDE_DEFAULT, rules, S31), null, "and a video that isn't Strict keeps nothing off it");
   assert.equal(await strictFor(f.db, f.id, { ...WIDE_DEFAULT, strict: true }, rules, S31), "claim");
   /* Strict with no generated shot at all: nothing to hold. */
   const raw = new DatabaseSync(":memory:");

@@ -36,7 +36,7 @@ export type Stands = (typeof STANDS)[number];
 export const STANDS_SAYS: Record<Stands, string> = { holds: "Holds up", turns: "Has a point", open: "Can’t be settled" };
 /** The same three as a choice, each saying what it means. */
 export const STANDS_ASKS: Record<Stands, string> = {
-  holds: "Holds up: the doubt is right, and the film says so",
+  holds: "Holds up: the doubt is right, and the video says so",
   turns: "Has a point: looked at closely, it points the other way",
   open: "Can’t be settled: nothing could show it either way",
 };
@@ -99,9 +99,9 @@ export function answersSay(stands: Stands, answers: Claim[], gone: number): stri
       ? `Answered by ${n(answers.length, "claim", "claims")}`
       : stands === "open"
         ? "No claim answers it, and none could"
-        : "No claim in the film answers it",
+        : "No claim in the video answers it",
     air ? `${air === 1 ? "1 has" : air + " have"} nothing behind ${air === 1 ? "it" : "them"}` : "",
-    gone ? `${n(gone, "claim", "claims")} it named ${gone === 1 ? "is" : "are"} no longer in the film` : "",
+    gone ? `${n(gone, "claim", "claims")} it named ${gone === 1 ? "is" : "are"} no longer in the video` : "",
   ];
   return parts.filter(Boolean).join(" · ");
 }

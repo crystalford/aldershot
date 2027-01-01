@@ -19,7 +19,7 @@ test("the rule: off by default, in words that say what it does and what it costs
   assert.equal(WIDE_DEFAULT.loop, false);
   assert.ok(WIDE_RULES.includes("loop"));
   assert.equal(WIDE_TEXT.loop.name, "End by running back into the start");
-  assert.equal(WIDE_TEXT.loop.line, "For a film that replays by itself, the way a short does. The last picture holds for a breath, then turns into the film’s first frame, so the replay carries on from where the end left off. It adds two seconds. Off by default.");
+  assert.equal(WIDE_TEXT.loop.line, "For a video that replays by itself, the way a short does. The last picture holds for a breath, then turns into the video’s first frame, so the replay carries on from where the end left off. It adds two seconds. Off by default.");
   /* The line says two seconds, and two seconds is what it is. */
   assert.equal(LOOP_HOLD_S + LOOP_TURN_S, 2);
   assert.deepEqual([loopS(true), loopS(false)], [2, 0]);
@@ -27,8 +27,8 @@ test("the rule: off by default, in words that say what it does and what it costs
   for (const t of ["don't loop it", "no loop", "stop it looping"]) assert.deepEqual(wideAsk(t), { rule: "loop", on: false }, t);
   assert.equal(wideAsk("does it loop?"), null, "a question is not an ask");
   for (const t of ["this section loops back on the earlier argument", "take me back to the start", "the feedback loop is the point of scene two"]) assert.equal(wideAsk(t), null, t);
-  assert.equal(wideSays("loop", true, false), "The film ends by running back into its start: the last picture holds, then turns into the first frame. It’s a rule now, so you can switch it back under Rules.");
-  assert.equal(wideSays("loop", false, true), "The film ends on its last shot. It was already that way.");
+  assert.equal(wideSays("loop", true, false), "The video ends by running back into its start: the last picture holds, then turns into the first frame. It’s a rule now, so you can switch it back under Rules.");
+  assert.equal(wideSays("loop", false, true), "The video ends on its last shot. It was already that way.");
   /* The rules that were asked for before it still are. */
   assert.deepEqual(wideAsk("dissolve between sections"), { rule: "dissolve", on: true });
   assert.deepEqual(wideAsk("captions on"), { rule: "captions", on: true });
@@ -47,10 +47,10 @@ test("the render plan carries it, and the file is promised at the film's length 
   assert.equal(fileS(on), playTotal(shots) + LOOP_HOLD_S + LOOP_TURN_S);
   assert.deepEqual(on.cuts, off.cuts, "and no shot is changed by it");
   const job = readFileSync("src/film-render.ts", "utf8");
-  assert.match(job, /now\.wide\.score && !track, now\.wide\.loop, \{/, "by the film's own rule");
+  assert.match(job, /now\.wide\.score && !track, now\.wide\.loop, \{/, "by the video's own rule");
   assert.match(job, /UPDATE renders SET duration_s=\? WHERE id=\?`\)\.bind\(Math\.max\(1, Math\.round\(fileS\(built\)\)\), renderId\)/);
-  assert.match(job, /await collect\(res, fileS\(built\)\);/, "a file shorter than the film and its run back is a file that came out short");
-  assert.match(job, /end: built\.durationS, out: MUSIC_OUT_S/, "the music ends with the film");
+  assert.match(job, /await collect\(res, fileS\(built\)\);/, "a file shorter than the video and its run back is a file that came out short");
+  assert.match(job, /end: built\.durationS, out: MUSIC_OUT_S/, "the music ends with the video");
 });
 
 test("the render machine does it last: after the look, on the finished file, and a file with no sound stays without one", () => {
@@ -78,8 +78,8 @@ test("the page's player is told, holds at the end as long as the file does, and 
   const js = readFileSync("src/ui/pages/film-player.ts", "utf8");
   assert.match(js, /let \{ shots, totalS, scenes: told, music, house, scores, loop \} = JSON\.parse\(dataEl\.textContent\);/);
   assert.match(js, /if \(T >= totalS && loop && !reel\) \{\n\s+if \(!tailAt\) \{ tailAt = now; stopAudio\(\); stopTune\(\); \}\n\s+if \(now - tailAt >= \(loop\.hold \+ loop\.turn\) \* 1000\) \{ tailAt = 0; T = 0; T0 = 0; t0 = now; last = -1;/);
-  assert.match(js, /else T = totalS - 0\.01;\n\s+\}\n\s+else if \(T >= totalS\) \{ T = totalS - 0\.01; playing = false; stopAudio\(\); stopTune\(\); \}/, "with the rule off the film stops at its end, as it did");
+  assert.match(js, /else T = totalS - 0\.01;\n\s+\}\n\s+else if \(T >= totalS\) \{ T = totalS - 0\.01; playing = false; stopAudio\(\); stopTune\(\); \}/, "with the rule off the video stops at its end, as it did");
   assert.match(js, /beepWas = ""; tailAt = 0;\n\s+playing = true;/, "pressing play starts the wait over");
-  assert.match(js, /last = -1; tailAt = 0;/, "and so does moving in the film");
+  assert.match(js, /last = -1; tailAt = 0;/, "and so does moving in the video");
   assert.match(js, /loop = next\.loop \|\| null;/, "a rule switched in the conversation reaches a player that is open");
 });

@@ -70,7 +70,7 @@ test("ACCEPTANCE: what Claude is told to give is what is read here, every part o
   const block = HANDOFF.slice(HANDOFF.indexOf("# Name"), HANDOFF.indexOf("Rules:")).replaceAll("https://link", V), { plan, links } = scriptToFilm({ title: "t", script: block });
   assert.deepEqual(plan.sections[0].blocks.map((b) => [b.sound.mode, b.picture.kind, b.dur > 0]), [["vo", "wanted", true], ["vo", "sketch", true], ["sync", "wanted", true], ["breathe", "sketch", true]]);
   assert.deepEqual(links.map((l) => [l.i, l.link.atS, l.link.tillS, l.link.who]), [[0, 62, 80, "who owns it"], [2, 48, 65, "who owns it"]]);
-  for (const html of [renderFilmNew({}), renderSwap({ projectId: "p", title: "t", script: "", film: { sections: [], acts: [] } as never, before: null, aside: [], seen: null })]) assert.ok(html.includes("Give me the finished film") && html.includes('id="handoff-copy"'));
+  for (const html of [renderFilmNew({}), renderSwap({ projectId: "p", title: "t", script: "", film: { sections: [], acts: [] } as never, before: null, aside: [], seen: null })]) assert.ok(html.includes("Give me the finished video") && html.includes('id="handoff-copy"'));
 });
 
 const A = "The grass held the soil for ten thousand years.", B = "In April the sky over Boise City went black.", C = "Nobody asked what the roots had been doing.";

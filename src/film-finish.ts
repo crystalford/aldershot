@@ -33,10 +33,10 @@ export interface Finish {
   edges: number; light: number;
 }
 export const FINISH: Record<FinishName, Finish> = {
-  house: { name: "House", says: "Clean and a little cool. What every film has unless you choose another.", tone: { gain: 1, contrast: 1.06, colour: 0.9 }, shadows: { u: 4, v: -1, below: 2.2 }, glow: 0, grain: 5, edges: 0.55, light: 0.16 },
+  house: { name: "House", says: "Clean and a little cool. What every video has unless you choose another.", tone: { gain: 1, contrast: 1.06, colour: 0.9 }, shadows: { u: 4, v: -1, below: 2.2 }, glow: 0, grain: 5, edges: 0.55, light: 0.16 },
   glow: { name: "Soft glow", says: "Light spreads out of the bright parts, as through a soft filter, and the blacks lift a little.", tone: { gain: 1.03, contrast: 0.97, colour: 0.94 }, shadows: { u: 5, v: 0, below: 2.2 }, glow: 0.38, grain: 4, edges: 0.5, light: 0.2 },
   film: { name: "Old print", says: "Faded colour, dark corners and a heavy moving grain, like a print that has been shown a lot.", tone: { gain: 1.04, contrast: 0.92, colour: 0.62 }, shadows: { u: 2, v: -4, below: 2 }, glow: 0.14, grain: 16, edges: 0.72, light: 0.06 },
-  mono: { name: "Black and white", says: "No colour, strong contrast and a fine grain. It makes footage from anywhere look like one film.", tone: { gain: 1, contrast: 1.16, colour: 0 }, shadows: { u: 0, v: 0, below: 2 }, glow: 0.08, grain: 10, edges: 0.6, light: 0.05 },
+  mono: { name: "Black and white", says: "No colour, strong contrast and a fine grain. It makes footage from anywhere look like one video.", tone: { gain: 1, contrast: 1.16, colour: 0 }, shadows: { u: 0, v: 0, below: 2 }, glow: 0.08, grain: 10, edges: 0.6, light: 0.05 },
   cold: { name: "Cold", says: "Blue in the shadows, little colour, hard contrast. For an investigation.", tone: { gain: 0.97, contrast: 1.14, colour: 0.68 }, shadows: { u: 11, v: -5, below: 1.7 }, glow: 0.06, grain: 7, edges: 0.68, light: 0.2 },
   vivid: { name: "Vivid", says: "Full colour, clean, almost no grain.", tone: { gain: 1.02, contrast: 1.09, colour: 1.16 }, shadows: { u: 2, v: 0, below: 2.4 }, glow: 0.05, grain: 1, edges: 0.32, light: 0.08 },
 };
@@ -82,7 +82,7 @@ export interface FilmAsks { finish?: FinishName; match?: true; /** It ends by ru
 /** Which one a name is: its own, its short one, or what somebody would call it. */
 export function finishNamed(name: string): FinishName | null {
   const n = name.toLowerCase().trim();
-  return FINISHES.find((k) => k === n || FINISH[k].name.toLowerCase() === n) ?? finishAsk(`make the film ${n}`);
+  return FINISHES.find((k) => k === n || FINISH[k].name.toLowerCase() === n) ?? finishAsk(`make the video ${n}`);
 }
 export function filmAsks(script: string): { script: string; asks: FilmAsks } | { problem: string } {
   const named = [...script.matchAll(FINISH_CUE)].map((m) => m[1].trim()), asks: FilmAsks = {};
@@ -95,7 +95,7 @@ export function filmAsks(script: string): { script: string; asks: FilmAsks } | {
   if (script.search(LOOP_CUE) >= 0) asks.loop = true;
   if (script.search(DATES_CUE) >= 0) asks.dates = true;
   for (const m of script.matchAll(COUNT_CUE)) {
-    if (asks.count !== undefined) return { problem: "There is more than one [running count: …]. A film has one: leave one of them in." };
+    if (asks.count !== undefined) return { problem: "There is more than one [running count: …]. A video has one: leave one of them in." };
     if (m[1].trim().length > COUNT_LETTERS + 2) return { problem: `“${m[1].trim().slice(0, 60)}” is more than fits in the corner. Keep what is counted to ${COUNT_LETTERS} letters.` };
     if (!(asks.count = countLabel(m[1]))) return { problem: "[running count: …] doesn’t say what it counts, like [running count: Times his story changes]." };
   }
@@ -109,13 +109,13 @@ export function filmAsks(script: string): { script: string; asks: FilmAsks } | {
 /** What a script that has been laid out asks for. */
 export const asksIn = (script: string): FilmAsks => { const r = filmAsks(script); return "problem" in r ? {} : r.asks; };
 /** The same, as a script says it: only what isn't how every film starts. */
-export const asksWritten = (w: { finish?: FinishName; match?: boolean; loop?: boolean; dates?: boolean; count?: string; room?: Room }): string[] => [...(w.finish && w.finish !== FINISH_DEFAULT ? [`[finish: ${FINISH[w.finish].name.toLowerCase()}]`] : []), ...(w.match ? ["[match the clips]"] : []), ...(w.loop ? ["[loop the film]"] : []), ...(w.dates ? ["[clip dates]"] : []), ...(w.count ? [`[running count: ${w.count}]`] : []), ...(w.room && w.room !== "usual" ? [`[room after lines: ${w.room}]`] : [])];
+export const asksWritten = (w: { finish?: FinishName; match?: boolean; loop?: boolean; dates?: boolean; count?: string; room?: Room }): string[] => [...(w.finish && w.finish !== FINISH_DEFAULT ? [`[finish: ${FINISH[w.finish].name.toLowerCase()}]`] : []), ...(w.match ? ["[match the clips]"] : []), ...(w.loop ? ["[loop the video]"] : []), ...(w.dates ? ["[clip dates]"] : []), ...(w.count ? [`[running count: ${w.count}]`] : []), ...(w.room && w.room !== "usual" ? [`[room after lines: ${w.room}]`] : [])];
 /** What a script would change of the film as it stands, in sentences. */
 export const asksSay = (a: FilmAsks, now: { finish?: FinishName; match?: boolean; loop?: boolean; dates?: boolean; house?: boolean; count?: string; room?: Room }): string[] => [
-  ...(a.finish && (a.finish !== (now.finish ?? FINISH_DEFAULT) || (now.house === false && a.finish !== FINISH_DEFAULT)) ? [`The finish over the whole film becomes ${FINISH[a.finish].name}.`] : []),
+  ...(a.finish && (a.finish !== (now.finish ?? FINISH_DEFAULT) || (now.house === false && a.finish !== FINISH_DEFAULT)) ? [`The finish over the whole video becomes ${FINISH[a.finish].name}.`] : []),
   ...(a.room && a.room !== (now.room ?? "usual") ? [`${ROOM_SAYS[a.room]}.`] : []),
-  ...(a.match && !now.match ? ["The film’s clips are matched to each other."] : []),
-  ...(a.loop && !now.loop ? ["The film ends by running back into its start."] : []),
+  ...(a.match && !now.match ? ["The video’s clips are matched to each other."] : []),
+  ...(a.loop && !now.loop ? ["The video ends by running back into its start."] : []),
   ...(a.count && a.count !== now.count ? [`A running count is on the screen: “${a.count}”.`] : []),
   ...(a.dates && !now.dates ? ["Each clip’s credit gives its channel and the day it was put up."] : []),
 ];

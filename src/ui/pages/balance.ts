@@ -9,8 +9,8 @@ import { ACCENT, C, HUE, RADIUS, SIZE } from "../tokens.ts";
 
 export const BALANCE = "Your balance";
 export const BALANCE_SAYS = {
-  new: "Making a film starts here. Add some credits, and everything a film uses comes out of them.",
-  left: "One credit is one cent. Everything a film uses comes out of these, and it stops when they’re gone, so there is never a bill.",
+  new: "Making a video starts here. Add some credits, and everything a video uses comes out of them.",
+  left: "One credit is one cent. Everything a video uses comes out of these, and it stops when they’re gone, so there is never a bill.",
   gone: "They’re used up, so nothing new will run. Everything you’ve made is still here.",
   claude: "Connect your own Claude, under Connections, and they last far longer: the writing and directing cost the most.",
   added: "Paid. It shows here as soon as the payment is confirmed, usually in a few seconds.",

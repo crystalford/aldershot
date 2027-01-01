@@ -26,7 +26,7 @@ const all = film.sections.flatMap((s) => s.blocks.map((b, i) => ({ s, b, i })));
 
 test("milestones: what the film can do so far, counted in things, the first not done is next", () => {
   const ms = milestones(film);
-  assert.deepEqual(ms.map((m) => m.name), ["The whole film plays", "Every line is recorded", "Every shot has a picture", "Safe to publish"]);
+  assert.deepEqual(ms.map((m) => m.name), ["The whole video plays", "Every line is recorded", "Every shot has a picture", "Safe to publish"]);
   const lines = all.filter((x) => x.b.sound.mode === "vo"), rec = lines.filter((x) => x.b.sound.status === "rec").length;
   const pic = all.filter((x) => ["done", "waiting"].includes(pictureNeed(x.b))).length, waiting = all.filter((x) => pictureNeed(x.b) === "waiting").length;
   assert.deepEqual(ms.map((m) => m.count), ["From start to finish, with your words where a picture is missing.", `${rec} of ${lines.length} lines`, `${pic} of ${all.length} shots`, `${waiting} finds and drawings to check`]);
@@ -82,18 +82,18 @@ test("a sitting: about twenty minutes, eight things at most, whole scenes, neare
   const three = scriptToPlan({ title: "t", script: "# A\n\nOne.\n\n# B\n\nTwo.\n\n# C\n\nThree." });
   const whole = filmFrom(three, { rules: three.sections.flatMap((x, k) => [{ id: `k${k}`, on: true, kind: "picture", section: x.id, block: 0, status: "approved", at: 9 }, { id: `r${k}`, on: true, kind: "sound", section: x.id, block: 0, sound: "rec", at: 9 }]) as SectionRule[] });
   const once = planSitting(whole);
-  assert.deepEqual(once.map((x) => [x.kind, x.label, x.all, x.ref.section]), [["watch", "Watch the whole film", true, "s1"]]);
+  assert.deepEqual(once.map((x) => [x.kind, x.label, x.all, x.ref.section]), [["watch", "Watch the whole video", true, "s1"]]);
   assert.equal(sitDone(once[0], whole, NONE, NONE, new Set(["s1"])), false);
   assert.equal(sitDone(once[0], whole, NONE, NONE, new Set(["s1", "s2", "s3"])), true);
   assert.deepEqual(readSitting(JSON.stringify(once)), once, "and it is still that when it is read back");
   assert.deepEqual(planSitting(whole, NONE, NONE, false, new Set(["s1"])).map((x) => x.ref.section), ["s2", "s3"], "one watched already: the others, by themselves");
   const seen = new Set(["s1"]);
   assert.deepEqual(planSitting(done, NONE, NONE, false, seen), []);
-  assert.equal(sittingView([], done).plan, "Nothing left that a sitting can do — the rest of the film is done.");
+  assert.equal(sittingView([], done).plan, "Nothing left that a sitting can do — the rest of the video is done.");
   assert.ok(studio.includes("Nothing left that a sitting can do — the rest of the film is done."));
   /* While the film checks its facts, a claim with nothing behind it is the scene's work — and only then. */
   assert.deepEqual(planSitting(done, NONE, new Set(["s1:0"]), true, seen).map((x) => [x.kind, x.label]), [["claim", "Back the claim: “A line.…”"]]);
-  assert.deepEqual(planSitting(done, NONE, new Set(["s1:0"]), false, seen), [], "a film that doesn't check its facts asks nothing about sources");
+  assert.deepEqual(planSitting(done, NONE, new Set(["s1:0"]), false, seen), [], "a video that doesn't check its facts asks nothing about sources");
 });
 
 test("ticked off from the film as it stands, the next one current, and a line when it's all done", () => {
@@ -120,10 +120,10 @@ test("ticked off from the film as it stands, the next one current, and a line wh
   assert.equal(sitDone(it("fill", "s5", 1), film, new Set(["s5:1"])), true, "the crew is out for it");
   assert.equal(sitDone(it("claim", "s3", 1), film, NONE, new Set(["s3:1"])), false);
   assert.equal(sitDone(it("claim", "s3", 1), film, NONE, NONE), true);
-  assert.equal(sitDone(it("check", "nope", 0), film), true, "a shot the film no longer has can't be left hanging");
+  assert.equal(sitDone(it("check", "nope", 0), film), true, "a shot the video no longer has can't be left hanging");
   assert.equal(sitDone(it("watch", "s2", 0), film), false);
   assert.equal(sitDone(it("watch", "s2", 0), film, NONE, NONE, new Set(["s2"])), true, "watched through");
-  assert.equal(sitDone(it("watch", "nope", 0), film), true, "a scene the film no longer has");
+  assert.equal(sitDone(it("watch", "nope", 0), film), true, "a scene the video no longer has");
   /* All done: what was done, and how many scenes finished outright. */
   const done = sittingView([it("check", "s1", 0)], filmFrom(plan, { rules: [{ id: "k", on: true, kind: "picture", section: "s1", block: 0, status: "approved", at: 9 }] }), NONE, NONE, false, new Set(["s1"]));
   assert.equal(done.doneLine, "Done — 1 thing, about 1 minute of work. 1 of 1 sections finished outright.");

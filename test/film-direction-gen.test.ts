@@ -75,7 +75,7 @@ test("asking for generated pictures in so many words is a direction, however sho
   for (const t of ["is this a depiction?", "what does depict mean", "can you generate pictures?", "why was this generated"]) assert.ok(!isDirection(t), t);
   /* The canvas's own test still decides everything else. */
   assert.ok(studio.includes('isDirection(t) { return /(feel like|look like|in the style|style of|wherever|everywhere|whole film|'));
-  assert.ok(isDirection("make the whole film feel like a newsreel") && !isDirection("Hold the hatch shot longer here"));
+  assert.ok(isDirection("make the whole video feel like a newsreel") && !isDirection("Hold the hatch shot longer here"));
 });
 
 test("which shots: drawings and shots already chosen as generated, not busy, not kept off; moments made to be felt first, claims last", () => {
@@ -114,7 +114,7 @@ test("ACCEPTANCE: when they can't be had, the plan says why — and never asks f
   /* Nobody makes them for this account: the two ways to get one, not "isn't made here". */
   let p = planDirection(film, ASK, null, NOBODY, 2, undefined, room({ offer: { can: false, says: NO_MAKER, price: "", eachUsd: 0, leftUsd: 0 } }));
   assert.deepEqual([p.steps.length, p.leftOut, p.cant], [0, [], [NO_MAKER]]);
-  assert.equal(planSays(p), `I couldn’t turn that into steps for the whole film. ${NO_MAKER}`);
+  assert.equal(planSays(p), `I couldn’t turn that into steps for the whole video. ${NO_MAKER}`);
   /* Room for two of the three: two are planned. */
   p = planDirection(film, ASK, null, NOBODY, 2, undefined, room({ offer: { ...OURS, leftUsd: 0.15 } }));
   assert.equal(p.steps.find((s) => s.kind === "gen")!.refs.length, 2);

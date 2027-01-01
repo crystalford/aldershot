@@ -21,14 +21,14 @@ export type LibraryId = (typeof LIBRARY_IDS)[number];
 export const isLibrary = (v: unknown): v is LibraryId => typeof v === "string" && (LIBRARY_IDS as readonly string[]).includes(v);
 
 export const LIBRARIES: Record<LibraryId, { name: string; has: string; terms: string }> = {
-  commons: { name: "Wikimedia Commons", has: "Photographs of people, places and things: portraits, buildings, old engravings, book pages.", terms: "Only the ones in the public domain or under a licence that lets a film use them, credited to who made them." },
-  nasa: { name: "NASA", has: "Pictures and video of space, the Earth and NASA’s own history.", terms: "Free to use in a film when NASA is credited." },
-  archive: { name: "The Internet Archive", has: "Old films, newsreels and home movies. One can be gone through shot by shot.", terms: "Only the ones in the public domain, or under a licence that lets a film use and change them." },
+  commons: { name: "Wikimedia Commons", has: "Photographs of people, places and things: portraits, buildings, old engravings, book pages.", terms: "Only the ones in the public domain or under a licence that lets a video use them, credited to who made them." },
+  nasa: { name: "NASA", has: "Pictures and video of space, the Earth and NASA’s own history.", terms: "Free to use in a video when NASA is credited." },
+  archive: { name: "The Internet Archive", has: "Old films, newsreels and home movies. One can be gone through shot by shot.", terms: "Only the ones in the public domain, or under a licence that lets a video use and change them." },
   loc: { name: "The Library of Congress", has: "Recordings of people talking: interviews, oral histories and speeches. Scout looks here too.", terms: "Only the ones whose record says there are no known restrictions on using them." },
 };
 
 export const LIBRARIES_HEAD = "Libraries";
-export const LIBRARIES_SAYS = "Collections a film can copy from, free. A shot’s search asks every one that is on.";
+export const LIBRARIES_SAYS = "Collections a video can copy from, free. A shot’s search asks every one that is on.";
 /** Where Scout looks, said in the same place: these are searched and linked, never copied. */
 /** Over the libraries that need a key of the person's own. */
 export const OWN_KEY_HEAD = "With a key of your own";

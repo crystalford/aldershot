@@ -164,7 +164,7 @@ function marked(finds: Find[], clips: FilmClip[]): { cutIns: Set<string>; agains
   return { cutIns: of("cutin"), agains: of("again"), lingers: new Map([...by].flatMap(([at, l]) => (l?.linger ? [[at, l.linger] as const] : []))) };
 }
 /** What the music does on a shot, to finish "the music …". */
-export const MUSIC_SAYS: Record<MusicHere, string> = { up: "comes up", down: "goes down", none: "stops", out: "stops dead just before it and is out under it", hold: "is hold music from here to the end of the section", film: "is the film’s own again from here", plain: "does as the film has it" };
+export const MUSIC_SAYS: Record<MusicHere, string> = { up: "comes up", down: "goes down", none: "stops", out: "stops dead just before it and is out under it", hold: "is hold music from here to the end of the section", film: "is the video’s own again from here", plain: "does as the video has it" };
 /** How a shot is told, as the script says it (src/film-told.ts), with the room it needs where it is shorter than that. */
 export const toldRule = (plan: FilmPlan, o: { section: string; i: number; told: Told | null }, room: number | null = null): RuleBody => ({
   kind: "shot", section: o.section, block: o.i, device: o.told?.device ?? "held", ...(o.told?.ramp ? { ramp: o.told.ramp } : {}), ...(o.told?.montage ? { montage: o.told.montage } : {}), ...(room ? { secs: room } : {}),
@@ -941,12 +941,12 @@ export async function pick(db: D1Database, projectId: string, plan: FilmPlan, re
     const k = takes.findIndex((t) => t.id === which.take);
     if (k < 0 || takes.at(-1)!.id === which.take) return 0;
     const number = [...takes].sort((a, b) => a.at - b.at).findIndex((t) => t.id === which.take) + 1;
-    await addFilmRule(db, projectId, { kind: "pick", section: ref.section, block: ref.i, take: which.take, text: `${name}: take ${number} is the one in the film.` }, plan.acts.length, now);
+    await addFilmRule(db, projectId, { kind: "pick", section: ref.section, block: ref.i, take: which.take, text: `${name}: take ${number} is the one in the video.` }, plan.acts.length, now);
     return 1;
   }
   const drawings = mine(n.drawings).filter((d) => d.state === "done");
   if (!drawings.some((d) => d.id === which.drawing) || drawings.at(-1)!.id === which.drawing) return 0;
-  await addFilmRule(db, projectId, { kind: "pick", section: ref.section, block: ref.i, drawing: which.drawing, text: `${name}: an earlier drawing is back in the film.` }, plan.acts.length, now);
+  await addFilmRule(db, projectId, { kind: "pick", section: ref.section, block: ref.i, drawing: which.drawing, text: `${name}: an earlier drawing is back in the video.` }, plan.acts.length, now);
   return 1;
 }
 

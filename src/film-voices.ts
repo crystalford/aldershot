@@ -258,7 +258,7 @@ const GET: LocGet = (u, init) => fetch(u, init);
 
 export async function runVoiceSearch(env: Pick<Env, "DB">, msg: { userId: string; projectId: string; id: string }, get: LocGet = GET): Promise<boolean> {
   const row = await env.DB.prepare("SELECT s.q, s.found FROM film_voice_searches s JOIN v2_projects p ON p.id = s.project_id WHERE s.id = ? AND s.project_id = ? AND p.user_id = ?").bind(msg.id, msg.projectId, msg.userId).first<{ q: string; found: string | null }>();
-  if (!row) throw new Error("that film isn't here any more");
+  if (!row) throw new Error("that video isn't here any more");
   if (row.found) return true;
   try {
     const got = await locSearch(get, row.q);
@@ -317,7 +317,7 @@ const HEAR: Hear = (env, key, on) => transcribeObject(env, env.MEDIA, key, { onP
 export async function runVoice(env: Pick<Env, "DB" | "MEDIA"> & Partial<Env>, msg: { userId: string; projectId: string; id: string; jobId: string }, get: LocGet = GET, hear: Hear = HEAR): Promise<boolean> {
   const db = env.DB, step = stepper(db, msg.jobId);
   const row = await db.prepare(`SELECT ${COLS.split(", ").map((c) => `v.${c}`).join(", ")} FROM film_voices v JOIN v2_projects p ON p.id = v.project_id WHERE v.id = ? AND v.project_id = ? AND p.user_id = ? AND p.deleted_at IS NULL`).bind(msg.id, msg.projectId, msg.userId).first<Row>();
-  if (!row) throw new Error("that film isn't here any more");
+  if (!row) throw new Error("that video isn't here any more");
   if (row.words) return true;
   const fail = async (why: string, because: string): Promise<boolean> => {
     console.log(`[film-voices] ${msg.id}: ${because}`);

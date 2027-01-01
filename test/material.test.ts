@@ -237,14 +237,14 @@ test("ACCEPTANCE: a quote goes on a line as its graphic, words and all, chosen a
   assert.deepEqual([m.lines[0].need, m.lines[0].fits, [...m.used]], ["done", [], [q]]);
   assert.equal(await w.use(q, 1), "drawn", "and it can be on another line too");
   const now = await w.now(), html = renderMaterial(data({ pieces: await materialOf(w.d1, "p1"), script: { totalS: now.film.totalS, parts: 1, lines: m.lines }, used: m.used }));
-  assert.ok(/In the film</.test(html) && !/Not in the film yet/.test(html), "what is in the film isn't listed as left out of it");
+  assert.ok(/In the video</.test(html) && !/Not in the video yet/.test(html), "what is in the video isn't listed as left out of it");
 });
 
 test("ACCEPTANCE: a fetched clip plays on the line from the part that was marked, credited, and one with no file yet goes on as its link", async () => {
   const w = await filmed(), c = await w.add({ kind: "clip", url: YT, from_s: 134, to_s: 151, who: "A channel", title: "A plant", note: "robots at night" });
   assert.equal(await w.use(c, 0), "linked");
   assert.deepEqual((await w.now()).finds.map((f) => [f.url, f.startS, f.yours]), [[YT, 134, true]]);
-  assert.ok((await w.met()).used.has(c), "a link in the film is in the film");
+  assert.ok((await w.met()).used.has(c), "a link in the video is in the video");
   await queueClips(w.d1, "u1", await materialOf(w.d1, "p1"), new Map());
   w.db.exec("UPDATE home_fetch_jobs SET status='done', r2_key='u/u1/f.mp4', seconds=37");
   assert.equal(await w.use(c, 1), "file");
@@ -281,7 +281,7 @@ test("the page: a line with no picture offers what fits it, one with a picture o
   const now = await w.now(), m = await w.met(), html = renderMaterial(data({ pieces: await materialOf(w.d1, "p1"), script: { totalS: now.film.totalS, parts: 1, lines: m.lines }, used: m.used }));
   assert.match(html, /3 lines have no picture yet, and you have something for 1 of them\./);
   assert.equal((html.match(/class="mat-offer" method="post"/g) ?? []).length, 1);
-  assert.match(html, new RegExp(`Not in the film yet[\\s\\S]*piece=${lone}`));
-  assert.equal((html.split("Not in the film yet")[1].match(/class="mat-offer" data-swap/g) ?? []).length, 1, "one a line has a use for isn't listed as left over");
+  assert.match(html, new RegExp(`Not in the video yet[\\s\\S]*piece=${lone}`));
+  assert.equal((html.split("Not in the video yet")[1].match(/class="mat-offer" data-swap/g) ?? []).length, 1, "one a line has a use for isn't listed as left over");
   assert.match(renderMaterial(data({ pieces: await materialOf(w.d1, "p1"), open: lone, script: { totalS: 1, parts: 1, lines: m.lines }, used: m.used })), /Put it on a line/);
 });

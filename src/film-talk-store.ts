@@ -275,7 +275,7 @@ export async function answerOffer(
         .bind(projectId, line.at)
         .run();
     }
-    await settleOffer(db, projectId, line.id, yes ? (o.scene ? "Kept. It’s pinned on the scene." : "Kept. It’s pinned on the film.") : "Left it.");
+    await settleOffer(db, projectId, line.id, yes ? (o.scene ? "Kept. It’s pinned on the scene." : "Kept. It’s pinned on the video.") : "Left it.");
     return { go: null, scope: o.scene };
   }
   await settleOffer(db, projectId, line.id, yes ? (o.kind === "look" ? "One at a time, then." : "Here’s the plan.") : "Left as it was.");

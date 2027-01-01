@@ -75,7 +75,7 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
   again: "The same moment twice",
   brief: "Words gone before they can be read",
   closer: "Jumping in too often",
-  cutins: "Lines from films close together",
+  cutins: "Lines from videos close together",
   worn: "A move used too many times",
   beat: "Effects on a timer",
   busy: "A lot going on at once",
@@ -181,7 +181,7 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
     if (was) twice.push([was, u]);
     seen.set(u.video, [...had, u]);
   }
-  if (twice.length) add("again", `${n(twice.length, "clip uses", "clips use")} a moment of a video that is in the film already. Use another part of it.`, twice.map(([was, u]) => ({ ...item(u.s, was.s === u.s ? "the same as another clip under this line" : `the same as scene ${was.s.sceneN}, shot ${was.s.shot}`), ...(was.s === u.s ? {} : { was: refOf(was.s) }) })));
+  if (twice.length) add("again", `${n(twice.length, "clip uses", "clips use")} a moment of a clip that is in the video already. Use another part of it.`, twice.map(([was, u]) => ({ ...item(u.s, was.s === u.s ? "the same as another clip under this line" : `the same as scene ${was.s.sceneN}, shot ${was.s.shot}`), ...(was.s === u.s ? {} : { was: refOf(was.s) }) })));
 
   /*
    * TASTE (decision 124): the same move too often is what makes an edit look
@@ -202,19 +202,19 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
   if (jumpy.length) add("closer", `The picture jumps in ${jumpsIn.length} times, some of them less than ${CLOSER_APART_S} seconds apart. Keep the one on the word that matters most and take the others out.`, jumpy.map((x) => item(x.s, "soon after the last one")));
   const lines = near(cutIns, CUTIN_APART_S);
   if (lines.length) add("cutins", `${n(lines.length, "line from something else comes", "lines from something else come")} less than ${CUTIN_APART_S / 60} minutes after the one before. A joke works once: keep the better of the two.`, lines.map((x) => item(x.s, "soon after the last one")));
-  for (const [name, all] of [["runs somebody back", backs], ["holds on somebody", holds], ["stutters", stutters], ["puts words behind somebody", behinds], ["leaves one person in colour", lit], ["picks somebody out", picks], ["whips from one shot to the next", across.filter((x) => x.s.cross === "whip")], ["goes in through somebody’s eye", across.filter((x) => x.s.cross === "eye")]] as const) if (all.length > WORN) add("worn", `The film ${name} ${all.length} times. Twice is about as often as it works: keep the ones that earn it.`, all.slice(WORN).map((x) => item(x.s, x.note)));
+  for (const [name, all] of [["runs somebody back", backs], ["holds on somebody", holds], ["stutters", stutters], ["puts words behind somebody", behinds], ["leaves one person in colour", lit], ["picks somebody out", picks], ["whips from one shot to the next", across.filter((x) => x.s.cross === "whip")], ["goes in through somebody’s eye", across.filter((x) => x.s.cross === "eye")]] as const) if (all.length > WORN) add("worn", `The video ${name} ${all.length} times. Twice is about as often as it works: keep the ones that earn it.`, all.slice(WORN).map((x) => item(x.s, x.note)));
   /* A freeze carries a line of the narrator's, so a film can have more of them than of the rest: one for every minute and a half. */
   const stopsMost = Math.max(STOPS_LEAST, Math.ceil(shots.reduce((k, s) => Math.max(k, s.startS + s.dur), 0) / STOP_EVERY_S));
   if (stops.length > stopsMost) {
     const by = new Map<string, Eff[]>();
     for (const x of stops) by.set(x.s.section, [...(by.get(x.s.section) ?? []), x]);
     const most = [...by.values()].reduce((a, b) => (b.length > a.length ? b : a));
-    add("worn", `The film stops somebody ${stops.length} times${most.length > 1 ? `, ${most.length} of them in “${most[0].s.sceneTitle}”` : ""}. After about ${stopsMost} in a film this long it stops meaning anything: keep the ones that earn it, and show something else under the other lines.`, [...most.slice(1), ...stops.filter((x) => !most.includes(x))].map((x) => item(x.s, x.note)));
+    add("worn", `The video stops somebody ${stops.length} times${most.length > 1 ? `, ${most.length} of them in “${most[0].s.sceneTitle}”` : ""}. After about ${stopsMost} in a video this long it stops meaning anything: keep the ones that earn it, and show something else under the other lines.`, [...most.slice(1), ...stops.filter((x) => !most.includes(x))].map((x) => item(x.s, x.note)));
   }
   /* One video after another of itself: the same room and the same shirt for a minute, however many cuts there are in it. */
   if (new Set(shots.map(videoOf).filter(Boolean)).size >= SAME_LEAST) {
     const long = runs(shots, (s) => s.look !== "credits" && !s.title, (a, b) => videoOf(a) !== null && videoOf(a) === videoOf(b), true).map((r) => ({ r, s: r.reduce((k, x) => k + x.dur, 0) })).filter((x) => x.r.length > 1 && x.s > SAME_S);
-    if (long.length) add("same", `${long.length === 1 ? "In one place" : `In ${long.length} places`} the film stays on one video for more than ${SAME_S} seconds. Cut to something from somewhere else part of the way through.`, long.map((x) => item(x.r[0]!, `${Math.round(x.s)} seconds from here`)));
+    if (long.length) add("same", `${long.length === 1 ? "In one place" : `In ${long.length} places`} the picture stays on one clip for more than ${SAME_S} seconds. Cut to something from somewhere else part of the way through.`, long.map((x) => item(x.r[0]!, `${Math.round(x.s)} seconds from here`)));
   }
   const every = [...jumpsIn, ...cutIns, ...backs, ...holds, ...stops, ...stutters, ...points, ...picks, ...across].sort((a, b) => a.t - b.t), gaps = every.slice(1).map((x, k) => x.t - every[k].t);
   for (let k = 0; k + EVEN <= gaps.length; k++) {
@@ -234,7 +234,7 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
     const dated = shots.flatMap((s) => { const up = s.look === "clip" && s.find ? abouts?.get(videoKey(s.find.url))?.up ?? null : null; return up && dayOf(up) ? [{ s, up, video: videoKey(s.find!.url) }] : []; }).filter((x, k, all) => x.video !== all[k - 1]?.video);
     const steps = dated.slice(1).map((x, k) => ({ x, was: dated[k], back: x.up < dated[k].up })), back = steps.filter((x) => x.back);
     /* In order nearly everywhere is a film told in order. One that goes back and forth means to. */
-    if (dated.length >= ORDER_LEAST && back.length && back.length <= steps.length * 0.2) add("order", `The film goes by date, and ${n(back.length, "clip is", "clips are")} earlier than the one before. Move ${back.length === 1 ? "it" : "them"}, or say on the screen that it goes back.`, back.map(({ x, was }) => item(x.s, `${dayOf(x.up)}, after ${dayOf(was.up)}`)));
+    if (dated.length >= ORDER_LEAST && back.length && back.length <= steps.length * 0.2) add("order", `The video goes by date, and ${n(back.length, "clip is", "clips are")} earlier than the one before. Move ${back.length === 1 ? "it" : "them"}, or say on the screen that it goes back.`, back.map(({ x, was }) => item(x.s, `${dayOf(x.up)}, after ${dayOf(was.up)}`)));
     const clips = shots.filter((s) => s.look === "clip" && !s.montage), says = (s: PlayShot) => /\b(?:19|20)\d\d\b/.test([s.over, s.credit, ...(s.notes ?? []).map((x) => x.text)].filter(Boolean).join(" ").replace(/<[^>]*>/g, " ")), none = clips.filter((s) => !says(s));
     if (clips.length >= ORDER_LEAST && none.length && none.length <= clips.length * 0.4) add("undated", `${n(none.length, "clip has", "clips have")} no year on the screen, and the rest do. Put it in the corner: corner 2013.`, none.map((s) => { const up = s.find ? dayOf(abouts?.get(videoKey(s.find.url))?.up) : null; return item(s, up ? `put up ${up}` : "no date"); }));
   }
