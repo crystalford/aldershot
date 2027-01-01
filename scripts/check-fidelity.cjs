@@ -677,6 +677,7 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  ["See it finished", "A preview that can be trusted (decision 187; the owner, 30 Dec 2026: tell me if I'm seeing the finished look or a rough one)."],
   ["Keep this as it is", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],
   ["Let it change", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],
   ["Nothing you ask for, here or in Claude, changes its words, its picture or what's done to it. It can still be moved, and you can still change it yourself.", "Moving, keeping and watching through (decisions 218 to 220, 31 Dec 2026; from the owner's list). No design has them."],

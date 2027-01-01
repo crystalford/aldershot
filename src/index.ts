@@ -211,6 +211,7 @@ import { askCheck, checkSeen, filmIs, latestCheck, sectionChecks } from "./film-
 import { latestFilmRender, filmRenders, filmStands, SECTION_KIND, sectionRenders } from "./film-render.ts";
 import { letGoParts } from "./film-long.ts";
 import type { ComputedFilm, FilmPlan, Receipt } from "./film-plan.ts";
+import { askFinished, letGoLooks, looksOf } from "./film-looks.ts";
 import { ScriptError, SCRIPT_MAX } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
 import { looseIn, type PileDoc } from "./pile.ts";
@@ -2908,6 +2909,22 @@ app.get("/p/:id/film/pulse", async (c) => {
   if (!project) return c.notFound();
   const now = Date.now(), [pulse, by] = await Promise.all([filmPulse(c.env.DB, project.id), changedByChat(c.env.DB, user.id, project.id, now - 60_000)]);
   return c.json({ pulse, by: by?.says ?? null }, 200, { "cache-control": "no-store" });
+});
+
+/** The shots a browser can only play roughly, and which of them have a finished copy for the player (src/film-looks.ts); and one asked for. */
+app.get("/p/:id/film/looks", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  readFilmAhead(c);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  if (!project || !plan) return c.notFound();
+  return c.json({ looks: await looksOf(c.env.DB, { userId: user.id, projectId: project.id }, await filmNow(c.env.DB, project.id, plan)) }, 200, { "cache-control": "no-store" });
+});
+app.post("/p/:id/film/looks", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null, one = shotRef(c.req.query("at"));
+  if (!project || !plan || !one) return c.notFound();
+  const state = await askFinished(c.env, { userId: user.id, projectId: project.id }, await filmNow(c.env.DB, project.id, plan), `${one.section}:${one.i}`, (m) => dispatch(c.env, c.executionCtx, m), { again: c.req.query("again") === "1" });
+  return c.json({ state }, 200, { "cache-control": "no-store" });
 });
 
 /** One of the things that were done to the film undone, or done again, or all of it put back (src/film-watch-store.ts). */
@@ -13097,6 +13114,7 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
   /* Parts of long films nobody has used for three weeks (src/film-long.ts). */
   try {
     await letGoParts(env);
+    await letGoLooks(env);
   } catch (err) {
     console.log(`[sweep] parts: ${err instanceof Error ? err.message : String(err)}`);
   }

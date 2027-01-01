@@ -395,6 +395,16 @@ CREATE TABLE IF NOT EXISTS video_about (
     PRIMARY KEY (user_id, video)
   );
 
+CREATE TABLE IF NOT EXISTS film_looks (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    name TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    used_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, name)
+  );
+
 CREATE TABLE IF NOT EXISTS film_checks (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),

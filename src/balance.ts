@@ -155,7 +155,7 @@ export async function wentOn(db: D1Database, userId: string, since: number): Pro
   if (!first) return [];
   const from = Math.max(first, since), sums = new Map<Went, number>(), put = (on: Went, usd: number): void => void sums.set(on, (sums.get(on) ?? 0) + usd);
   const jobs = await db.prepare("SELECT job_type AS t, SUM(cost_usd) AS usd FROM usage_events WHERE user_id = ? AND created_at >= ? AND outcome IS NOT 'failed' GROUP BY job_type").bind(userId, from).all<{ t: string; usd: number | null }>();
-  for (const r of jobs.results) put(["transcribe", "align", "probe", "frames", "proxy"].includes(r.t) ? "reading" : ["render", "shorts", "film-check"].includes(r.t) ? "making" : r.t === "keeping" ? "keeping" : "rest", (r.usd ?? 0) * MACHINE_TIMES);
+  for (const r of jobs.results) put(["transcribe", "align", "probe", "frames", "proxy"].includes(r.t) ? "reading" : ["render", "shorts", "film-check", "film-look"].includes(r.t) ? "making" : r.t === "keeping" ? "keeping" : "rest", (r.usd ?? 0) * MACHINE_TIMES);
   const calls = await db.prepare("SELECT provider AS p, SUM(cost_usd) AS usd FROM model_calls WHERE user_id = ? AND at >= ? AND paid_by = 'us' GROUP BY provider").bind(userId, from).all<{ p: string; usd: number | null }>();
   for (const r of calls.results) put(r.p === "anthropic" ? "claude" : "rest", (r.usd ?? 0) * (r.p === "anthropic" ? CLAUDE_TIMES : MACHINE_TIMES));
   return [...sums].map(([on, usd]) => ({ on, usd })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd);

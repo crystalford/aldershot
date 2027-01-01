@@ -28,6 +28,7 @@
  * which (src/film-player.ts); the script only draws them.
  */
 import { pageMarks } from "../../film-page.ts";
+import { whyRough } from "../../film-rough.ts";
 import { PICKED, picked } from "../../film-cutout.ts";
 import { markSvg, MARK_FONT } from "../../film-mark.ts";
 import { MUSIC_OUT_S, MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
@@ -94,6 +95,8 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
   /* The house look (src/house.ts), the same SVG the encoder lays over the file: the finish over the stage, a grain, and each section's chapter mark. */
   const house = o.house ? housePlan(shots, { music: Boolean(o.music), font: FONT.ui, finish: o.finish }) : null;
   const sounds = o.score || o.touches ? filmSounds(shots, { score: Boolean(o.score), track: Boolean(o.music), touches: Boolean(o.touches) }) : {};
+  /* The film has shots a browser can only play roughly (src/film-looks.ts), and this is its own player. */
+  const rough = id === "now" && shots.some((x) => whyRough(x));
   const poster = first.drawing ? drawingSvg(first.drawing, stillAt(first.dur), first.dur) : emptyFrameSvg();
   const button = (cls: string, title: string, label: string, primary = false) =>
     `<button type="button" class="${cls}" title="${esc(title)}" aria-label="${esc(title)}" style="flex:none;width:${primary ? 34 : 30}px;height:${primary ? 34 : 30}px;border-radius:${primary ? 7 : 6}px;border:none;background:${primary ? C.ink : "#17171B"};color:${primary ? C.canvas : C.ink};display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:12px;cursor:pointer">${label}</button>`;
@@ -135,6 +138,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
       ${house && o.finish ? finishLayers(house) : ""}
       ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div><div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:${o.finish ? Math.min(0.24, house.grain * 0.014).toFixed(3) : "0.07"};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
+      ${rough ? `<video class="now-done" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>`.repeat(2) : ""}
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;right:4%;bottom:6%;width:10cqw;height:10cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:3.6cqw;cursor:pointer;padding-left:0.5cqw">▶</button>
       <div class="now-embed" hidden style="position:absolute;inset:0;z-index:5;background:#000"></div>
@@ -157,12 +161,13 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <button type="button" class="now-full" style="flex:none;height:30px;padding:0 11px;border-radius:6px;border:none;background:#17171B;color:${C.ink};font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">Full screen</button>
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
+    ${rough ? `<div class="now-how" role="status" style="margin-top:10px;min-height:19px;font-size:13px;line-height:1.4;color:rgba(236,236,241,0.7)"><span class="now-how-says" data-content></span><button type="button" class="now-how-again" hidden style="margin-left:8px;padding:0;border:none;background:none;color:${C.ink};font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer">See it finished</button></div>` : ""}
     <div class="now-place" style="margin-top:10px;display:flex;gap:10px;align-items:baseline">
     <div class="now-pos" data-content style="font-size:11px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.5)">Section ${first.sceneN} of ${scenes}, shot ${first.shot} of ${first.shots}</div>
       <span style="margin-left:auto"></span>${id === "now" ? `<a data-lane href="/p/${esc(projectId)}/film?lens=timeline">${OPEN_TIMELINE}</a><a class="now-rec" href="/p/${esc(projectId)}/film/booth?line=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}"${sayable(first) ? "" : " hidden"}>${first.sound.take ? RECORD_AGAIN : RECORD_LINE}</a>` : ""}
       <a class="now-edit" href="/p/${esc(projectId)}/film/shot?at=${encodeURIComponent(`${first.section}:${first.shot - 1}`)}" style="font-size:12px;font-weight:600;color:rgba(236,236,241,0.7);text-decoration:none">Edit this shot</a>
     </div>
-    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => ({ ...x, ...(x.find ? { find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : {}), ...(x.captions ? { caps: shotCues(x) } : {}) })), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(Object.keys(sounds).length ? { scores: sounds } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>
+    <script type="application/json" class="film-play"${id === "now" ? ' id="film-play"' : ""}>${JSON.stringify({ shots: shots.map((x) => ({ ...x, ...(x.find ? { find: { ...x.find, href: atMoment(x.find.url, x.find.atS) } } : {}), ...(x.captions ? { caps: shotCues(x) } : {}), ...(rough && whyRough(x) ? { rough: whyRough(x) } : {}) })), totalS, scenes, ...(o.music ? { music: { src: o.music, levels: shots.map(musicLevel), ramp: MUSIC_RAMP_S, out: MUSIC_OUT_S } } : {}), ...(Object.keys(sounds).length ? { scores: sounds } : {}), ...(house ? { house: { chapters: house.chapters, chapterS: house.chapterS, fadeS: house.fadeS } } : {}), ...(o.loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}) }).replace(/</g, "\\u003c")}</script>
     ${o.under ?? ""}
   </aside>`;
 }
@@ -917,8 +922,77 @@ function mount(root, dataEl, drive) {
       el.framed.innerHTML = '<div style="font-size:3.4cqw;line-height:1.4;color:rgba(236,236,241,0.6)">' + esc(sh.what) + "</div>" + find;
     }
   };
+  /*
+   * THE FINISHED COPY OF A SHOT (src/film-looks.ts): on a shot this page can only play roughly, that shot as the export
+   * makes it, over everything the page draws, in step with the clock. The sound goes on being the page's own. Which it is
+   * playing is said under the player. Made when somebody presses for it and never by itself: each is a machine's time.
+   */
+  const doneEls = root.querySelectorAll ? [...root.querySelectorAll(".now-done")] : [], howEl = q("now-how-says"), howAgain = q("now-how-again");
+  let looks = {}, looksNo = 0, lookFull = false, lookBusy = false, howWas = "", doneOn = null;
+  const lookAt = (s) => s.section + ":" + (s.shot - 1);
+  const doneFor = (src, not) => {
+    const have = doneEls.find((v) => v.getAttribute("src") === src);
+    if (have) return have;
+    const v = doneEls.find((x) => x !== not);
+    v.setAttribute("src", src);
+    v.onloadeddata = v.onseeked = () => { if (!playing) render(); };
+    return v;
+  };
+  const doneStep = (k, sh, lt) => {
+    if (!doneEls.length) return false;
+    const l = lent || !sh.rough ? null : looks[lookAt(sh)] || null, v = l && l.src ? doneFor(l.src, null) : null;
+    let on = false;
+    if (v) {
+      const want = Math.min(lt, Math.max(0, (v.duration || sh.dur) - 0.05)), off = Math.abs((v.currentTime || 0) - want);
+      if (off > (playing ? 0.2 : 0.04)) { try { v.currentTime = want; } catch (e) {} }
+      if (playing && want === lt) { if (v.paused) v.play().catch(() => {}); } else if (!v.paused) v.pause();
+      on = v.readyState >= 2 && (v === doneOn || off < 0.5);
+    }
+    for (const x of doneEls) { const show = on && x === v; if (x.hidden === show) x.hidden = !show; if (x !== v && !x.paused) x.pause(); }
+    doneOn = on ? v : null;
+    /* The next one is opened before its cut, on the other player. */
+    const nx = playing && sh.startS + sh.dur - T < 3 ? shots[k + 1] : null, nl = nx && nx.rough ? looks[lookAt(nx)] : null;
+    if (nl && nl.src && nl.src !== (l && l.src)) { const w = doneFor(nl.src, v); if (w !== v && w.currentTime > 0.05) { try { w.currentTime = 0; } catch (e) {} } }
+    const says = !sh.rough || lent ? "" : on ? "Finished look: this is how the shot will come out." : "This shot is a rough look here, because of " + sh.rough + "." + (l && l.state === "failed" ? " The finished one couldn’t be made." : l && l.state === "making" ? " The finished one is being made. It takes about a minute." : l && l.state === "ready" ? " The finished one is opening." : lookFull ? " No more finished ones can be made today." : lookBusy ? " Another shot is being finished first. Press again in a minute." : "");
+    /* Said again when what there is to press changes, though the words are the same. */
+    const how = says + "|" + (l ? l.state : "");
+    if (howEl && how !== howWas) { howWas = how; howEl.textContent = says; howAgain.textContent = l && l.state === "failed" ? "Try again" : "See it finished"; howAgain.hidden = on || lookFull || !l || (l.state !== "failed" && l.state !== "none"); }
+    return on;
+  };
+  const looksGet = async () => {
+    const no = ++looksNo;
+    try {
+      const r = await fetch("/p/" + encodeURIComponent(root.getAttribute("data-project")) + "/film/looks");
+      if (!r.ok || no !== looksNo) return;
+      const got = await r.json();
+      if (no !== looksNo) return;
+      looks = Object.fromEntries(got.looks.map((x) => [x.at, x]));
+      if (!playing) render();
+    } catch (e) {}
+  };
+  const lookAsk = async (at, again) => {
+    const no = looksNo;
+    try {
+      const r = await fetch("/p/" + encodeURIComponent(root.getAttribute("data-project")) + "/film/looks?at=" + encodeURIComponent(at) + (again ? "&again=1" : ""), { method: "POST" });
+      if (!r.ok || no !== looksNo) return;
+      const s = (await r.json()).state;
+      if (s === "many") lookFull = true;
+      else if (s === "busy") { lookBusy = true; howWas = ""; }
+      else if (looks[at]) { if (s === "ready") await looksGet(); else looks[at].state = s; }
+      if (!playing) render();
+    } catch (e) {}
+  };
+  const looksGo = async () => {
+    if (!lent && !document.hidden && shots.some((s) => s.rough)) {
+      if (Object.values(looks).some((x) => x.state === "making")) await looksGet();
+    }
+    setTimeout(looksGo, 4000);
+  };
+  if (howAgain) howAgain.addEventListener("click", () => { const s = shots[shotAt(shots, T)]; howWas = ""; const l = looks[lookAt(s)]; lookBusy = false; void lookAsk(lookAt(s), Boolean(l && l.state === "failed")); });
+  if (doneEls.length) looksGet().then(looksGo);
   const render = () => {
     const k = shotAt(shots, T), sh = shots[k], lt = T - sh.startS;
+    const done = doneStep(k, sh, lt);
     if (k !== last) { show(k, sh); if (playing) { startAudio(sh, lt); startEmbed(k, sh, lt); } else stopEmbed(); last = k; }
     /* Paused at a shot's start, it shows the shot as it stands at its end,
        the way the walk-through does; playing, it draws itself in. */
@@ -1073,8 +1147,10 @@ function mount(root, dataEl, drive) {
       const cut = sh.montage.cuts[on];
       if (sh.montage.together) {
         if (clipEl) { clipEl.hidden = true; if (!clipEl.paused) clipEl.pause(); }
-        playTiles(sh, lt);
-      } else if (clipEl) {
+        /* Under a finished copy they would be played for nobody, and it is they that a browser is slow with. */
+        if (done) stopTiles(); else playTiles(sh, lt);
+      } else if (clipEl && done) { if (!clipEl.paused) clipEl.pause(); }
+      else if (clipEl) {
         const vid = Boolean(cut && cut.video);
         if (vid) onClip(cut.image, on ? null : sh.mix, cut.from || 0, sh.section + ":" + sh.shot + "." + on);
         clipEl.hidden = !vid;
@@ -1179,6 +1255,8 @@ function mount(root, dataEl, drive) {
     try {
       const next = JSON.parse(dataEl.textContent);
       shots = next.shots; totalS = next.totalS; last = -1;
+      /* A copy is of the shot as it was: none is shown until it is known which still are. */
+      if (doneEls.length) { looks = {}; looksGet(); }
       strips();
       if (house && next.house) house = next.house;
       if (music && next.music) music.levels = next.music.levels;
