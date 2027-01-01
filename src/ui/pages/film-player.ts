@@ -55,6 +55,7 @@ import { colourAt } from "../../film-tone.ts";
 import { BIG_FROM } from "../film-room.ts";
 import { OPEN_TIMELINE, RECORD_AGAIN, RECORD_LINE } from "./film-timeline.ts";
 import { atMoment } from "./look.ts";
+import { phoneChain, PHONE_HZ } from "../../phone-speaker.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import type { FinishName } from "../../film-finish.ts";
 import { GRAIN_SVG, housePlan, type HousePlan } from "../../house.ts";
@@ -159,6 +160,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     <div class="now-keys" style="margin-top:12px;display:flex;align-items:center;gap:8px">
       ${button("now-prev", "Previous shot", "‹")}${button("now-play", "Play (space)", "▶", true)}${button("now-next", "Next shot", "›")}
       <button type="button" class="now-full" style="flex:none;height:30px;padding:0 11px;border-radius:6px;border:none;background:#17171B;color:${C.ink};font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">Full screen</button>
+      <button type="button" class="now-phone" aria-pressed="false" title="Plays it the way the small speaker in a phone would" style="flex:none;height:30px;padding:0 6px;border:none;background:none;color:${C.ink70};font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">Hear it on a phone</button>
       <span class="now-clock" data-content style="margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums;color:rgba(236,236,241,0.6)">0:00 / ${fmt(Math.floor(totalS))}</span>
     </div>
     ${rough ? `<div class="now-how" role="status" style="margin-top:10px;min-height:19px;font-size:13px;line-height:1.4;color:rgba(236,236,241,0.7)"><span class="now-how-says" data-content></span><button type="button" class="now-how-again" hidden style="margin-left:8px;padding:0;border:none;background:none;color:${C.ink};font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer">See it finished</button></div>` : ""}
@@ -205,6 +207,29 @@ const montageCuts = ${montageCuts.toString()};
 const crossAt = ${crossAt.toString()};
 const sayable = ${sayable.toString()}, colourAt = ${colourAt.toString()}, stutterAt = ${stutterAt.toString()}, STUTTER_FRAMES = ${STUTTER_FRAMES}, STUTTER_PLAYS = ${STUTTER_PLAYS};
 const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
+/* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts). Nothing goes through it until it is first asked for. From then whatever is played goes through one place, where it is the speaker or nothing at all. */
+const phoneChain = ${phoneChain.toString()}, PHONE_HZ = ${JSON.stringify(PHONE_HZ)};
+let phoneOn = false, phoneBus = null;
+const phoneTo = (on) => {
+  if (on && !phoneBus) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), into = ctx.createGain(), plain = ctx.createGain(), small = ctx.createGain(), phone = phoneChain(ctx, PHONE_HZ), wired = new WeakSet();
+    into.connect(plain).connect(ctx.destination);
+    into.connect(phone.in); phone.out.connect(small).connect(ctx.destination);
+    phoneBus = { ctx, into, plain, small };
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      try {
+        const u = this.currentSrc || this.src;
+        /* One from another site can't be listened to by a page: it is left to play as it does. */
+        if (u && !wired.has(this) && (/^blob:/.test(u) || new URL(u, location.href).origin === location.origin)) { wired.add(this); ctx.createMediaElementSource(this).connect(into); }
+        if (ctx.state !== "running") ctx.resume();
+      } catch (e) {}
+      return play.call(this);
+    };
+  }
+  phoneOn = on;
+  if (phoneBus) { phoneBus.plain.gain.value = on ? 0 : 1; phoneBus.small.gain.value = on ? 1 : 0; phoneBus.ctx.resume(); }
+};
 /* The telemetry beeps (src/film-montage.ts): a short tone as each cut of a montage that asks for them lands, while playing. The sound is made only after Play is pressed, as a browser asks. */
 let beepCtx = null, beepWas = "";
 const beep = () => {
@@ -1270,6 +1295,15 @@ function mount(root, dataEl, drive) {
   /* The buttons drive every player in step with this one (just this one, unpaired). */
   el.play.addEventListener("click", () => drive("toggle"));
   el.big.addEventListener("click", () => drive("play"));
+  const phoneB = q("now-phone");
+  /* Stopped and started again, so what is already playing goes through it too. */
+  if (phoneB) phoneB.addEventListener("click", () => {
+    const was = playing;
+    if (was) drive("toggle");
+    phoneTo(!phoneOn);
+    phoneB.setAttribute("aria-pressed", String(phoneOn)); phoneB.textContent = phoneOn ? "Phone speaker, on" : "Hear it on a phone";
+    if (was) drive("toggle");
+  });
   q("now-prev").addEventListener("click", () => { const k = shotAt(shots, T); drive("seek", T - shots[k].startS > 1 ? shots[k].startS : shots[Math.max(0, k - 1)].startS); });
   q("now-next").addEventListener("click", () => { const k = shotAt(shots, T); if (k + 1 < shots.length) drive("seek", shots[k + 1].startS); });
   /* FULL SCREEN: the whole film, big, with its sound, and nothing to export first. The frame goes over the page, and into

@@ -17,7 +17,7 @@ function world() {
   const raw = new DatabaseSync(":memory:"), db = fakeD1(raw) as unknown as D1Database;
   schema(raw);
   const put = (n: number, url: string, from: number | null = null, to: number | null = null, more: Record<string, string | number | null> = {}) =>
-    raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, status, created_at, tries, again_at, not_before) VALUES (?, ?, 'p', 's1', ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?)").run(id(n), more.user ?? "u1", n, url, from, to, n, more.tries ?? 0, more.again ?? null, more.before ?? null);
+    raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, status, created_at, tries, again_at, not_before) VALUES (?, ?, 'p', 's1', ?, ?, ?, ?, 0, 'queued', 0, ?, ?, ?)").run(id(n), more.user ?? "u1", n, url, from, to, more.tries ?? 0, more.again ?? null, more.before ?? null);
   const job = (n: number) => raw.prepare("SELECT status, tries, error, again_at, taken_by, claimed_at, beat_at FROM home_fetch_jobs WHERE id = ?").get(id(n)) as { status: string; tries: number; error: string | null; again_at: number | null; taken_by: string | null; beat_at: number | null };
   const row = () => raw.prepare("SELECT * FROM home_fetchers WHERE user_id = 'u1'").get() as Record<string, never>;
   return { raw, db, put, job, row };
@@ -33,6 +33,13 @@ test("ACCEPTANCE: being told what is waiting takes nothing, and leaves YouTube o
   assert.deepEqual(a.jobs.map((j) => [j.mode, j.url, j.from, j.to]), [["words", yt(W), undefined, undefined], ["section", yt(V), 10, 20], ["video", "https://archive.org/details/x", undefined, undefined], ["words", yt(V), undefined, undefined]], "what somebody is watching for, the clips, and then the pile");
   assert.deepEqual(b.jobs, a.jobs);
   assert.deepEqual((await workFor(w.db, "u1", { ...ASK, youtube: false }, T0)).jobs.map((j) => j.id), [id(2)]);
+});
+
+test("it is told of them in the order somebody is waiting for them: the last asked for, then the video the most shots are waiting on", async () => {
+  const w = await ready();
+  w.put(1, yt("ccccccccccc"), 1, 2); w.put(2, yt(V), 1, 2); w.put(3, yt(V), 50, 60); w.put(4, yt(W), 1, 2);
+  w.raw.prepare("UPDATE home_fetch_jobs SET created_at = 5 WHERE id = ?").run(id(4));
+  assert.deepEqual((await workFor(w.db, "u1", ASK, T0)).jobs.map((j) => j.id), [4, 2, 3, 1].map(id));
 });
 
 test("ACCEPTANCE: a video is handed over with everything due of it, by one of ours or by the other site's address", async () => {

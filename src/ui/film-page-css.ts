@@ -186,6 +186,7 @@ ${P}{margin-top:-22px}
   ${L} .now-play{width:44px!important;height:44px!important;border-radius:50%!important;font-size:14px!important}
   ${L} .now-prev,${L} .now-next{width:38px!important;height:44px!important;background:none!important;font-size:18px!important}
   ${L} .now-full{background:none!important;height:44px!important;font-size:15px!important;font-weight:500!important;color:${C.ink70}!important}
+  ${L} .now-phone{height:44px!important;font-size:15px!important;font-weight:500!important}
   ${L} .now-clock{margin-left:2px!important;font-size:15px!important}
   ${L} .now-place>a[data-lane]{font-size:15px;font-weight:500}
   ${L} .film-strip{margin-top:12px}

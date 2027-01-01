@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { computerNow } from "../src/home-now.ts";
 import { clipsSay, aboutSays, placeSays, tillIn, againAll, arriving, arrivingStamp, holds, leftSays, shotStamp, tidyList } from "../src/home-arriving.ts";
-import { FETCHED_TERMS, queueWanted, TOGETHER_S, type FetchJob, type Wanted, windowsOf } from "../src/home-fetch.ts";
+import { claimNext, FETCHED_TERMS, queueWanted, TOGETHER_S, type FetchJob, type Wanted, windowsOf } from "../src/home-fetch.ts";
 import { inBackground } from "../src/background.ts";
 import { arrivingStrip, wayCount, wayFrame, wayLine, wayTile } from "../src/ui/pages/film-arriving.ts";
 import { liveMarker, liveScript } from "../src/ui/pages/film-live.ts";
@@ -71,10 +71,10 @@ test("the film says how many are in, which is downloading, how many are in front
   assert.deepEqual([leftSays(20), leftSays(600), leftSays(3 * 3600)], ["about a minute left", "about 10 minutes left", "about 3 hours left"]);
 });
 
-test("another film's clips in front of this one's count, since the computer takes them in turn", async () => {
+test("another film's clips in front of this one's count, since the computer takes what was asked for last first", async () => {
   const { raw, db } = fresh();
-  await queueWanted(db, "u1", "first", [want(1, A, 1), want(2, `${A}x`, 2)], T0 - 5);
-  await queueWanted(db, "u2", "theirs", [want(1, A, 1)], T0 - 9);
+  await queueWanted(db, "u1", "first", [want(1, A, 1), want(2, `${A}x`, 2)], T0 + 5);
+  await queueWanted(db, "u2", "theirs", [want(1, A, 1)], T0 + 9);
   await queueWanted(db, "u1", "p", [want(1, B, 1)], T0);
   const a = (await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!;
   assert.equal(a.shots.get("s1:1")!.says, "3rd in line to download", "and nobody else's");
@@ -85,6 +85,33 @@ test("another film's clips in front of this one's count, since the computer take
   assert.match(arrivingStrip("p", a, T0), /Your computer is getting 2 clips for something else first\./);
   raw.prepare("UPDATE home_fetch_jobs SET status = 'claimed' WHERE project_id = 'first' AND block = 1").run();
   assert.equal((await arriving(db, "u1", "p", [want(1, B, 1)], [], T0, says, T0))!.first, 2, "the one being fetched for another video counts too");
+});
+
+test("what was asked for last comes first, then the video the most shots are waiting on, then from the top; and the pages say the same order the computer goes in", async () => {
+  const { raw, db } = fresh(), C = "https://www.youtube.com/watch?v=ccccccccccc", D = "https://www.youtube.com/watch?v=ddddddddddd";
+  raw.prepare("INSERT INTO home_fetchers (user_id, token_hash, tail, seen_at, made_at) VALUES ('u1', 'h', 'abcd', ?, 1)").run(T0);
+  const first = [want(1, A, 1), want(2, B, 1), want(3, C, 1), want(4, C, 100)], added = want(9, D, 1);
+  await queueWanted(db, "u1", "p", first, T0);
+  await queueWanted(db, "u1", "p", [added], T0 + 60_000);
+  const a = (await arriving(db, "u1", "p", [...first, added], [], T0, says, T0))!;
+  assert.deepEqual([9, 3, 4, 1, 2].map((i) => a.shots.get(`s1:${i}`)!.ahead), [0, 1, 1, 2, 3]);
+  assert.deepEqual((await computerNow(db, "u1", T0))!.next.map((n) => n.what), ["Video 9", "Video 3", "Video 4", "Video 1"]);
+  const took: string[] = [];
+  for (let at = T0, j; (j = await claimNext(db, "u1", "6", at)); at += 3_600_000) { took.push(j.url); raw.prepare("UPDATE home_fetch_jobs SET status = 'done' WHERE status = 'claimed'").run(); }
+  assert.deepEqual(took, [D, C, A, B]);
+});
+
+test("ACCEPTANCE: a stretch another of your videos has is played from there and never asked for; nobody else's is, nor one of a video that has been deleted", async () => {
+  const { raw, db } = fresh();
+  const made = (id: string, user: string) => raw.prepare("INSERT INTO v2_projects (id, user_id, title, kind, created_at, updated_at) VALUES (?, ?, 't', 'film', 1, 1)").run(id, user);
+  made("p", "u1"); made("theirs", "u2");
+  const done = (id: string, user: string, project: string, key: string) => raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, status, r2_key, seconds, created_at) VALUES (?, ?, ?, 's7', 0, ?, 97, 157, 100, 'done', ?, 60, 1)").run(id, user, project, A, key);
+  const w = [want(1, A, 110, 12)];
+  done("o1", "u2", "theirs", "theirs.mp4"); done("o2", "u1", "deleted", "gone.mp4");
+  assert.equal(await tidyList(db, "p", w, [], () => false, T0), 0);
+  made("mine", "u1"); done("o3", "u1", "mine", "mine.mp4");
+  assert.equal(await tidyList(db, "p", w, [], () => false, T0), 1);
+  assert.deepEqual(raw.prepare("SELECT project_id, block, r2_key, start_ms, credit FROM film_clips").all().map((r) => ({ ...(r as object) })), [{ project_id: "p", block: 1, r2_key: "mine.mp4", start_ms: 13_000, credit: "A channel" }]);
 });
 
 test("a stretch already here goes on the next shot from the right second, and isn't asked for again", async () => {

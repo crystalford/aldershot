@@ -21,7 +21,7 @@
 import { saysWhereItEnds, type Find } from "./film-crew.ts";
 import type { FilmClip } from "./film-clips.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
-import { askLonger, attachFetched, FETCHED_TERMS, mayFetch, online, queueWanted, waitingSays, wantedOf, whyOf, type FetchJob, type Wanted } from "./home-fetch.ts";
+import { askLonger, attachFetched, FETCHED_TERMS, inTurn, mayFetch, online, queueWanted, waitingSays, wantedOf, whyOf, type FetchJob, type Wanted } from "./home-fetch.ts";
 import { paceNow, PACES, restSays, restShown, waitsS, type PaceRow } from "./home-pace.ts";
 import { isMaterialJob } from "./material.ts";
 import { isRhythmJob } from "./film-rhythm-job.ts";
@@ -42,6 +42,13 @@ export function holds(j: Pick<FetchJob, "status" | "r2_key" | "url" | "from_s" |
   return start >= from && start + w.shotS <= from + j.seconds + 0.25;
 }
 
+/** What the same person's other films have of the videos this one wants (decision 221). The file is played from where it is, as a copy of a film plays the film's own (src/erase.ts, sharedFiles). One whose film has been deleted for good isn't there to play. */
+const elsewhere = async (db: D1Database, projectId: string, wanted: Wanted[]): Promise<FetchJob[]> =>
+  ((await db
+    .prepare("SELECT j.* FROM home_fetch_jobs j JOIN v2_projects p ON p.id = j.project_id WHERE j.user_id = (SELECT user_id FROM v2_projects WHERE id = ?1) AND p.user_id = j.user_id AND j.project_id != ?1 AND j.status = 'done' AND j.r2_key IS NOT NULL AND j.mission_id IS NULL AND j.ledger_id IS NULL AND j.url IN (SELECT value FROM json_each(?2)) ORDER BY j.done_at DESC")
+    .bind(projectId, JSON.stringify([...new Set(wanted.map((w) => w.find.url))]))
+    .all<FetchJob>()).results ?? []).filter((j) => !isMaterialJob(j.section) && !isRhythmJob(j.section));
+
 /**
  * The list, put right for the film as it now is: a stretch already here goes
  * straight on its shot, and one no shot wants is off the list (kept as a row,
@@ -56,7 +63,9 @@ export async function tidyList(db: D1Database, projectId: string, wanted: Wanted
   const ids = (l: FetchJob[]) => JSON.stringify(l.map((j) => j.id));
   if (gone.length) await db.prepare("UPDATE home_fetch_jobs SET status = 'dropped' WHERE status = 'queued' AND id IN (SELECT value FROM json_each(?))").bind(ids(gone)).run();
   if (back.length) await db.prepare("UPDATE home_fetch_jobs SET status = 'queued', tries = 0, error = NULL WHERE status = 'dropped' AND id IN (SELECT value FROM json_each(?))").bind(ids(back)).run();
-  if (!wanted.length || !jobs.some((j) => j.status === "done")) return 0;
+  if (!wanted.length) return 0;
+  const had = [...jobs, ...(await elsewhere(db, projectId, wanted))];
+  if (!had.some((j) => j.status === "done")) return 0;
   /* A clip somebody took off a shot stays off: its own file isn't put back. */
   const off = await takenOff(db, projectId);
   let n = 0;
@@ -65,9 +74,9 @@ export async function tidyList(db: D1Database, projectId: string, wanted: Wanted
     if (jobs.some((j) => fits(j, w) && j.status === "claimed") || off.has(`${at(w.ref)} ${w.find.url}`)) continue;
     /* Somebody speaking, with no end given, is fetched with room for the whole thought: a file cut for another shot may stop short of it. */
     if (w.spoken && !endSaid(w.ref)) continue;
-    const have = jobs.find((j) => holds(j, w));
+    const have = had.find((j) => holds(j, w));
     if (!have) continue;
-    const put = await attachFetched(db, { ...have, section: w.ref.section, block: w.ref.i, at_s: startOf(w.find) }, { find: w.find, kind: "wanted", hasClip: false, sync: w.spoken, ...(w.cut !== undefined ? { cut: w.cut } : {}) }, now);
+    const put = await attachFetched(db, { ...have, project_id: projectId, section: w.ref.section, block: w.ref.i, at_s: startOf(w.find) }, { find: w.find, kind: "wanted", hasClip: false, sync: w.spoken, ...(w.cut !== undefined ? { cut: w.cut } : {}) }, now);
     if (!put.onShot) continue;
     n++;
     /* Of several clips under one line, only its own: the others are still wanted. */
@@ -161,9 +170,9 @@ export async function arriving(db: D1Database, userId: string, projectId: string
   if (!wanted.length) return null;
   const jobs = (await filmJobs(db, projectId)).filter((j) => wanted.some((w) => fits(j, w)));
   if (!jobs.length) return null;
-  /* The computer takes them in the order they were asked for, whichever film they are for. */
+  /* The computer takes them in turn, whichever film they are for (src/home-fetch.ts, inTurn). */
   const [queued, going, each] = await Promise.all([
-    db.prepare("SELECT id, url FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY tries, created_at, rowid").bind(userId, now).all<{ id: string; url: string }>(),
+    db.prepare(`SELECT id, url FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY ${inTurn()}`).bind(userId, now).all<{ id: string; url: string }>(),
     goingOf(db, userId),
     paceOf(db, userId),
   ]);

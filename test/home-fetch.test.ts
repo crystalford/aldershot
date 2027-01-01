@@ -177,8 +177,8 @@ test("every shot that wants something real and has a find but no footage goes on
 test("the program is handed the oldest job that is due, once, and only its own person's; a claim left too long goes back as a failed try", async () => {
   const { raw, db } = fresh();
   const ins = raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, status, created_at, not_before) VALUES (?, ?, 'p', 's1', ?, 'https://x.example/v', 1, 16, 4, 'queued', ?, ?)");
-  ins.run("aaaaaaaaaaaaaaa1", "u1", 0, 3, null);
-  ins.run("aaaaaaaaaaaaaaa2", "u1", 1, 1, T0 + 60_000);
+  ins.run("aaaaaaaaaaaaaaa1", "u1", 0, 1, null);
+  ins.run("aaaaaaaaaaaaaaa2", "u1", 1, 3, T0 + 60_000);
   ins.run("aaaaaaaaaaaaaaa3", "u2", 2, 0, null);
   await newFetcherKey(db, "u1", T0);
   const first = await claimNext(db, "u1", "1", T0);
@@ -202,7 +202,7 @@ test("the program is handed the oldest job that is due, once, and only its own p
   assert.equal((await claimNext(db, "u1", "1", T0 + 60_000))!.id, "aaaaaaaaaaaaaaa2", "due now");
   /* Left claimed past the timeout: back on the list with a try counted, and after the last try, given up. */
   const late = T0 + 60_000 + CLAIM_TIMEOUT_MIN * 60_000 + 1;
-  /* Both claims are stale by now: both go back with a try counted, and the older of the two is handed out. */
+  /* Both claims are stale by now: both go back with a try counted, and the one asked for last is handed out. */
   assert.equal((await claimNext(db, "u1", "1", late))!.id, "aaaaaaaaaaaaaaa2");
   assert.deepEqual({ ...(raw.prepare("SELECT status, tries, error FROM home_fetch_jobs WHERE id = 'aaaaaaaaaaaaaaa1'").get() as object) }, { status: "queued", tries: 1, error: "The download stopped partway" });
   /* On its last try, a claim left too long is given up. */
@@ -403,7 +403,7 @@ test("a shot's page says where its fetch is, and offers to try again only when i
 
 /** One clip on the list, and what its row says now. */
 function listed(raw: DatabaseSync, ids: string[], url = "https://www.youtube.com/watch?v=aaaaaaaaaaa") {
-  ids.forEach((id, k) => raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES (?, 'u1', 'p', 's1', ?, ?, 0, 'queued', ?)").run(id, k, url, k));
+  ids.forEach((id, k) => raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES (?, 'u1', 'p', 's1', ?, ?, 0, 'queued', 0)").run(id, k, url));
   return (id: string) => raw.prepare("SELECT status, tries, error, again_at FROM home_fetch_jobs WHERE id = ?").get(id) as { status: string; tries: number; error: string | null; again_at: number | null };
 }
 const ONE = "c000000000000001", TWO = "c000000000000002", BOT = "ERROR: [youtube] fP5zKa5kW10: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser";
@@ -420,7 +420,7 @@ test("ACCEPTANCE: a clip that failed goes behind the others, so one bad video ne
 test("ACCEPTANCE: YouTube asking for a rest costs no clip a try; YouTube is left alone, longer each time in a row, everything else goes on, and it is said", async () => {
   const { raw, db } = fresh(), row = listed(raw, [ONE, TWO]);
   await newFetcherKey(db, "u1", T0);
-  raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('d000000000000001', 'u1', 'p', 's2', 0, 'https://archive.org/details/x', 0, 'queued', 99)").run();
+  raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('d000000000000001', 'u1', 'p', 's2', 0, 'https://archive.org/details/x', 0, 'queued', -1)").run();
   let at = T0;
   for (let k = 0; k < PAUSE_MS.length + 1; k++) {
     const got = (await claimNext(db, "u1", "4", at))!;
@@ -454,7 +454,7 @@ test("ACCEPTANCE: YouTube is never asked for two close together, and so many in 
   assert.deepEqual([(await resting(db, "u1", T0 + 1))!.why, (await fetcherStatus(db, "u1", T0 + 1)).rest], ["pace", null], "which is its pace, and isn't said to be a wait");
   await askLook(db, "u1", "h2", "search", "c d", T0 + 1);
   assert.equal(await claimLook(db, "u1", T0 + gap - 1), null, "looking things up too");
-  raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('d000000000000002', 'u1', 'p', 's2', 0, 'https://archive.org/details/x', 0, 'queued', 999)").run();
+  raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, at_s, status, created_at) VALUES ('d000000000000002', 'u1', 'p', 's2', 0, 'https://archive.org/details/x', 0, 'queued', -1)").run();
   assert.equal((await claimNext(db, "u1", "5", T0 + 1))!.id, "d000000000000002");
   assert.ok(await claimLook(db, "u1", T0 + gap));
   /* Asked every few seconds for an hour, it is never given more than the hour's. */
@@ -470,7 +470,7 @@ test("ACCEPTANCE: YouTube is never asked for two close together, and so many in 
 test("ACCEPTANCE: everything wanted of one video is one ask, whichever film it is for; each is still its own, and one that fails fails alone", async () => {
   const { raw, db } = fresh(), V = "https://www.youtube.com/watch?v=aaaaaaaaaaa", W = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
   await newFetcherKey(db, "u1", T0);
-  const put = (n: number, url: string, from: number | null, to: number | null, more: Record<string, unknown> = {}) => raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, status, created_at, again_at) VALUES (?, ?, ?, 's1', ?, ?, ?, ?, 0, ?, ?, ?)").run(id(n), (more.user ?? "u1") as string, (more.film ?? "p") as string, n, url, from, to, (more.status ?? "queued") as string, n, (more.again ?? null) as number | null);
+  const put = (n: number, url: string, from: number | null, to: number | null, more: Record<string, unknown> = {}) => raw.prepare("INSERT INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, status, created_at, again_at) VALUES (?, ?, ?, 's1', ?, ?, ?, ?, 0, ?, ?, ?)").run(id(n), (more.user ?? "u1") as string, (more.film ?? "p") as string, n, url, from, to, (more.status ?? "queued") as string, 0, (more.again ?? null) as number | null);
   const id = (n: number) => `f${String(n).padStart(15, "0")}`, state = (n: number) => raw.prepare("SELECT status, tries, beat_at FROM home_fetch_jobs WHERE id = ?").get(id(n)) as { status: string; tries: number; beat_at: number | null };
   put(1, V, 60, 80); put(2, W, 5, 25); put(3, V, 10, 30); put(4, V, 300, 320, { film: "q" }); put(5, V, 60, 95); put(6, V, 500, 520, { again: T0 + 1 }); put(7, V, 700, 720, { user: "u2" }); put(8, V, null, null); put(9, V, 800, 820, { status: "done" });
   const got = (await claimNext(db, "u1", "6", T0))!;
@@ -483,7 +483,7 @@ test("ACCEPTANCE: everything wanted of one video is one ask, whichever film it i
   assert.deepEqual([state(3).beat_at, state(4).beat_at, state(2).beat_at], [T0 + 30_000, T0 + 30_000, null]);
   await failFetch(db, "u1", id(3), "ERROR: ffmpeg exited with code 8", T0 + 40_000);
   assert.deepEqual([state(3).tries, state(4).tries, state(4).status], [1, 0, "claimed"]);
-  assert.equal((await claimNext(db, "u1", "6", T0 + 3_600_000 / PACES[0]))!.id, id(2));
+  assert.equal((await claimNext(db, "u1", "6", T0 + 3_600_000 / PACES[0]))!.id, id(5), "the rest of the one more shots are waiting on");
   /* A film of 254 clips from 83 videos: 83 asks. */
   raw.exec("DELETE FROM home_fetch_jobs");
   for (let k = 0; k < 254; k++) put(k, `https://archive.org/details/v${k % 83}`, k * 20, k * 20 + 15);

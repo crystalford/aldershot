@@ -26,7 +26,7 @@
  * work again by itself ten minutes later.
  */
 import { youtubeId } from "./find-embed.ts";
-import { CLAIM_TIMEOUT_MIN, MAX_TRIES, ON_YOUTUBE, QUIET_MIN, TOGETHER_MOST, type FetchJob } from "./home-fetch.ts";
+import { inTurn, CLAIM_TIMEOUT_MIN, MAX_TRIES, ON_YOUTUBE, QUIET_MIN, TOGETHER_MOST, type FetchJob } from "./home-fetch.ts";
 import { LOOK_CLAIM_MS, LOOK_TRIES, lookForAgent, type Look } from "./home-look.ts";
 import { paceIn, type PaceRow, type Told } from "./home-pace.ts";
 import { HUNT } from "./film-hunt.ts";
@@ -115,7 +115,7 @@ export async function workFor(db: D1Database, userId: string, ask: { program: st
   const [looks, jobs] = await db.batch([
     /* Every look is at YouTube: with that resting there are none. */
     db.prepare(`SELECT * FROM home_looks WHERE user_id = ?1 AND ?3 AND status = 'queued' AND kind NOT IN (SELECT value FROM json_each(?4)) AND (not_before IS NULL OR not_before <= ?2) ORDER BY hunt_id LIKE 'said:%', created_at, rowid LIMIT ${SHOWN}`).bind(userId, now, ask.youtube ? 1 : 0, JSON.stringify(ask.not ?? [])),
-    db.prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ?1 AND ${DUE} AND (?3 OR NOT ${ON_YOUTUBE}) ORDER BY section LIKE 'rhythm-%' DESC, tries, created_at, rowid LIMIT ${SHOWN}`).bind(userId, now, ask.youtube ? 1 : 0),
+    db.prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ?1 AND ${DUE} AND (?3 OR NOT ${ON_YOUTUBE}) ORDER BY ${inTurn()} LIMIT ${SHOWN}`).bind(userId, now, ask.youtube ? 1 : 0),
   ]);
   const seen = (looks.results ?? []) as unknown as Look[], first = seen.filter((l) => !l.hunt_id.startsWith("said:")), pile = seen.filter((l) => l.hunt_id.startsWith("said:"));
   /* What somebody is watching for, then clips, then a whole pile of captions. */
