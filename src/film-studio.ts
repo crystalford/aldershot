@@ -29,6 +29,7 @@
 import type { FilmNow } from "./film-store.ts";
 import type { PlayShot } from "./film-player.ts";
 import { readWay } from "./film-voiced.ts";
+import { readings } from "./film-redo.ts";
 
 /** How loud a voice and a clip are set. His is a little over theirs: it is his video. */
 export const VOICE_LUFS = -17.5, CLIP_LUFS = -19.5;
@@ -40,6 +41,8 @@ export const STUDIO_MADE = 1;
 export const TRIES = 3, AGAIN_MS = 5 * 60_000;
 /** What a machine without the new version answers. */
 export const OLD_MACHINE = /^(missing url|the machine answered 404)$/;
+/** The part of a recording its distortion is kept under. */
+export const LOUD = "loud";
 export const studioKey = (key: string): string => `${key}.studio${STUDIO_MADE}.flac`;
 
 export interface Heard { /** In ms, in its file. */ from: number; to: number; /** Null: nothing to hear. */ lufs: number | null }
@@ -49,6 +52,8 @@ export interface Sounds {
   levels: ReadonlyMap<string, readonly Heard[]>;
   /** What failed, and when it was last tried: by the recording, or by the clip and its stretch. */
   failed: ReadonlyMap<string, { tries: number; at: number; why: string }>;
+  /** How many samples of a recording are at the top (src/film-redo.ts, loudIn). Null: it can't be told. */
+  louds: ReadonlyMap<string, number | null>;
 }
 
 const fileOf = (src: string): string => src.replace(/^\/media\//, "");
@@ -82,11 +87,12 @@ export function withLevels(shots: PlayShot[], sounds: Sounds | undefined): PlayS
   });
 }
 
-export interface ToDo { voices: string[]; spans: Array<{ key: string; from: number; to: number }> }
+export interface ToDo { voices: string[]; spans: Array<{ key: string; from: number; to: number }>; /** Recordings nobody has looked at for distortion. Whether Studio sound is on or not. */ louds: string[] }
 /** What a film still has to have done to it. `at` leaves out what failed a moment ago, and what has failed too often is not asked for again: the line is heard as it was recorded. */
-export function soundsLeft(now: Pick<FilmNow, "takes" | "sounds">, shots: readonly PlayShot[], at = Date.now()): ToDo {
+export function soundsLeft(now: Pick<FilmNow, "takes" | "sounds" | "louds">, shots: readonly PlayShot[], at = Date.now()): ToDo {
   const sounds = now.sounds, voices = new Set<string>(), spans = new Map<string, ToDo["spans"][number]>();
-  if (!sounds) return { voices: [], spans: [] };
+  const louds = now.louds ? [...new Set([...readings(now).values()].map((t) => t.at(-1)!.r2Key).filter((k) => !now.louds!.has(k)))] : [];
+  if (!sounds) return { voices: [], spans: [], louds };
   const takes = new Map(now.takes.map((t) => [t.r2Key, t])), made = new Set(sounds.voices.values());
   const spent = (k: string): boolean => (sounds.failed.get(k)?.tries ?? 0) >= TRIES, later = (k: string): boolean => at - (sounds.failed.get(k)?.at ?? 0) < AGAIN_MS;
   for (const s of shots) {
@@ -98,9 +104,9 @@ export function soundsLeft(now: Pick<FilmNow, "takes" | "sounds">, shots: readon
     const k = spanKey(x);
     if (x.to - x.from >= 300 && !heardOn(sounds.levels.get(x.key), x.from, x.to) && !spent(k) && !later(k)) spans.set(k, { key: x.key, from: x.from, to: x.to });
   }
-  return { voices: [...voices], spans: [...spans.values()] };
+  return { voices: [...voices], spans: [...spans.values()], louds };
 }
-export const nothingLeft = (d: ToDo): boolean => !d.voices.length && !d.spans.length;
+export const nothingLeft = (d: Pick<ToDo, "voices" | "spans">): boolean => !d.voices.length && !d.spans.length;
 
 /** How far it has got, in a sentence, or nothing to say. */
 export function studioSays(now: Pick<FilmNow, "takes" | "sounds">, shots: readonly PlayShot[]): string {
@@ -119,15 +125,16 @@ export async function soundsOf(db: D1Database, projectId: string): Promise<Sound
     .prepare("SELECT r2_key, part, studio_key, lufs, why, tries, made, created_at FROM film_sounds WHERE r2_key IN (SELECT r2_key FROM film_takes WHERE project_id = ?1 UNION SELECT r2_key FROM film_clips WHERE project_id = ?1)")
     .bind(projectId)
     .all<{ r2_key: string; part: string; studio_key: string | null; lufs: number | null; why: string | null; tries: number; made: number; created_at: number }>();
-  const voices = new Map<string, string>(), levels = new Map<string, Heard[]>(), failed = new Map<string, { tries: number; at: number; why: string }>();
+  const voices = new Map<string, string>(), levels = new Map<string, Heard[]>(), failed = new Map<string, { tries: number; at: number; why: string }>(), louds = new Map<string, number | null>();
   for (const r of results ?? []) {
+    if (r.part === LOUD) { louds.set(r.r2_key, r.lufs); continue; }
     /* Said by a machine from before it knew how (film-studio-run.ts, NotYet): on the day this went live those were kept as tries. */
     if (r.why !== null && OLD_MACHINE.test(r.why)) continue;
     if (r.why !== null) { if (r.part || r.made === STUDIO_MADE) failed.set(r.part ? `${r.r2_key}|${r.part}` : r.r2_key, { tries: r.tries, at: r.created_at, why: r.why }); }
     else if (r.studio_key) { if (r.made === STUDIO_MADE) voices.set(r.r2_key, r.studio_key); }
     else { const [from, to] = r.part.split("-").map(Number); levels.set(r.r2_key, [...(levels.get(r.r2_key) ?? []), { from, to, lufs: r.lufs }]); }
   }
-  return { voices, levels, failed };
+  return { voices, levels, failed, louds };
 }
 
 /** Kept, whatever came of it: what it became, how loud it is, or why not and how often that has been. */

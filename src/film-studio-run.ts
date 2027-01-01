@@ -3,7 +3,8 @@ import { encoderFor } from "./encode.ts";
 import type { Env } from "./env.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { shotsNow } from "./film-player.ts";
-import { keepSound, nothingLeft, OLD_MACHINE, soundsLeft, spanKey, studioKey, type ToDo } from "./film-studio.ts";
+import { loudIn } from "./film-redo.ts";
+import { keepSound, LOUD, nothingLeft, OLD_MACHINE, soundsLeft, spanKey, studioKey, type ToDo } from "./film-studio.ts";
 import { createJob, latestJobFor } from "./jobs.ts";
 import type { JobMessage } from "./queue.ts";
 import { presignGet } from "./r2sign.ts";
@@ -47,7 +48,7 @@ export function studioOn(env: Env, userId: string): Studio {
 
 /** Asked for, where there is something to do and nobody is at it. How many things there are. */
 export async function askSounds(db: D1Database, send: (m: JobMessage) => Promise<unknown>, userId: string, projectId: string, left: ToDo, at = Date.now()): Promise<number> {
-  const n = left.voices.length + left.spans.length;
+  const n = left.voices.length + left.spans.length + left.louds.length;
   if (!n) return 0;
   const j = await latestJobFor(db, projectId, userId, ["studio"]);
   if (j && (j.state === "queued" || j.state === "running") && at - Math.max(j.created_at, (j as { beat_at?: number | null }).beat_at ?? 0) < STUCK_MS) return n;
@@ -60,6 +61,9 @@ export async function askSoundsOf(db: D1Database, send: (m: JobMessage) => Promi
   const plan = await getFilmPlan(db, projectId), now = plan ? await filmNow(db, projectId, plan) : null;
   return now ? askSounds(db, send, userId, projectId, soundsLeft(now, shotsNow(now))) : 0;
 }
+
+/** The largest recording read whole to be looked at: five minutes of one line. */
+const LOUD_BYTES = 30_000_000;
 
 /**
  * Until nothing is left, or this job has been at it long enough, when it says
@@ -75,6 +79,12 @@ export async function runSounds(env: Pick<Env, "DB" | "MEDIA">, o: { userId: str
     const owned = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(o.projectId, o.userId).first(), plan = owned ? await getFilmPlan(env.DB, o.projectId) : null;
     if (!plan) return { more: false, done, failed };
     const now = await filmNow(env.DB, o.projectId, plan), all = soundsLeft(now, shotsNow(now), ms()), left = { voices: all.voices.filter((k) => !had.has(k)), spans: all.spans.filter((s) => !had.has(spanKey(s))) };
+    /* Read here: it is arithmetic on a file this has already. */
+    for (const k of all.louds.filter((x) => !had.has(`${x}#`))) {
+      had.add(`${k}#`);
+      const file = await env.MEDIA.get(k);
+      await keepSound(env.DB, o.projectId, { key: k, part: LOUD, lufs: file && file.size <= LOUD_BYTES ? loudIn(await file.arrayBuffer()) : null }, ms());
+    }
     if (nothingLeft(left)) return { more: false, done, failed };
     if (ms() - t0 > WORK_MS) return { more: true, done, failed };
     await beat(left.voices.length + left.spans.length);

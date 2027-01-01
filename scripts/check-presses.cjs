@@ -1207,6 +1207,40 @@ async function main() {
         if (process.env.SET_SHOT) { await page.waitForTimeout(3500); await page.screenshot({ path: process.env.SET_SHOT + "-watching.png" }); }
         await Promise.all([page.waitForURL(/\/turn$/, { timeout: 8000 }), page.locator("#film-watch .fw-keep").click()]);
         if (/Claude changed/.test(await page.locator(".yt").innerText())) return "kept, and Your turn still asks";
+        /* RECORD AGAIN (src/film-redo.ts, decision 249): a line he has recorded, put on the list by a chat with its reason; kept, and undone; then the line made what he said. */
+        const tone = Buffer.alloc(44 + 96_000); tone.write("RIFF", 0); tone.writeUInt32LE(tone.length - 8, 4); tone.write("WAVEfmt ", 8); tone.writeUInt32LE(16, 16); tone.writeUInt16LE(1, 20); tone.writeUInt16LE(1, 22); tone.writeUInt32LE(48_000, 24); tone.writeUInt32LE(96_000, 28); tone.writeUInt16LE(2, 32); tone.writeUInt16LE(16, 34); tone.write("data", 36); tone.writeUInt32LE(96_000, 40);
+        for (let i = 0; i < 48_000; i++) tone.writeInt16LE(Math.round(9000 * Math.sin(i / 20)), 44 + i * 2);
+        await go(BASE + "/p/" + mid + "/turn?on=record");
+        const lineAt = new URL(await page.locator(".yt-rec").getAttribute("href"), BASE).searchParams.get("line");
+        const sent = await page.request.post(BASE + "/api/films/" + mid + "/takes?line=" + encodeURIComponent(lineAt), { headers: { "content-type": "audio/wav", "x-duration-ms": "1000", origin: BASE }, data: tone });
+        if (!sent.ok()) return "the recording wasn't taken: " + sent.status() + " " + (await sent.text()).slice(0, 200);
+        const heard = (await old("tools/call", { name: "read_recordings", arguments: { film_id: mid } })).result.content[0].text, one = /^(\d+)\. \u201c(.+?)\u201d/m.exec(heard);
+        if (!one || !(await tool("record_again", { shot: Number(one[1]), starts: one[2], reason: "Your voice breaks up halfway through." }))) return "the line wasn't put on the list: " + heard;
+        await go(film);
+        if (!/^1 line to record again$/.test((await page.locator(".fp-again").innerText()).trim())) return "the video's page doesn't say there is a line to record again";
+        if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-again-top.png" });
+        if (process.env.SET_SHOT) { await page.setViewportSize({ width: 1280, height: 900 }); await page.screenshot({ path: process.env.SET_SHOT + "-again-wide.png" }); await page.setViewportSize({ width: 390, height: 844 }); }
+        await Promise.all([page.waitForNavigation(), page.locator(".fp-again").click()]);
+        const redo = page.locator(".yt-redo");
+        if ((await redo.count()) !== 1 || !/Claude\s+Your voice breaks up halfway/.test(await redo.innerText()) || !(await redo.innerText()).includes(one[2])) return "the line, the reason and who found it aren't on the list: " + (await page.locator(".yt").innerText());
+        if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-again.png", fullPage: true });
+        await redo.locator("[data-hear]").click(); await page.waitForTimeout(250);
+        if (!(await redo.locator("[data-hear][data-on]").count())) return "pressing play on it didn't play it";
+        await Promise.all([page.waitForNavigation(), redo.locator('button[value="fine"]').click()]);
+        if (await redo.count()) return "kept, and it is still on the list";
+        await Promise.all([page.waitForNavigation(), page.locator(".yt-said button").click()]);
+        if (!(await redo.count())) return "Undo didn't put it back on the list";
+        await redo.locator("[data-words]").click();
+        await page.waitForSelector(".yt-redo-words:not([hidden])", { timeout: 60_000 });
+        if (!(await redo.locator("textarea").inputValue()).trim()) return "the box for what he said is empty";
+        await redo.locator("textarea").fill("These are the words I said instead.");
+        if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-again-words.png", fullPage: true });
+        await Promise.all([page.waitForNavigation(), redo.locator('.yt-redo-words button[type="submit"]').click()]);
+        if (await redo.count()) return "the line is what he said now, and it is still on the list: " + (await page.locator(".yt").innerText());
+        if (!/These are the words I said instead\./.test(await words())) return "the line isn't what he said";
+        await go(BASE + "/p/" + mid + "/film/booth?line=" + encodeURIComponent(lineAt) + "&turn=again");
+        await page.waitForSelector("#rec-room:not([hidden])", { timeout: 8000 });
+        await Promise.all([page.waitForURL(/\/turn\?on=again$/, { timeout: 8000 }), page.locator("#rec-room .rr-close").click()]);
         await page.setViewportSize({ width: 1280, height: 1000 });
       } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); }
       await go(BASE + "/");

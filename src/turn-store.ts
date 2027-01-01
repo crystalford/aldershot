@@ -127,8 +127,12 @@ export async function answersFor(db: D1Database, projectId: string): Promise<Ans
 export async function answersTold(db: D1Database, projectId: string, ids: readonly string[], at = Date.now()): Promise<number> {
   return Number((await db.prepare("UPDATE film_questions SET told_at = ? WHERE project_id = ? AND answered_at IS NOT NULL AND told_at IS NULL AND id IN (SELECT value FROM json_each(?))").bind(at, projectId, JSON.stringify(ids)).run()).meta?.changes ?? 0);
 }
+/* The newest recording of a line, that nobody has heard and kept (src/film-redo.ts): one a chat asked for again, and one whose words Aldershot couldn't match. */
+const NEWEST = "NOT EXISTS (SELECT 1 FROM film_takes u WHERE u.project_id = t.project_id AND u.section = t.section AND u.block = t.block AND u.created_at > t.created_at) AND NOT EXISTS (SELECT 1 FROM film_redos f WHERE f.r2_key = t.r2_key AND f.by_ = 'person' AND f.off_at IS NULL)";
+const REDO_ASKED = `film_redos q ON q.project_id = p.id AND q.by_ = 'claude' AND q.off_at IS NULL JOIN film_takes t ON t.project_id = p.id AND t.r2_key = q.r2_key AND ${NEWEST}`;
+const REDO_FOUND = `film_takes t ON t.project_id = p.id AND t.verdict IN ('drifted', 'unclear') AND t.voice IS NULL AND ${NEWEST}`;
 /** The person's projects with something Claude asked, or changed, still waiting: for their cards. */
 export async function turnsWaiting(db: D1Database, userId: string): Promise<Set<string>> {
-  const [a, b] = await Promise.all(["film_questions q ON q.project_id = p.id AND q.by_ = 'claude' AND q.answered_at IS NULL AND q.off_at IS NULL", "film_sets q ON q.project_id = p.id AND q.settled_at IS NULL"].map((j) => db.prepare(`SELECT DISTINCT p.id AS id FROM v2_projects p JOIN ${j} WHERE p.user_id = ?`).bind(userId).all<{ id: string }>()));
-  return new Set([...(a.results ?? []), ...(b.results ?? [])].map((r) => r.id));
+  const all = await Promise.all(["film_questions q ON q.project_id = p.id AND q.by_ = 'claude' AND q.answered_at IS NULL AND q.off_at IS NULL", "film_sets q ON q.project_id = p.id AND q.settled_at IS NULL", REDO_ASKED, REDO_FOUND].map((j) => db.prepare(`SELECT DISTINCT p.id AS id FROM v2_projects p JOIN ${j} WHERE p.user_id = ?`).bind(userId).all<{ id: string }>()));
+  return new Set(all.flatMap((a) => a.results ?? []).map((r) => r.id));
 }

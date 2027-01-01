@@ -712,7 +712,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     if (page) page.inert = false;
     document.documentElement.classList.remove("now-still", "rr-open");
     /* Opened from Your turn: back there, once everything kept is sent. */
-    if (toTurn) { const home2 = () => { if (busy || sending.length) { setTimeout(home2, 200); return; } location.href = "/p/" + encodeURIComponent(project) + "/turn"; }; home2(); return; }
+    if (toTurn) { const home2 = () => { if (busy || sending.length) { setTimeout(home2, 200); return; } location.href = "/p/" + encodeURIComponent(project) + "/turn" + (toTurn === "again" ? "?on=again" : ""); }; home2(); return; }
     if (back && back.isConnected) back.focus({ preventScroll: true });
     if (!changed) return;
     /* The page under it is brought up to date where it stands, once everything kept has been sent. */
@@ -773,7 +773,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   window.addEventListener("online", () => { for (const h of has.values()) if (h.is === "failed" && !h.why) { h.is = "sending"; sending.push(h); } void send(); });
   /* Sent here from another page to record a line. */
   const here = new URL(location.href);
-  if (here.searchParams.has("record")) { const line = here.searchParams.get("record"); toTurn = here.searchParams.has("turn"); here.searchParams.delete("record"); here.searchParams.delete("turn"); history.replaceState(null, "", here.pathname + here.search + here.hash); enter(line); }
+  if (here.searchParams.has("record")) { const line = here.searchParams.get("record"); toTurn = here.searchParams.has("turn") ? here.searchParams.get("turn") || "1" : false; here.searchParams.delete("record"); here.searchParams.delete("turn"); history.replaceState(null, "", here.pathname + here.search + here.hash); enter(line); }
 }
 </script>`;
 }
