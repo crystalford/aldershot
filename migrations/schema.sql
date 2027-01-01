@@ -1805,6 +1805,7 @@ ALTER TABLE film_clips ADD COLUMN crop TEXT;
 ALTER TABLE film_clips ADD COLUMN look TEXT;
 ALTER TABLE film_clips ADD COLUMN quiet TEXT;
 ALTER TABLE film_takes ADD COLUMN voice TEXT;
+ALTER TABLE film_takes ADD COLUMN trim TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_why TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER;
 ALTER TABLE film_wide_rules ADD COLUMN value TEXT;

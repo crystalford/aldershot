@@ -2712,6 +2712,7 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "film_clips", column: "quiet", ddl: "ALTER TABLE film_clips ADD COLUMN quiet TEXT" },
   /* A take that is a line of somebody's recording, not the person's own reading: whose it is and where it came from (src/film-voices.ts). */
   { table: "film_takes", column: "voice", ddl: "ALTER TABLE film_takes ADD COLUMN voice TEXT" },
+  { table: "film_takes", column: "trim", ddl: "ALTER TABLE film_takes ADD COLUMN trim TEXT" },
   { table: "film_drawings", column: "depth_why", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_why TEXT" },
   { table: "film_drawings", column: "depth_at", ddl: "ALTER TABLE film_drawings ADD COLUMN depth_at INTEGER" },
   /*

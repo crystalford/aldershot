@@ -51,6 +51,7 @@ import { cropX, pan, track } from "./follow.mjs";
 import { atCuts, fillOf, readTall, tallGraph, WORDS_UP } from "./tall.mjs";
 import { holdFilter } from "./hold.mjs";
 import { screenMoves } from "./moves.mjs";
+import { joined, TRIM_RATE, trimAsk, wavOf } from "./trim.mjs";
 import { houseSound, laySounds } from "./mix.mjs";
 import { joinParts, pictures } from "./parts.mjs";
 
@@ -2923,6 +2924,30 @@ async function voiceLine(body, res) {
   }
 }
 
+/** Words out of a recorded line, and its long pauses shortened (trim.mjs). Opened once to PCM; the joining is done here and not by ffmpeg. */
+async function trimLine(body, res) {
+  const parts = trimAsk(body);
+  if (!parts) return jsonError(res, 400, { error: "those aren't parts of a recording" });
+  const raw = `/tmp/trim-${randomUUID()}.raw`;
+  try {
+    await new Promise((resolve, reject) => {
+      let log = "";
+      const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-y", "-threads", String(FF_THREADS), "-i", body.url, "-t", "900", "-vn", "-ac", "1", "-ar", String(TRIM_RATE), "-f", "s16le", "-c:a", "pcm_s16le", raw], { stdio: ["ignore", "ignore", "pipe"] });
+      ff.stderr.on("data", (d) => (log = (log + d).slice(-6000)));
+      ff.on("error", reject);
+      ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(whyFailed(log)))));
+    });
+    const b = await readFile(raw), got = joined(new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.byteLength & ~1))), parts);
+    const bytes = wavOf(got.sound);
+    res.writeHead(200, { "content-type": "audio/wav", "content-length": String(bytes.length), "x-parts": JSON.stringify(got.parts.map((p) => p.map((n) => Math.round(n * 1e5) / 1e5))) });
+    res.end(bytes);
+  } catch (e) {
+    jsonError(res, 500, { error: `couldn't trim that line: ${String(e?.message ?? e).replace(/https?:\/\/\S+/g, "the recording").slice(-400)}` });
+  } finally {
+    await unlink(raw).catch(() => {});
+  }
+}
+
 /**
  * HOW A VIDEO IS CUT (src/film-rhythm.ts): when each cut is, by the same
  * meter as an old film's shots, and when nobody is making a sound. Times and
@@ -3093,6 +3118,7 @@ const server = createServer(async (req, res) => {
   if (path === "/page") return readPage(body, res);
   if (path === "/frame") return framePhoto(body, res);
   if (path === "/voice") return voiceLine(body, res);
+  if (path === "/trim") return trimLine(body, res);
 
   res.writeHead(404).end();
 /* 8080 is what the Container binding expects (defaultPort in src/render.ts).

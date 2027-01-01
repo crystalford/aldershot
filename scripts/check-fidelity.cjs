@@ -677,6 +677,11 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  ["Trim", "Trimming a recorded line (decision 225; the owner, 30 Dec 2026: take words out of the middle, close the gap; shorten long pauses)."],
+  ["Shorten the long pauses", "Trimming a recorded line (decision 225; the owner, 30 Dec 2026: take words out of the middle, close the gap; shorten long pauses)."],
+  ["In every line you've recorded. Short leaves a quarter of a second, Natural about half, Roomy a little more. Each line's shot gets shorter with it.", "Trimming a recorded line (decision 225; the owner, 30 Dec 2026: take words out of the middle, close the gap; shorten long pauses)."],
+  ["Shorten them", "Trimming a recorded line (decision 225; the owner, 30 Dec 2026: take words out of the middle, close the gap; shorten long pauses)."],
+  ["It's being trimmed. It comes in here when it's done, in a few seconds.", "Trimming a recorded line (decision 225; the owner, 30 Dec 2026: take words out of the middle, close the gap; shorten long pauses)."],
   ["Use the style of another video", "The style of another video (decision 224; the owner, 30 Dec 2026: save a look)."],
   ["Its captions, credits, music, pacing, colour and finish, all at once. What each video is about stays its own. You can still change any of them after.", "The style of another video (decision 224; the owner, 30 Dec 2026: save a look)."],
   ["Use its style", "The style of another video (decision 224; the owner, 30 Dec 2026: save a look)."],

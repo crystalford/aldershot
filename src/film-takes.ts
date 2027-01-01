@@ -21,6 +21,7 @@ import type { ComputedBlock, ComputedFilm, FilmPlan, SectionRule } from "./film-
 import { WORDS_PER_S } from "./film-plan.ts";
 import type { TakeVerdict } from "./take.ts";
 import type { BlockRef } from "./film-needs.ts";
+import type { Trim } from "./film-trim.ts";
 import type { TakeVoice } from "./film-voices.ts";
 
 export interface FilmTake {
@@ -45,6 +46,8 @@ export interface FilmTake {
   heard?: { in: number; out: number } | null;
   /** The words of the line where they were placed in the file, in seconds, once it is aligned. */
   words?: Array<{ w: string; s: number; e: number }>;
+  /** Words taken out of it or its pauses shortened: what it was made from, whole (src/film-trim.ts). */
+  trim?: Trim;
 }
 
 /**
@@ -153,10 +156,10 @@ export async function addFilmTake(
 export async function filmTakes(db: D1Database, projectId: string): Promise<FilmTake[]> {
   const { results } = await db
     .prepare(
-      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout, voice, in_ms, out_ms, words FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
+      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout, voice, in_ms, out_ms, words, trim FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
     )
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null; voice: string | null; in_ms: number | null; out_ms: number | null; words: string | null }>();
+    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null; voice: string | null; in_ms: number | null; out_ms: number | null; words: string | null; trim: string | null }>();
   return (results ?? []).map((r) => ({
     id: r.id,
     ref: { section: r.section, i: r.block },
@@ -171,6 +174,7 @@ export async function filmTakes(db: D1Database, projectId: string): Promise<Film
     ...(r.voice ? { voice: JSON.parse(r.voice) as TakeVoice } : {}),
     ...(r.in_ms !== null && r.out_ms !== null ? { heard: { in: r.in_ms, out: r.out_ms } } : {}),
     ...(r.words ? { words: JSON.parse(r.words) as FilmTake["words"] } : {}),
+    ...(r.trim ? { trim: JSON.parse(r.trim) as Trim } : {}),
   }));
 }
 

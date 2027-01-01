@@ -241,6 +241,7 @@ import { askTakes } from "./film-take-run.ts";
 import { askRead, costToRead, everyLine, hearWord, putBackMine, leftToRead, linesToRead, namesIn, readerOf, saysOf, setReader, setSay } from "./film-voiced.ts";
 import { elevenVoices, FIRST_READER, nameOf, VoiceError, type Reader, type VoiceOffered } from "./voice-makers.ts";
 import { renderRead } from "./ui/pages/film-voiced.ts";
+import { AIRS, askTrims, pausesIn, readWant, toTrim, trimGoing, trimProblem, TRIM_NO, TRIM_WRONG, type ToTrim } from "./film-trim.ts";
 import { askLifts, liftOn, liftsWrong } from "./film-lift.ts";
 import { addName, answerNames, askNames, dropName, nameRows, namesAgain, namesToLook, namesWaiting } from "./film-names-store.ts";
 import { namesWritten } from "./film-names.ts";
@@ -3091,14 +3092,51 @@ app.get("/p/:id/film/script/:version", async (c) => {
   return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email: user.email }, renderVersion({ projectId: project.id, title: project.title, version: v, newest: (await scriptsBefore(c.env.DB, project.id))[0].id, script: filmScript(then) })));
 });
 /** The film as voice and pauses, its lines moved and taken out before there is anything to look at (src/film-hear.ts). */
+/** The page for listening to a film's words, with what can be trimmed of them (src/film-hear.ts, src/film-trim.ts). */
+async function hearPage(c: Ctx, userId: string, email: string, project: { id: string; title: string }, plan: FilmPlan, more: { problem?: HearProblem; says?: string; saved?: boolean } = {}): Promise<string> {
+  const db = c.env.DB, now = await filmNow(db, project.id, plan), job = await trimGoing(db, userId, project.id), lines = hearLines(now, shotsNow(now));
+  return page({ title: project.title, view: "room", screenLabel: "Words", email }, `${liveMarkerAt(`/p/${project.id}/film/hear/stamp`, trimStamp(job), Boolean(job?.going))}${renderHear({
+    projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines, ...more,
+    trims: { going: Boolean(job?.going), error: job?.error, pauses: [null, ...AIRS.map(([v]) => Number(v))].map((air) => { const p = pausesIn(now, air); return { air: air === null ? "" : String(air), lines: p.lines.length, saves: p.saves }; }) },
+  })}${liveScript()}`);
+}
+const trimStamp = (j: { id: string; state: string } | null): string => (j ? `${j.id}:${j.state}` : "");
 app.get("/p/:id/film/hear", async (c) => {
   await ensureV2Schema(c.env.DB);
-  const user = await requireUser(c);
-  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
   if (!project) return c.notFound();
   if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
-  const now = await filmNow(c.env.DB, project.id, plan), why = c.req.query("why");
-  return c.html(page({ title: project.title, view: "room", screenLabel: "Words", email: user.email }, renderHear({ projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines: hearLines(now, shotsNow(now)), ...(why && why in HEAR_PROBLEMS ? { problem: why as HearProblem } : {}), saved: c.req.query("saved") === "1" })));
+  const why = c.req.query("why");
+  return c.html(await hearPage(c, user.id, user.email, project, plan, { ...(why && why in HEAR_PROBLEMS ? { problem: why as HearProblem } : {}), saved: c.req.query("saved") === "1" }));
+});
+app.get("/p/:id/film/hear/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.json({ error: "not found" }, 404);
+  const j = await trimGoing(c.env.DB, user.id, project.id);
+  return c.json({ stamp: trimStamp(j), waiting: Boolean(j?.going) });
+});
+/** One recorded line, word by word, to be trimmed: or why it can't be. */
+app.get("/p/:id/film/trim", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "not found" }, 404);
+  const l = toTrim(await filmNow(c.env.DB, project.id, plan), c.req.query("at") ?? "");
+  return c.json(typeof l === "string" ? { no: TRIM_NO[l] } : { said: l.said, out: l.base.out, air: l.base.air, span: l.span, src: `/media/${l.base.key}` });
+});
+app.post("/p/:id/film/trim", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const db = c.env.DB, f = await c.req.parseBody(), now = await filmNow(db, project.id, plan), wrong = async (says: string) => c.html(await hearPage(c, user.id, user.email, project, plan, { says }), 422);
+  const w = readWant(f.do === "pauses" ? "s:0" : f.at, f.out, f.air);
+  if (!w) return wrong(TRIM_WRONG.odd);
+  let wants = [w];
+  if (f.do === "pauses") wants = pausesIn(now, w.air).lines.map((at) => ({ at, out: (toTrim(now, at) as ToTrim).base.out, air: w.air }));
+  else { const why = await trimProblem(db, project.id, project.title || "Untitled", now, w); if (why) return wrong(why); }
+  if (wants.length && !(await askTrims(db, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, wants))) return wrong(TRIM_WRONG.going);
+  return c.redirect(`/p/${project.id}/film/hear`, 303);
 });
 app.post("/p/:id/film/hear", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -3116,7 +3154,7 @@ app.post("/p/:id/film/hear", async (c) => {
   } catch (e) {
     /* A stopped frame or something run back, moved away from the clip it is of: said, with nothing changed. */
     if (!(e instanceof ScriptError)) throw e;
-    return c.html(page({ title: project.title, view: "room", screenLabel: "Words", email: user.email }, renderHear({ projectId: project.id, title: project.title || "Untitled", rev: filmRev(now), lines: hearLines(now, shotsNow(now)), says: e.message })), 422);
+    return c.html(await hearPage(c, user.id, user.email, project, plan, { says: e.message }), 422);
   }
   return c.redirect(`${at}?saved=1`, 303);
 });
