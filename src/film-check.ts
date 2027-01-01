@@ -42,10 +42,10 @@ import { meter } from "./usage.ts";
 // ── what is heard ───────────────────────────────────────────────────────
 
 /** How loud the file is, `hz` times a second, in decibels under full: its words alone, and all of it. */
-export interface Heard { hz: number; said: number[]; all: number[]; /** For each shot somebody in a clip is heard on, by its place in the film: how loud they are, just before it stops, and in the fifth of a second their recording goes on after it. */ ends: Array<{ cut: number; loud: number; before: number; after: number }>; /** The same of each line the person recorded, where it starts: just before it is heard from, and just after. Those lines are in `ends` too. */ starts?: Array<{ cut: number; loud: number; before: number; after: number }>; /** When the picture changes all at once, in seconds, the film's own cuts among them. Absent where it wasn't looked for. */ cuts?: number[] }
+export interface Heard { hz: number; said: number[]; all: number[]; /** For each shot somebody in a clip is heard on, by its place in the film: how loud they are, just before it stops, and in the fifth of a second their recording goes on after it. */ ends: Array<{ cut: number; loud: number; before: number; after: number }>; /** The same of each line the person recorded, where it starts: just before it is heard from, and just after. Those lines are in `ends` too. */ starts?: Array<{ cut: number; loud: number; before: number; after: number }>; /** When the picture changes all at once, in seconds, the film's own cuts among them. Absent where it wasn't looked for. */ cuts?: number[]; /** Each stretch between: from, to, how much it is thrown about, how light it is and how much contrast is in it (container/shots.mjs). */ filmed?: number[][] }
 export function heardOf(v: unknown): Heard | null {
   const o = v as Heard | null, list = (x: unknown): boolean => Array.isArray(x) && x.length > 0 && x.length <= 400_000 && x.every((n) => typeof n === "number" && Number.isFinite(n) && n <= 6 && n >= -120);
-  return o && typeof o === "object" && Number.isInteger(o.hz) && o.hz >= 5 && o.hz <= 100 && list(o.said) && list(o.all) ? { hz: o.hz, said: o.said, all: o.all, ends: (Array.isArray(o.ends) ? o.ends : []).filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))), ...(Array.isArray(o.starts) ? { starts: o.starts.filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))) } : {}), ...(Array.isArray(o.cuts) ? { cuts: o.cuts.filter((n) => typeof n === "number" && Number.isFinite(n) && n >= 0).slice(0, 5000) } : {}) } : null;
+  return o && typeof o === "object" && Number.isInteger(o.hz) && o.hz >= 5 && o.hz <= 100 && list(o.said) && list(o.all) ? { hz: o.hz, said: o.said, all: o.all, ends: (Array.isArray(o.ends) ? o.ends : []).filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))), ...(Array.isArray(o.starts) ? { starts: o.starts.filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))) } : {}), ...(Array.isArray(o.cuts) ? { cuts: o.cuts.filter((n) => typeof n === "number" && Number.isFinite(n) && n >= 0).slice(0, 5000) } : {}), ...(Array.isArray(o.filmed) ? { filmed: o.filmed.filter((f) => Array.isArray(f) && f.length === 5 && f.every((n) => typeof n === "number" && Number.isFinite(n))).slice(0, 5000) } : {}) } : null;
 }
 
 /** Under this there is next to nothing to hear: the hum the house look puts under a film is quieter. */
@@ -59,7 +59,7 @@ export const COVER_DB = 1;
 /** How far apart two people heard one after the other are, before the second makes somebody reach for the volume. */
 export const JUMP_DB = 7;
 
-export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "clipped" | "covered" | "edited" | "jump"; text: string }
+export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "clipped" | "covered" | "edited" | "jump" | "shaky" | "dark"; text: string }
 const db = (l: number[]): number => (l.length ? 10 * Math.log10(l.reduce((k, x) => k + 10 ** (x / 10), 0) / l.length) : -Infinity);
 const loud = (l: number[]): number => [...l].sort((a, b) => b - a)[Math.floor(l.length * 0.3)] ?? -Infinity;
 /** Whoever is heard on it: somebody in its clip, or the person's own recording. */
@@ -141,6 +141,31 @@ export function editedFindings(shots: ReadonlyArray<PlayShot>, cuts: readonly nu
   });
 }
 
+/** How much a picture is thrown about between one look and the next, twelve a second, before it is hard to watch. Measured on The Plow That Broke the Plains: 97 shots in 100 are under 1.5, and a picture shaken by a hundredth of its width is over 3. */
+export const SHAKY = 2.6;
+/** Light and contrast, of 255, under which there is next to nothing to see on a phone in daylight. */
+export const DARK_LIGHT = 20, DARK_CONTRAST = 12;
+/** And for this long, before either is said. */
+export const FILMED_S = 1.5;
+/**
+ * HOW A CLIP WAS FILMED: that it shakes, or that there is next to nothing to
+ * see in it. Counted, and only what can be counted honestly. Whether it is out
+ * of focus or tilted isn't here: a plain sky measures as soft as a blurred
+ * face does, and a hill is a tilted line.
+ */
+export function filmedFindings(shots: ReadonlyArray<PlayShot>, filmed: readonly number[][], lines: ReadonlyMap<string, string> = new Map()): HeardFinding[] {
+  return shots.flatMap((s) => {
+    /* What the film does to a clip moves it or darkens it too, and that was asked for. */
+    if (s.scene || !s.section || !(s.clip || s.montage?.cuts.some((c) => c.video)) || s.stutter || s.fade || s.montage?.together) return [];
+    const mine = filmed.map(([a, b, jolt, light, contrast]) => ({ secs: Math.min(b!, s.startS + s.dur) - Math.max(a!, s.startS), jolt: jolt!, light: light!, contrast: contrast! })).filter((x) => x.secs >= FILMED_S);
+    const r = `${s.section}:${s.shot - 1}`, t = (lines.get(r) || s.sound.text || s.what || "").replace(/\s+/g, " ").replace(/^["“\s]+|["”\s]+$/g, ""), on = `“${t.length > 60 ? `${t.slice(0, 59).trimEnd()}…` : t}”`;
+    return [
+      ...(mine.some((x) => x.jolt > SHAKY) ? [{ ref: r, startS: s.startS, kind: "shaky" as const, text: `The clip under ${on} shakes a lot. A steadier few seconds of it would be easier to watch.` }] : []),
+      ...(mine.some((x) => x.light < DARK_LIGHT && x.contrast < DARK_CONTRAST) ? [{ ref: r, startS: s.startS, kind: "dark" as const, text: `The clip under ${on} is so dark there is next to nothing to see, on a phone most of all.` }] : []),
+    ];
+  });
+}
+
 // ── what is seen ────────────────────────────────────────────────────────
 
 /** When in a shot the most of what is on it is on: after the last of its words or rings comes up, while they all are. Otherwise the middle, or where a section's name is up on its first shot. */
@@ -159,7 +184,7 @@ const LOST_MS = FILM_RENDER_DEADLINE_MS + 10 * 60 * 1000;
 export const CHECKS_A_DAY = 30;
 
 /** Changed when a copy is made another way, or looked at for something more: one from before isn't what would come out now, and wasn't looked at for it. */
-export const CHECK_V = 2;
+export const CHECK_V = 3;
 /** What the film is, as far as the copy goes: everything it is made from. */
 export async function filmIs(db_: D1Database, projectId: string, now: FilmNow): Promise<string> {
   const track = await filmMusic(db_, projectId), said = JSON.stringify([CHECK_V, shotsNow(now), now.wide, track?.key ?? null]);
@@ -270,6 +295,6 @@ export function checkSeen(now: FilmNow, c: FilmCheck, from: number): { tiles: Ti
   return {
     tiles: some.map((x) => { const at = x.play ? x.play.startS + seenAt(x.play, now.wide.house && x.i === 0) : 0; return { key: x.play ? c.key : null, at, label: `Shot ${x.n}, ${fmt(at)}` }; }),
     first, last: some.at(-1)?.n ?? first, of: all.length,
-    heard: c.heard ? [...heardFindings(plays, c.heard, placedIn(now), lines), ...editedFindings(plays, c.heard.cuts ?? [], lines)].sort((x, y) => x.startS - y.startS).map((f) => ({ ...f, n: n.get(f.ref) ?? 0 })) : null,
+    heard: c.heard ? [...heardFindings(plays, c.heard, placedIn(now), lines), ...editedFindings(plays, c.heard.cuts ?? [], lines), ...filmedFindings(plays, c.heard.filmed ?? [], lines)].sort((x, y) => x.startS - y.startS).map((f) => ({ ...f, n: n.get(f.ref) ?? 0 })) : null,
   };
 }

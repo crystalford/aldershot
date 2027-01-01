@@ -6,13 +6,15 @@
  * the shot it is in; I'm not told of a quiet I asked for; and a chat sees
  * each shot as it will come out, with its words on it.
  */
+// @ts-expect-error plain JavaScript, with no types of its own
+import { FPS, H, shotMeter, W } from "../container/shots.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { connectServer } from "../src/connect-tools.ts";
-import { askCheck, CHECKS_A_DAY, checkSeen, editedFindings, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
+import { askCheck, CHECKS_A_DAY, checkSeen, editedFindings, filmedFindings, SHAKY, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
 import { filmStamp, filmWaiting } from "../src/film-live.ts";
 import type { PlayShot } from "../src/film-player.ts";
 import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -74,6 +76,33 @@ test("ACCEPTANCE: what is under a voice is said where it is nearly as loud, and 
   const h = film([-20], [-19.8]);
   for (let i = 0; i < 40; i++) { h.said[i] = -60; h.all[i] = -22; }
   assert.deepEqual(kinds([take], h), []);
+});
+
+test("ACCEPTANCE: a clip that shakes, or is too dark to see, is said, and nothing the film does to one is", () => {
+  const clip = { clip: { src: "/media/a.mp4", fromS: 0, sound: false } }, of = (s: PlayShot, filmed: number[][]) => filmedFindings([shot(0), s, shot(2)], filmed, new Map([["s1:1", "He walked in."]])).map((f) => `${f.ref} ${f.kind}`);
+  const shaky = [[0, 5, 9, 90, 40], [5, 10, 4, 90, 40], [10, 15, 9, 90, 40]], dark = [[5, 10, 0.1, 9, 4]];
+  assert.deepEqual(of(shot(1, clip), shaky), ["s1:1 shaky"], "its own stretch and not its neighbours'");
+  assert.deepEqual(of(shot(1, clip), dark), ["s1:1 dark"]);
+  assert.deepEqual(of(shot(1, clip), [[5, 10, 1.4, 60, 30]]), []);
+  assert.deepEqual(of(shot(1, clip), [[5, 10, 0.1, 9, 30]]), [], "a lit face in the dark is something to see");
+  assert.deepEqual(of(shot(1, clip), [[4, 6, 9, 9, 4]]), [], "a second of it is no time");
+  for (const o of [{ stutter: true }, { fade: { to: "black", from: 1, till: 2 } }, { scene: {} }]) assert.deepEqual(of(shot(1, { ...clip, ...o }), [...shaky, ...dark]), [], JSON.stringify(o));
+  assert.deepEqual(of(shot(1, {}), shaky), [], "a drawing");
+  assert.deepEqual(heardOf({ hz: 20, said: [-20], all: [-20], ends: [], filmed: [[0, 1, 2, 3, 4], [0, 1], "x", [0, 1, 2, 3, Infinity]] })!.filmed, [[0, 1, 2, 3, 4]]);
+});
+
+test("what the meter says of a camera held still, one turned smoothly and one thrown about", () => {
+  /* One picture, looked at through a window that moves over it. */
+  const big = new Float32Array(600 * 400);
+  for (let y = 0; y < 400; y++) for (let x = 0; x < 600; x++) big[y * 600 + x] = 120 + 50 * Math.sin(x / 9 + Math.sin(y / 23) * 2) + 40 * Math.sin(y / 11 + x / 41);
+  const jolt = (at: (i: number) => [number, number]): number => {
+    const m = shotMeter();
+    for (let i = 0; i < FPS * 4; i++) { const [dx, dy] = at(i), px = Buffer.alloc(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) px[y * W + x] = big[(y + 100 + Math.round(dy)) * 600 + x + 100 + Math.round(dx)]!; m.push(px); }
+    return m.done().shots[0].jolt;
+  };
+  assert.ok(jolt(() => [0, 0]) < 0.1);
+  assert.ok(jolt((i) => [i * 2, 0]) < SHAKY / 2, "a steady turn is a move and not a shake");
+  assert.ok(jolt((i) => [3 * Math.sin(i * 2.1), 3 * Math.sin(i * 1.7 + 1)]) > SHAKY);
 });
 
 test("ACCEPTANCE: a clip with somebody else's cuts in it is said, and none of the film's own changes is", () => {

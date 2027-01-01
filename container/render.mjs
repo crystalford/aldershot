@@ -2101,7 +2101,7 @@ function render(plan, res) {
       );
       /* A section has its sound beside it: there is nothing in the file to measure. */
       if (plan.part) {
-        job.heard = plan.hear ? { ends, starts, cuts: await changesIn(outPath, job) } : null;
+        job.heard = plan.hear ? { ends, starts, ...(await changesIn(outPath, job)) } : null;
         job.pictures = await pictures(outPath);
         job.bytes = (await stat(outPath)).size;
         job.durationS = await probeDuration(outPath);
@@ -2123,7 +2123,7 @@ function render(plan, res) {
   res.end(JSON.stringify({ id }));
 }
 
-/** When a file's picture changes all at once, in seconds into it. Nothing where it couldn't be read. */
+/** When a file's picture changes all at once, in seconds into it, and how each stretch between is filmed: how much it is thrown about, how light it is and how much contrast is in it (shots.mjs). Nothing where it couldn't be read. */
 async function changesIn(file, job) {
   const meter = shotMeter();
   const went = await new Promise((resolve) => {
@@ -2131,7 +2131,9 @@ async function changesIn(file, job) {
     job.running.add(ff);
     ff.stdout.on("data", (d) => meter.push(d)); ff.on("error", () => resolve(false)); ff.on("close", (code) => { job.running.delete(ff); resolve(code === 0); });
   });
-  return went ? meter.done().shots.filter((s, k) => k && s.how === "cut").map((s) => s.from) : undefined;
+  if (!went) return {};
+  const all = meter.done().shots;
+  return { cuts: all.filter((s, k) => k && s.how === "cut").map((s) => s.from), filmed: all.map((s) => [s.from, s.to, s.jolt, s.light, s.contrast]) };
 }
 
 /** The last of a render: how loud the file is, how long, and that it is ready. For one made in one go, and for one joined from its sections. */
@@ -2139,7 +2141,7 @@ async function closeOut({ id, job, outPath, said, ends, starts = [], t0, what, /
   /* And how loud all of it is together. */
   if (said) job.heard = await heardIn(voice || outPath).then((all) => ({ hz: HEARD_HZ, said, all, ends, starts })).catch(() => null);
   /* And when the picture changes all at once, the film's own cuts among them: the ones that aren't are inside a clip that somebody had edited already. */
-  if (job.heard && !voice) job.heard.cuts = await changesIn(outPath, job);
+  if (job.heard && !voice) Object.assign(job.heard, await changesIn(outPath, job));
 
   const st = voice ? { size: job.bytes } : await stat(outPath);
 
