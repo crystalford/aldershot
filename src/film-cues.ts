@@ -60,13 +60,16 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note", "voice", "colour arrives", "color arrives"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note", "voice", "colour arrives", "color arrives", "to white", "to black"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
-const CUE = /\[\s*(side by side|run it back|words that move|through the eye|black and white|let it land|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
+const CUE = /\[\s*(side by side|run it back|words that move|through the eye|black and white|let it land|fade to white|fade to black|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", "black and white", "colour arrives", "color arrives", "let it land", "keep this"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", "black and white", "colour arrives", "color arrives", "let it land", "keep this", "to white", "to black"]);
 /** A shot with its colour out, or coming in (src/film-tone.ts). */
 const TONES = new Map<string, "grey" | "arrives">([["black and white", "grey"], ["colour arrives", "arrives"], ["color arrives", "arrives"]]);
+/** The picture gone to one colour (src/film-fade.ts), with or without the word it goes on. */
+const FADES = /^to (white|black)$/;
+const FADE_TWICE = "One shot can go to white or to black, once. Keep one of them.";
 const TONE_TWICE = "One shot says twice what its colour does. Keep one of [black and white] and [colour arrives].";
 /** What the music does (decision 109), as a script says it. */
 export const MUSIC_WORDS: Record<Exclude<MusicHere, "plain">, string> = { up: "music up", down: "music down", none: "no music", out: "sound out", hold: "hold music", film: "music back" };
@@ -330,7 +333,7 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       continue;
     }
     /* Words of the narrator's own on the screen, and where the picture jumps in: on whatever is above them. */
-    const over = m[1].toLowerCase().replace(/\s+/g, " ");
+    const over = m[1].toLowerCase().replace(/\s+/g, " ").replace(/^fade (?=to )/, "");
     if (over === "count up") {
       const words = paragraph.slice(at, m.index).trim(), up = countIn(m[2], bareWords);
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
@@ -372,6 +375,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else has.tone = { as: "arrives", on: w };
         continue;
       }
+      if (FADES.test(over)) {
+        const w = bareWords(m[2].trim().replace(/^on\s+/i, ""));
+        if (!w || w.length > ON_LETTERS) problems.push(`${short} needs the word the picture goes on, from the words above it, like [${over}: on "gone"].`);
+        else if (has.fade) problems.push(FADE_TWICE);
+        else has.fade = { to: FADES.exec(over)![1] as "white" | "black", on: w };
+        continue;
+      }
       if (over === "outline" || over === "lift") {
         const them = themIn(over, m[2]);
         if (typeof them === "string") problems.push(`${short} ${them}`);
@@ -395,7 +405,7 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       else has.words = [...(has.words ?? []), { text: say, ...(on ? { on: bareWords(on) } : {}), ...(behind ? { behind: true as const } : {}) }];
       continue;
     }
-    const bare = m[1].toLowerCase().replace(/\s+/g, " ");
+    const bare = m[1].toLowerCase().replace(/\s+/g, " ").replace(/^fade (?=to )/, "");
     if (isToldCue(bare)) {
       const words = paragraph.slice(at, m.index).trim(), told = toldIn(bare, m[2]);
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
@@ -415,13 +425,14 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       else (open.over ??= {}).cross = cross;
       continue;
     }
-    if (m[2] === undefined && (bare === "let it land" || bare === "keep this" || TONES.has(bare))) {
+    if (m[2] === undefined && (bare === "let it land" || bare === "keep this" || TONES.has(bare) || FADES.test(bare))) {
       const words = paragraph.slice(at, m.index).trim();
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
       const has = (open.over ??= {});
       if (bare === "let it land") has.land = true;
       else if (bare === "keep this") has.keep = true;
+      else if (FADES.test(bare)) { if (has.fade) problems.push(FADE_TWICE); else has.fade = { to: FADES.exec(bare)![1] as "white" | "black" }; }
       else if (has.tone) problems.push(TONE_TWICE);
       else has.tone = { as: TONES.get(bare)! };
       continue;
@@ -566,6 +577,7 @@ Rules:
 - To cut quickly through several clips or photos on a beat, put them under one line as a clip and [then: …], and write [montage] under them. It can also be on the music, counting down, torn or with beeps: [montage: on the music | counting down].
 - A montage can be for something, and nearly always should be. Write one of these in it. [montage: building up] has each picture on for less time than the one before, on the beat with | on the music: for something growing or getting out of hand. [montage: a list] brings each picture up as the thing it shows is named: put them in the order the line names them, one for each. [montage: time passing] melts each picture into the next: photos of the same kind of view over the years. [montage: then and now] sends a line across the screen from a place then to the same place now: two pictures from the same spot, the old one first, with a year in the corner of each (corner 1935). At least one of any two next to each other has to be a photo for a melt or a line; between two videos it is a cut.
 - To have a shot in black and white, write [black and white] under it. To have the colour come into it, write [colour arrives: on "green"] for the colour to flood in on that word, or [colour arrives] for it to come slowly. It is for one turn in a video, when what is said turns: put [black and white] on the few shots before it so there is something to turn from. The picture has to have been taken in colour. An old photo that was only ever black and white has none to bring back.
+- To have the picture brighten away to white, or sink to black, write [to white: on "sun"] or [to black: on "gone"] under the line, with the word it starts on. It takes a little over a second and stays gone until the next shot, and words on the screen stay to be read. [to black] with no word is the end of the shot. It closes something: the end of a part, or the one place where it all stops. Once or twice in a video.
 - A shot with [keep this] under it is one I am happy with. Leave its words, its clips and everything under it exactly as they are, [keep this] included, whatever else I ask for. You can move it. Only put [keep this] on a shot if I ask you to.
 - For the one line the whole video was leading to, write [let it land] under it. Everything stops before it, it is said with nothing under it, and the picture stays for two and a half seconds after it with nothing cut to. Once in a video, twice at the most, and never two moves on the same line.
 - To have the video end by running back into its first frame, for something that plays over and over, write [loop the video] on a line of its own at the top.
