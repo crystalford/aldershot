@@ -71,6 +71,7 @@ const SCHEMA = {
   type: "object",
   properties: {
     claim: { type: "string" },
+    start_ms: { type: "number" },
     beats: {
       type: "array",
       items: {
