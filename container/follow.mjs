@@ -19,6 +19,7 @@
  * Pure, so the tests run it without ffmpeg; render.mjs turns the keys into
  * one crop expression of time.
  */
+import { choose } from "./sum.mjs";
 
 /** How far the face may sit from the crop's centre, as a share of the crop's width, before the crop moves. */
 export const DEAD = 0.1;
@@ -105,11 +106,9 @@ export function cropX(centres, step) {
   if (keys.length > 1 && keys[keys.length - 1].c === keys[keys.length - 2].c) keys.pop();
   const pos = (c) => `iw*${c}-ow/2`;
   if (keys.length === 1) return `clip(${pos(keys[0].c)},0,iw-ow)`;
-  let expr = pos(keys[keys.length - 1].c);
-  for (let i = keys.length - 2; i >= 0; i--) {
-    const a = keys[i], b = keys[i + 1];
-    const seg = b.c === a.c ? pos(a.c) : `iw*(${a.c}+(${(b.c - a.c).toFixed(4)})*(t-${a.t.toFixed(3)})/${(b.t - a.t).toFixed(3)})-ow/2`;
-    expr = `if(lt(t,${b.t.toFixed(3)}),${seg},${expr})`;
-  }
-  return `clip(${expr},0,iw-ow)`;
+  const runs = keys.slice(0, -1).map((a, i) => {
+    const b = keys[i + 1];
+    return { till: b.t.toFixed(3), is: b.c === a.c ? pos(a.c) : `iw*(${a.c}+(${(b.c - a.c).toFixed(4)})*(t-${a.t.toFixed(3)})/${(b.t - a.t).toFixed(3)})-ow/2` };
+  });
+  return `clip(${choose([...runs, { is: pos(keys[keys.length - 1].c) }])},0,iw-ow)`;
 }

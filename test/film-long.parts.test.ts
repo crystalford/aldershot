@@ -11,6 +11,8 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 // @ts-expect-error The encoder's own file, plain JavaScript.
+import { depthOf } from "../container/sum.mjs";
+// @ts-expect-error The encoder's own file, plain JavaScript.
 import { musicCurve } from "../container/mix.mjs";
 // @ts-expect-error The same.
 import { AGAIN, QUIET_S, SLICE, slices } from "../container/parts.mjs";
@@ -107,9 +109,7 @@ test("a picture is kept in a plan by its place, and put in when the part is made
 
 test("ACCEPTANCE: a film's music may change level as many times as it has shots: ffmpeg gives up on sums a hundred deep", () => {
   const spans = Array.from({ length: 600 }, (_, k) => ({ start: k, end: k + 1, level: k % 2 ? 0.2 : 1 })), c = musicCurve({ spans, ramp: 0.5, end: 600, out: 2 }) as string;
-  let deep = 0, most = 0;
-  for (const x of c) { if (x === "(") most = Math.max(most, ++deep); else if (x === ")") deep--; }
-  assert.ok(most < 12, `${most} deep`);
+  assert.ok(depthOf(c) < 30, `${depthOf(c)} deep`);
   /* And it says what it said: worked out here as ffmpeg does. */
   const level = (t: number): number => new Function("t", "gte", "lt", "min", "max", `return ${musicCurve({ spans: [{ start: 0, end: 10, level: 1 }, { start: 10, end: 20, level: 0.2 }, { start: 20, end: 25, level: 0, dead: true }], ramp: 0.5, end: 30, out: 2 })}`)(t, (a: number, b: number) => Number(a >= b), (a: number, b: number) => Number(a < b), Math.min, Math.max) as number;
   assert.deepEqual([0, 0.25, 5, 10, 10.25, 15, 20.5, 26].map((t) => Math.round(level(t) * 100) / 100), [0, 0.5, 1, 1, 0.6, 0.2, 0, 0]);

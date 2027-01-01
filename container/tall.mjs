@@ -21,6 +21,7 @@
  * style in render.mjs) are in one place whatever the framing, clear of that,
  * and under every picture that isn't the whole screen.
  */
+import { choose, sum } from "./sum.mjs";
 import { cropX, pan, track } from "./follow.mjs";
 
 /** The top of a whole picture and of a square one, and how far up the bottom of the words is, as shares of the height. */
@@ -30,8 +31,8 @@ export const CHIN = 0.63, CLOSE = 0.42;
 const even = (n) => Math.round(n / 2) * 2;
 const n3 = (n) => String(Math.round(n * 1000) / 1000);
 /** Where the crop is, stretch by stretch: each one's own way across, counted from its own start. */
-const across = (some, step) => some.reduceRight((rest, s) => { const mine = cropX(s.xs, step).replace(/\bt\b/g, `(t-${n3(s.from)})`); return rest === null ? mine : `if(lt(t,${n3(s.till)}),${mine},${rest})`; }, null);
-const during = (some) => some.map((s) => `gte(t,${n3(s.from - 0.001)})*lt(t,${n3(s.till - 0.001)})`).join("+");
+const across = (some, step) => choose(some.map((s) => ({ till: n3(s.till), is: cropX(s.xs, step).replace(/\bt\b/g, `(t-${n3(s.from)})`) })));
+const during = (some) => sum(some.map((s) => `gte(t,${n3(s.from - 0.001)})*lt(t,${n3(s.till - 0.001)})`));
 
 /**
  * The one filter for all of it. `shots` are in order, in seconds of the file:

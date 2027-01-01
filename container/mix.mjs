@@ -9,6 +9,7 @@
  * near: `picture: false`, and the file is plain samples from pass to pass, so
  * nothing is squeezed twice.
  */
+import { sum } from "./sum.mjs";
 import { rename, unlink } from "node:fs/promises";
 import { makeAll } from "./music.mjs";
 
@@ -24,7 +25,7 @@ const outOf = (picture, rate = "160k") => picture
  * How loud the music is at any moment, as ffmpeg's own sum: each run of the
  * film's level, moving to it from the one before over `over` seconds.
  *
- * One term for each run, side by side. It was one run inside another, and
+ * One term for each run, added in pairs (sum.mjs). It was one run inside another, and
  * ffmpeg gives up a hundred deep: any film whose music changed level more than
  * about ninety-five times failed at its last step (found on a film of 250
  * clips, 29 Dec 2026).
@@ -40,7 +41,7 @@ export function musicCurve(music) {
     const here = from === to ? to.toFixed(3) : `(${from.toFixed(3)}+(${(to - from).toFixed(3)})*min(1,max(0,(t-${x.start.toFixed(3)})/${x.over.toFixed(3)})))`;
     return [`gte(t,${x.start.toFixed(3)})*lt(t,${x.end.toFixed(3)})*${here}`];
   });
-  let curve = terms.join("+") || "0";
+  let curve = sum(terms);
   /* And out at the film's end: over its last `out` seconds the level falls to nothing, so the film ends and the track isn't cut off. */
   const endS = Number(music.end), outS = Number(music.out);
   if (Number.isFinite(endS) && Number.isFinite(outS) && outS > 0 && endS > 0) curve = `(${curve})*min(1,max(0,(${endS.toFixed(3)}-t)/${outS.toFixed(3)}))`;
@@ -122,7 +123,7 @@ export async function laySounds({ plan, dir, file, run, threads, whole, say, pic
     const len = Math.max(0.02, Math.min(0.5, Number(plan.beeps.len) || 0.09));
     const level = Math.max(0, Math.min(1, Number(plan.beeps.level) || 0.22));
     const end = Math.max(0.1, Number(plan.beeps.end) || beeps[beeps.length - 1] + 1);
-    const env = beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`).join("+");
+    const env = sum(beeps.map((t) => `between(t,${t.toFixed(3)},${(t + len).toFixed(3)})*sin(PI*(t-${t.toFixed(3)})/${len.toFixed(3)})`));
     await pass("beeps", ["-f", "lavfi", "-i", `aevalsrc=exprs='${level.toFixed(3)}*sin(2*PI*${hz}*t)*(${env})':s=48000:d=${end.toFixed(3)}`],
       `[1:a]${SAME}[b];` + (await whole(file)) + `[film][b]amix=inputs=2:${UNDER}`);
   }
@@ -157,7 +158,7 @@ export function houseSound(house, n) {
   const mixes = ["[main]"];
   g.push(`[0:a]${SAME},asplit=2[main][sc]`);
   if (bed) {
-    const mute = hush.length ? `,volume=0:enable='${hush.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join("+")}'` : "";
+    const mute = hush.length ? `,volume=0:enable='${sum(hush.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`))}'` : "";
     g.push(`[${bIn}:a]lowpass=f=700,afade=t=in:d=3,afade=t=out:st=${Math.max(0, bed.end - 3).toFixed(3)}:d=3${mute},${SAME}[bedraw]`);
     g.push("[bedraw][sc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=500[bed]");
     mixes.push("[bed]");
