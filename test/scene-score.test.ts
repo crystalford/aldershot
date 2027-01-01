@@ -151,7 +151,7 @@ test("the page and the file both get it by the film's rule: never beside a track
   assert.ok(film.includes("score: wide.score && !d.music, touches: wide.touches }"));
   assert.ok(js.includes(JSON.stringify(scoreEngine.toString()).replace(/</g, "\\u003c")));
   const enc = readFileSync(new URL("../container/mix.mjs", import.meta.url).pathname, "utf8"), main = readFileSync(new URL("../container/render.mjs", import.meta.url).pathname, "utf8");
-  assert.ok(enc.includes("instrument.make(s.score, hz)") && main.indexOf("await laySounds({") > main.lastIndexOf("...enhanceArgs(ENHANCE_FILTERS,") && main.indexOf("await laySounds({") < main.indexOf("await closeOut({ id, job, outPath, said, ends, t0"), "after the voices are brought to level, before loudness is measured");
+  assert.ok(enc.includes("instrument.make(s.score, hz)") && main.indexOf("await laySounds({") > main.lastIndexOf("...enhanceArgs(ENHANCE_FILTERS,") && main.indexOf("await laySounds({") < main.indexOf("await closeOut({ id, job, outPath, said, ends, starts, t0"), "after the voices are brought to level, before loudness is measured");
   assert.ok(enc.includes('throw new Error("a scene\'s music has no place in the film")'));
   assert.deepEqual([wideAsk("turn the score off"), wideAsk("put the soundtrack back"), wideAsk("no soundtrack please"), wideAsk("is the score on?")], [{ rule: "score", on: false }, { rule: "score", on: true }, { rule: "score", on: false }, null]);
 });
