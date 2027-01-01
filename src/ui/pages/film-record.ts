@@ -163,7 +163,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   document.body.appendChild(room);
   /* state: off, ready, count, rolling, thinking, done, hearing. */
   let passed = 0, quietest = 1, state = "off", film = [], lines = [], at = 0, way = kept("way") === "one" ? "one" : "roll", hush = 0, pace = Math.max(0.4, Math.min(1.3, Number(kept("pace")) || 0.75)), mode = kept("mode") === "cam" ? "cam" : "mic", sits = kept("sits") || "${TAKE_LAYOUT_FIRST}", back = null;
-  let stream = null, ac = null, ear = null, buf = null, wants = 0, live = null, take = null, wave = [], spoke = 0, level = 0, frame = 0, last = 0, hearTo = 0, warned = false, changed = false, wide = 0;
+  let stream = null, ac = null, ear = null, buf = null, wants = 0, live = null, take = null, wave = [], spoke = 0, level = 0, frame = 0, last = 0, hearTo = 0, warned = false, changed = false, wide = 0, toTurn = false;
   /* What each line has now: its state, its take, and what was said about it once it was checked. */
   const has = new Map(), sending = [];
 
@@ -176,6 +176,10 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   const say = (t, color) => { el.says.textContent = t; el.says.style.color = color || ""; };
 
   /* ── the microphone, and the camera ─────────────────────────────── */
+  /* A phone goes dark while you read: kept awake for as long as this is open. */
+  let awake = null;
+  const stayUp = async () => { try { if (state !== "off" && document.visibilityState === "visible") awake = await navigator.wakeLock.request("screen"); } catch (e) {} };
+  document.addEventListener("visibilitychange", () => { if (state !== "off") void stayUp(); });
   const letGo = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; ear = null; if (ac) { ac.close().catch(() => {}); ac = null; } el.you.hidden = true; el.you.firstElementChild.srcObject = null; };
   const listen = async () => {
     const mine = ++wants, id = kept("mic");
@@ -585,16 +589,18 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
     document.documentElement.classList.add("now-still", "rr-open");
     room.hidden = false; state = "ready"; press(); ready(); room.focus();
     last = performance.now(); frame = requestAnimationFrame(tick);
-    void listen();
+    void listen(); void stayUp();
   };
   const leave = () => {
     if (state === "count" || state === "rolling") { cancel(); return; }
     if (state === "done" && !warned) { warned = true; say("This take isn't kept. Keep it, or press Close again to leave it."); return; }
-    state = "off"; cancelAnimationFrame(frame); wants++; letGo(); clearTimeout(checking); checking = 0;
+    state = "off"; if (awake) { awake.release().catch(() => {}); awake = null; } cancelAnimationFrame(frame); wants++; letGo(); clearTimeout(checking); checking = 0;
     player.pause(); player.giveBack();
     home.replaceWith(theatre); room.hidden = true;
     if (page) page.inert = false;
     document.documentElement.classList.remove("now-still", "rr-open");
+    /* Opened from Your turn: back there, once everything kept is sent. */
+    if (toTurn) { const home2 = () => { if (busy || sending.length) { setTimeout(home2, 200); return; } location.href = "/p/" + encodeURIComponent(project) + "/turn"; }; home2(); return; }
     if (back && back.isConnected) back.focus({ preventScroll: true });
     if (!changed) return;
     /* The page under it is brought up to date where it stands, once everything kept has been sent. */
@@ -644,7 +650,7 @@ if (room && player && navigator.mediaDevices && window.MediaRecorder) {
   window.addEventListener("beforeunload", (e) => { if (state === "done" || state === "rolling" || busy || sending.length || [...has.values()].some((h) => h.is === "failed")) { e.preventDefault(); e.returnValue = ""; } });
   /* Sent here from another page to record a line. */
   const here = new URL(location.href);
-  if (here.searchParams.has("record")) { const line = here.searchParams.get("record"); here.searchParams.delete("record"); history.replaceState(null, "", here.pathname + here.search + here.hash); enter(line); }
+  if (here.searchParams.has("record")) { const line = here.searchParams.get("record"); toTurn = here.searchParams.has("turn"); here.searchParams.delete("record"); here.searchParams.delete("turn"); history.replaceState(null, "", here.pathname + here.search + here.hash); enter(line); }
 }
 </script>`;
 }

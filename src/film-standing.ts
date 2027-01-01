@@ -144,9 +144,9 @@ export function movesOf(c: Counts): Move[] {
 
 export interface Standing { counts: Counts; level: Level; why: string; moves: Move[]; /** What the picture's own checks found, each a sentence with its shots. */ findings: PictureFinding[] }
 
-export function standing(film: ComputedFilm, shots: ReadonlyArray<PlayShot>, abouts?: Abouts): Standing {
+export function standing(film: ComputedFilm, shots: ReadonlyArray<PlayShot>, abouts?: Abouts, /** What was looked at and left (src/turn-store.ts). */ left?: Parameters<typeof pictureLints>[3]): Standing {
   const counts = countsOf(film, shots, abouts);
-  return { counts, level: levelOf(counts), why: whyOf(counts), moves: movesOf(counts), findings: pictureLints(shots, cardsOf(film), abouts) };
+  return { counts, level: levelOf(counts), why: whyOf(counts), moves: movesOf(counts), findings: pictureLints(shots, cardsOf(film), abouts, left) };
 }
 
 /** "17 of 125 shots have a picture · 0 of 45 lines recorded · 3 shots are real footage", as its parts. */

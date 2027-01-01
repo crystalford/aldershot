@@ -12,6 +12,7 @@ import { FONT_CSS } from "./fontfaces.ts";
 import { FILM_ROOM_CSS } from "./film-room.ts";
 import { FILM_PAGE_CSS } from "./film-page-css.ts";
 import { MAIL_CSS } from "./mail-css.ts";
+import { TURN_CSS } from "./turn-css.ts";
 
 /** The prototype's `view` strings. Routing maps URLs onto these (10-ROUTES-AND-KEYS.md). */
 export type View = "room" | "home" | "cut" | "essay" | "transcript" | "shorts" | "archive" | "projects" | "settings";
@@ -930,6 +931,7 @@ details[open]>summary>.set-chev{transform:rotate(180deg)}
 ${FILM_ROOM_CSS}
 ${FILM_PAGE_CSS}
 ${MAIL_CSS}
+${TURN_CSS}
 /* Export chips. Radio labels, so the selected one is styled by :has() rather
    than by the client setting colours it would have to hardcode. */
 .exp-chip{display:flex;flex-direction:column;gap:1px;padding:7px 11px;border-radius:${RADIUS.button};background:${C.pill};cursor:pointer;white-space:nowrap}

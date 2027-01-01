@@ -46,7 +46,7 @@ export type PageView = (typeof PAGE_VIEWS)[number];
 export const isPageView = (v: unknown): v is PageView => typeof v === "string" && (PAGE_VIEWS as readonly string[]).includes(v);
 
 export const PAGE_WORDS = {
-  library: "Library", style: "Style", export: "Export", fixNone: "Nothing to fix", back: "Back",
+  turn: "Your turn", library: "Library", style: "Style", export: "Export", fixNone: "Nothing to fix", back: "Back",
   whole: "See it all at once", record: "Record this line", again: "Record again", me: "Film myself here", more: "More",
   picture: "Picture", voice: "Voice", length: "Length", change: "Change",
   addPicture: "Add a picture", addClip: "Add the clip", find: "Find it for me", noPicture: "No picture yet", noClip: "The clip isn’t here yet",
@@ -75,6 +75,7 @@ export function blockName(b: ComputedBlock, p: PlayShot | undefined, part = ""):
 export interface PageParts {
   projectId: string; title: string; film: ComputedFilm; shots: ReadonlyMap<string, PlayShot>; music: boolean;
   findable: Findable; ways: ReadonlyMap<string, OnItsWay>; takes: ReadonlyMap<string, number>;
+  /** How many things wait for a person, but for lines to read (src/turn.ts). */ turn?: number;
   findings: readonly PictureFinding[]; news: readonly string[]; waiting: number; /** The blocks the library has something for. */ fits: ReadonlySet<string>; facts: boolean;
 }
 
@@ -206,7 +207,7 @@ export function libraryList(d: PageParts, pieces: readonly Piece[], used: Readon
 export function pageTop(d: PageParts, on: PageView | "rules" | "" | "other"): string {
   const n = toFix(fixesOf(d)), unread = spotsOf(d).filter((x) => unvoiced(x.b)).length, P = `/p/${esc(d.projectId)}/film`, tab = (id: string, href: string, label: string): string => `<a href="${on === id ? P : href}"${on === id ? ' aria-current="page"' : ""} data-content>${label}</a>`;
   return `<header class="fp-top"><h1 data-content>${esc(d.title)}</h1><span class="fp-long" data-content>${fmt(Math.floor(d.film.totalS))}</span>
-    <nav>${tab("fix", `${P}?lens=fix`, n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone)}${tab("library", `${P}?lens=library`, PAGE_WORDS.library)}${tab("rules", `${P}?lens=rules`, PAGE_WORDS.style)}${unread ? `<a class="fp-record" data-record href="${P}/booth"><i class="fb-dot" data-dot="rec"></i><span data-content>${unread === 1 ? "Record 1 line" : `Record ${unread} lines`}</span></a>` : ""}<a class="fp-export${unread ? " fp-second" : ""}" href="${P}/export">${PAGE_WORDS.export}</a></nav></header>`;
+    <nav>${on === "fix" ? tab("fix", `${P}?lens=fix`, n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone) : ""}${tab("library", `${P}?lens=library`, PAGE_WORDS.library)}${tab("rules", `${P}?lens=rules`, PAGE_WORDS.style)}<a class="fp-turn" href="/p/${esc(d.projectId)}/turn">${PAGE_WORDS.turn}${d.turn ? ` <b data-content>${d.turn}</b>` : ""}</a>${unread ? `<a class="fp-record" data-record href="${P}/booth"><i class="fb-dot" data-dot="rec"></i><span data-content>${unread === 1 ? "Record 1 line" : `Record ${unread} lines`}</span></a>` : ""}<a class="fp-export${unread ? " fp-second" : ""}" href="${P}/export">${PAGE_WORDS.export}</a></nav></header>`;
 }
 
 /** Opening a block, going between the two pages, and finding things in the library. */

@@ -129,9 +129,14 @@ function usesOf(s: PlayShot): Use[] {
 }
 
 /** `cards` is the shots that are a text card, as "section:i": a card has one design and nobody can give it another, so it neither counts toward the same design again nor ends a run of it. */
-export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<string> = new Set(), /** Whose each video is and the day it was put up. */ abouts?: Abouts): PictureFinding[] {
+export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<string> = new Set(), /** Whose each video is and the day it was put up. */ abouts?: Abouts, /** One that somebody has looked at and left as it is (src/turn-store.ts). */ left: (kind: PictureCheck, item: PictureItem) => boolean = () => false): PictureFinding[] {
   const out: PictureFinding[] = [];
-  const add = (kind: PictureCheck, text: string, items: PictureItem[]) => out.push({ kind, name: PICTURE_CHECKS[kind], text, items: items.slice(0, PICTURE_SHOWS) });
+  const add = (kind: PictureCheck, text: string, all: PictureItem[]) => {
+    const items = all.filter((x) => !left(kind, x));
+    if (!items.length) return;
+    /* The sentence counts all of them, so with some left alone it says how many there still are, and what to do. */
+    out.push({ kind, name: PICTURE_CHECKS[kind], text: items.length === all.length ? text : `${items.length === 1 ? "One is" : `${items.length} are`} left to look at. ${text.slice(text.search(/[.:] /) + 2).replace(/^./, (c) => c.toUpperCase())}`, items: items.slice(0, PICTURE_SHOWS) });
+  };
 
   const held = shots.filter((s) => still(s) && s.dur > HOLD_S);
   if (held.length) add("held", `${n(held.length, "shot stays", "shots stay")} on one picture for more than ${HOLD_S} seconds. Split the line in two so each half gets a picture of its own.`, held.map((s) => item(s, `${Math.round(s.dur)} seconds`)));
