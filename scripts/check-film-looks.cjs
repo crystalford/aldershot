@@ -145,12 +145,17 @@ async function main() {
   const turn = shots[4].soft, turned = [];
   if (!turn || turn.way !== 'in') bad.push('shot 5 should come into focus on its word');
   else for (const t of [turn.till + 0.1, turn.till - 0.9, turn.till - 0.5, turn.till - 0.2]) {
-    const at = Math.round(t * 30) / 30 + 1 / 60, shot = path.join(ROOT, `turned-${turned.length}.png`);
-    await seek(shots[4].startS + at);
-    await page.waitForTimeout(700);
-    await page.locator('.now-big').evaluate((e) => { e.style.visibility = 'hidden'; });
-    await page.locator('.now-frame').screenshot({ path: shot });
-    turned.push([at, hardest(frame(shot, 0))]);
+    const at = Math.round(t * 30) / 30 + 1 / 60, was = [];
+    /* At that moment, and two frames either side of it. */
+    for (const by of [0, -2, 2]) {
+      const shot = path.join(ROOT, `turned-${turned.length}-${was.length}.png`);
+      await seek(shots[4].startS + at + by / 30);
+      await page.waitForTimeout(700);
+      await page.locator('.now-big').evaluate((e) => { e.style.visibility = 'hidden'; });
+      await page.locator('.now-frame').screenshot({ path: shot });
+      was.push(hardest(frame(shot, 0)));
+    }
+    turned.push([at, ...was]);
   }
   /* Played through from the top, each comes on and goes. */
   const seen = await page.evaluate(async () => { const p = document.getElementById('now').player, out = {}; p.seek(0); p.play(); const t0 = performance.now(); while (p.isPlaying() && performance.now() - t0 < 40_000) { const s = p.shots(), k = s.findLastIndex((x) => x.startS <= p.at()), on = [...document.querySelectorAll('.now-done')].find((x) => !x.hidden), o = (out[k + 1] ||= { n: 0, on: 0, off: 0 }); o.n++; if (on) { o.on++; o.off = Math.max(o.off, Math.abs(on.currentTime - (p.at() - s[k].startS))); } await new Promise((r) => setTimeout(r, 50)); } return out; });
@@ -175,9 +180,10 @@ async function main() {
       if (gone[0][1] !== 0 || gone[3][1] !== 1 || left.some(([a, b]) => Math.abs(a - b) > 0.12)) bad.push('the picture should go to black in the export as it does on the page');
     }
     if (turned.length) {
-      const now = (t) => hardest(frame(whole, shots[4].startS + t)), full = now(turned[0][0]), as = turned.map(([t, n]) => [n / turned[0][1], now(t) / full]);
-      console.log(`  into focus, the page and the export: ${as.map(([a, b]) => `${a.toFixed(2)} ${b.toFixed(2)}`).join(', ')} as sharp`);
-      if (as[1][0] > 0.35 || as.some(([a, b]) => Math.abs(a - b) > 0.12)) bad.push('the picture should come into focus in the export as it does on the page');
+      const now = (t) => hardest(frame(whole, shots[4].startS + t)), full = now(turned[0][0]), as = turned.map(([t, ...n]) => [...n.map((x) => x / turned[0][1]), now(t) / full]);
+      console.log(`  into focus, the page and the export: ${as.map((x) => `${x[0].toFixed(2)} ${x[3].toFixed(2)}`).join(', ')} as sharp`);
+      /* Between what the page is two frames before and two after, and a little: sharpness climbs steeply, and ffmpeg 6.1 and 8.0 part by more than a frame of it. An export blurred one way only, or not at all, is nowhere near. */
+      if (as[1][0] > 0.35 || as.some(([, a, b, e]) => e < Math.min(a, b) - 0.08 || e > Math.max(a, b) + 0.08)) bad.push('the picture should come into focus in the export as it does on the page');
     }
     for (const s of rough) {
       const l = looks.find((x) => x.at === `${s.section}:${s.shot - 1}`);
