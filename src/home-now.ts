@@ -14,7 +14,7 @@
  * Whatever project each is for, since the computer takes them in turn.
  */
 import { aboutSays, paceOf, placeSays, tillIn, WORKING_MS } from "./home-arriving.ts";
-import { agoWords, online, waitingSays, whyOf } from "./home-fetch.ts";
+import { agoWords, inTurn, online, waitingSays, whyOf } from "./home-fetch.ts";
 import { doingOf, isSpeed, type Doing, type Speed } from "./home-one.ts";
 import { lessSays, troubleIn } from "./home-trouble.ts";
 import { paceNow, restSays, restShown, type PaceRow } from "./home-pace.ts";
@@ -83,7 +83,7 @@ export async function computerNow(db: D1Database, userId: string, now = Date.now
   const list = async (where: string, ...bind: unknown[]) => (await db.prepare(`SELECT ${cols} ${from} AND ${where}`).bind(userId, ...bind).all<Row>()).results ?? [];
   const [going, queued, count, came, failed, each] = await Promise.all([
     list("j.status = 'claimed' ORDER BY j.claimed_at DESC LIMIT 1"),
-    list(`j.status = 'queued' AND (j.not_before IS NULL OR j.not_before <= ?) ORDER BY j.tries, j.created_at, j.rowid LIMIT ${NEXT_SHOWN}`, now),
+    list(`j.status = 'queued' AND (j.not_before IS NULL OR j.not_before <= ?) ORDER BY ${inTurn("j.")} LIMIT ${NEXT_SHOWN}`, now),
     db.prepare("SELECT COUNT(*) AS n FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?)").bind(userId, now).first<{ n: number }>(),
     list(`j.status = 'done' AND j.done_at >= ? ORDER BY j.done_at DESC LIMIT ${CAME_SHOWN}`, now - CAME_MS),
     list(`j.status = 'failed' AND COALESCE(j.claimed_at, j.created_at) >= ? ORDER BY j.created_at DESC LIMIT ${FAILED_SHOWN}`, now - FAILED_MS),

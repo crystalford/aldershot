@@ -537,6 +537,14 @@ export async function jobForShot(db: D1Database, projectId: string, ref: { secti
 
 // ── the program's side ──────────────────────────────────────────────────
 
+/**
+ * WHAT COMES NEXT (decision 221): what was asked for last, since that is what
+ * somebody is waiting to see; of things asked for together, the video the most
+ * shots are waiting on, since a video is one ask however much of it is wanted;
+ * and then from the top of the video being made. One that has failed goes
+ * behind. Every page that says what is next goes by this too.
+ */
+export const inTurn = (t = ""): string => `${t}section LIKE 'rhythm-%' DESC, ${t}tries, ${t}created_at DESC, COUNT(*) OVER (PARTITION BY ${t}url) DESC, ${t}rowid`;
 /** The most stretches of one video fetched in one go: it can take a few minutes for each, and nothing arrives until the last. */
 export const TOGETHER_MOST = 12;
 /** What the program is sent for a job: where, which stretch, and whatever else is wanted of the same video. Nothing else of the person's leaves here. */
@@ -578,7 +586,7 @@ export async function claimNext(db: D1Database, userId: string, version: string,
   if (busy) return null;
   const rest = (await resting(db, userId, now)) !== null;
   const next = await db
-    .prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) AND (again_at IS NULL OR again_at <= ?)${rest ? ` AND NOT ${ON_YOUTUBE}` : ""} ORDER BY section LIKE 'rhythm-%' DESC, tries, created_at LIMIT 1`)
+    .prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) AND (again_at IS NULL OR again_at <= ?)${rest ? ` AND NOT ${ON_YOUTUBE}` : ""} ORDER BY ${inTurn()} LIMIT 1`)
     .bind(userId, now, now)
     .first<FetchJob>();
   if (!next) return null;
