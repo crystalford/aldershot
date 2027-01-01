@@ -2853,6 +2853,31 @@ async function main() {
     } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* TWO VERSIONS SIDE BY SIDE (src/ui/pages/film-beside.ts): each plays by itself, one stopping the other, and a difference takes both to where it is. */
+  await press("an earlier version plays beside the video as it is, and a difference takes both to it", async () => {
+    const say = (x) => "# The plow\n\nThe grass held the soil for ten thousand years.\n\n" + x + "\n\nThe wind did the rest of it.";
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, beside", claim: "", script: say("Then came the plow."), told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    try {
+      await page.request.post(BASE + "/p/" + id + "/film/script", { form: { script: say("Then came the plow, and a whole lot more of it than anybody had seen."), do: "use", on: "", asis: "1" }, maxRedirects: 0 });
+      await go(BASE + "/p/" + id + "/film/script");
+      const see = page.locator("a", { hasText: "See it beside this one" }).first();
+      if (!(await see.count())) return "no earlier version is listed";
+      await Promise.all([page.waitForNavigation(), see.click()]);
+      const at = () => page.evaluate(() => [...document.querySelectorAll("#beside .film-now")].map((r) => [r.player.at(), r.player.isPlaying()]));
+      if ((await at()).length !== 2) return "there aren't two players";
+      const play = page.locator("#beside .now-big");
+      await play.nth(0).click(); await page.waitForTimeout(300);
+      if (!(await at())[0][1] || (await at())[1][1]) return "pressed, the first isn't the only one playing";
+      await page.evaluate(() => document.querySelectorAll("#beside .film-now")[1].querySelector(".now-big").click());
+      await page.waitForTimeout(300);
+      if ((await at())[0][1] || !(await at())[1][1]) return "the second started and the first went on";
+      await page.locator("#beside-list button").first().click();
+      const s = await at();
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+      return (!s[0][1] && !s[1][1] && s[0][0] > 2 && Math.abs(s[0][0] - s[1][0]) < 1) || "after a difference: " + JSON.stringify(s);
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* A SHORTER ONE (src/film-shorter.ts): a length picked, a line unticked, and what is made is a video of its own with the lines left in. */
   await press("a shorter one is made from the lines ticked, as a video of its own, and the first isn't changed", async () => {
     const line = (n) => "Number " + n + " of the things the plow did to the prairie soil was to leave it bare in the year " + (1900 + n) + ".", script = "# The plow\n\n" + [1, 2, 3, 4, 5, 6, 7, 8].map(line).join("\n\n");

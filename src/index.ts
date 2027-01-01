@@ -49,7 +49,7 @@ import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
 import { HEARD_FAILED, plainWhy, shownWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
 import { dropRecipe, NO_MOMENTS, NO_RULES, NOTHING_KEPT, recipeOf, recipesOf, saveRecipe, useRulesOn } from "./recipe.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
-import { addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
+import { musicSrc, addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { addressOf, clearSpam, deleteMail, draftOf, getThread, listMail, MAIL_STATES, mailCounts, mailSettings, messagesOf, moveMail, ownersAddress, saveMailSettings, seenMail, sendMail, sendOn, takeMail, writerOf, type MailState } from "./mail.ts";
 import { afterMail, askDraft, draftsSpent } from "./mail-draft.ts";
 import { MAIL_WORDS, renderMail, renderMailNew, renderMailSettings, type MailPage } from "./ui/pages/mail.ts";
@@ -257,6 +257,9 @@ import { lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { signLabel } from "./film-sign.ts";
 import { lengthsFor, scriptWith, shorter, thoughts } from "./film-shorter.ts";
+import type { FilmNow } from "./film-store.ts";
+import { playerScript } from "./ui/pages/film-player.ts";
+import { besideScript, renderBeside, type Side } from "./ui/pages/film-beside.ts";
 import { renderShorter, SHORTER_WHY } from "./ui/pages/film-shorter.ts";
 import { answerNoticed, keepOwn, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
 import { isOwnSaid, type OWN_SAID } from "./ui/pages/own-style.ts";
@@ -3094,8 +3097,14 @@ app.get("/p/:id/film/script/:version", async (c) => {
   const user = await requireUser(c);
   const project = await getProject(c.env.DB, c.req.param("id"), user.id), v = project ? (await versionsOf(c.env.DB, project.id)).find((x) => x.id === c.req.param("version")) : null, then = v ? await filmThen(c.env.DB, project!.id, v.id) : null;
   if (!project || !v || !then) return c.notFound();
-  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email: user.email }, renderVersion({ projectId: project.id, title: project.title, version: v, newest: (await scriptsBefore(c.env.DB, project.id))[0].id, script: filmScript(then) })));
+  const then_ = await sideOf(c.env.DB, project.id, then), now_ = await sideOf(c.env.DB, project.id, await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id))!));
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Script", email: user.email }, renderVersion({ projectId: project.id, title: project.title, version: v, newest: (await scriptsBefore(c.env.DB, project.id))[0].id, script: filmScript(then), beside: renderBeside(project.id, then_, now_) }) + playerScript() + besideScript()));
 });
+/** One version of a film, to be played beside another (src/ui/pages/film-beside.ts). */
+async function sideOf(db: D1Database, projectId: string, now: FilmNow): Promise<Side> {
+  const music = await filmMusic(db, projectId), w = now.wide;
+  return { film: watchFilm(now), shots: shotsNow(now), secs: now.film.totalS, look: { music: music ? musicSrc(music) : null, house: w.house, finish: w.finish, sign: w.house ? w.sign : undefined, loop: w.loop, score: w.score && !music, touches: w.touches } };
+}
 /** The film as voice and pauses, its lines moved and taken out before there is anything to look at (src/film-hear.ts). */
 /** The page for listening to a film's words, with what can be trimmed of them (src/film-hear.ts, src/film-trim.ts). */
 async function hearPage(c: Ctx, userId: string, email: string, project: { id: string; title: string }, plan: FilmPlan, more: { problem?: HearProblem; says?: string; saved?: boolean } = {}): Promise<string> {

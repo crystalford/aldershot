@@ -1412,6 +1412,8 @@ const groupOf = (p) => (p.pair ? players.filter((x) => x.pair === p.pair) : [p])
 const act = (group, op, arg) => {
   /* A press on the player is the person taking over: the reel is finished with. */
   players.forEach((x) => x.stopReel(false));
+  /* Two videos on one page that aren't in step (src/ui/pages/film-beside.ts): one starting stops the other. */
+  if (op !== "seek") players.forEach((x) => { if (!group.includes(x)) x.pause(); });
   if (op === "toggle") { const any = group.some((x) => x.isPlaying()); group.forEach((x) => (any ? x.pause() : x.play())); }
   else if (op === "play") group.forEach((x) => { if (!x.isPlaying()) x.play(); });
   else if (op === "seek") group.forEach((x) => x.seek(arg));
