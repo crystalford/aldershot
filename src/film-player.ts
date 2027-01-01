@@ -76,6 +76,7 @@ import { withScenes, type FilmScene, type Stage } from "./film-staged.ts";
 import { pictureNeed } from "./film-needs.ts";
 import { WIDE_DEFAULT, type Wide } from "./film-wide.ts";
 import { DEPICTION_LABEL } from "./pictures.ts";
+import { zoomHold } from "./screen-zoom.ts";
 import { holdAt, lockRun, type FaceHold, type LockCut, type LockWhy } from "./face-lock.ts";
 import { allBeside, bestAsked, CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, wholeSrc, cutsOn, faceMarked, isPhoto, piecesOn, toldLook, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
@@ -728,6 +729,12 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         if (!lockOn) runs.push([]);
         lockOn = true;
         runs.at(-1)!.push({ face: p.c.face, box: p.look.view?.box ?? [0, 0, 1, 1], from: p.c.fromMs / 1000, len: has(p.c, p.len * (p.look.view?.rate ?? 1)), set: (h) => { (made.faces ??= []).push(typeof h === "string" ? h : "on"); if (h !== "waiting") p.look.view = { ...(p.look.view ?? { box: [0, 0, 1, 1], push: 0 }), ...(typeof h === "string" ? {} : { push: 0, hold: h }) }; } });
+      }
+      /* A SCREEN, GONE IN TO where things happen on it (src/screen-zoom.ts), unless it was asked for whole or is framed already. */
+      for (const p of playing) {
+        if (!p.c.screen || p.c.look?.whole || p.c.look?.freeze || p.c.box || p.look.view?.hold || p.look.view?.place || isPhoto(p.c)) continue;
+        const rate = p.look.view?.rate ?? 1, hold = zoomHold(p.c.screen, p.c.fromMs / 1000, has(p.c, p.len * rate));
+        if (hold) p.look.view = { ...(p.look.view ?? { box: [0, 0, 1, 1] as [number, number, number, number] }), push: 0, hold };
       }
       const cam = made.camera?.move;
       drift = cam === "left" || cam === "right" ? cam : null;

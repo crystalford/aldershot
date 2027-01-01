@@ -704,8 +704,9 @@ export async function planNow(env: Pick<Env, "DB">, projectId: string, now: Film
  */
 export async function originalOf(env: Env, key: string): Promise<string | null> {
   if (!key.endsWith(".edit.mp4")) return null;
-  const s = await env.DB.prepare("SELECT user_id, r2_key, connection_id FROM sources WHERE proxy_r2_key = ? LIMIT 1").bind(key).first<{ user_id: string; r2_key: string; connection_id: string | null }>();
-  if (!s || s.r2_key === key) return null;
+  const s = await env.DB.prepare("SELECT user_id, r2_key, connection_id, recorded FROM sources WHERE proxy_r2_key = ? LIMIT 1").bind(key).first<{ user_id: string; r2_key: string; connection_id: string | null; recorded: string | null }>();
+  /* One recorded here has no index, and its copy is as good as it is (src/proxy.ts). */
+  if (!s || s.r2_key === key || s.recorded) return null;
   if (s.connection_id) return presignSource(env, s.user_id, s).catch(() => null);
   return (await presignGet(env, s.r2_key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${s.r2_key}` : null);
 }

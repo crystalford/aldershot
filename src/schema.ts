@@ -2192,6 +2192,9 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "sources", column: "fetched_from", ddl: "ALTER TABLE sources ADD COLUMN fetched_from TEXT" },
   /* Which door of the room's box a video came in by (src/door-run.ts): 'shorts', then 'shorts:<project>', then 'shown'. */
   { table: "sources", column: "door", ddl: "ALTER TABLE sources ADD COLUMN door TEXT" },
+  /* Recorded here (decision 217): "camera" or "screen"; and for a screen, the places things happened in and when (src/screen-zoom.ts). */
+  { table: "sources", column: "recorded", ddl: "ALTER TABLE sources ADD COLUMN recorded TEXT" },
+  { table: "sources", column: "screen", ddl: "ALTER TABLE sources ADD COLUMN screen TEXT" },
   /* And which mission a fetch was for. Added, because the table was live a day before it was needed. */
   { table: "home_fetch_jobs", column: "mission_id", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN mission_id TEXT" },
   /*

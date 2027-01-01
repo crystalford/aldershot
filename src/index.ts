@@ -193,6 +193,9 @@ import { renderRhythm, RHYTHM_BIG } from "./ui/pages/film-rhythm.ts";
 import { becauseNow, doWatch, watchAsk } from "./film-watch-store.ts";
 import { answerSet, openSet, setNow } from "./film-set.ts";
 import { answerSays, answerTurn, leftIn, questionsNow, settledKeys, turnsWaiting, unanswer } from "./turn-store.ts";
+import { renderRecordPage } from "./ui/pages/record-page.ts";
+import { recordedScript } from "./recorded-film.ts";
+import { footageLink } from "./film-own-footage.ts";
 import { renderTurn, turnCount, TURN_KINDS, type TurnKind } from "./ui/pages/turn.ts";
 import { dropLooks, SHEET_AT_MOST, SHEET_MOST_BYTES, sheetKey } from "./see-video.ts";
 import { filmThen, goBackTo, versionsOf } from "./film-versions.ts";
@@ -1886,6 +1889,24 @@ const startAt = (t: string | undefined): number | undefined => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
+/** Recording yourself or your screen (src/ui/pages/record-page.ts). */
+app.get("/footage/record", async (c) => {
+  const user = await requireUser(c);
+  return c.html(surface("archive", "Footage", "Record — Aldershot", renderRecordPage(), user.email));
+});
+/** One recorded here, made into a video by what was said in it (src/recorded-film.ts): as it was recorded, with nothing laid over it and no room added between one sentence and the next. */
+app.post("/sources/:id/video", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, src = await getSource(db, c.req.param("id"), user.id);
+  if (!src) return c.notFound();
+  const kind = (await db.prepare("SELECT recorded FROM sources WHERE id = ?").bind(src.id).first<{ recorded: string | null }>())?.recorded;
+  if ((kind !== "screen" && kind !== "camera") || src.transcript_state !== "ready") return c.redirect(`/sources/${src.id}`, 303);
+  const heard = (await getSegments(db, src.id)).map((s) => ({ from: s.start_ms / 1000, to: s.end_ms / 1000, text: s.text }));
+  const id = await createFilmFromScript(db, user.id, { title: src.title.slice(0, 140), claim: "", script: recordedScript({ title: src.title, url: footageLink(new URL(c.req.url).origin, src.id), kind, secs: src.duration_s ?? heard.at(-1)?.to ?? 1, heard }) });
+  await setTold(db, id, "voice");
+  for (const rule of ["pace", "touches", "score", "house", "credits"] as const) await setWide(db, id, rule, false);
+  return c.redirect(`/p/${id}/film`, 303);
+});
 app.get("/sources/:id", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
@@ -12296,7 +12317,7 @@ app.post("/api/sources", async (c) => {
 app.post("/api/uploads", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
-  const b = await body<{ filename: string; contentType: string; bytes: number; brief?: string; durationS?: number; door?: string }>(c);
+  const b = await body<{ filename: string; contentType: string; bytes: number; brief?: string; durationS?: number; door?: string; recorded?: string }>(c);
   const filename = b.filename || "upload.mp4";
 
   /*
@@ -12354,6 +12375,8 @@ app.post("/api/uploads", async (c) => {
   });
   /* A video with nothing typed, in the room's box: the shorts door (src/door-run.ts). Checked here too, never taken on the page's word. */
   if (b.door === "shorts" && doorOf({ text: b.brief ?? "", video: true }) === "shorts") await markShortsDoor(c.env.DB, src.id);
+  /* Recorded on this page (src/ui/pages/record-page.ts): a screen gets its zoom, and either gets a copy as good as it is. */
+  if (b.recorded === "screen" || b.recorded === "camera") await c.env.DB.prepare("UPDATE sources SET recorded = ? WHERE id = ?").bind(b.recorded, src.id).run();
   const partSize = partSizeFor(b.bytes);
 
   /*

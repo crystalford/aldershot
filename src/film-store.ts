@@ -487,7 +487,7 @@ export async function addSpace(db: D1Database, projectId: string, section: strin
 }
 
 /** Stop the clip on a shot (decision 108), or make one that is heard a line cut in to answer what was just said (decision 116), or neither: on the clip, and on the link it came by, so the script says so too. */
-export async function setClipMark(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, mark: "freeze" | "cutin" | "linger", on: boolean, now = Date.now()): Promise<boolean> {
+export async function setClipMark(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, mark: "freeze" | "cutin" | "linger" | "whole", on: boolean, now = Date.now()): Promise<boolean> {
   const clip = clipOf(await filmClips(db, projectId), ref);
   if (!clip || clip.ownSound !== (mark !== "freeze") || isPhoto(clip) || Boolean(clip.look?.[mark]) === on) return false;
   const turn = (k: ClipLook | null | undefined): ClipLook | null => { const { [mark]: _was, ...rest } = k ?? {}, next: ClipLook = on ? { ...rest, [mark]: mark === "linger" ? LINGER_S : true } : rest; return Object.keys(next).length ? next : null; };

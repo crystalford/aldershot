@@ -677,6 +677,19 @@ const protoRaw = normalise(PROTO);
  * would have hidden the next paraphrase along with this one.
  */
 const SIGNED_OFF = new Map([
+  ["Record yourself or your screen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["‹ Back to Footage", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Yourself, or your screen with your voice over it. Nothing is sent until you keep it.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Yourself", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Your screen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["A phone's browser can't record its own screen. Use the phone's screen recorder, then put the video on Footage.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Press the red button and choose a window, a tab or the whole screen. Talk while you work. In the video, it goes in close to where things happen, by itself.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Your camera and your microphone.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Make a video of it", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Going in close", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["This is a recording of a screen, so it goes in to where something is happening, and back out when it's over.", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Show the whole screen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
+  ["Go in where things happen", "Recording yourself or your screen, and the zoom on a screen (decision 217, 31 Dec 2026; from the owner's list). No design has it."],
   /* THE FILM'S PAGE (decision 209; the owner, 31 Dec: "do another major overhaul of the system… just go ahead with it. Let's see how it looks"). */
   ["The page before", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],
   ["Try the new page", "The film's own page (src/ui/pages/film-page.ts, decision 209)."],

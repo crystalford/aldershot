@@ -2020,6 +2020,8 @@ async function main() {
       await page.selectOption("#doubt-stands-new", "open");
       await page.locator("[data-doubt-new] button[type=submit]").click();
       if ((await until(async () => (await page.locator("[data-doubt]").count()) === 1)) !== true) return "no doubt is listed after it was added";
+      /* Listed is not loaded: pressed while the page was still coming in, this was lost once (CI, 31 Dec). */
+      await page.waitForLoadState("networkidle").catch(() => {});
       const row = page.locator("[data-doubt]").last();
       await row.locator("summary").click();
       await row.locator("button[name=aside]").click();
@@ -2704,6 +2706,52 @@ async function main() {
       await page.setViewportSize({ width: 1280, height: 1000 });
       await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
     }
+  });
+
+  /* A SCREEN, RECORDED AND MADE INTO A VIDEO (decision 217). The screen is a canvas with something typed on it, since a browser
+     with nobody at it has no screen to choose. Reading it is put in by hand, as the machine would: there is no machine here. */
+  await press("a screen is recorded, kept and made into a video that goes in to where it was typed on, and the whole screen is one press away", async () => {
+    const { DatabaseSync } = require("node:sqlite"), dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+    const inDb = (id, fn) => { for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); d.exec("PRAGMA busy_timeout = 5000"); try { if (d.prepare("SELECT 1 FROM sources WHERE id = ?").get(id)) return fn(d); } catch (e) { if (!/no such table/.test(String(e))) throw e; } finally { d.close(); } } return null; };
+    await page.evaluate(() => 0);
+    await go(BASE + "/footage");
+    await page.locator(".lib-add summary").click();
+    await page.locator(".lib-pop a[href='/footage/record']").click();
+    await until(async () => (await page.locator(".rp-go").count()) === 1, 8000);
+    await page.evaluate(() => { navigator.mediaDevices.getDisplayMedia = async () => { const k = document.createElement("canvas"); k.width = 1280; k.height = 720; const x = k.getContext("2d"); let n = 0; setInterval(() => { n++; x.fillStyle = "#eee"; x.fillRect(0, 0, 1280, 720); x.fillStyle = "#223"; x.font = "28px sans-serif"; x.fillText("something typed here".slice(0, n % 20), 80, 120); }, 100); return k.captureStream(15); }; });
+    await page.locator(".rp-go").click();
+    if ((await until(async () => page.locator(".rp-time").isVisible(), 8000)) !== true) return "it never started recording: " + (await page.locator(".rp-says").innerText());
+    await new Promise((r) => setTimeout(r, 2500));
+    await page.locator(".rp-go").click();
+    if ((await until(async () => page.locator(".rp-keep").isVisible(), 8000)) !== true) return "it didn't stop: " + (await page.locator(".rp-says").innerText());
+    await page.locator(".rp-kept input").fill("Presses, a screen");
+    await page.locator(".rp-keep").click();
+    if ((await until(async () => /\/sources\/[0-9A-Z]{26}$/.test(new URL(page.url()).pathname), 20000)) !== true) return "kept, it didn't go to Footage: " + (await page.locator(".rp-says").innerText());
+    const id = page.url().split("/").pop(), row = inDb(id, (d) => d.prepare("SELECT title, recorded, r2_key FROM sources WHERE id = ?").get(id));
+    if (row.recorded !== "screen" || row.title !== "Presses, a screen") return "it was kept as " + JSON.stringify(row);
+    inDb(id, (d) => {
+      d.prepare("UPDATE sources SET transcript_state = 'ready', duration_s = 20, proxy_r2_key = r2_key, screen = ? WHERE id = ?").run(JSON.stringify({ w: 1280, h: 720, stays: [[0.5, 9, 0.06, 0.12, 0.25, 0.2]] }), id);
+      d.prepare("DELETE FROM segments WHERE source_id = ?").run(id);
+      d.prepare("INSERT INTO segments (id, source_id, idx, start_ms, end_ms, text, words) VALUES (?, ?, 0, 1000, 9000, 'This is where you type it in.', '[]')").run("press" + id.slice(5), id);
+    });
+    await go(BASE + "/sources/" + id);
+    await page.locator("button", { hasText: "Make a video of it" }).click();
+    if ((await until(async () => /^\/p\/[^/]+\/film$/.test(new URL(page.url()).pathname), 15000)) !== true) return "no video was made of it: " + page.url().replace(BASE, "");
+    const film = page.url().split("?")[0];
+    const views = () => page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.filter((s) => s.clip).map((s) => ({ at: s.section + ":" + (s.shot - 1), from: s.clip.fromS, z: s.clip.view && s.clip.view.hold ? Math.min(...s.clip.view.hold.z) : null })));
+    await go(film);
+    const on = await views();
+    if (on.length < 2 || on[0].z !== 0.5) return "it doesn't go in where something was typed: " + JSON.stringify(on);
+    /* Drawn, and not only said: once it is in, the clip on the page is twice its size. */
+    const big = await page.evaluate(async () => { const pl = document.getElementById("now").player, s = pl.shots()[0]; pl.seek(s.startS + 1.8); await new Promise((r) => setTimeout(r, 900)); const v = [...document.querySelectorAll("#now video")].find((x) => /scale/.test(x.style.transform)); return v ? v.style.transform : "no clip is framed"; });
+    if (!/scale\(2(\.0|,)/.test(big)) return "on the page it is drawn as " + big;
+    await go(film.replace(/\/film$/, "/film/shot") + "?at=" + encodeURIComponent(on[0].at));
+    await page.locator("details", { hasText: "Show the whole screen" }).evaluateAll((all) => all.forEach((d) => { d.open = true; }));
+    await page.locator("button", { hasText: "Show the whole screen" }).click();
+    await until(async () => (await page.locator("button", { hasText: "Go in where things happen" }).count()) === 1, 8000);
+    await go(film);
+    const off = await views();
+    return off[0].z === null || "asked for the whole screen, it still goes in: " + JSON.stringify(off);
   });
 
   await browser.close();

@@ -3793,6 +3793,8 @@ document.querySelectorAll(".intake-chip").forEach((chip) => {
    single PUT cannot carry it, and without parts one blip means starting the
    whole upload again. Each part retries on its own, and progress is the
    fraction of bytes actually accepted — never a timer. */
+/* What was recorded on this site is sent the same way (src/ui/pages/record-page.ts). */
+window.uploadResumable = uploadResumable;
 async function uploadResumable(file, durationS, onProgress, started) {
   /* "started" is passed by the composer, which has already opened the upload
      so it could send the poster early. Without it we open one here — the

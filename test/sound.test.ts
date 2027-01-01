@@ -314,6 +314,22 @@ test("the editing copy's pass brings the sound back with it", async () => {
   assert.equal(m.released(), 1);
 });
 
+test("a screen recorded here is copied as one, and where things happened on it is kept; any other video is asked for as it always was", async () => {
+  const asked: string[] = [], RENDER = { idFromName: (n: string) => n, get: () => ({ sleepNow: async () => undefined, fetch: async (url: string, init?: RequestInit) => {
+    const u = new URL(url);
+    if (u.pathname === "/proxy") { asked.push(String(init?.body)); return new Response("mp4", { headers: { "x-width": "1280", "x-height": "720", "x-moves": "m1" } }); }
+    return u.pathname === "/moves" && u.searchParams.get("id") === "m1" ? Response.json({ w: 1280, h: 720, secs: 20, moves: Array.from({ length: 12 }, (_, k) => [3 + k / 5, 0.1, 0.1, 0.13, 0.14]) }) : new Response("", { status: 404 });
+  } }) };
+  const w = world();
+  w.sql.exec("UPDATE sources SET recorded = 'screen' WHERE id = 's1'");
+  assert.equal((await attachProxy({ ...w.base, RENDER } as never, SRC)).ok, true);
+  assert.equal(JSON.parse(asked[0]).recorded, "screen");
+  assert.deepEqual(JSON.parse((w.sql.prepare("SELECT screen FROM sources WHERE id = 's1'").get() as { screen: string }).screen), { w: 1280, h: 720, stays: [[3, 5.2, 0.1, 0.1, 0.13, 0.14]] });
+  const plain = world();
+  await attachProxy({ ...plain.base, RENDER } as never, SRC);
+  assert.ok(!("recorded" in JSON.parse(asked[1])));
+});
+
 test("no sound is not a failed editing copy", async () => {
   /* A video with no audio: the machine names no sound, and nothing is asked for. */
   const silent = world(), m0 = machine(undefined);

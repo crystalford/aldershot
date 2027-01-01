@@ -28,7 +28,7 @@ export interface FaceTrack { w: number; h: number; fps: number; from: number; he
 /** As it is kept on the clip: the stretch looked at, when, and what was there. */
 export interface KeptFace { from: number; till: number; at: number; track: FaceTrack | null; /** The best moments of it, best first, where they were asked for (src/face-best.ts); which of them the rest here is about, and how long it was to be on for. */ picks?: BestMoment[]; n?: number; len?: number; /** Its eyes were looked for as well. */ eye?: true }
 /** The framing of a locked clip: how much of its picture is shown, and where that is at each reading, left then top, from `from` seconds into its file. */
-export interface FaceHold { w: number; h: number; fps: number; from: number; at: number[] }
+export interface FaceHold { w: number; h: number; fps: number; from: number; at: number[]; /** For one that goes in and out (src/screen-zoom.ts): how much of `w` and `h` is shown at each reading. */ z?: number[] }
 export type LockWhy = "waiting" | "none" | "unsure" | "cut" | "small";
 export interface LockCut { face: KeptFace | null | undefined; box: Box; /** Seconds into its file, and seconds of its file, it is on for. */ from: number; len: number }
 
@@ -147,10 +147,11 @@ export function lockRun(cuts: readonly LockCut[], wide = 16 / 9): Array<FaceHold
  * and before the first or after the last it stays there. Sent to the page as
  * its own source, so it closes over nothing.
  */
-export function holdAt(k: { w: number; h: number; fps: number; from: number; at: number[] }, s: number): [number, number, number, number] {
+export function holdAt(k: { w: number; h: number; fps: number; from: number; at: number[]; z?: number[] }, s: number): [number, number, number, number] {
   const n = k.at.length / 2, p = Math.max(0, Math.min(n - 1, (s - k.from) * k.fps)), i = Math.min(n - 1, Math.floor(p)), j = Math.min(n - 1, i + 1), f = p - i;
   const l = k.at[i * 2] + (k.at[j * 2] - k.at[i * 2]) * f, t = k.at[i * 2 + 1] + (k.at[j * 2 + 1] - k.at[i * 2 + 1]) * f;
-  return [l, t, l + k.w, t + k.h];
+  const z = k.z ? k.z[i] + (k.z[j] - k.z[i]) * f : 1;
+  return [l, t, l + k.w * z, t + k.h * z];
 }
 
 /** What the shot's page says of a clip that is marked for it. */

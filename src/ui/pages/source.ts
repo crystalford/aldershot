@@ -17,6 +17,9 @@ import { emptyState } from "./empty.ts";
 import { iconPause, iconPlay } from "../icons.ts";
 import { aspectOf } from "../../sources.ts";
 
+/** On one recorded here: laid out by what was said, ready to edit (src/recorded-film.ts). */
+export const MAKE_IT = "Make a video of it";
+
 export interface SegmentRow {
   idx: number;
   start_ms: number;
@@ -48,7 +51,7 @@ export interface SourceViewData {
    * the object key. Widened here rather than pushing r2_key onto SourceRow,
    * which every card in a grid would then have to carry.
    */
-  source: SourceRow & { r2_key: string; proxy_r2_key?: string | null; width?: number | null; height?: number | null };
+  source: SourceRow & { /** Recorded here (decision 217). */ recorded?: string | null; r2_key: string; proxy_r2_key?: string | null; width?: number | null; height?: number | null };
   segments: SegmentRow[];
   /** Live job for this source, when it is still being read. */
   job: { state: string; pct: number; stage_label: string | null; error: string | null } | null;
@@ -136,6 +139,7 @@ export function renderSource(d: SourceViewData): string {
   const actions =
     s.transcript_state === "ready"
       ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px">
+          ${s.recorded ? `<form method="post" action="/sources/${esc(s.id)}/video" style="margin:0"><button type="submit" style="font-family:inherit;border:none;cursor:pointer;font-size:${SIZE.secondary};font-weight:600;padding:8px 16px;border-radius:${RADIUS.button};background:${C.ink};color:#131316">${MAKE_IT}</button></form>` : ""}
           <a href="/sources/${esc(s.id)}/edit" style="font-size:${SIZE.secondary};font-weight:600;padding:8px 16px;border-radius:${RADIUS.button};background:${C.ink};color:#131316">Edit</a>
           <button type="button" class="source-go" data-source="${esc(s.id)}" data-brief="Cut shorts from it" style="font-size:${SIZE.secondary};font-weight:500;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};cursor:pointer;border:none;font-family:${FONT.ui}">Clip it</button>
           <button type="button" class="source-go" data-source="${esc(s.id)}" data-brief="React to it" style="font-size:${SIZE.secondary};font-weight:500;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink70};cursor:pointer;border:none;font-family:${FONT.ui}">React to it</button>

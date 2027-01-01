@@ -21,7 +21,7 @@ import { pageHeading } from "./empty.ts";
 import type { SourceRow } from "./footage.ts";
 
 export const LIB = {
-  says: "Everything you have to make a video from.", search: "Search titles, channels and projects", add: "Add footage", upload: "Upload videos", doc: "Add a document",
+  says: "Everything you have to make a video from.", search: "Search titles, channels and projects", add: "Add footage", upload: "Upload videos", record: "Record yourself or your screen", doc: "Add a document",
   link: "Or paste links to videos", linkSays: "One or many. They’re kept here with their title and channel, ready to use in any project.", keep: "Keep them",
   groups: "Groups", every: "Everything", fresh: "New group", name: "Name", words: "Names to look for", wordsSays: "With commas between them. Any video with one in its title or channel goes in by itself, now and later.", make: "Make the group", save: "Save", drop: "Delete the group", edit: "Edit this group",
   kind: "What it is", state: "Where it stands", films: "Projects", who: "Channels", more: "Also here", clear: "Clear all", none: "Nothing matches that.", noneSays: "Take something off, or look for the words in what’s said.",
@@ -86,7 +86,7 @@ const groupForm = (g?: Group, name = ""): string => `<form method="post" action=
 export function renderLibrary(d: LibraryView): string {
   const { items, groups } = d;
   const add = `<details class="lib-add"><summary>${LIB.add}</summary><div class="lib-pop">
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><label style="${white};display:inline-block">${LIB.upload}<input type="file" accept="video/*" multiple id="footageUpload" style="display:none"></label><a href="/footage?tab=documents" style="${quiet};text-decoration:none">${LIB.doc}</a></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><label style="${white};display:inline-block">${LIB.upload}<input type="file" accept="video/*" multiple id="footageUpload" style="display:none"></label><a href="/footage/record" style="${quiet};text-decoration:none">${LIB.record}</a><a href="/footage?tab=documents" style="${quiet};text-decoration:none">${LIB.doc}</a></div>
       <form method="post" action="/footage/link" class="lib-form" style="margin-top:16px"><label>${LIB.link}<textarea name="links" required rows="3" style="${box};resize:vertical"></textarea></label><p>${LIB.linkSays}</p><button style="${white}">${LIB.keep}</button></form></div></details>`;
   const head = `<div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1 1 260px;min-width:0">${pageHeading("Footage", LIB.says)}</div>${add}</div>${d.says ? `<p role="status" data-content style="margin:14px 0 0;font-size:${SIZE.body}">${esc(d.says)}</p>` : ""}`;
   const kinds = tally(items, (i) => [[i.kind, KIND_SAYS[i.kind]]]), states = tally(items, (i) => [usedN(i) ? ["used", STATE_SAYS.used] : ["unused", STATE_SAYS.unused], ...(i.coming ? [["coming", STATE_SAYS.coming] as const] : [])]);
