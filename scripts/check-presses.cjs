@@ -1217,10 +1217,10 @@ async function main() {
         const heard = (await old("tools/call", { name: "read_recordings", arguments: { film_id: mid } })).result.content[0].text, one = /^(\d+)\. \u201c(.+?)\u201d/m.exec(heard);
         if (!one || !(await tool("record_again", { shot: Number(one[1]), starts: one[2], reason: "Your voice breaks up halfway through." }))) return "the line wasn't put on the list: " + heard;
         await go(film);
-        if (!/^1 line to record again$/.test((await page.locator(".fp-again").innerText()).trim())) return "the video's page doesn't say there is a line to record again";
+        if (!/^1 line to record again$/.test((await page.locator("[data-again]").innerText()).trim())) return "the video's page doesn't say there is a line to record again";
         if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-again-top.png" });
         if (process.env.SET_SHOT) { await page.setViewportSize({ width: 1280, height: 900 }); await page.screenshot({ path: process.env.SET_SHOT + "-again-wide.png" }); await page.setViewportSize({ width: 390, height: 844 }); }
-        await Promise.all([page.waitForNavigation(), page.locator(".fp-again").click()]);
+        await Promise.all([page.waitForNavigation(), page.locator("[data-again]").click()]);
         const redo = page.locator(".yt-redo");
         if ((await redo.count()) !== 1 || !/Claude\s+Your voice breaks up halfway/.test(await redo.innerText()) || !(await redo.innerText()).includes(one[2])) return "the line, the reason and who found it aren't on the list: " + (await page.locator(".yt").innerText());
         if (process.env.SET_SHOT) await page.screenshot({ path: process.env.SET_SHOT + "-again.png", fullPage: true });

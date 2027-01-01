@@ -71,6 +71,7 @@ test("a distorted recording is found by itself, once, with Studio sound on or of
     assert.equal(soundsLeft(await w.now(), []).louds.length, 3);
     await runSounds(w.env, { userId: "u1", projectId: w.id }, noStudio);
     assert.deepEqual(await w.lines(), [["The second line I read.", "aldershot: It is distorted: your voice went over the loudest the microphone can record."]], String(on));
+    assert.deepEqual([...await turnsWaiting(w.db, "u1")], [w.id], "and its card says so");
     assert.deepEqual(soundsLeft(await w.now(), []).louds, [], "once each, the one that isn't there too");
     assert.equal((await soundsOf(w.db, w.id)).levels.size, 0, "and it is never taken for how loud a clip is");
   }
@@ -131,6 +132,7 @@ test("somebody else's voice on a line is never his to record again", async () =>
   const w = await world();
   w.take("b", 1, "drifted", "what is said in it is not this line");
   await voiceOnShot(w.db, w.id, (await getFilmPlan(w.db, w.id))!, { section: w.sec, i: 1 }, { key: "u/u1/tape.m4a", ms: 6000, voice: { who: "Somebody", sub: "", url: "https://archive.org/details/x", says: "I saw it." } as never }, Date.now() + 50);
+  w.raw.exec("UPDATE film_takes SET verdict = 'drifted'");
   assert.deepEqual((await w.list()).items, []);
 });
 

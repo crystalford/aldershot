@@ -27,8 +27,8 @@ button.yt-pic[data-on]::after{opacity:0}
 .yt-redo p{margin:0;overflow-wrap:anywhere}
 .yt-redo-says{font-size:17px;line-height:1.42;font-weight:500}
 .yt-redo .yt-redo-where{margin-top:3px;font-size:14px;color:${C.ink45}}
-.yt-hear{flex:none;width:44px;height:44px;padding:0;border:none;border-radius:50%;cursor:pointer;background:${C.ink} url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath d='M17 13l15 9-15 9z' fill='%23101013'/%3E%3C/svg%3E") center/100%}
-.yt-hear[data-on]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath d='M15 14h5v16h-5zM24 14h5v16h-5z' fill='%23101013'/%3E%3C/svg%3E")}
+[data-hear]{flex:none;width:44px;height:44px;padding:0;border:none;border-radius:50%;cursor:pointer;background:${C.ink} url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath d='M17 13l15 9-15 9z' fill='%23101013'/%3E%3C/svg%3E") center/100%}
+[data-hear][data-on]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath d='M15 14h5v16h-5zM24 14h5v16h-5z' fill='%23101013'/%3E%3C/svg%3E")}
 .yt-redo ul{margin:13px 0 0;padding:0;list-style:none;font-size:15px;line-height:1.5;color:${C.ink70}}
 .yt-redo li{margin-top:5px;overflow-wrap:anywhere}
 .yt-redo li b{margin-right:3px;font-weight:600;color:${C.ink}}
@@ -37,8 +37,8 @@ button.yt-pic[data-on]::after{opacity:0}
 .yt-redo-do a,.yt-redo-do button,.yt-redo-words button{display:inline-block;box-sizing:border-box;min-height:42px;padding:9px 15px;border:none;border-radius:10px;font:inherit;font-size:15px;line-height:24px;font-weight:600;text-decoration:none;cursor:pointer;background:${C.active};color:${C.ink}}
 .yt-redo-do button:hover,.yt-redo-words button:hover{filter:brightness(1.15)}
 .yt-redo-do button:disabled{color:${C.ink45};cursor:default}
-.yt-redo .yt-use{background:${C.ink};color:${C.canvas}}
-.yt-redo .yt-use:hover{background:#fff}
+.yt-redo [data-first]{background:${C.ink};color:${C.canvas}}
+.yt-redo [data-first]:hover{background:#fff}
 .yt-redo-words{margin:16px 0 0}
 .yt-redo-words [hidden],.yt-redo-words[hidden]{display:none}
 .yt-redo-words p{font-size:15px;color:${C.ink70}}
