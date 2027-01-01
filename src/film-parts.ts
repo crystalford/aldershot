@@ -21,10 +21,10 @@
  */
 import type { FilmCut, FilmRenderPlan } from "./film-render.ts";
 
-/** Longer than this and a film is made in parts. Under it, one go is quicker: there is a machine to start for each part. */
-export const LONG_S = 10 * 60;
-/** And the most of a film one part has. */
-export const PART_MOST_S = 6 * 60;
+/** Longer than this and a film is made in parts. Under it, one go is about as quick: there is a machine to start for each part, and the joining after. */
+export const LONG_S = 5 * 60;
+/** And the most of a film one part has. The video is as slow as its longest part: at six minutes, one long section held up a quarter of an hour that was otherwise done. */
+export const PART_MOST_S = 150;
 /** Changed when the encoder makes a part another way, so the ones from before aren't used. */
 export const PART_V = 1;
 

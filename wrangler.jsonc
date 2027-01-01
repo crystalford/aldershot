@@ -142,7 +142,7 @@
        * 1 Jan 2027 stopped a film's parts halfway. Fifteen minutes is longer
        * than one job may wait on a machine.
        */
-      "max_instances": 16,
+      "max_instances": 60,
       "rollout_active_grace_period": 900,
       "instance_type": "standard-4"
     },
@@ -168,7 +168,7 @@
       "class_name": "AudioContainer",
       "image": "./container/Dockerfile",
       "name": "aldershot-ffmpeg-audio",
-      "max_instances": 8,
+      "max_instances": 30,
       "rollout_active_grace_period": 900,
       "instance_type": "standard-2"
     }
@@ -270,8 +270,15 @@
         "queue": "aldershot-jobs",
         "max_batch_size": 1,
         "max_retries": 3,
-        /* A long film is made on six machines at once (src/film-long.ts), and a job waits on each of them. */
-        "max_concurrency": 10,
+        /*
+         * How many jobs are looked after at once, by everybody. A job here
+         * mostly waits on a machine, so the number is a queue for people and
+         * saves nothing: at 10, two long videos took every place, and a
+         * third person's recording waited for them (the longest wait in the
+         * last week of December was eleven minutes). Below the machines there
+         * are, so one asked for from a page always has somewhere to go.
+         */
+        "max_concurrency": 45,
         "dead_letter_queue": "aldershot-jobs-dlq"
       },
       /*

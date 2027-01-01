@@ -28,10 +28,10 @@ import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 const shotsOf = (...of: Array<[string, number[]]>) => of.flatMap(([section, durs]) => durs.map((dur) => ({ section, sceneTitle: section.toUpperCase(), dur })));
 
 test("ACCEPTANCE: a part is a section; one too long is cut into several about as long as each other, at its own cuts; a scene is never cut; the credits go with the last", () => {
-  const p = filmParts(shotsOf(["a", [100, 100]], ["b", Array(50).fill(20)], ["", [12]]));
-  assert.deepEqual(p.slice(0, 1), [{ from: 0, till: 2, section: "a", title: "A", secs: 200 }]);
+  const p = filmParts(shotsOf(["a", [70, 70]], ["b", Array(50).fill(8)], ["", [5]]));
+  assert.deepEqual(p.slice(0, 1), [{ from: 0, till: 2, section: "a", title: "A", secs: 140 }]);
   const b = p.slice(1);
-  assert.equal(b.length, 3, "a thousand seconds and its credits");
+  assert.equal(b.length, 3, "four hundred seconds and its credits");
   assert.ok(b.every((x) => x.section === "b" && x.secs <= PART_MOST_S * 1.1 && x.secs > PART_MOST_S * 0.7), JSON.stringify(b.map((x) => x.secs)));
   assert.deepEqual(b.map((x) => x.of), [[1, 3], [2, 3], [3, 3]]);
   assert.deepEqual(p.map((x) => x.from).slice(1), p.map((x) => x.till).slice(0, -1), "end to end, nothing left out");
@@ -115,7 +115,7 @@ test("ACCEPTANCE: a film's music may change level as many times as it has shots:
 const V = "https://www.youtube.com/watch?v=vote0000000";
 const HOLD = (k: number, secs: number) => `[title: Card number ${k} | ${secs} seconds]`;
 /** A film of three sections of six minutes, all of it title cards. */
-const script = (last = "end") => ["One", "Two", "Three"].map((t, k) => `# ${t}\n\n${Array.from({ length: 18 }, (_, j) => HOLD(k * 100 + j, 20)).join("\n\n")}`).join("\n\n") + `\n\n[title: ${last} | 5 seconds]`;
+const script = (last = "end") => ["One", "Two", "Three"].map((t, k) => `# ${t}\n\n${Array.from({ length: 18 }, (_, j) => HOLD(k * 100 + j, 8)).join("\n\n")}`).join("\n\n") + `\n\n[title: ${last} | 10 seconds]`;
 
 interface Machine { name: string; plan: Record<string, unknown> & { join?: { parts: Array<{ url: string; sound: string; secs: number; pictures: number }> }; cuts: unknown[] }; polls: number; taken: Set<number> }
 async function film(text = script()) {
@@ -211,7 +211,7 @@ test("ACCEPTANCE: exported again with nothing changed only the joining is done; 
   assert.deepEqual(f.made, ["join"]);
   const now = await filmNow(f.db, f.id, (await getFilmPlan(f.db, f.id))!), two = now.film.sections[1];
   f.made.length = 0;
-  await addFilmRule(f.db, f.id, { kind: "shot", section: two.id, block: 3, secs: 16, text: "Shorter." } as never, 1);
+  await addFilmRule(f.db, f.id, { kind: "shot", section: two.id, block: 3, secs: 6, text: "Shorter." } as never, 1);
   await f.ask(); await f.run();
   assert.deepEqual(f.made, ["Card number 100", "join"]);
   assert.equal((await latestFilmRender(f.db, f.id))!.state, "ready");
@@ -304,7 +304,7 @@ test("ACCEPTANCE: one section exports by itself, is never taken for the film, an
   await f.ask(SECTION_KIND, two); await f.run();
   assert.deepEqual(f.made, ["Card number 100", "join"]);
   const [r] = await sectionRenders(f.db, f.id);
-  assert.deepEqual([r.section, r.state, r.durationS, await latestFilmRender(f.db, f.id)], [two, "ready", 360, null]);
+  assert.deepEqual([r.section, r.state, r.durationS, await latestFilmRender(f.db, f.id)], [two, "ready", 144, null]);
   f.made.length = 0;
   await f.ask(); await f.run();
   assert.deepEqual(f.made.sort(), ["Card number 200", "Card number 210", "Card number 0", "join"].sort());
@@ -320,8 +320,8 @@ test("ACCEPTANCE: one section, or a long film, can be checked: a small copy, its
   const all = (await latestCheck(f.db, f.id))!;
   assert.deepEqual([all.state, all.heard!.ends.map((e) => e.cut)], ["ready", [0, 18, 36, 46]]);
   assert.deepEqual(all.heard!.starts!.map((e) => e.cut), [1, 19, 37, 47]);
-  assert.deepEqual(all.heard!.cuts, [3, 360, 363, 720, 723, 920, 923], "and when the picture changes, each part's own start among them");
-  assert.deepEqual(all.heard!.filmed!.map((x) => x.slice(0, 3)), [[0, 3, 0.5], [360, 363, 0.5], [720, 723, 0.5], [920, 923, 0.5]], "and how each stretch is filmed, where it is in the film");
+  assert.deepEqual(all.heard!.cuts, [3, 144, 147, 288, 291, 368, 371], "and when the picture changes, each part's own start among them");
+  assert.deepEqual(all.heard!.filmed!.map((x) => x.slice(0, 3)), [[0, 3, 0.5], [144, 147, 0.5], [288, 291, 0.5], [368, 371, 0.5]], "and how each stretch is filmed, where it is in the film");
   assert.equal((await sectionChecks(f.db, f.id)).length, 1, "a check of all of it leaves the section's");
 });
 
