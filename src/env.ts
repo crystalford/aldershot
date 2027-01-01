@@ -1,3 +1,4 @@
+import type { JobGate, JobRunner } from "./job-objects.ts";
 import type { AudioContainer, RenderContainer } from "./render.ts";
 
 /** Shared Cloudflare bindings for the Aldershot Worker. */
@@ -41,6 +42,9 @@ export interface Env {
   // Job fan-out, one consumer per job type (04-API-AND-JOBS.md §Job pipeline).
   // Optional until the queue is provisioned.
   JOBS?: Queue;
+  /** What a job is given to, so that it starts at once (src/job-start.ts). Without it, a job goes on the queue. */
+  JOB_RUNNER?: DurableObjectNamespace<JobRunner>;
+  JOB_GATE?: DurableObjectNamespace<JobGate>;
 
   // R2 API token (secrets) — powers signed direct-to-storage uploads.
   R2_ACCOUNT_ID?: string;

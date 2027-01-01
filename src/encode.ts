@@ -138,7 +138,9 @@ export async function encode(
   const since = opts.since ?? startedAt;
 
   const begin = async (): Promise<string> => {
-    const body = JSON.stringify(plan);
+    /* What is being made, by a sum of what it is made from, less the signatures on its links, which are new each time. Asked for twice, by a job that was cut off and begun again, it is one piece of work on the machine and not two side by side. */
+    const key = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(plan).replace(/\?X-Amz-[^"\\]*/g, ""))))].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join("");
+    const body = JSON.stringify(plan && typeof plan === "object" ? { ...plan, key } : plan);
     const started = await whenThereIsOne(() => encoder.fetch("http://container/render", {
       method: "POST",
       headers: { "content-type": "application/json" },

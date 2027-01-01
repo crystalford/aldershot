@@ -85,3 +85,12 @@ test("the music is made off the thread that answers, and is the same samples the
   for (let i = 0; i < l.length; i += 997) assert.deepEqual([got[i * 2], got[i * 2 + 1]], [l[i], r[i]]);
   await assert.rejects(makeAll([{ engine: "function(){ throw new Error('bad') }", score, hz: 48000, path: `${dir}/x` }]), /the music couldn't be made: bad/);
 });
+
+test("the same work has the same name whatever its links are signed with, and other work another", async () => {
+  const keys: string[] = [], e = { fetch: async (u: string, init?: RequestInit) => { if (u.endsWith("/render")) { keys.push((JSON.parse(String(init!.body)) as { key: string }).key); return new Response(JSON.stringify({ id: "r" }), { status: 202 }); } return u.includes("/status") ? status({ ready: true }) : new Response("mp4"); } };
+  for (const url of ["https://x/a.mp4?X-Amz-Date=1&X-Amz-Signature=aa", "https://x/a.mp4?X-Amz-Date=2&X-Amz-Signature=bb", "https://x/b.mp4?X-Amz-Date=1"]) await encode(e, { cuts: [{ url, t: 1 }] }, { deadlineMs: 60_000, sleep: nap });
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[0], keys[2]);
+  const box = readFileSync("container/render.mjs", "utf8");
+  assert.ok(box.includes("j.key === plan.key && !j.error && !j.stopped"), "the machine tells the second about the first");
+});

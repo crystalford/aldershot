@@ -81,6 +81,7 @@ import { runReactions, runOutline } from "./pass-jobs.ts";
 import { carried, hasMoreToDo, runScoutPhase } from "./scout-job.ts";
 import { runOver } from "./scout-store.ts";
 import { runStage } from "./film-direct-run.ts";
+import { sendJob } from "./job-start.ts";
 import { NoScene, runScene } from "./scene-write.ts";
 import { ModelCallFailed } from "./llm.ts";
 
@@ -606,13 +607,13 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       }
       /* Each is lined up with its words as a recording is, and its shot takes its length. */
       const plan = await getFilmPlan(env.DB, msg.projectId);
-      if (plan && env.JOBS) await askTakes(env.DB, (m) => env.JOBS!.send(m), msg.userId, (await filmNow(env.DB, msg.projectId, plan)).takes);
+      if (plan && env.JOBS) await askTakes(env.DB, (m) => sendJob(env, m), msg.userId, (await filmNow(env.DB, msg.projectId, plan)).takes);
       if (why !== null) return void (await failJob(env.DB, msg.jobId, why));
       await finishJob(env.DB, msg.jobId);
       /* The rest of a long film, as a job of its own. */
       if (got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "read", ref_id: msg.projectId });
-        await env.JOBS.send({ ...msg, jobId: next.id });
+        await sendJob(env, { ...msg, jobId: next.id });
       }
       return;
     }
@@ -622,7 +623,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "page", ref_id: msg.projectId });
-        await env.JOBS.send({ ...msg, jobId: next.id });
+        await sendJob(env, { ...msg, jobId: next.id });
       }
       return;
     }
@@ -632,7 +633,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "frame", ref_id: msg.projectId });
-        await env.JOBS.send({ type: "film-frame", jobId: next.id, userId: msg.userId, projectId: msg.projectId });
+        await sendJob(env, { type: "film-frame", jobId: next.id, userId: msg.userId, projectId: msg.projectId });
       }
       return;
     }
@@ -643,7 +644,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       /* The next few, as a job of their own; none when nothing could be done with these. */
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "words", ref_id: msg.projectId });
-        await env.JOBS.send({ ...msg, jobId: next.id });
+        await sendJob(env, { ...msg, jobId: next.id });
       }
       return;
     }
@@ -653,7 +654,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "faces", ref_id: msg.projectId });
-        await env.JOBS.send({ ...msg, jobId: next.id });
+        await sendJob(env, { ...msg, jobId: next.id });
       }
       return;
     }
@@ -663,7 +664,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "names", ref_id: msg.projectId });
-        await env.JOBS.send({ ...msg, jobId: next.id });
+        await sendJob(env, { ...msg, jobId: next.id });
       }
       return;
     }
@@ -673,7 +674,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "light", ref_id: msg.projectId });
-        await env.JOBS.send({ ...msg, jobId: next.id });
+        await sendJob(env, { ...msg, jobId: next.id });
       }
       return;
     }
@@ -683,7 +684,7 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "places", ref_id: msg.projectId });
-        await env.JOBS.send({ ...msg, jobId: next.id });
+        await sendJob(env, { ...msg, jobId: next.id });
       }
       return;
     }
@@ -840,10 +841,7 @@ export async function dispatch(
     console.log(`[spend] ${msg.userId} is at ${cap.says}`);
   }
 
-  if (env.JOBS) {
-    await env.JOBS.send(msg, delay ? { delaySeconds: delay } : undefined);
-    return;
-  }
+  if (env.JOBS || env.JOB_RUNNER) return await sendJob(env, msg, delay);
   /*
    * THE FALLBACK HAD NO CATCH, and that is the one failure mode this whole
    * file exists to prevent.

@@ -444,6 +444,12 @@ function render(plan, res) {
   /* A long film from its sections, which are finished files already (parts.mjs). */
   const joining = Boolean(plan?.join && Array.isArray(plan.join.parts) && plan.join.parts.length);
   if (!cuts.length && !joining) return jsonError(res, 400, { error: "nothing to render" });
+  /* The same work asked for again while it is being made, by a job that was cut off and has begun again: it is told about the one that is going. */
+  const going = plan.key ? [...RENDERS].find(([, j]) => j.key === plan.key && !j.error && !j.stopped) : null;
+  if (going) {
+    res.writeHead(202, { "content-type": "application/json" });
+    return void res.end(JSON.stringify({ id: going[0] }));
+  }
 
   /*
    * Size and shape are independent, and were not.
@@ -484,6 +490,8 @@ function render(plan, res) {
     at: Date.now(),
     stopped: false,
     running: new Set(),
+    /* What it is being made from, to know it again (`going`, above). */
+    key: typeof plan.key === "string" ? plan.key : null,
   };
   RENDERS.set(id, job);
 
