@@ -48,7 +48,7 @@ import { scoreEngine } from "../../scene-score.ts";
 import { filmSounds } from "../../film-underscore.ts";
 import { SCENE_FACES } from "../../film-staged.ts";
 import { FILM_FONT_CSS } from "../fontfaces.ts";
-import { shotCues } from "../../film-captions.ts";
+import { CAPS_AT, type CapsLook, shotCues } from "../../film-captions.ts";
 import { SMEAR, crossAt } from "../../film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
 import { goneAt } from "../../film-fade.ts";
@@ -87,7 +87,7 @@ function finishLayers(h: HousePlan): string {
  */
 /** A line of the narrator's that can be recorded: said, and not lent by a video of theirs. The same as the recorder reads through. */
 const sayable = (s: PlayShot): boolean => s.look !== "credits" && s.sound.mode === "vo" && !s.voice && Boolean((s.sound.text || "").trim());
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** The name in the corner (src/film-sign.ts). */ sign?: string; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** How the captions look (src/film-captions.ts). */ caps?: CapsLook; /** The name in the corner (src/film-sign.ts). */ sign?: string; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -134,7 +134,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-who" data-content${first.speaker ? "" : " hidden"} style="position:absolute;left:0;right:0;bottom:0;padding:9% 5.8% ${first.speaker?.up ? "26%" : "15%"};background:linear-gradient(transparent,rgba(0,0,0,0.7));color:#ECECF1;pointer-events:none"><div style="font-size:2.9cqw;font-weight:600;line-height:1.25">${esc(first.speaker?.name ?? "")}</div><div style="font-size:1.7cqw;line-height:1.4;opacity:0.8">${esc(first.speaker?.sub ?? "")}</div></div>
-      <div class="now-caps"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:9%;text-align:center;pointer-events:none"><span data-content style="font-size:3.1cqw;font-weight:600;line-height:1.3;color:#FFFFFF;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone">${esc(shotCues(first)[0]?.text ?? "")}</span></div>
+      <div class="now-caps" data-up="${CAPS_AT[o.caps ?? "usual"].up * 100}%"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:${CAPS_AT[o.caps ?? "usual"].up * 100}%;text-align:center;pointer-events:none"><span data-content style="font-size:${CAPS_AT[o.caps ?? "usual"].size * 100}cqw;line-height:1.3;color:#FFFFFF;${o.caps === "quiet" ? "font-weight:400;opacity:0.88;text-shadow:0 0.1cqw 0.3cqw rgba(0,0,0,0.7)" : "font-weight:600;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone"}">${esc(shotCues(first)[0]?.text ?? "")}</span></div>
       <div class="now-mark" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
       <div class="now-note" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
       ${rampStage("now-ramp")}
@@ -1228,7 +1228,7 @@ function mount(root, dataEl, drive) {
     crossing(sh, lt);
     if (sh.captions) {
       /* Over a section's title while that is up (src/house.ts), and the same captions the file has (src/film-captions.ts). */
-      const up = house && house.chapters.some((x) => T >= x.start && T < x.start + house.chapterS) ? "26%" : "9%";
+      const up = house && house.chapters.some((x) => T >= x.start && T < x.start + house.chapterS) ? "26%" : el.caps.getAttribute("data-up");
       if (el.caps.style.bottom !== up) el.caps.style.bottom = up;
       const c = (sh.caps || []).find((x) => lt >= x.a && lt < x.b);
       el.caps.hidden = !c;

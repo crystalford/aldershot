@@ -9,6 +9,18 @@
  */
 export interface Cue { a: number; b: number; text: string }
 
+/**
+ * HOW THEY LOOK (decision 233). The usual are big, on a dark bar, for a phone
+ * with the sound off. Quiet ones are small and low with nothing behind them,
+ * for a video to be listened to, whose words are there if somebody needs them.
+ */
+export const CAPS_LOOKS = ["usual", "quiet"] as const;
+export type CapsLook = (typeof CAPS_LOOKS)[number];
+export const isCapsLook = (v: unknown): v is CapsLook => (CAPS_LOOKS as readonly unknown[]).includes(v);
+export const CAPS_NAME: Record<CapsLook, string> = { usual: "Big, on a dark bar", quiet: "Small and low" };
+/** The size of a letter and how far up they are, as shares of the picture's width and height: the page's and the encoder's (container/render.mjs, writeAssFile). */
+export const CAPS_AT: Record<CapsLook, { size: number; up: number }> = { usual: { size: 0.031, up: 0.09 }, quiet: { size: 0.02, up: 0.055 } };
+
 /** The most letters in one caption. */
 export const CAPTION_LETTERS = 42;
 /** What a turn at a comma is worth, against captions of uneven length. */

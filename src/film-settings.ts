@@ -21,23 +21,24 @@
  */
 import { BUDGET_TEXT, getBudget } from "./film-budget.ts";
 import { COUNT_LETTERS } from "./film-count.ts";
+import { CAPS_LOOKS, type CapsLook, isCapsLook } from "./film-captions.ts";
 import { SIGN_LETTERS } from "./film-sign.ts";
 import { FINISH, FINISH_DEFAULT, FINISHES, isFinish, setFinish, type FinishName } from "./film-finish.ts";
 import { isRoom, ROOMS, ROOM_SAYS, type Room } from "./film-pace.ts";
 import { getStyle, setStyle, STYLE_MAX } from "./film-style.ts";
 import { switchWide } from "./film-store.ts";
-import { getWide, isWideRule, setCount, setSign, setRoom, setWide, standsAs, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide, type WideRule } from "./film-wide.ts";
+import { getWide, isWideRule, setCaps, setCount, setSign, setRoom, setWide, standsAs, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, type Wide, type WideRule } from "./film-wide.ts";
 import { getLook, isLook, LOOK_DEFAULT, LOOK_NAME, LOOK_RULE, LOOKS, setLook, type Look } from "./picture-look.ts";
 
 /** The two a chat can turn on and never off. */
 export const PERSONS_OFF: readonly WideRule[] = ["read", "strict"];
 
-export interface Settings { wide: Wide; finish: FinishName; room: Room; count: string; sign: string; look: Look; words: string }
-export interface SettingsAsk { switches: Partial<Record<WideRule, boolean>>; finish?: FinishName; room?: Room; count?: string; sign?: string; look?: Look; words?: string }
+export interface Settings { wide: Wide; finish: FinishName; room: Room; count: string; sign: string; caps: CapsLook; look: Look; words: string }
+export interface SettingsAsk { switches: Partial<Record<WideRule, boolean>>; finish?: FinishName; room?: Room; count?: string; sign?: string; caps?: CapsLook; look?: Look; words?: string }
 
 export async function getSettings(db: D1Database, projectId: string): Promise<Settings> {
   const wide = await getWide(db, projectId);
-  return { wide, finish: wide.finish ?? FINISH_DEFAULT, room: wide.room ?? "usual", count: wide.count ?? "", sign: wide.sign ?? "", look: await getLook(db, projectId), words: await getStyle(db, projectId) };
+  return { wide, finish: wide.finish ?? FINISH_DEFAULT, room: wide.room ?? "usual", count: wide.count ?? "", sign: wide.sign ?? "", caps: wide.caps ?? "usual", look: await getLook(db, projectId), words: await getStyle(db, projectId) };
 }
 
 /** What was asked for, or the sentence that says why none of it is done. All of it is read before any of it is changed. */
@@ -54,11 +55,12 @@ export function readSettings(a: Record<string, unknown>): SettingsAsk | { proble
   }
   const one = <T extends string>(key: string, is: (v: unknown) => v is T, all: readonly T[]): T | undefined | { problem: string } =>
     a[key] === undefined ? undefined : is(a[key]) ? (a[key] as T) : { problem: `${key} is one of: ${all.join(", ")}.` };
-  const finish = one("finish", isFinish, FINISHES), room = one("room", isRoom, ROOMS), look = one("generated_look", isLook, LOOKS);
-  for (const x of [finish, room, look]) if (x && typeof x === "object") return x;
+  const finish = one("finish", isFinish, FINISHES), room = one("room", isRoom, ROOMS), look = one("generated_look", isLook, LOOKS), caps = one("captions_look", isCapsLook, CAPS_LOOKS);
+  for (const x of [finish, room, look, caps]) if (x && typeof x === "object") return x;
   if (finish) out.finish = finish as FinishName;
   if (room) out.room = room as Room;
   if (look) out.look = look as Look;
+  if (caps) out.caps = caps as CapsLook;
   for (const [key, to, most] of [["running_count", "count", COUNT_LETTERS], ["signature", "sign", SIGN_LETTERS], ["scene_words", "words", STYLE_MAX]] as const) {
     if (a[key] === undefined) continue;
     const t = a[key];
@@ -83,6 +85,7 @@ export function settingsDiffer(was: Settings, now: Settings): Changed[] {
   if (was.room !== now.room) out.push({ what: "room", was: was.room, now: now.room });
   if (was.look !== now.look) out.push({ what: "generated_look", was: was.look, now: now.look });
   if (was.count !== now.count) out.push({ what: "running_count", was: quoted(was.count), now: quoted(now.count) });
+  if (was.caps !== now.caps) out.push({ what: "captions_look", was: was.caps, now: now.caps });
   if (was.sign !== now.sign) out.push({ what: "signature", was: quoted(was.sign), now: quoted(now.sign) });
   if (was.words !== now.words) out.push({ what: "scene_words", was: quoted(was.words), now: quoted(now.words) });
   return out;
@@ -98,6 +101,7 @@ export async function changeSettings(db: D1Database, projectId: string, ask: Set
   }
   if (ask.room) await setRoom(db, projectId, ask.room, now);
   if (ask.count !== undefined) await setCount(db, projectId, ask.count, now);
+  if (ask.caps) await setCaps(db, projectId, ask.caps, now);
   if (ask.sign !== undefined) await setSign(db, projectId, ask.sign, now);
   if (ask.look) await setLook(db, projectId, ask.look, now);
   if (ask.words !== undefined) await setStyle(db, projectId, ask.words, now);
@@ -113,6 +117,7 @@ export async function settingsSay(db: D1Database, projectId: string): Promise<st
     `\nfinish: ${s.finish}. One look over the whole video.\n${FINISHES.map((f) => `- ${f}: ${FINISH[f].says}`).join("\n")}`,
     `\nroom: ${s.room}. ${ROOM_SAYS[s.room]}. It can be ${ROOMS.join(", ")}.`,
     `\nrunning_count: ${quoted(s.count)}. What a number in the corner counts. It goes up on the shots with [count up] in the script.`,
+    `\ncaptions_look: ${s.caps}. How the captions look, where they are on. It can be usual (big, on a dark bar) or quiet (small and low, with nothing behind them).`,
     `\nsignature: ${quoted(s.sign)}. A small faint name in the bottom corner of the whole video. Only when they ask for one, and only what they say it should be.`,
     `\ngenerated_look: ${s.look} (${LOOK_NAME[s.look]}). ${LOOK_RULE.line} It can be ${LOOKS.join(", ")}. Pictures already made stay as they are.`,
     `\nscene_words: ${quoted(s.words)}. How parts told as one scene should look and move, in the person's own words. Used the next time one is made.`,

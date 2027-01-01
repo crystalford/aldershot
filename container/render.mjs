@@ -102,12 +102,15 @@ function writeAssFile(dir, cues, style, w, h) {
   const byWord = style === "Word by word";
   const wordSize = Math.round(h * 0.066);
   /* A film's are as the player shows them (src/ui/pages/film-player.ts, now-caps): 3.1% of its width, which is 3.8% here because this format counts a letter's whole line. */
-  const film = style === "Film", filmSize = Math.round(w * 0.038);
+  const quiet = style === "Film quiet", film = style === "Film" || quiet, filmSize = Math.round(w * (quiet ? 0.0245 : 0.038));
   /* A short made out of a film (container/tall.mjs): two lines at most of it under the picture, clear of what an app lies over the bottom, and whose a clip is under them. */
   const short = style === "Short", shortSize = Math.round(w * 0.064), bySize = Math.round(w * 0.03);
   const styleLine = short
     ? [`Style: Cap,Instrument Sans,${shortSize},&H00FFFFFF,&H00FFFFFF,&H00101013,&H78000000,-1,0,0,0,100,100,0,0,1,${Math.round(shortSize * 0.09)},${Math.round(shortSize * 0.05)},2,${marginH},${marginH},${Math.round(h * WORDS_UP)},1`,
        `Style: By,Instrument Sans,${bySize},&H2EFFFFFF,&H2EFFFFFF,&H64101013,&H96000000,0,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(bySize * 0.08))},0,2,${marginH},${marginH},${Math.round(h * (WORDS_UP - 0.035))},1`].join("\n")
+    : quiet
+    /* Small and low, with nothing behind them but a soft edge (src/film-captions.ts, CAPS_AT). */
+    ? `Style: Cap,Instrument Sans,${filmSize},&H1EFFFFFF,&H1EFFFFFF,&H78000000,&H8C000000,0,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(filmSize * 0.05))},${Math.max(1, Math.round(filmSize * 0.05))},2,${marginH},${marginH},${Math.round(h * 0.055)},1`
     : film
     ? `Style: Cap,Instrument Sans,${filmSize},&H00FFFFFF,&H00FFFFFF,&H5A000000,&H5A000000,-1,0,0,0,100,100,0,0,3,${Math.round(filmSize * 0.16)},0,2,${marginH},${marginH},${Math.round(h * 0.09)},1`
     : byWord
@@ -2101,7 +2104,7 @@ function render(plan, res) {
       );
       /* A section has its sound beside it: there is nothing in the file to measure. */
       if (plan.part) {
-        job.heard = plan.hear ? { ends, starts, cuts: await changesIn(outPath, job) } : null;
+        job.heard = plan.hear ? { ends, starts, ...(await changesIn(outPath, job)) } : null;
         job.pictures = await pictures(outPath);
         job.bytes = (await stat(outPath)).size;
         job.durationS = await probeDuration(outPath);
@@ -2123,7 +2126,7 @@ function render(plan, res) {
   res.end(JSON.stringify({ id }));
 }
 
-/** When a file's picture changes all at once, in seconds into it. Nothing where it couldn't be read. */
+/** When a file's picture changes all at once, in seconds into it, and how each stretch between is filmed: how much it is thrown about, how light it is and how much contrast is in it (shots.mjs). Nothing where it couldn't be read. */
 async function changesIn(file, job) {
   const meter = shotMeter();
   const went = await new Promise((resolve) => {
@@ -2131,7 +2134,9 @@ async function changesIn(file, job) {
     job.running.add(ff);
     ff.stdout.on("data", (d) => meter.push(d)); ff.on("error", () => resolve(false)); ff.on("close", (code) => { job.running.delete(ff); resolve(code === 0); });
   });
-  return went ? meter.done().shots.filter((s, k) => k && s.how === "cut").map((s) => s.from) : undefined;
+  if (!went) return {};
+  const all = meter.done().shots;
+  return { cuts: all.filter((s, k) => k && s.how === "cut").map((s) => s.from), filmed: all.map((s) => [s.from, s.to, s.jolt, s.light, s.contrast]) };
 }
 
 /** The last of a render: how loud the file is, how long, and that it is ready. For one made in one go, and for one joined from its sections. */
@@ -2139,7 +2144,7 @@ async function closeOut({ id, job, outPath, said, ends, starts = [], t0, what, /
   /* And how loud all of it is together. */
   if (said) job.heard = await heardIn(voice || outPath).then((all) => ({ hz: HEARD_HZ, said, all, ends, starts })).catch(() => null);
   /* And when the picture changes all at once, the film's own cuts among them: the ones that aren't are inside a clip that somebody had edited already. */
-  if (job.heard && !voice) job.heard.cuts = await changesIn(outPath, job);
+  if (job.heard && !voice) Object.assign(job.heard, await changesIn(outPath, job));
 
   const st = voice ? { size: job.bytes } : await stat(outPath);
 

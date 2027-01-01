@@ -78,8 +78,8 @@ function filmBlock(d: { projectId: string; render?: FilmRender | null; /** The n
 /** The small copy of the film, and what is wrong with how it sounds (src/film-check.ts). */
 export type CheckSeen = FilmCheck & { /** It is of the film as it is now. */ same: boolean; wrong: Array<HeardFinding & { n: number }> | null };
 export const CHECK_HEAD = "Check it first", CHECK_GO = "Check it", CHECK_AGAIN = "Check it again",
-  CHECK_SAYS = "A small copy of the video is made and measured. It finds where there is nothing to hear, where somebody is cut off, where music covers a voice, and where a clip was edited before you got it.",
-  CHECK_GOOD = "Nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, and no clip has somebody else’s cuts in it.",
+  CHECK_SAYS = "A small copy of the video is made and measured. It finds where there is nothing to hear, where somebody is cut off, where music covers a voice, where a clip was edited before you got it, and where one shakes or is too dark to see.",
+  CHECK_GOOD = "Nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, no clip has somebody else’s cuts in it, and none shakes or is too dark to see.",
   CHECK_OLD = "The video has changed since this was checked.", CHECK_UNMEASURED = "It couldn’t be measured this time.", CHECK_MANY = "That is as many as can be made in a day. Try again tomorrow.";
 /** How many things the check found are shown before the rest are folded away. */
 export const CHECK_SHOWN = 12;
