@@ -2318,6 +2318,9 @@ async function main() {
       await page.unroute("**/film/stamp"); await page.unroute("**/film/chat");
       if (kept !== true) return kept;
       await page.locator(".fw-keep").click();
+      /* The page is brought up to date once the change is kept: what is typed next waits for that, as a person reading it would. */
+      await until(async () => (await page.locator("#film-watch[open]").count()) === 0 || "the panel stayed open", 8000);
+      await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
       await page.locator('.sb-line[data-play-from]').nth(1).click();
       await page.waitForTimeout(500);
       await say("make it stutter");

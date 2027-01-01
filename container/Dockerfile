@@ -4,7 +4,11 @@
 # still is (container/depth.py).
 # Wired to a Cloudflare Container binding; the Worker hands it {url} and reads
 # the result back into R2.
-FROM debian:bookworm-slim
+# Pinned, because everything under it is built again when it moves: a few
+# gigabytes sent again, for a deploy that changed nothing here
+# (scripts/deploy-image.mjs). Moved by hand, which is also when apt's packages
+# are brought up to date. This one is from 1 Jan 2027.
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 RUN apt-get update && apt-get install -y --no-install-recommends \
   ffmpeg nodejs ca-certificates curl python3 python3-venv libsndfile1 \
   librsvg2-bin fontconfig tesseract-ocr tesseract-ocr-eng \
