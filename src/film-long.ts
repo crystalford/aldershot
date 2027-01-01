@@ -199,20 +199,21 @@ async function joinIt(env: Env, who: MakingWho, making: Making, at: Joining, gon
 /** Where each heard clip stops was measured part by part, by the part's own count of its cuts: put back in the film's. */
 async function withEnds(env: Pick<Env, "DB" | "MEDIA">, who: MakingWho, making: Making, heard: unknown): Promise<unknown> {
   if (!heard || typeof heard !== "object") return heard;
-  const have = await rows(env.DB, who.projectId), ends: unknown[] = [];
+  const have = await rows(env.DB, who.projectId), ends: unknown[] = [], starts: unknown[] = [];
   const changes: number[] = [];
   let first = 0, from = 0, known = true;
   for (const p of making.parts) {
-    let h: { ends?: Array<{ cut: number }>; cuts?: number; changes?: number[] } = {};
+    let h: { ends?: Array<{ cut: number }>; starts?: Array<{ cut: number }>; cuts?: number; changes?: number[] } = {};
     try { h = JSON.parse(have.get(p.name)?.heard ?? "{}"); } catch { /* measured by nothing: said as not measured */ }
     for (const e of h.ends ?? []) ends.push({ ...e, cut: e.cut + first });
+    for (const e of h.starts ?? []) starts.push({ ...e, cut: e.cut + first });
     /* And when the picture changes, the start of each part among them. */
     if (h.changes) changes.push(...(from ? [from] : []), ...h.changes.map((t) => Math.round((t + from) * 100) / 100));
     else known = false;
     first += h.cuts ?? 0;
     from += p.secs;
   }
-  return { ...heard, ends, ...(known ? { cuts: changes } : {}) };
+  return { ...heard, ends, starts, ...(known ? { cuts: changes } : {}) };
 }
 
 export interface PartAsk { type: "film-part"; jobId: string; userId: string; projectId: string; name: string; /** Which of the film's machines, and which go at it this is. */ lane: number; go: number; /** The render or the copy it is made for. */ for: string; encodeId?: string; since?: number }
@@ -249,7 +250,7 @@ export async function runFilmPart(env: Env, m: PartAsk, now = Date.now): Promise
       sound: async (s) => { await putFromResponse(env.MEDIA, `${key}.flac`, s, { contentType: "audio/flac" }); },
     });
     const size = await putFromResponse(env.MEDIA, `${key}.mp4`, res, { contentType: "video/mp4" }), st = made as (EncodeStatus & { part?: { pictures?: number } }) | null;
-    await set("state = 'ready', pct = 100, error = NULL, bytes = ?, pictures = ?, heard = ?, made_at = ?, used_at = ?", size, st?.part?.pictures ?? null, JSON.stringify({ cuts, ...(hear ? { ends: (st?.heard as { ends?: unknown } | undefined)?.ends ?? [], changes: (st?.heard as { cuts?: number[] } | undefined)?.cuts } : {}) }), now(), now());
+    await set("state = 'ready', pct = 100, error = NULL, bytes = ?, pictures = ?, heard = ?, made_at = ?, used_at = ?", size, st?.part?.pictures ?? null, JSON.stringify({ cuts, ...(hear ? { ends: (st?.heard as { ends?: unknown } | undefined)?.ends ?? [], starts: (st?.heard as { starts?: unknown } | undefined)?.starts ?? [], changes: (st?.heard as { cuts?: number[] } | undefined)?.cuts } : {}) }), now(), now());
     await env.MEDIA.delete(`${key}.json`).catch(() => undefined);
   } catch (e) {
     if (e instanceof StillEncoding) return { encodeId: e.id, since };

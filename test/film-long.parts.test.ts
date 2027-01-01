@@ -148,7 +148,7 @@ async function film(text = script()) {
       const why = wrong.part(JSON.stringify(at.plan.cuts));
       if (why === "restart") { machines.delete(id); return answer({}, 404); }
       if (why) return answer({ stage: "failed", pct: 0, error: why, ready: false });
-      return answer({ stage: "cutting", pct: at.polls > wrong.partPolls ? 100 : 40, error: null, ready: at.polls > wrong.partPolls, ...(at.polls > wrong.partPolls ? { part: { pictures: at.plan.cuts.length * 600 }, heard: { ends: [{ cut: 0, loud: 1, before: 1, after: 1 }], cuts: [3] } } : {}) });
+      return answer({ stage: "cutting", pct: at.polls > wrong.partPolls ? 100 : 40, error: null, ready: at.polls > wrong.partPolls, ...(at.polls > wrong.partPolls ? { part: { pictures: at.plan.cuts.length * 600 }, heard: { ends: [{ cut: 0, loud: 1, before: 1, after: 1 }], starts: [{ cut: 1, loud: 1, before: 1, after: 1 }], cuts: [3] } } : {}) });
     }
     if (url.pathname === "/render/slice") { const n = Number(url.searchParams.get("n")); if (url.searchParams.get("took")) { at.taken.add(n); if (url.searchParams.get("done")) f.forgot.push(id); return answer({}); } if (wrong.dropSlice > 0) { wrong.dropSlice--; throw new Error("the line dropped"); } return new Response("x".repeat(n === wrong.slicesOf ? 5 : 10), { headers: { "content-length": String(n === wrong.slicesOf ? 5 : 10) } }); }
     return new Response("12345678", { headers: { "content-length": "8" } });
@@ -301,6 +301,7 @@ test("ACCEPTANCE: one section, or a long film, can be checked: a small copy, its
   await askCheck(f.db, "u1", f.id, now, send); await f.run();
   const all = (await latestCheck(f.db, f.id))!;
   assert.deepEqual([all.state, all.heard!.ends.map((e) => e.cut)], ["ready", [0, 18, 36, 46]]);
+  assert.deepEqual(all.heard!.starts!.map((e) => e.cut), [1, 19, 37, 47]);
   assert.deepEqual(all.heard!.cuts, [3, 360, 363, 720, 723, 920, 923], "and when the picture changes, each part's own start among them");
   assert.equal((await sectionChecks(f.db, f.id)).length, 1, "a check of all of it leaves the section's");
 });

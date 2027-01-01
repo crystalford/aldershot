@@ -46,7 +46,7 @@ import { framed } from "./frame.mjs";
 import { enhanceArgs, gainFor, loudnessIn, VOICE_CLEAN, VOICE_PLAIN, voiceAsk, voiceFilter, voiceMeasure, whyFailed } from "./voice.mjs";
 import { karaoke } from "./captions.mjs";
 import { levelGains, partLufs } from "./levels.mjs";
-import { endIn, HEARD_HZ, heardIn } from "./heard.mjs";
+import { endIn, HEARD_HZ, heardIn, startIn } from "./heard.mjs";
 import { cropX, pan, track } from "./follow.mjs";
 import { atCuts, fillOf, readTall, tallGraph, WORDS_UP } from "./tall.mjs";
 import { holdFilter } from "./hold.mjs";
@@ -1925,8 +1925,15 @@ function render(plan, res) {
       }
 
       /* How loud the words are, before anything is laid under them, for a copy made to be checked (src/film-check.ts). One that can't be measured is said as not measured. */
-      const said = plan.hear && !plan.part ? await heardIn(outPath).catch(() => null) : null, ends = [];
+      const said = plan.hear && !plan.part ? await heardIn(outPath).catch(() => null) : null, ends = [], starts = [];
       if (plan.hear) for (let k = 0; k < cuts.length; k += 4) await Promise.all(cuts.slice(k, k + 4).map(async (c, j) => {
+        /* The person's own recording, at both ends of what is heard of it. */
+        const v = c.voiceIn, a = Number(v && v.from), z = Math.min(Number(v && v.to), a + c.end_s - c.start_s);
+        if (c.voiceUrl && v && z - a > 0.3) {
+          const [s, e] = await Promise.all([startIn(at(c.voiceUrl), a, z), endIn(at(c.voiceUrl), a, z, true)]).catch(() => [null, null]);
+          if (s && e) { starts.push({ cut: k + j, ...s }); ends.push({ cut: k + j, ...e }); }
+          return;
+        }
         if (!c.clip || !c.clip.sound || !c.url) return;
         const from = Math.max(0, Number(c.clip.from) || 0), stops = Math.max(0.1, c.end_s - c.start_s), to = c.clip.heard && Number(c.clip.heard.to) > 0 ? Math.min(stops, Number(c.clip.heard.to)) : stops;
         const e = await endIn(at(c.url), from, Math.min(from + to, Number(c.clip.till) > from ? Number(c.clip.till) : Infinity)).catch(() => null);
@@ -2081,7 +2088,7 @@ function render(plan, res) {
       );
       /* A section has its sound beside it: there is nothing in the file to measure. */
       if (plan.part) {
-        job.heard = plan.hear ? { ends, cuts: await changesIn(outPath, job) } : null;
+        job.heard = plan.hear ? { ends, starts, cuts: await changesIn(outPath, job) } : null;
         job.pictures = await pictures(outPath);
         job.bytes = (await stat(outPath)).size;
         job.durationS = await probeDuration(outPath);
@@ -2089,7 +2096,7 @@ function render(plan, res) {
         job.outPath = outPath; job.stage = "ready"; job.pct = 100; job.at = Date.now();
         return;
       }
-      await closeOut({ id, job, outPath, said, ends, t0, what: `${cuts.length} cuts` });
+      await closeOut({ id, job, outPath, said, ends, starts, t0, what: `${cuts.length} cuts` });
     } catch (e) {
       console.error("render failed:", e);
       job.error = String(e?.message || e) || "the encoder failed without saying why";
@@ -2115,9 +2122,9 @@ async function changesIn(file, job) {
 }
 
 /** The last of a render: how loud the file is, how long, and that it is ready. For one made in one go, and for one joined from its sections. */
-async function closeOut({ id, job, outPath, said, ends, t0, what, /** For one joined from its sections, which goes a slice at a time: its sound, which is what is measured, and how long it is. */ voice, secs, /** And how loud, where that is known already. */ measured: known }) {
+async function closeOut({ id, job, outPath, said, ends, starts = [], t0, what, /** For one joined from its sections, which goes a slice at a time: its sound, which is what is measured, and how long it is. */ voice, secs, /** And how loud, where that is known already. */ measured: known }) {
   /* And how loud all of it is together. */
-  if (said) job.heard = await heardIn(voice || outPath).then((all) => ({ hz: HEARD_HZ, said, all, ends })).catch(() => null);
+  if (said) job.heard = await heardIn(voice || outPath).then((all) => ({ hz: HEARD_HZ, said, all, ends, starts })).catch(() => null);
   /* And when the picture changes all at once, the film's own cuts among them: the ones that aren't are inside a clip that somebody had edited already. */
   if (job.heard && !voice) job.heard.cuts = await changesIn(outPath, job);
 

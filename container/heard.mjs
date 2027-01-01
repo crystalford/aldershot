@@ -39,17 +39,29 @@ export function heardIn(file) {
 }
 
 /** The samples of a stretch of a file's sound, one channel, 16,000 a second. */
-const stretch = (file, from, secs) => new Promise((resolve, reject) => {
-  const ff = spawn("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-ss", from.toFixed(3), "-t", secs.toFixed(3), "-i", file, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], { stdio: ["ignore", "pipe", "ignore"] }), out = [];
+/* `whole` opens it from its start: a browser's own recording has no index, and seeking in one lands somewhere else. */
+const stretch = (file, from, secs, whole = false) => new Promise((resolve, reject) => {
+  const ff = spawn("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", ...(whole ? ["-i", file] : []), "-ss", from.toFixed(3), "-t", secs.toFixed(3), ...(whole ? [] : ["-i", file]), "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], { stdio: ["ignore", "pipe", "ignore"] }), out = [];
   ff.stdout.on("data", (d) => out.push(d));
   ff.on("error", reject);
   ff.on("close", (code) => { if (code !== 0) return reject(new Error("a clip's sound couldn't be read")); const b = Buffer.concat(out); resolve(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length - (b.length % 4))))); });
 });
 
-export async function endIn(file, from, till) {
-  const x = await stretch(file, from, till - from + 0.24), len = till - from;
-  const level = (a, z) => { let t = 0, n = 0; for (let i = Math.max(0, Math.round(a * 16000)); i < Math.min(x.length, Math.round(z * 16000)); i++) { t += x[i] * x[i]; n++; } return n && t > 0 ? Math.max(NOTHING_DB, Math.round(10 * Math.log10(t / n))) : NOTHING_DB; };
+/** How loud a stretch of samples is, between two times in it. */
+const levels = (x) => (a, z) => { let t = 0, n = 0; for (let i = Math.max(0, Math.round(a * 16000)); i < Math.min(x.length, Math.round(z * 16000)); i++) { t += x[i] * x[i]; n++; } return n && t > 0 ? Math.max(NOTHING_DB, Math.round(10 * Math.log10(t / n))) : NOTHING_DB; };
+const usual = (level, len, at = 0) => {
   const all = [];
-  for (let t = 0; t + 0.05 <= len; t += 0.05) all.push(level(t, t + 0.05));
-  return { loud: all.sort((a, b) => b - a)[Math.floor(all.length * 0.3)] ?? NOTHING_DB, before: level(len - 0.1, len - 0.02), after: level(len + 0.02, len + 0.22) };
+  for (let t = 0; t + 0.05 <= len; t += 0.05) all.push(level(at + t, at + t + 0.05));
+  return all.sort((a, b) => b - a)[Math.floor(all.length * 0.3)] ?? NOTHING_DB;
+};
+
+export async function endIn(file, from, till, whole = false) {
+  const len = till - from, level = levels(await stretch(file, from, len + 0.24, whole));
+  return { loud: usual(level, len), before: level(len - 0.1, len - 0.02), after: level(len + 0.02, len + 0.22) };
+}
+
+/** And how somebody's own recording starts, the same way: in the fifth of a second before it is heard from, and the tenth after. A word with its front taken off is as loud either side. */
+export async function startIn(file, from, till) {
+  const room = Math.min(from, 0.24), level = levels(await stretch(file, from - room, till - from + room, true));
+  return { loud: usual(level, till - from, room), before: room > 0.06 ? level(room - Math.min(room, 0.22), room - 0.02) : NOTHING_DB, after: level(room + 0.02, room + 0.1) };
 }
