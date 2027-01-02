@@ -761,6 +761,10 @@ const STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS film_said_searches_by_shot ON film_said_searches(project_id, at, asked_at)`,
 
+  /* Each time a move Claude put in was kept or put back (src/taste.ts, decision 270). */
+  `CREATE TABLE IF NOT EXISTS taste (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, move TEXT NOT NULL, kept INTEGER NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS taste_by_user ON taste(user_id, at)`,
+
   /* How somebody likes their videos (src/own-style.ts): a setting every new one starts with, or a rule in their own words. */
   `CREATE TABLE IF NOT EXISTS own_style (
     id TEXT PRIMARY KEY,

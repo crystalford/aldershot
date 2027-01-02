@@ -21,6 +21,7 @@ import { filmChanges, watchFilm, type WatchFilm } from "./film-watch.ts";
 import { doWatch } from "./film-watch-store.ts";
 import { editShots, quoted } from "./film-edit.ts";
 import { ulid } from "./id.ts";
+import { setAnswered } from "./taste.ts";
 
 export interface OpenSet { id: string; at: number; film: WatchFilm }
 export interface SetNow { id: string; at: number; /** How many things are different. */ n: number; /** The first few, in words, each with the line it is on. */ says: string[]; /** The film they were worked out from: an answer about another one isn't taken. */ mark: string }
@@ -57,15 +58,17 @@ export async function setNow(db: D1Database, projectId: string, now: FilmNow, at
 }
 
 /** Kept, or all of it put back. `moved`: the film isn't the one the answer was about, or the set isn't the open one, and nothing is done. */
-export async function answerSet(db: D1Database, project: { id: string; title: string | null }, id: string, mark: string, how: "keep" | "back", at = Date.now()): Promise<"done" | "moved" | "gone"> {
+export async function answerSet(db: D1Database, project: { id: string; title: string | null }, id: string, mark: string, how: "keep" | "back", at = Date.now(), /** Whose answer it is, for what they like to be learned from it. */ userId?: string): Promise<"done" | "moved" | "gone"> {
   const set = await openSet(db, project.id);
   if (!set || set.id !== id) return "moved";
   if (how === "keep") {
-    if ((await filmAs(db, project.id))?.mark !== mark) return "moved";
+    const now = await filmAs(db, project.id);
+    if (now?.mark !== mark) return "moved";
     await settle(db, id, "kept", at);
+    if (userId) await setAnswered(db, userId, project.id, set.film, now, true, at);
     return "done";
   }
-  const did = await doWatch(db, project, { all: set.film, mark });
-  if (did === "done") await settle(db, id, "back", at);
+  const now = await filmAs(db, project.id), did = await doWatch(db, project, { all: set.film, mark });
+  if (did === "done") { await settle(db, id, "back", at); if (userId && now) await setAnswered(db, userId, project.id, set.film, now, false, at); }
   return did;
 }

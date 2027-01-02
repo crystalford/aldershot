@@ -679,6 +679,10 @@ CREATE TABLE IF NOT EXISTS film_said_searches (
 
 CREATE INDEX IF NOT EXISTS film_said_searches_by_shot ON film_said_searches(project_id, at, asked_at);
 
+CREATE TABLE IF NOT EXISTS taste (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, move TEXT NOT NULL, kept INTEGER NOT NULL, at INTEGER NOT NULL);
+
+CREATE INDEX IF NOT EXISTS taste_by_user ON taste(user_id, at);
+
 CREATE TABLE IF NOT EXISTS own_style (
    id TEXT PRIMARY KEY,
    user_id TEXT NOT NULL REFERENCES v2_users(id),

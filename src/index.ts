@@ -298,6 +298,7 @@ import { besideScript, renderBeside, type Side } from "./ui/pages/film-beside.ts
 import { bankScript, bankView, lineBank } from "./line-bank.ts";
 import { BANK_HEAD, renderBank } from "./ui/pages/line-bank.ts";
 import { renderShorter, SHORTER_WHY } from "./ui/pages/film-shorter.ts";
+import { oneUndone } from "./taste.ts";
 import { answerNoticed, keepOwn, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
 import { isOwnSaid, type OWN_SAID } from "./ui/pages/own-style.ts";
 import { namesOf, styleFrom, stylePutBack } from "./film-style-from.ts";
@@ -3098,7 +3099,10 @@ app.post("/p/:id/film/watch", async (c) => {
   if (!project) return c.notFound();
   const ask = watchAsk(await c.req.json().catch(() => null));
   if (!ask) return c.json({ did: "gone" }, 400);
-  return c.json({ did: await doWatch(c.env.DB, project, ask) }, 200, { "cache-control": "no-store" });
+  const db = c.env.DB, film = async () => { const p = await getFilmPlan(db, project.id); return p ? watchFilm(await filmNow(db, project.id, p)) : null; }, before = "one" in ask ? await film() : null, did = await doWatch(db, project, ask);
+  /* One thing undone is him saying what he doesn't want (src/taste.ts). */
+  if (before && did === "done") { const after = await film(); if (after) await oneUndone(db, user.id, project.id, before, after); }
+  return c.json({ did }, 200, { "cache-control": "no-store" });
 });
 
 /** What waits for a person on a film (src/turn.ts): what Claude changed, pictures nobody has looked at, and what there is to decide. */
@@ -3179,7 +3183,7 @@ app.post("/p/:id/film/set", async (c) => {
   const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), how = f.do === "back" ? "back" : f.do === "keep" ? "keep" : null;
-  const did = how ? await answerSet(c.env.DB, project, String(f.id ?? ""), String(f.mark ?? ""), how) : "gone";
+  const did = how ? await answerSet(c.env.DB, project, String(f.id ?? ""), String(f.mark ?? ""), how, Date.now(), user.id) : "gone";
   if ((c.req.header("accept") ?? "").includes("application/json")) return c.json({ did }, 200, { "cache-control": "no-store" });
   if (f.back === "turn") return c.redirect(`/p/${project.id}/turn${did === "done" ? "" : "?note=late"}`, 303);
   return c.redirect(`/p/${project.id}/film${did === "done" ? "" : "?set=moved"}`, 303);
@@ -12389,7 +12393,7 @@ app.post("/settings/own-style", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c), f = await c.req.parseBody(), t = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "");
   let said = "";
-  if (f.do === "answer") { if (await answerNoticed(c.env.DB, user.id, t("key"), t("value"), f.yes === "1")) said = f.yes === "1" ? "yes" : "no"; }
+  if (f.do === "answer") { if (await answerNoticed(c.env.DB, user.id, t("key"), t("value"), f.yes === "1")) said = f.yes !== "1" ? "no" : t("key").startsWith("move:") ? "move" : "yes"; }
   else if (f.do === "say") { const how = await sayRule(c.env.DB, user.id, t("text")); if (how !== "added") said = how; }
   else if (f.do === "set" && (f.to === "on" || f.to === "off" || f.to === "no")) await setOwn(c.env.DB, user.id, t("id"), f.to);
   const at = t("back") ? await getProject(c.env.DB, t("back"), user.id) : null;
