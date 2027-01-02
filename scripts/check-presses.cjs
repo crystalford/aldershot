@@ -3016,6 +3016,26 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); for (const id of [a, b]) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* ONE CLIP TURNED BY HAND (decision 252): Louder on its block, said there, in the script, played louder than it came, and put back by Undo. */
+  await press("Louder on a clip's block turns that clip up, in the script and in what is played, and Undo puts it back", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, louder", claim: "", script: '# One\n\n"Tips are what I use."\n[clip: Asking | https://www.youtube.com/watch?v=pressloud01 | 0:00-0:03 | A | public domain | own sound]\n\nIt is who he is.', told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+      const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:0"), { headers: { "content-type": "video/mp4", "x-duration-ms": "3000", origin: BASE }, data: Buffer.from(CUT_MP4, "base64") });
+      if (!sent.ok()) return "the clip wasn't taken: " + (await sent.text()).slice(0, 200);
+      await go(BASE + "/p/" + id + "/film");
+      const row = page.locator(".fb-volume").first(), says = async () => (await row.locator("b").textContent()).trim(), plays = () => page.evaluate(() => JSON.parse(document.querySelector("script.film-play").textContent).shots[0].clip.volume ?? 0);
+      if ((await says()) !== "Level with the rest") return "it starts as: " + (await says());
+      await row.locator("button", { hasText: "Louder" }).click();
+      await page.waitForFunction(() => /2 dB louder/.test((document.querySelector(".fb-volume b") || {}).textContent || ""), null, { timeout: 10000 });
+      if (process.env.VOL_SHOT) await page.screenshot({ path: process.env.VOL_SHOT });
+      if ((await plays()) !== 2) return "what is played isn't turned: " + (await plays());
+      await page.locator("#toasts [role=button]", { hasText: "Undo" }).last().click();
+      await page.waitForFunction(() => /Level with the rest/.test((document.querySelector(".fb-volume b") || {}).textContent || ""), null, { timeout: 10000 });
+      return (await plays()) === 0 || "put back, it is still turned";
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts): the speaker on the page keeps a voice and loses a deep note, what is played goes through it, and pressed again it is as it was. */
   await press("Hear it on a phone plays the video through a small speaker, which keeps the voice and loses the deep bass, and pressed again doesn't", async () => {
     const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, heard", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.\n\nThe wind took it.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
