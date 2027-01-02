@@ -239,6 +239,8 @@ import { ScriptError, SCRIPT_MAX, scriptToFilm } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
 import { looseIn, type PileDoc } from "./pile.ts";
 import { takeDrop } from "./file-drop.ts";
+import { agree, EMPTY, saveTreatment, treatments, type Treatment } from "./film-treatment.ts";
+import { pressed, renderTreatment } from "./ui/pages/film-treatment.ts";
 import { allow, ASK_MS, askMark, askMarked, backWith, challenge, connections, didLately, disconnect, keyUser, MCP_PATH, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, registerClient, serverMetadata, token } from "./connect-auth.ts";
 import { E as MCP_E, mcpAnswer } from "./connect-mcp.ts";
 import { connectServer, TOOLS } from "./connect-tools.ts";
@@ -6494,6 +6496,28 @@ app.get("/p/:id/film/exporting", async (c) => {
   if (!project) return c.notFound();
   const r = await latestFilmRender(c.env.DB, project.id), before = tookOf(await latestFilmRender(c.env.DB, project.id, { ready: true })), going = Boolean(r && (r.state === "queued" || r.state === "running"));
   return c.json({ going, state: r?.state ?? "none", pct: Math.max(0, Math.min(100, Math.round(r?.pct ?? 0))), ...(r && going ? exportSays(r, before, r.durationS ?? before?.lengthS ?? 300) : {}) }, 200, { "cache-control": "no-store" });
+});
+/** What the video is (src/film-treatment.ts), read, changed and agreed to. */
+app.get("/p/:id/film/treatment", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const why = c.req.query("why");
+  return c.html(page({ title: project.title, view: "room", screenLabel: "The plan", email: user.email }, renderTreatment({ projectId: project.id, kept: await treatments(c.env.DB, project.id), now: await filmNow(c.env.DB, project.id, plan), ...(why === "moved" || why === "bad" ? { problem: why } : {}) })));
+});
+app.post("/p/:id/film/treatment", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { project, plan } = await filmFor(c, c.req.param("id") ?? ""), db = c.env.DB;
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const f = await c.req.parseBody(), from = typeof f.from === "string" && f.from ? f.from : null, to = (why = "") => c.redirect(`/p/${project.id}/film/treatment${why ? `?why=${why}` : ""}`, 303);
+  if (f.do === "agree") return to(from && (await agree(db, project.id, from)) ? "" : "moved");
+  const kept = await treatments(db, project.id, 200), was = kept[0] ?? null;
+  if ((was?.id ?? null) !== from) return to("moved");
+  const next = f.do === "back" ? kept.find((k) => k.id === f.id)?.t ?? null : pressed(was?.t ?? EMPTY, f);
+  if (!next) return to("bad");
+  return to((await saveTreatment(db, project.id, next as Treatment, "person", f.do === "back" ? "Went back to an earlier plan" : "", from)) === "moved" ? "moved" : "");
 });
 /** "Email me when it's done", for the one being made. */
 app.post("/p/:id/film/export/tell", async (c) => {

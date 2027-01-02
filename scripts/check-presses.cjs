@@ -3117,6 +3117,29 @@ async function main() {
     } finally { for (const p of [id, copy]) if (p) await page.request.post(BASE + "/api/projects/" + p + "/delete").catch(() => {}); }
   });
 
+  /* THE PLAN FOR A VIDEO (src/film-treatment.ts): started on its page, a moment and a rule put in it, the rule measured on the video, and agreed to. */
+  await press("a plan is started on its page, a rule in it is checked on the video, and agreeing to it stays until it changes", async () => {
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, planned", claim: "", script: "# One\n\nThe grass held the soil for longer than anybody had been there to see it.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    try {
+      await go(BASE + "/p/" + id + "/film");
+      await Promise.all([page.waitForNavigation(), page.locator("#ways a", { hasText: "The plan for this video" }).click()]);
+      const save = async (within, button) => { await Promise.all([page.waitForNavigation(), page.locator(within).getByRole("button", { name: button, exact: true }).first().click()]); };
+      await page.locator("[data-part=about] summary").click();
+      await page.fill("[data-part=about] textarea", "Why the soil blew away.");
+      await save("[data-part=about]", "Save");
+      const add = async (head, put) => { const box = page.locator("#treatment > details", { hasText: head }); await box.locator("summary").click(); await put(box); await Promise.all([page.waitForNavigation(), box.getByRole("button", { name: "Save" }).click()]); };
+      await add("Add a moment", async (b) => { await b.locator("[name=name]").fill("The plow comes"); await b.locator("[name=one]").fill("Grass"); });
+      await add("Add a rule", async (b) => { await b.locator("[name=says]").fill("Nothing stays long"); await b.locator("[name=measure]").selectOption("longest_hold"); await b.locator("[name=most]").fill("1"); });
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+      const says = await page.locator("#treatment").innerText();
+      for (const want of ["Why the soil blew away.", "The plow comes", "Not found yet", "Broken: shot 1 holds longer than 1 second"]) if (!says.includes(want)) return "the page doesn't say: " + want;
+      await save("[data-agree]", "This is the plan");
+      if (!(await page.locator("[data-agree]").innerText()).includes("You agreed to this plan")) return "agreeing didn't stay";
+      await save("[data-rule]", "Take this out");
+      return (await page.locator("[data-rule]").count()) === 0 && (await page.locator("[data-agree]").innerText()).includes("changed since you last agreed") || "after a change: " + (await page.locator("[data-agree]").innerText());
+    } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
+  });
+
   /* A NAME IN THE CORNER (src/film-sign.ts): written on the Style page, it is in the picture, and comes off. */
   await press("a name written on the Style page is small in the corner of the picture, and comes off", async () => {
     const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, signed", claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];

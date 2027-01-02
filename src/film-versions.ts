@@ -96,6 +96,7 @@ export const COPIED: Record<string, string> = {
   film_music: "r2_key, mime, name, dur_ms, off, created_at, bpm, beat_s, tempo_none, tempo_why, tempo_at",
   film_wide_rules: "rule, on_, created_at, value",
   film_faces: "section, block, created_at",
+  film_treatments: "body, why, made_by, created_at, agreed_at",
   film_pieces: "for_, section, block, name, code, fonts, through, off, created_at, span, series, places",
   film_link_checks: "url, state, result, created_at",
   /* A name kept out of a film is kept out of its copy. */
