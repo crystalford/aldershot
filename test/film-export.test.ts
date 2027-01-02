@@ -87,12 +87,12 @@ test("before it goes out: each line a sentence, with the fix that matters first;
   assert.equal(by["Other people’s footage"].line, "1 shot is someone else’s — each credited on screen. They’re linked, never downloaded.");
   assert.equal(by.Captions.line, "A subtitle file goes with it, timed to your lines.");
   /* Sound, from the render itself: said once there is one, and what is off said first. */
-  assert.equal(by.Sound.line, "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the video is rendered.");
+  assert.equal(by.Sound.line, "Brought to −14 LUFS with peaks under −1 dB, and measured on the file once it is exported.");
   const heard = (sound: { lufs: number | null; truePeak: number | null }) => filmChecks(film, { ...parts(), sound }).find((c) => c.name === "Sound")!;
   assert.equal(heard({ lufs: -14.1, truePeak: -1.6 }).state, "ok");
-  assert.match(heard({ lufs: -14.1, truePeak: -1.6 }).line, /^-14\.1 LUFS, peaks -1\.6 dBTP\. Measured on the render itself\.$/);
+  assert.match(heard({ lufs: -14.1, truePeak: -1.6 }).line, /^-14\.1 LUFS, peaks -1\.6 dBTP\. Measured on the exported file\.$/);
   assert.equal(heard({ lufs: -23, truePeak: -5 }).state, "look");
-  assert.match(heard({ lufs: -23, truePeak: -5 }).line, /^It is 9\.0 LU quieter than -14 LUFS\..* Measured on the render itself\.$/);
+  assert.match(heard({ lufs: -23, truePeak: -5 }).line, /^It is 9\.0 LU quieter than -14 LUFS\..* Measured on the exported file\.$/);
   assert.equal(heard({ lufs: null, truePeak: null }).state, "look", "not measured isn't fine");
   /* The canvas's last line, word for word with its count, and the page it promises one press away. */
   const n = parts().claims.length;
@@ -120,7 +120,7 @@ test("before it goes out: each line a sentence, with the fix that matters first;
     ["ok", "Nothing in it is someone else’s.", null],
     ["ok", "Nothing generated, so nothing to label.", null],
     ["ok", "A subtitle file goes with it, timed to your lines.", null],
-    ["ok", "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the video is rendered.", null],
+    ["ok", "Brought to −14 LUFS with peaks under −1 dB, and measured on the file once it is exported.", null],
     ["ok", "Every source goes in the manifest and on a receipts page viewers can open.", { label: "Receipts for viewers", to: "receipts" }],
   ]);
 });

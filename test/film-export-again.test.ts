@@ -10,7 +10,7 @@ import { runJob, type JobMessage } from "../src/queue.ts";
 import { connectServer } from "../src/connect-tools.ts";
 import { createRender } from "../src/render-job.ts";
 import { createJob } from "../src/jobs.ts";
-import { LAST_GOOD, renderFilmExport } from "../src/ui/pages/film-export.ts";
+import { EXPORT, renderFilmExport } from "../src/ui/pages/film-export.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
 
 /* A stand-in for the render machine: each render either stops half way, as one does when it is taken away, or finishes. */
@@ -73,15 +73,16 @@ test("not when the person stopped it, and not when it has already had its hour",
   try { assert.equal(await runFilmRender(late.env, { userId: "ann", projectId: late.id, renderId: late.renderId, jobId: late.jobId, encodeId: "e0", since: Date.now() - FILM_RENDER_DEADLINE_MS - 1000 }), undefined); } finally { globalThis.fetch = was; }
 });
 
-test("the last film that finished stays on the page while another is made, and when that one fails", () => {
+test("the last video that finished stays on the page while another is made, and when that one fails", () => {
   const good = { id: "a", state: "ready" as const, r2Key: "u/ann/renders/a.mp4", durationS: 5, bytes: 1, error: null, createdAt: 0, stage: null, pct: 100, lufs: null, truePeak: null };
-  const d = { projectId: "p1", title: "T", length: "5:00", checks: [], files: [], zipName: "t.zip", renderLength: "5:00", now: 1000 };
+  const d = { projectId: "p1", title: "T", length: "5:00", checks: [], files: [], zipName: "t.zip", renderLength: "5:00", kept: [{ id: "a", r2Key: good.r2Key, durationS: 5, createdAt: 0, stood: null }] };
   const failed = { ...good, id: "b", state: "failed" as const, r2Key: null, error: "It stopped." }, going = { ...failed, state: "running" as const, error: null, stage: "cutting", pct: 40 };
   for (const r of [failed, going]) {
-    const html = renderFilmExport({ ...d, render: r, lastGood: good });
-    assert.ok(html.includes('src="/media/u/ann/renders/a.mp4"') && html.includes("/media/u/ann/renders/a.mp4?download=1") && html.includes(LAST_GOOD), r.state);
+    const html = renderFilmExport({ ...d, render: r, lastGood: good, exp: { moved: true } });
+    assert.ok(html.includes('data-kept="a"') && html.includes("/media/u/ann/renders/a.mp4?download=1") && html.includes(EXPORT.oldWas), r.state);
+    assert.ok(renderFilmExport({ ...d, render: r, lastGood: good }).includes(EXPORT.oldNow), "and says when it is still the video");
   }
-  assert.ok(renderFilmExport({ ...d, render: failed, lastGood: good }).includes("The last render didn’t finish: It stopped."));
-  assert.doesNotMatch(renderFilmExport({ ...d, render: going, lastGood: good }), /film\/render"/, "no second render while one runs");
-  assert.ok(!renderFilmExport({ ...d, render: failed, lastGood: null }).includes(LAST_GOOD), "and nothing is said of one there isn't");
+  assert.ok(renderFilmExport({ ...d, render: failed, lastGood: good }).includes("It stopped."));
+  assert.doesNotMatch(renderFilmExport({ ...d, render: going, lastGood: good }), /film\/render"/, "no second export while one runs");
+  assert.ok(!renderFilmExport({ ...d, render: failed, lastGood: null, kept: [] }).includes(EXPORT.old), "and nothing is said of one there isn't");
 });

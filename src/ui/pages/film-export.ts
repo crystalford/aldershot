@@ -7,7 +7,8 @@
  * Then the package: each file with what it is and a way to take it, and all
  * of it as one .zip.
  *
- * The first thing it says is what it is not: the film as a video.
+ * ONE THING TO PRESS, AT THE TOP (decision 280): the video file. Everything
+ * else there is to take, or to do first, is under "More options".
  */
 import { LEFT } from "./film-left.ts";
 import { THUMB } from "./film-thumb.ts";
@@ -24,58 +25,89 @@ import type { FilmRender, KeptRender } from "../../film-render.ts";
 
 const WORK = "#6F8CFF";
 
-/** How long ago, said plainly. */
-function ago(ms: number): string {
-  const m = Math.round(ms / 60_000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  return h < 24 ? `${h} ${h === 1 ? "hour" : "hours"} ago` : `${Math.round(h / 24)} ${Math.round(h / 24) === 1 ? "day" : "days"} ago`;
+/** What the top of the page says (decision 280). */
+export const EXPORT = {
+  go: "Export video", again: "Export the new version", retry: "Try again", get: "Download video",
+  none: "Export your video", going: "Exporting your video", ready: "Your video is ready", moved: "Your video has changed since you last exported it", failed: "The export didn’t finish",
+  now: "This is the video as it is now.", leave: "You can close this page. It carries on without you.",
+  tell: "Email me when it’s done", told: "We’ll email you when it’s done.",
+  old: "Earlier exports", oldNow: "The same as the video is now", oldWas: "An older version",
+  more: "More options", moreSays: "Check it, one section, shorts, a copy each week, the YouTube description, files for Premiere",
+} as const;
+/** An export, as the page needs it. */
+export interface ExportNow {
+  /** The newest finished file isn't the video any more. */ moved?: boolean;
+  /** About how long the next one takes, in words; and how long the one being made has left. */ takes?: string; left?: string; stage?: string;
+  /** An email can be sent from here. */ canTell?: boolean;
 }
+/** When, for the page to put in the person's own time: the day in UTC until it has. */
+const when = (ms: number): string => `<time data-content data-when="${ms}" datetime="${new Date(ms).toISOString()}">${keptDay(ms)}</time>`;
+const MAIN = `display:inline-block;font:inherit;font-size:16px;font-weight:600;padding:13px 24px;border:0;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};cursor:pointer;text-decoration:none`;
 
 /**
- * THE FILM ITSELF (src/film-render.ts): the canvas's "Render the film ·
- * 20:00", what a render is, where one is up to while it runs, and the video
- * when it's done — to watch here or take away.
+ * THE VIDEO FILE: one thing to press, and it says what pressing it gives
+ * (decision 280). Nothing made yet: make it. Being made: how far along, and
+ * about how long is left. Made, and still the video: download it. Made, and
+ * the video has changed: make the new one, with the old one in the list
+ * under it and nowhere else.
  */
-export const LAST_GOOD = "Here is the last one that finished.";
-function filmBlock(d: { projectId: string; render?: FilmRender | null; /** The newest finished one, where the newest isn't. */ lastGood?: FilmRender | null; renderLength?: string; /** What it takes, for somebody who pays by the credit: "about 15 credits". */ price?: string | null; now?: number; held?: string | null }): string {
-  const r = d.render ?? null;
+function filmBlock(d: { projectId: string; render?: FilmRender | null; /** The newest finished one, where the newest isn't. */ lastGood?: FilmRender | null; renderLength?: string; /** What it takes, for somebody who pays by the credit: "about 15 credits". */ price?: string | null; held?: string | null; kept?: KeptRender[]; exp?: ExportNow }): string {
+  const r = d.render ?? null, x = d.exp ?? {}, p = `/p/${esc(d.projectId)}/film`;
+  const head = (t: string) => `<div style="font-size:20px;font-weight:600;letter-spacing:-0.015em;line-height:1.3">${t}</div>`, say = (t: string, top = 6) => `<div style="margin-top:${top}px;font-size:${SIZE.body};line-height:1.55;color:${C.ink70}">${t}</div>`;
   /* Held by a rule of the film: the reason stands where the button would. */
-  const button = (label: string) => d.held ? `<span data-held data-content style="font-size:12.5px;line-height:1.5;color:${C.ink70}">${HELD_SHORT}</span>` : `<form method="post" action="/p/${esc(d.projectId)}/film/render" style="margin:0"><button type="submit" style="font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border:0;border-radius:8px;background:rgba(111,140,255,0.14);color:#B9C6FF;cursor:pointer">${label}</button></form>`;
-  /* The length in its own span: the words are the canvas's, the number is the film's. */
-  const cost = d.price ? `<span data-content> · ${esc(d.price)}</span>` : "";
-  const go = button(`Render the video · <span data-content>${esc(d.renderLength ?? "")}</span>${cost}`);
-  const what = `<div style="margin-top:6px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each shot as it stands, held for its length, with your recorded lines under it. Drawings move as they do in the player, a shot not made yet says so on screen, and someone else’s footage is a card with its credit: it’s linked, never downloaded.</div>`;
-  /* A finished file, to watch here or take away. It stays while another is made, and when that one fails (decision 194): a render that stopped used to take the last good film off the page. */
-  const finished = (f: FilmRender, again: string): string => {
-    const src = `/media/${esc(f.r2Key ?? "")}`;
+  const button = (label: string) => d.held ? `<div data-held data-content style="margin-top:14px;font-size:${SIZE.body};line-height:1.5;color:${C.ink70}">${HELD_SHORT}</div>` : `<form method="post" action="${p}/render" style="margin:18px 0 0"><button type="submit" style="${MAIN}">${label}</button></form>`;
+  const size = `<span data-content data-export-length>One video file (.mp4), ${esc(d.renderLength ?? "")} long.${x.takes ? ` It takes ${esc(x.takes)}${d.price ? `, and ${esc(d.price)}` : ""}.` : d.price ? ` It takes ${esc(d.price)}.` : ""}</span>`;
+  const good = r?.state === "ready" && r.r2Key ? r : d.lastGood?.r2Key ? d.lastGood : null, going = Boolean(r && (r.state === "queued" || r.state === "running"));
+  let body: string, shown: string | null = null;
+  if (r && going) {
+    const pct = Math.max(0, Math.min(100, Math.round(r.pct)));
+    body = `<div id="exporting" data-at="${p}/exporting">${head(EXPORT.going)}
+      <div role="progressbar" aria-label="${EXPORT.going}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="margin-top:18px;height:10px;border-radius:99px;background:${C.pill};overflow:hidden"><div data-export-bar style="width:${Math.max(2, pct)}%;height:100%;border-radius:99px;background:${C.ink};transition:width .6s"></div></div>
+      <div style="margin-top:10px;display:flex;gap:12px;justify-content:space-between;font-size:${SIZE.body};font-variant-numeric:tabular-nums"><span data-content style="font-weight:600"><span data-export-pct>${pct}</span>%</span><span data-content data-export-left style="color:${C.ink70}">${esc(x.left ?? "")}</span></div>
+      <div data-content data-export-stage style="margin-top:4px;font-size:${SIZE.secondary};color:${C.ink45}">${esc(x.stage ?? "")}</div>
+      ${say(EXPORT.leave, 16)}
+      ${r.tell ? say(EXPORT.told, 4) : x.canTell ? `<form method="post" action="${p}/export/tell" style="margin:12px 0 0"><button type="submit" style="font:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 15px;border:0;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};cursor:pointer">${EXPORT.tell}</button></form>` : ""}</div>`;
+  } else if (r?.state === "failed") {
+    body = `${head(EXPORT.failed)}<div data-content style="margin-top:6px;font-size:${SIZE.body};line-height:1.55;color:${C.ink70}">${esc(r.error ?? "Nothing was said about why.")}</div>${button(EXPORT.retry)}${say(size, 12)}`;
+  } else if (good && !x.moved) {
+    shown = good.id;
+    const src = `/media/${esc(good.r2Key ?? "")}`;
     /* The one player (client.ts, wirePlayer): the bar beside the video in the same wrapper, as on a source's page. */
-    return `<div style="margin-top:10px">
-      <video playsinline preload="metadata" src="${src}" style="display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background:#000"></video>
-      ${playerBar(d.renderLength ?? "0:00")}
-    </div>
-      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <a href="${src}?download=1" style="font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;background:${C.ink};color:${C.canvas};text-decoration:none">Download the video (.mp4)</a>
-        ${again}
-      </div>
-      <div data-content style="margin-top:6px;font-size:12.5px;color:rgba(236,236,241,0.6)">Rendered ${ago((d.now ?? Date.now()) - (f.aliveAt ?? f.createdAt))}, from the video as it stood then.</div>`;
-  };
-  const again = button(`Render it again · <span data-content>${esc(d.renderLength ?? "")}</span>${cost}`);
-  const good = r?.state === "ready" && r.r2Key ? r : d.lastGood?.r2Key ? d.lastGood : null;
-  let body: string;
-  if (r && (r.state === "queued" || r.state === "running")) {
-    body = `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink70}">Rendering — ${esc(r.stage ?? "waiting for a machine")}, ${Math.max(0, Math.min(100, r.pct))}%.</div><div style="margin-top:4px;font-size:12.5px;color:rgba(236,236,241,0.6)">It renders on our machines. This page shows the video when it’s ready, and you can close it until then.</div>${good ? `<div style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink70}">${LAST_GOOD}</div>${finished(good, "")}` : ""}`;
-  } else if (r && r.state === "ready" && good) {
-    body = finished(good, again);
+    body = `${head(EXPORT.ready)}${say(`${EXPORT.now} Exported ${when(good.createdAt)}.`)}
+      <div style="margin-top:18px"><a href="${src}?download=1" style="${MAIN}">${EXPORT.get}</a></div>
+      <div style="margin-top:18px"><video playsinline preload="metadata" src="${src}" style="display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background:#000"></video>${playerBar(d.renderLength ?? "0:00")}</div>`;
+  } else if (good) {
+    body = `${head(EXPORT.moved)}${say(`The last export, ${when(good.createdAt)}, is the old version. Export again to get the video as it is now.`)}${button(EXPORT.again)}${say(size, 12)}`;
   } else {
-    const failed = r && r.state === "failed" ? `<div data-content style="margin-top:6px;font-size:${SIZE.secondary};color:${ACCENT.red}">The last render didn’t finish: ${esc(r.error ?? "nothing was said about why")}</div>` : "";
-    body = good ? `${failed}<div style="margin-top:14px;font-size:${SIZE.secondary};color:${C.ink70}">${LAST_GOOD}</div>${finished(good, again)}` : `${failed}${what}<div style="margin-top:10px">${go}</div>`;
+    body = `${head(EXPORT.none)}${say(size)}${button(EXPORT.go)}`;
   }
-  return `<div id="film" style="margin-top:22px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
-      <div style="font-size:15px;font-weight:600">The video</div>${body}
-    </div>`;
+  return `<div id="film" style="margin-top:22px;padding:24px;border-radius:${RADIUS.card};background:${C.surface}">${body}</div>${keptList((d.kept ?? []).filter((k) => k.id !== shown), good && !x.moved ? good.id : null)}`;
 }
+
+/** What the page does by itself: days and times in the person's own, whatever the address points at opened, and an export followed while it is made. No backticks in it. */
+const exportScript = (title: string): string => `<script type="module">{
+  const name = ${JSON.stringify(title).replace(/</g, "\\u003c")};
+  for (const t of document.querySelectorAll("time[data-when]")) { const d = new Date(Number(t.dataset.when)), same = d.toDateString() === new Date().toDateString(); t.textContent = same ? "today at " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) + " at " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  const open = () => { let at = null; try { at = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null; } catch (e) {} const more = at && at.closest("details"); if (more && !more.open) { more.open = true; at.scrollIntoView(); } };
+  open(); addEventListener("hashchange", open);
+  const KEY = "exported:" + location.pathname;
+  /* Done while they were on another tab: its name says so until they come back to it. */
+  try { const was = sessionStorage.getItem(KEY); sessionStorage.removeItem(KEY); if (was && document.hidden) { const had = document.title; document.title = was + ": " + name; document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = had; }, { once: true }); } } catch (e) {}
+  const box = document.getElementById("exporting"), began = Date.now();
+  const ask = async () => {
+    try {
+      const r = await fetch(box.dataset.at), x = r.ok ? await r.json() : null;
+      if (x && !x.going) { try { sessionStorage.setItem(KEY, x.state === "ready" ? "Ready" : "Didn’t finish"); } catch (e) {} location.reload(); return; }
+      if (x) {
+        box.querySelector("[data-export-bar]").style.width = Math.max(2, x.pct) + "%"; box.querySelector("[role=progressbar]").setAttribute("aria-valuenow", x.pct);
+        box.querySelector("[data-export-pct]").textContent = x.pct; box.querySelector("[data-export-left]").textContent = x.left; box.querySelector("[data-export-stage]").textContent = x.stage;
+        document.title = x.pct + "%: " + name;
+      }
+    } catch (e) {}
+    if (Date.now() - began < 3 * 3600e3) setTimeout(ask, document.hidden ? 20000 : 4000);
+  };
+  if (box) setTimeout(ask, 2500);
+}</script>`;
 
 /** The small copy of the film, and what is wrong with how it sounds (src/film-check.ts). */
 export type CheckSeen = FilmCheck & { /** It is of the film as it is now. */ same: boolean; wrong: Array<HeardFinding & { n: number }> | null };
@@ -131,8 +163,6 @@ function sectionsBlock(projectId: string, all: Piece[], picked: string | null, h
     </div>`;
 }
 
-/** What the list of a film's renders says above it. */
-export const KEPT_SAYS = "Every render is kept. This is the video as it stood each time.";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** A day as a person writes it: "9 Dec 2026". In UTC: the page has no clock of the person's to ask. */
 export const keptDay = (ms: number): string => {
@@ -140,27 +170,17 @@ export const keptDay = (ms: number): string => {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 };
 const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
-/** What one render was: "41 of 64 shots made, 12 of 30 lines recorded". Nothing for a render made before that was counted. */
-export const keptStood = (k: KeptRender): string =>
-  k.stood ? `${k.stood.made} of ${k.stood.shots} ${k.stood.shots === 1 ? "shot" : "shots"} made${k.stood.lines ? `, ${k.stood.recorded} of ${k.stood.lines} ${k.stood.lines === 1 ? "line" : "lines"} recorded` : ""}` : "";
-
-/**
- * The film so far: every finished render, newest first, once there is more
- * than one. One render is the card above; a list of one would say it twice.
- */
-function keptList(kept: KeptRender[]): string {
-  if (kept.length < 2) return "";
-  return `<div id="kept" style="margin-top:26px;scroll-margin-top:calc(96px + var(--way-back,0px))">
-    <div style="font-size:15px;font-weight:600">The video so far</div>
-    <div style="margin-top:4px;font-size:${SIZE.secondary};color:${C.ink70}">${KEPT_SAYS}</div>
-    <div style="margin-top:12px;display:flex;flex-direction:column;gap:2px">${kept
+/** Every other file there is, newest first, with when it was made and whether it is still the video. */
+function keptList(kept: KeptRender[], same: string | null): string {
+  if (!kept.length) return "";
+  return `<div id="kept" style="margin-top:28px;scroll-margin-top:calc(96px + var(--way-back,0px))">
+    <div style="font-size:15px;font-weight:600">${EXPORT.old}</div>
+    <div style="margin-top:10px;display:flex;flex-direction:column">${kept
       .map(
-        (k, i) => `<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:9px 12px;border-radius:8px;background:#141418">
-        <span data-content style="flex:none;min-width:92px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums">${keptDay(k.createdAt)}</span>
-        <span data-content style="flex:none;font-size:12.5px;color:${C.ink70};font-variant-numeric:tabular-nums">${k.durationS ? mmss(k.durationS) : ""}</span>
-        <span data-content style="flex:1;min-width:160px;font-size:12.5px;color:${C.ink45}">${keptStood(k)}${i === 0 ? `${k.stood ? " · " : ""}the newest` : ""}</span>
-        <a href="/media/${esc(k.r2Key)}" target="_blank" rel="noopener" style="flex:none;font-size:12.5px;font-weight:600;color:${C.ink};text-decoration:none">Watch</a>
-        <a href="/media/${esc(k.r2Key)}?download=1" style="flex:none;font-size:12.5px;font-weight:600;color:${C.ink70};text-decoration:none">Download</a>
+        (k) => `<div data-kept="${esc(k.id)}" style="display:flex;gap:4px 14px;align-items:baseline;flex-wrap:wrap;padding:11px 0;border-top:1px solid ${C.hairline}">
+        <span style="flex:1 1 190px;min-width:0;font-size:${SIZE.secondary}"><span style="font-weight:600">${when(k.createdAt)}</span><span data-content style="color:${C.ink45}">${k.durationS ? `, ${mmss(k.durationS)}` : ""}</span><span style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${k.id === same ? EXPORT.oldNow : EXPORT.oldWas}</span></span>
+        <a href="/media/${esc(k.r2Key)}" target="_blank" rel="noopener" style="flex:none;font-size:${SIZE.secondary};font-weight:600;color:${C.ink};text-decoration:none">Watch</a>
+        <a href="/media/${esc(k.r2Key)}?download=1" style="flex:none;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70};text-decoration:none">Download</a>
       </div>`,
       )
       .join("")}</div>
@@ -169,7 +189,7 @@ function keptList(kept: KeptRender[]): string {
 
 /** What the weekly copy does, said beside its switch. */
 export const KEEP_NAME = "Keep a copy each week";
-export const KEEP_SAYS = "Once a week, if the video has changed since it was last rendered, it is rendered by itself and kept here. A week with no changes makes no copy.";
+export const KEEP_SAYS = "Once a week, if the video has changed since it was last exported, it is exported by itself and kept in the list. A week with no changes makes no copy.";
 
 /** The switch for a kept copy each week (src/film-keep.ts): off until the person turns it on. */
 function keepSwitch(projectId: string, on: boolean): string {
@@ -199,7 +219,11 @@ function youtubeBlock(y: YouTubeWords): string {
     </div>`;
 }
 
-export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; lastGood?: FilmRender | null; renderLength?: string; /** What it takes, for somebody who pays by the credit: "about 15 credits". */ price?: string | null; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean; pieces?: Piece[]; picked?: string | null }): string {
+/** Everything about it that isn't the video: what another editor opens, and the words. */
+export const FINE_HEAD = "Already fine";
+export const FILES_HEAD = "Files for Premiere and other editors", FILES_ALL = "Download all of them (.zip)", FILES_SAYS = "The edit itself for Premiere or Resolve, the captions, the script, the credits and where each claim comes from.";
+
+export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId: string; title: string; length: string; checks: Check[]; files: PackageFile[]; zipName: string; render?: FilmRender | null; lastGood?: FilmRender | null; renderLength?: string; /** What it takes, for somebody who pays by the credit: "about 15 credits". */ price?: string | null; now?: number; kept?: KeptRender[]; keeps?: boolean; held?: string | null; check?: CheckSeen | null; checkMany?: boolean; pieces?: Piece[]; picked?: string | null; exp?: ExportNow }): string {
   const p = `/p/${esc(d.projectId)}/film`;
   const at = (r: { section: string; i: number }) => encodeURIComponent(`${r.section}:${r.i}`);
   const href = (c: Check) => {
@@ -209,6 +233,15 @@ export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId:
   const dot = (s: Check["state"]) => (s === "stop" ? ACCENT.red : s === "look" ? WORK : ACCENT.green);
   const stop = d.checks.filter((c) => c.state === "stop").length, look = d.checks.filter((c) => c.state === "look").length;
   const verdict = stop ? `${stop === 1 ? "One thing" : `${stop} things`} to fix before this goes out.` : look ? `Nothing stops it. ${look === 1 ? "One thing is" : `${look} things are`} worth a look first.` : "Nothing stops it.";
+  const need = d.checks.filter((c) => c.state !== "ok"), small = `margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}`, pill = `margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none`;
+  const to = (head: string, says: string, where: string, label: string) => `<div style="margin-top:28px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${head}</span><a href="${where}" style="${pill}">${label}</a></div><div style="${small}">${says}</div>`;
+  const making = (x?: { state: string }) => x?.state === "making" || x?.state === "running" || x?.state === "queued";
+  const open = Boolean(d.picked || d.checkMany || making(d.check ?? undefined) || d.pieces?.some((x) => making(x.render) || making(x.check)));
+  const rows = (list: Check[]) => `<div style="margin-top:10px;display:flex;flex-direction:column">${list.map((c) => `<div style="display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap;padding:11px 0;border-top:1px solid ${C.hairline}">
+        <span style="width:7px;height:7px;border-radius:50%;background:${dot(c.state)};flex:none;align-self:center"></span>
+        <span style="flex:1 1 220px;min-width:0;font-size:${SIZE.secondary};line-height:1.5"><span style="font-weight:600">${c.name}</span><span data-content style="display:block;color:${C.ink70}">${esc(c.line)}</span></span>
+        ${c.fix ? `<a href="${href(c)}" style="flex:none;font-size:${SIZE.meta};font-weight:600;padding:6px 12px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${c.fix.label}</a>` : ""}
+      </div>`).join("")}</div>`, fine = d.checks.filter((c) => c.state === "ok");
   return `<div>
     <a href="${p}" style="font-size:${SIZE.secondary};color:${C.ink70};text-decoration:none">‹ Back</a>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
@@ -216,42 +249,35 @@ export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId:
       <span data-content style="font-size:${SIZE.secondary};color:${C.ink45};font-variant-numeric:tabular-nums">${esc(d.renderLength ?? d.length)}</span>
     </div>
     ${filmBlock(d)}
-    ${checkBlock(d.projectId, d.check ?? null, d.checkMany === true)}
-    ${sectionsBlock(d.projectId, d.pieces ?? [], d.picked ?? null, Boolean(d.held))}
-    ${keepSwitch(d.projectId, d.keeps === true)}
-    ${keptList(d.kept ?? [])}
 
-    <div style="margin-top:26px;font-size:15px;font-weight:600">Before it goes out</div>
+    <div style="margin-top:28px;font-size:15px;font-weight:600">Before it goes out</div>
     <div data-content style="margin-top:4px;font-size:${SIZE.secondary};color:${C.ink70}">${verdict}</div>
-    <div style="margin-top:12px;display:flex;flex-direction:column;gap:6px">${d.checks
-      .map(
-        (c) => `<div style="padding:10px 12px;border-radius:8px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06)">
-        <div style="display:flex;gap:8px;align-items:baseline"><span style="width:7px;height:7px;border-radius:50%;background:${dot(c.state)};flex:none"></span><span style="font-size:13px;font-weight:600">${c.name}</span>${
-          c.fix ? `<a href="${href(c)}" style="margin-left:auto;flex:none;font-size:${SIZE.meta};font-weight:600;padding:4px 10px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${c.fix.label}</a>` : ""
-        }</div>
-        <div data-content style="margin-top:3px;padding-left:15px;font-size:12.5px;line-height:1.5;color:rgba(236,236,241,0.6)">${esc(c.line)}</div>
-      </div>`,
-      )
-      .join("")}</div>
+    ${need.length ? rows(need) : ""}
 
-    <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap">${([["thumbnail", THUMB.head], ["left", LEFT.head]] as const).map(([to, says]) => `<a href="/p/${esc(d.projectId)}/film/${to}" style="font-size:${SIZE.secondary};font-weight:600;padding:9px 15px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${says}</a>`).join("")}</div>
-    ${d.youtube ? youtubeBlock(d.youtube) : ""}
-    <div style="margin-top:28px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${SHORTS_LINK_HEAD}</span><a href="${p}/shorts" style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${SHORTS_TO}</a></div>
-    <div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${SHORTS_LINK_SAYS}</div>
-    <div style="margin-top:28px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${SHORTER_LINK_HEAD}</span><a href="${p}/shorter" style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${SHORTER_TO}</a></div>
-    <div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${SHORTER_LINK_SAYS}</div>
-    <div style="margin-top:28px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <span style="font-size:15px;font-weight:600">The package</span>
-      ${d.held ? "" : `<a href="${p}/export/${esc(d.zipName)}" download style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.ink};color:${C.canvas};text-decoration:none">Take all of it (.zip)</a>`}
-    </div>
-    ${d.held ? `<div data-held data-content style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${HELD_SHORT}</div>` : ""}
-    <div style="margin-top:10px;display:flex;flex-direction:column">${d.files
-      .map(
-        (f) => `<div style="display:flex;gap:12px;align-items:baseline;padding:10px 0;border-top:1px solid ${C.hairline}">
+    <details id="more" data-scene="export-more"${open ? " open" : ""} style="margin-top:32px;border-top:1px solid ${C.hairline}">
+      <summary style="padding:18px 0;cursor:pointer;font-size:${SIZE.body};font-weight:600">${EXPORT.more}<span style="display:block;margin-top:2px;font-size:${SIZE.secondary};font-weight:400;line-height:1.5;color:${C.ink45}">${EXPORT.moreSays}</span></summary>
+      ${checkBlock(d.projectId, d.check ?? null, d.checkMany === true)}
+      ${sectionsBlock(d.projectId, d.pieces ?? [], d.picked ?? null, Boolean(d.held))}
+      ${keepSwitch(d.projectId, d.keeps === true)}
+      ${fine.length ? `<div style="margin-top:28px;font-size:15px;font-weight:600">${FINE_HEAD}</div>${rows(fine)}` : ""}
+      ${to(SHORTS_LINK_HEAD, SHORTS_LINK_SAYS, `${p}/shorts`, SHORTS_TO)}
+      ${to(SHORTER_LINK_HEAD, SHORTER_LINK_SAYS, `${p}/shorter`, SHORTER_TO)}
+      <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap">${([["thumbnail", THUMB.head], ["left", LEFT.head]] as const).map(([at, says]) => `<a href="${p}/${at}" style="font-size:${SIZE.secondary};font-weight:600;padding:9px 15px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${says}</a>`).join("")}</div>
+      ${d.youtube ? youtubeBlock(d.youtube) : ""}
+      <div id="files" style="margin-top:28px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap">
+        <span style="font-size:15px;font-weight:600">${FILES_HEAD}</span>
+        ${d.held ? "" : `<a href="${p}/export/${esc(d.zipName)}" download style="${pill}">${FILES_ALL}</a>`}
+      </div>
+      <div style="${small}">${FILES_SAYS}</div>
+      ${d.held ? `<div data-held data-content style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${HELD_SHORT}</div>` : ""}
+      <div style="margin-top:10px;display:flex;flex-direction:column">${d.files
+        .map(
+          (f) => `<div style="display:flex;gap:2px 12px;align-items:baseline;flex-wrap:wrap;padding:10px 0;border-top:1px solid ${C.hairline}">
         ${d.held ? `<span data-content style="flex:none;width:130px;font-size:${SIZE.secondary};font-weight:600;color:${C.ink45}">${esc(f.name)}</span>` : `<a href="${p}/export/${esc(f.name)}" download data-content style="flex:none;width:130px;font-size:${SIZE.secondary};font-weight:600;color:${C.ink};text-decoration:underline">${esc(f.name)}</a>`}
-        <span data-content style="flex:1;min-width:0;font-size:12.5px;line-height:1.5;color:${C.ink70}">${esc(f.what)}</span>
+        <span data-content style="flex:1 1 200px;min-width:0;font-size:12.5px;line-height:1.5;color:${C.ink70}">${esc(f.what)}</span>
       </div>`,
-      )
-      .join("")}</div>
-  </div>`;
+        )
+        .join("")}</div>
+    </details>
+  </div>${exportScript(d.title)}`;
 }

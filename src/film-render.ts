@@ -45,6 +45,7 @@ import { pageMarks, type PageShot } from "./film-page.ts";
 import { markSvg, MARK_FONT, type DrawnMark } from "./film-mark.ts";
 import { soundCarries } from "./film-joins.ts";
 import type { FinishName } from "./film-finish.ts";
+import { tellExport, videoIs } from "./film-exported.ts";
 import { CHAPTER_S, houseAsks, housePlan, type HousePlan } from "./house.ts";
 import { filmSounds } from "./film-underscore.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
@@ -625,6 +626,12 @@ export interface FilmRender {
   /** While it runs: what it is doing, and how far along. */
   stage: string | null;
   pct: number;
+  /** What the video was when it was made (src/film-exported.ts, videoIs); null for one from before that was kept. */
+  of?: string | null;
+  /** When work on it began and ended. */
+  startedAt?: number | null; finishedAt?: number | null;
+  /** They asked to be told when it is done. */
+  tell?: boolean;
   /** How loud it came out, measured on the file; null when not measured. */
   lufs: number | null;
   truePeak: number | null;
@@ -667,9 +674,9 @@ export async function filmRenders(db: D1Database, projectId: string, limit = 60)
   }));
 }
 
-interface RenderAsked { id: string; state: FilmRender["state"]; r2_key: string | null; duration_s: number | null; bytes: number | null; error: string | null; created_at: number; lufs: number | null; true_peak: number | null; stage_label: string | null; pct: number | null; beat_at: number | null; section: string | null }
-const renderOf = (r: RenderAsked): FilmRender => ({ id: r.id, state: r.state, r2Key: r.r2_key, durationS: r.duration_s, bytes: r.bytes, error: r.error, createdAt: r.created_at, aliveAt: Math.max(r.created_at, r.beat_at ?? 0), ...(r.section ? { section: r.section } : {}), stage: r.stage_label, pct: r.pct ?? 0, lufs: r.lufs ?? null, truePeak: r.true_peak ?? null });
-const RENDER_ASKS = "SELECT r.id, r.state, r.r2_key, r.duration_s, r.bytes, r.error, r.created_at, r.lufs, r.true_peak, r.section, j.stage_label, j.pct, j.beat_at FROM renders r LEFT JOIN jobs j ON j.ref_id = r.id";
+interface RenderAsked { id: string; state: FilmRender["state"]; r2_key: string | null; duration_s: number | null; bytes: number | null; error: string | null; created_at: number; lufs: number | null; true_peak: number | null; stage_label: string | null; pct: number | null; beat_at: number | null; section: string | null; of_film: string | null; tell: number | null; started_at: number | null; finished_at: number | null }
+const renderOf = (r: RenderAsked): FilmRender => ({ id: r.id, state: r.state, r2Key: r.r2_key, durationS: r.duration_s, bytes: r.bytes, error: r.error, createdAt: r.created_at, aliveAt: Math.max(r.created_at, r.beat_at ?? 0), ...(r.section ? { section: r.section } : {}), stage: r.stage_label, pct: r.pct ?? 0, of: r.of_film ?? null, startedAt: r.started_at ?? null, finishedAt: r.finished_at ?? null, tell: Boolean(r.tell), lufs: r.lufs ?? null, truePeak: r.true_peak ?? null });
+const RENDER_ASKS = "SELECT r.id, r.state, r.r2_key, r.duration_s, r.bytes, r.error, r.created_at, r.lufs, r.true_peak, r.section, r.of_film, r.tell, j.started_at, j.finished_at, j.stage_label, j.pct, j.beat_at FROM renders r LEFT JOIN jobs j ON j.ref_id = r.id";
 
 /** A film's newest render — or, with `ready`, its newest finished one. */
 export async function latestFilmRender(db: D1Database, projectId: string, opts: { ready?: boolean } = {}): Promise<FilmRender | null> {
@@ -838,6 +845,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
   const fail = async (message: string) => {
     await failJob(env.DB, jobId, message);
     await env.DB.prepare(`UPDATE renders SET state='failed', error=? WHERE id=?`).bind(message, renderId).run();
+    await tellExport(env, renderId, message);
     await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - t0, outcome: "failed" }).catch(() => undefined);
   };
   const who: MakingWho = { userId: opts.userId, projectId: opts.projectId, id: renderId, jobId, to: `u/${opts.userId}/renders/${renderId}.mp4` };
@@ -892,7 +900,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     }
     /* What the film is at this moment, kept on the render: the film moves on, and the list of renders says what each one was (filmRenders). */
     const stood = filmStands(now.film);
-    await env.DB.prepare(`UPDATE renders SET made=?, shots=?, recorded=?, lines=? WHERE id=?`).bind(stood.made, stood.shots, stood.recorded, stood.lines, renderId).run();
+    await env.DB.prepare(`UPDATE renders SET made=?, shots=?, recorded=?, lines=?, of_film=? WHERE id=?`).bind(stood.made, stood.shots, stood.recorded, stood.lines, await videoIs(env.DB, opts.projectId, now), renderId).run();
     /* Longer than one machine can make in one go, or one section by itself: in parts, each kept (src/film-long.ts). */
     const section = (await env.DB.prepare("SELECT section FROM renders WHERE id = ?").bind(renderId).first<{ section: string | null }>())?.section ?? null;
     if (section !== null || isLong(playTotal(shots))) {
@@ -952,6 +960,7 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
       .run();
     await meter(env.DB, { user_id: opts.userId, job_id: jobId, job_type: "render", cpu_ms: Date.now() - since, bytes_stored: size, outcome: "found" });
     await finishJob(env.DB, jobId);
+    await tellExport(env, renderId, null);
   }
 }
 

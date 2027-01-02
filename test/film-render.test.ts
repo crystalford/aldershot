@@ -21,7 +21,7 @@ import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
 import { DISSOLVE_DEPTH, DISSOLVE_S, playerShots, playTotal, type PlayShot } from "../src/film-player.ts";
 import { WIDE_DEFAULT } from "../src/film-wide.ts";
 import { filmStamp, filmWaiting, RENDER_WAIT_MS, type LiveParts } from "../src/film-live.ts";
-import { renderFilmExport } from "../src/ui/pages/film-export.ts";
+import { EXPORT, renderFilmExport } from "../src/ui/pages/film-export.ts";
 import { applyShotRules, type SectionRule } from "../src/film-plan.ts";
 import type { Find } from "../src/film-crew.ts";
 import type { FilmTake } from "../src/film-takes.ts";
@@ -156,24 +156,33 @@ test("the newest render of a film, and where it is up to; the page follows it wh
   assert.notEqual(filmStamp(base()), filmStamp(running));
 });
 
-test("the export page: the canvas's Render the film, where a render is up to, and the film to watch and take when it's done", () => {
-  const d = { projectId: "p1", title: "T", length: "20:00", checks: [], files: [], zipName: "t.zip", renderLength: "20:00", now: 10 * 60_000 };
-  const none = renderFilmExport({ ...d, render: null });
-  assert.match(none, /<form method="post" action="\/p\/p1\/film\/render"[^>]*><button type="submit"[^>]*>Render the video · <span data-content>20:00<\/span><\/button><\/form>/);
-  assert.ok(none.includes("it’s linked, never downloaded."));
-  assert.doesNotMatch(none, /isn’t rendered here yet/, "the page no longer says it can't");
+test("the export page has one thing to press: make it, how far along it is, or take it (decision 280)", () => {
+  const d = { projectId: "p1", title: "T", length: "20:00", checks: [], files: [], zipName: "t.zip", renderLength: "20:00", exp: { takes: "about 9 minutes", canTell: true } };
+  const top = (html: string) => html.split('id="more"')[0], go = (label: string) => new RegExp(`<form method="post" action="/p/p1/film/render"[^>]*><button type="submit"[^>]*>${label}</button></form>`);
+  const none = top(renderFilmExport({ ...d, render: null }));
+  assert.match(none, go(EXPORT.go));
+  assert.ok(none.includes("20:00 long. It takes about 9 minutes."));
   const r = { id: "r2", state: "running" as const, r2Key: null, durationS: null, bytes: null, error: null, createdAt: 0, stage: "cutting — 3 of 9", pct: 40, lufs: null, truePeak: null };
-  const running = renderFilmExport({ ...d, render: r });
-  assert.ok(running.includes("Rendering — cutting — 3 of 9, 40%."));
-  assert.doesNotMatch(running, /film\/render"/, "no second render while one runs");
-  const done = renderFilmExport({ ...d, render: { ...r, state: "ready", r2Key: "u/u1/renders/r2.mp4" } });
+  const running = top(renderFilmExport({ ...d, render: r, exp: { ...d.exp, left: "About 4 minutes left", stage: "Putting the shots together" } }));
+  assert.match(running, /role="progressbar"[^>]*aria-valuenow="40"/);
+  assert.ok(running.includes("About 4 minutes left") && running.includes(EXPORT.tell) && running.includes('data-at="/p/p1/film/exporting"'));
+  assert.doesNotMatch(running, /film\/render"/, "no second export while one runs");
+  assert.ok(top(renderFilmExport({ ...d, render: { ...r, tell: true } })).includes(EXPORT.told));
+  const ready = { ...r, state: "ready" as const, r2Key: "u/u1/renders/r2.mp4" }, done = top(renderFilmExport({ ...d, render: ready }));
   assert.ok(done.includes('<video playsinline preload="metadata" src="/media/u/u1/renders/r2.mp4"'));
   assert.match(done, /<\/video>\s*<div class="player"[^>]*>\s*<button class="pl-play"/, "the one player, beside its video");
-  assert.ok(done.includes('href="/media/u/u1/renders/r2.mp4?download=1"') && done.includes(">Download the video (.mp4)<"));
-  assert.ok(done.includes(">Render it again · <span data-content>20:00</span><") && done.includes("Rendered 10 min ago, from the video as it stood then."));
-  const failed = renderFilmExport({ ...d, render: { ...r, state: "failed", error: "The encoder didn't finish in time." } });
-  assert.ok(failed.includes("The last render didn’t finish: The encoder didn&#39;t finish in time.") || failed.includes("The last render didn’t finish: The encoder didn't finish in time."));
-  assert.ok(failed.includes(">Render the video · <span data-content>20:00</span><"));
+  assert.match(done, new RegExp(`href="/media/u/u1/renders/r2\\.mp4\\?download=1"[^>]*>${EXPORT.get}<`));
+  assert.doesNotMatch(done, /film\/render"/, "nothing to make when it is the video already");
+  /* THE OLD FILE, AND THE VIDEO HAS MOVED ON: the new one is what there is to press, and the old one is in the list with its date, never on the button. */
+  const moved = top(renderFilmExport({ ...d, render: ready, kept: [{ id: "r2", r2Key: ready.r2Key, durationS: 1200, createdAt: 0, stood: null }], exp: { ...d.exp, moved: true } }));
+  assert.ok(moved.includes(EXPORT.moved));
+  assert.match(moved, go(EXPORT.again));
+  assert.doesNotMatch(moved, new RegExp(`${EXPORT.get}|<video`));
+  assert.match(moved, /data-kept="r2"[\s\S]*An older version[\s\S]*r2\.mp4\?download=1/);
+  const failed = top(renderFilmExport({ ...d, render: { ...r, state: "failed", error: "The encoder ran out of time." } }));
+  assert.ok(failed.includes(EXPORT.failed) && failed.includes("The encoder ran out of time."));
+  assert.match(failed, go(EXPORT.retry));
+  for (const html of [none, running, done, moved, failed]) assert.doesNotMatch(html.replace(/<[^>]*>/g, " "), /\b[Rr]ender/, "one word for it");
 });
 
 test("and rsvg-convert, the encoder's own rasteriser, draws every frame — where it is installed", (t) => {
