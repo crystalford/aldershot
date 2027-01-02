@@ -2780,6 +2780,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* A clip that is a moment from the library rather than a file uploaded to
      the shot (src/film-clips.ts): the video it is in, where in it the shot
      starts playing, and what to call it on the page. */
+  { table: "film_cutouts", column: "mid", ddl: "ALTER TABLE film_cutouts ADD COLUMN mid REAL" },
+  { table: "film_cutouts", column: "twice", ddl: "ALTER TABLE film_cutouts ADD COLUMN twice REAL" },
   { table: "film_clips", column: "source_id", ddl: "ALTER TABLE film_clips ADD COLUMN source_id TEXT" },
   { table: "film_clips", column: "start_ms", ddl: "ALTER TABLE film_clips ADD COLUMN start_ms INTEGER NOT NULL DEFAULT 0" },
   { table: "film_clips", column: "note", ddl: "ALTER TABLE film_clips ADD COLUMN note TEXT" },

@@ -57,7 +57,7 @@ import { fadeAt, type FadeAt } from "./film-fade.ts";
 import { softAt, type SoftAt } from "./film-soft.ts";
 import { toneAt, type ToneAt } from "./film-tone.ts";
 import { coverMark, drawnMark, faceKnown, placeFollowed, RING_WIDE, sweepOf, type DrawnMark, type Mark, type MarkedOn } from "./film-mark.ts";
-import { behindAt, behindSvg, cutoutFor, wantsCutout, type CutoutAsked, type CutoutWhy, type ShotCutout } from "./film-cutout.ts";
+import { behindAt, behindSvg, cutoutFor, PICKED, TWICE_MOST, wantsCutout, type CutoutAsked, type CutoutWhy, type ShotCutout } from "./film-cutout.ts";
 import type { PointAsked, PointTrack } from "./film-follow.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
@@ -962,12 +962,15 @@ function ringed(s: PlayShot, marks: Array<{ m: Mark; at: number }>, clips: FilmC
 function cutFrom(s: PlayShot, colour: boolean, up: boolean, clips: FilmClip[], them?: ShotCutout["them"]): PlayShot {
   const { notes, ...rest } = s, front = (n: OnScreen): OnScreen => { const { behind: _b, ...x } = n; return x; }, plain = (cutWhy: CutoutWhy): PlayShot => ({ ...rest, ...(notes ? { notes: notes.map(front) } : {}), cutWhy }), c = s.clip, v = c?.view;
   if (s.look !== "clip" || !c || v?.place || s.inset?.layout === "side") return plain("one");
-  const key = c.src.replace(/^\/media\//, ""), len = Math.max(0.1, Math.min(s.dur * (v?.rate ?? 1), (c.tillS ?? Infinity) - c.fromS, (c.durS ?? Infinity) - c.fromS)), k = cutoutFor(clips.find((x) => x.key === key && x.cutouts)?.cutouts, key, c.fromS, len);
+  const key = c.src.replace(/^\/media\//, ""), len = Math.max(0.1, Math.min(s.dur * (v?.rate ?? 1), (c.tillS ?? Infinity) - c.fromS, (c.durS ?? Infinity) - c.fromS)), k = cutoutFor(clips.find((x) => x.key === key && x.cutouts)?.cutouts, key, c.fromS, len, them?.as === "stretch");
   if (typeof k === "string") return plain(k);
   if ("ask" in k) return { ...plain("waiting"), cutAsk: k.ask };
   const part = v?.hold ? holdAt(v.hold, c.fromS) : reelView(v?.box ?? [0, 0, 1, 1], k.made.w / k.made.h, 16 / 9, 0, 0, []);
   const placed = notes?.map((n) => { const at = n.behind ? behindAt(n.text, k.made.grid, part, up) : null; return at ? { ...n, svg: behindSvg(at) } : front(n); }), stands = placed?.some((n) => n.behind) ?? false;
-  return { ...rest, ...(placed ? { notes: placed } : {}), ...(stands || colour || them ? { cutout: { src: `/media/${k.made.key}`, from: k.from, w: k.made.w, h: k.made.h, ...(colour ? { colour: true as const } : {}), ...(them ? { them } : {}) } } : {}), ...(notes?.some((n, i) => n.behind && !placed![i].behind) ? { cutWhy: "room" as const } : {}) };
+  const twice = them?.as === "stretch" && (k.made.twice ?? 1) > TWICE_MOST;
+  if (twice) them = undefined;
+  if (them?.as === "stretch") them = { ...them, x: Math.round(Math.max(0, Math.min(1, ((k.made.mid ?? 0.5) - part[0]!) / (part[2]! - part[0]!))) * 1000) / 1000, comes: Math.round(Math.max(PICKED.stretch.least, s.dur - them.at - 0.2) * 100) / 100 };
+  return { ...rest, ...(placed ? { notes: placed } : {}), ...(stands || colour || them ? { cutout: { src: `/media/${k.made.key}`, from: k.from, w: k.made.w, h: k.made.h, ...(colour ? { colour: true as const } : {}), ...(them ? { them } : {}) } } : {}), ...(notes?.some((n, i) => n.behind && !placed![i].behind) ? { cutWhy: "room" as const } : twice ? { cutWhy: "twice" as const } : {}) };
 }
 function runBack(shots: PlayShot[], agains: ReadonlySet<string>): PlayShot[] {
   const r3 = (n: number): number => Math.round(n * 1000) / 1000;

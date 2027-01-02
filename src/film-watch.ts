@@ -157,6 +157,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "arrow") return ["Points an arrow at " + (/^[\d\s]+$/.test(first) ? "a place in it" : first), "Takes the arrow off", "Arrow"];
     if (h === "label") return ["Names " + (/^[\d\s]+$/.test(first) ? "a place in it" : first) + (v.indexOf("|") > 0 ? ", " + quote(v.split("|")[1].trim().replace(/^["\u201C]|["\u201D]$/g, ""), 40) : ""), "Takes the name off", "Name"];
     if (h === "outline") return ["Draws a line round them", "Takes the line off them", "Line"];
+    if (h === "stretch") return ["The room pulls away behind them", "The room behind them stays where it is", "Room"];
     if (h === "lift") return ["Lifts them off the picture", "Puts them back in the picture", "Lifted"];
     if (h === "count up") return ["The count goes up on it", "The count no longer goes up on it", "Count"];
     if (h === "light sweep") return ["Light goes across the cut into it", "Takes the light off the cut", "Light"];
@@ -186,7 +187,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "music up" || h === "music down" || h === "music back" || h === "hold music") return [({ "music up": "Turns the music up", "music down": "Turns the music down", "music back": "Brings the video\u2019s music back", "hold music": "Puts hold music on" } as Record<string, string>)[h], "The music is as it was", "Sound"];
     return at || h ? null : null;
   };
-  const SMALL = ["becomes the music", "slow", "closer", "on screen", "circle", "arrow", "label", "outline", "lift", "light sweep", "whip pan", "through the eye", "count up", "stutter", "black and white", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus", "let it land", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "best face", "side by side", "swing", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const SMALL = ["becomes the music", "slow", "closer", "on screen", "circle", "arrow", "label", "outline", "lift", "stretch", "light sweep", "whip pan", "through the eye", "count up", "stutter", "black and white", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus", "let it land", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "best face", "side by side", "swing", "sound out", "no music", "music up", "music down", "music back", "hold music"];
   const timeless = (c: string): string => c.replace(/\|\s*[\d.]+ seconds?\s*(?=[|\]])/, ""), starts = (t: string): string => span(t).split(/[-\u2013]/)[0].trim();
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);

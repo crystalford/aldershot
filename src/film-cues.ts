@@ -61,7 +61,7 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "stretch", "note", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|becomes the music|run it back|words that move|through the eye|black and white|let it land|fade to white|fade to black|comes into focus|goes out of focus|out of focus|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
@@ -320,7 +320,7 @@ function markIn(shape: Mark["shape"], text: string): Mark | string {
 /** Whoever is in the clip, picked out of it: "them", and the word it is on if there is one. */
 function themIn(as: Them["as"], text: string): Them | string {
   const [who = "", ...rest] = text.split("|").map((x) => x.trim()), on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean);
-  if (!/^(?:them|him|her|it|the (?:person|people|man|woman))$/i.test(who)) return `goes on whoever is in the clip: write [${as}: them].`;
+  if (as === "stretch" ? !/^(?:the )?(?:room|background|wall|them|him|her)$/i.test(who) : !/^(?:them|him|her|it|the (?:person|people|man|woman))$/i.test(who)) return as === "stretch" ? "is for the room behind somebody: write [stretch: the room]." : `goes on whoever is in the clip: write [${as}: them].`;
   if (rest.length > 1 || (rest.length && !on)) return `can only say which word it comes up on, like [${as}: them | on "never"].`;
   return { as, ...(on ? { on: bareWords(on) } : {}) };
 }
@@ -403,10 +403,10 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else has.fade = { to: FADES.exec(over)![1] as "white" | "black", on: w };
         continue;
       }
-      if (over === "outline" || over === "lift") {
+      if (over === "outline" || over === "lift" || over === "stretch") {
         const them = themIn(over, m[2]);
         if (typeof them === "string") problems.push(`${short} ${them}`);
-        else if (has.them) problems.push(`One shot has more than one of [outline: them] and [lift: them]. Keep one.`);
+        else if (has.them) problems.push(`One shot has more than one of [outline: them], [lift: them] and [stretch: the room]. Keep one.`);
         else has.them = them;
         continue;
       }
@@ -619,6 +619,7 @@ Rules:
 - To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, at the moment it comes up, and for a ring a third number for how wide: it stays with that too, and goes when that goes out of sight. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a video, and only where a viewer would miss it.
 - To say who or what something is, write [label: the face | "Her neighbour / said she saw nothing" | on "neighbour"] under the clip. A dot goes on them with a thin line out to the name, and it all goes where they go. What comes after the slash is smaller. A place in the picture works in the same way as for a ring.
 - To pick somebody out of a clip, write [outline: them] under it for a line drawn round them that moves as they do, or [lift: them] to have them come forward while everything behind goes dark and soft. Add | on "never" for either to happen on a word. One clip on the line, filling the screen, with one or two people in it. Once or twice in a video.
+- To have the room behind somebody pull away while they stay exactly as big as they were, write [stretch: the room] under the clip, or add | on "never" for it to start on a word. For the moment the ground goes from under somebody. One person, near the camera, for four seconds or more. Once in a video.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To come back to one long clip and have it go on from where it last stopped, give the time it starts at where it is first used, and after that write carry on in place of a time: [clip: The call goes on | https://link | carry on | whose it is]. With nothing said over it, say how many seconds: [quiet: The call goes on | https://link | carry on | whose it is | 6 seconds]. Never work the time out yourself.
 - To show a real page and go in to the words on it, use a photo of the page and add read with the words exactly as they are printed: [photo: The Bureau of Soils bulletin, 1909 | https://link | whose it is | public domain | read "can not be used up"]. The page is seen whole, then the picture goes in to those words and they light up. Only words you know are on that page.

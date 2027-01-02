@@ -5746,7 +5746,7 @@ app.post("/p/:id/film/shot/over", async (c) => {
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string).replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim() : ""), ref = shotRef(text("at")), plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
-  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" ? "lift" : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
+  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" || text("as") === "stretch" ? text("as") : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
   if (text("back") === "film") return c.redirect(`/p/${project.id}/film?at=${encodeURIComponent(text("at"))}`, 303);
   if (!problem) {
     const now = await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id)) ?? plan);

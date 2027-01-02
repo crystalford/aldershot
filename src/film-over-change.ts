@@ -71,7 +71,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
     case "keep": case "keep-off": { const { keep: _k, ...rest } = had; return put(ask.does === "keep" ? { ...rest, keep: true } : rest); }
     case "land": case "land-off": { const { land: _l, ...rest } = had; return line.trim() || ask.does === "land-off" ? put(ask.does === "land" ? { ...rest, land: true } : rest) : null; }
     case "colour": case "colour-off": { const { colour: _c, ...rest } = had; return put(ask.does === "colour" ? { ...rest, colour: true } : rest); }
-    case "outline": case "lift": case "them-off": { const { them: _t, ...rest } = had; return put(ask.does === "them-off" ? rest : { ...rest, them: { as: ask.does, ...(ask.on ? { on: ask.on } : {}) } }); }
+    case "outline": case "lift": case "stretch": case "them-off": { const { them: _t, ...rest } = had; return put(ask.does === "them-off" ? rest : { ...rest, them: { as: ask.does as "outline" | "lift" | "stretch", ...(ask.on ? { on: ask.on } : {}) } }); }
     case "carry": case "carry-off": {
       const may = mayCarry(now, ref), rule = now.rules.filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link, at = now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)?.startS ?? 0;
       if (!may || !rule || may.on === (ask.does === "carry")) return null;

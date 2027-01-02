@@ -1127,15 +1127,26 @@ function render(plan, res) {
            * crosses a level, let through from the bottom of the frame up; or
            * they themselves, a little larger, over their own shadow.
            */
-          const th = co && co.them && (co.them.as === "outline" || co.them.as === "lift") ? co.them : null, nz = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
-          const tAt = th ? nz(th.at, 0, 3600, 0) : 0, tIn = th ? nz(th.comes, 0.1, 3, 0.7) : 0.7, came = `(1-pow(1-clip((t-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1),3))`, line = th && th.as === "outline", lifted = th && th.as === "lift";
+          const th = co && co.them && (co.them.as === "outline" || co.them.as === "lift" || co.them.as === "stretch") ? co.them : null, nz = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
+          const tAt = th ? nz(th.at, 0, 3600, 0) : 0, tIn = th ? nz(th.comes, 0.1, th.as === "stretch" ? 120 : 3, 0.7) : 0.7, came = `(1-pow(1-clip((t-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1),3))`, line = th && th.as === "outline", lifted = th && th.as === "lift", room = th && th.as === "stretch";
           const dim = th ? nz(th.dim, 0, 1, 0.6) : 1, grey = lifted ? nz(th.colour, 0, 1, 0.4) : 1;
-          const down = th
+          /*
+           * THE ROOM PULLED AWAY (decision 267): both are brought closer, from
+           * the foot of the frame on the line up the middle of them, and the
+           * room goes back to where it was while they don't.
+           */
+          const mid = room ? nz(th.x, 0, 1, 0.5) : 0.5, near = room ? nz(th.close, 1, 2, 1.34) : 1, closerBy = (s) => `perspective=x0='W*${mid.toFixed(4)}*(1-1/(${s}))':y0='H-H/(${s})':x1='W*${mid.toFixed(4)}*(1-1/(${s}))+W/(${s})':y1='H-H/(${s})':x2='W*${mid.toFixed(4)}*(1-1/(${s}))':y2=H:x3='W*${mid.toFixed(4)}*(1-1/(${s}))+W/(${s})':y3=H:interpolation=cubic:sense=source`;
+          const gone = `clip((on/30-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1)`, back = `${near.toFixed(4)}-${(near - 1).toFixed(4)}*pow(${gone},2)*(3-2*${gone})`;
+          const down = room
+            ? `[g${cwords.length}]${closerBy(back)}:eval=frame[gz];`
+            : th
             ? `[g${cwords.length}]split[b0][b1];[b1]${lifted ? `gblur=sigma=${(w * nz(th.soft, 0, 0.05, 0.009)).toFixed(2)},` : ""}lutyuv=y='16+(val-16)*${dim.toFixed(3)}':u='128+(val-128)*${(dim * grey).toFixed(3)}':v='128+(val-128)*${(dim * grey).toFixed(3)}',format=yuva420p,fade=t=in:st=${tAt.toFixed(3)}:d=${tIn.toFixed(3)}:alpha=1[b2];[b0][b2]overlay=format=auto:eof_action=repeat[gz];`
             : "";
           /* The line's softened edge is worked out where they are a grey picture of themselves; what isn't through yet is under a black sheet going up. And they are brought forward from the foot of the frame, a part of a pixel at a time. */
           const lv = 255 * nz(th && th.level, 0.02, 0.9, 0.17), hv = 255 * nz(th && th.half, 0.01, 0.4, 0.055), z = `(1+${nz(th && th.by, 0, 0.3, 0.07)}*(1-pow(1-clip((on/30-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1),3)))`;
-          const over = line
+          const over = room
+            ? `[who]${closerBy(near.toFixed(4))}[w1];[gz][w1]overlay=format=auto:eof_action=repeat[p];`
+            : line
             ? `[m2]gblur=sigma=${(w * nz(th.soft, 0.001, 0.05, 0.0125)).toFixed(2)},lut=c0='255*clip((${(hv * 1.35).toFixed(2)}-abs(val-${lv.toFixed(2)}))/${(hv * 0.7).toFixed(2)},0,1)'[ln];color=c=black:s=${w}x${h}:r=30:d=${(holdS + 0.1).toFixed(3)},format=gray[bk];` +
               `[ln][bk]overlay=x=0:y='-${h}*${came}':eval=frame:eof_action=repeat,format=gray[la];color=c=white:s=${w}x${h}:r=30:d=${(holdS + 0.1).toFixed(3)},format=yuv444p[wl];[wl][la]alphamerge[lines];` +
               `[gz][who]overlay=format=auto:eof_action=repeat[p0];[p0][lines]overlay=format=auto:shortest=0:eof_action=repeat[p];`
@@ -1145,7 +1156,7 @@ function render(plan, res) {
               `[gz][sh]overlay=x=0:y=${Math.round(w * nz(th.down, 0, 0.05, 0.007))}:format=auto:eof_action=repeat[p0];[p0][w1]overlay=format=auto:eof_action=repeat[p];`
             : co ? `[g${cwords.length}][who]overlay=format=auto:eof_action=repeat[p];` : "";
           const pic = co
-            ? `${lay("[0:v]", "q", false)};[q]split[q1][q2];[q1]${co.colour ? "hue=s=0," : ""}format=yuv420p[g0];${lay(`[${third}:v]`, "m", true)};[m]format=gray${line ? ",split[m1][m2]" : lifted ? `,lut=c0='255*clip((val/255-${nz(th.edge, 0, 0.9, 0.42)})/${(0.94 - nz(th.edge, 0, 0.9, 0.42)).toFixed(3)},0,1)'[m1]` : "[m1]"};[q2]format=yuva444p[q3];[q3][m1]alphamerge[who];` +
+            ? `${lay("[0:v]", "q", false)};[q]split[q1][q2];[q1]${co.colour ? "hue=s=0," : ""}format=yuv420p[g0];${lay(`[${third}:v]`, "m", true)};[m]format=gray${line ? ",split[m1][m2]" : lifted || room ? `,lut=c0='255*clip((val/255-${nz(th.edge, 0, 0.9, 0.42)})/${(0.94 - nz(th.edge, 0, 0.9, 0.42)).toFixed(3)},0,1)'[m1]` : "[m1]"};[q2]format=yuva444p[q3];[q3][m1]alphamerge[who];` +
               cwords.map((x, k) => `[g${k}][${third + 1 + k}:v]overlay=format=auto:eof_action=repeat:enable='gte(t,${(Number(x.at) - 0.001).toFixed(3)})*lt(t,${(Number(x.till) - 0.001).toFixed(3)})'[g${k + 1}];`).join("") +
               down + over + `[p][1:v]overlay=format=auto,format=yuv420p[v]`
             : "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS, cut.url, cut.clip.from) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
@@ -2833,7 +2844,7 @@ async function cutoutOf(body, res) {
     });
     if (!said || said.ok !== true || !existsSync(out)) return jsonError(res, 500, { error: String((said && said.error) || "nothing was cut out") });
     const st = await stat(out);
-    res.writeHead(200, { "content-type": "video/mp4", "content-length": String(st.size), "x-cutout": JSON.stringify({ w: said.w, h: said.h, there: said.there, grid: said.grid }) });
+    res.writeHead(200, { "content-type": "video/mp4", "content-length": String(st.size), "x-cutout": JSON.stringify({ w: said.w, h: said.h, there: said.there, grid: said.grid, mid: said.mid, twice: said.twice }) });
     await new Promise((done) => { const rs = createReadStream(out); rs.pipe(res); rs.on("close", done); rs.on("error", done); });
   } catch (e) {
     if (!res.headersSent) jsonError(res, 500, { error: "nobody could be cut out: " + (e && e.message) });

@@ -38,7 +38,30 @@ SIDE, FPS, EVERY, MOST_S = 320, 30, 4, 30.0
 # The widest it goes out: what a page shows. The film's own file has the clip itself, and only the edge comes from here.
 WIDE = 960
 CUT = 22
+# How much closer somebody is brought when the room is pulled away: PICKED.stretch.close in src/film-cutout.ts.
+CLOSE = 1.34
 COLS, ROWS = 32, 18
+
+
+def pulled(small):
+    """
+    For the room pulled away behind somebody (src/film-cutout.ts, decision 267):
+    the line to pull it along, and how much of them would be seen twice,
+    the parts of them in the room that they, brought closer, aren't in front
+    of. In the worst frames and not in the middle one: a second head for half a
+    second is a second head.
+    """
+    all_ = np.stack(small) if small else np.zeros((1, 90, 160), bool)
+    y, x = np.mgrid[0:90, 0:160]
+    sy = np.clip((90 + (y + 0.5 - 90) / CLOSE).astype(int), 0, 89)
+    best = (1.0, 0.5)
+    # The line it is pulled along is the one that hides the most: up through the head, more often than up the middle of an armchair.
+    for k in range(15):
+        mid = 0.15 + k * 0.05
+        sx = np.clip((mid * 160 + (x + 0.5 - mid * 160) / CLOSE).astype(int), 0, 159)
+        out = [float((m & ~m[sy, sx]).sum()) / max(1, m.sum()) for m in all_]
+        best = min(best, (round(float(np.percentile(out, 92)), 4), round(mid, 4)))
+    return best[1], best[0]
 
 
 def net():
@@ -126,7 +149,7 @@ def cut(url, start, dur, out):
     dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_FAST)
     grey = [cv2.cvtColor(cv2.resize(f, (sw, sh), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY) for f in frames]
     enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h * 2}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-g", "15", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y", out], stdin=subprocess.PIPE)
-    grid, there = np.zeros((3, ROWS, COLS)), 0.0
+    grid, there, small = np.zeros((3, ROWS, COLS)), 0.0, []
     r = max(3, round(w / 160))
     for a0, z0 in zip(ends, ends[1:]):
         keys = sorted(set(list(range(a0, z0, EVERY)) + [z0 - 1]))
@@ -148,13 +171,16 @@ def cut(url, start, dur, out):
             m = cv2.resize(m.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
             m = np.clip((drawn(m, g, r, 1e-3) - 0.36) / 0.56, 0, 1)
             there += float(m.mean())
+            if i % 3 == 0:
+                small.append(cv2.resize(m, (160, 90), interpolation=cv2.INTER_AREA) > 0.5)
             grid[i * 3 // len(frames)] += cv2.resize(m, (COLS, ROWS), interpolation=cv2.INTER_AREA)
             enc.stdin.write(np.vstack([frames[i], np.repeat((m * 255).astype(np.uint8)[..., None], 3, 2)]).tobytes())
     enc.stdin.close()
     if enc.wait() != 0:
         raise RuntimeError("what was cut out couldn't be written")
     k = len(frames)
-    return {"w": w, "h": h, "frames": k, "there": round(there / k, 4), "grid": "".join(str(int(round(min(1.0, float(v)) * 9))) for v in (grid / np.maximum(1, np.bincount(np.arange(k) * 3 // k, minlength=3))[:, None, None]).max(0).ravel())}
+    mid, twice = pulled(small)
+    return {"w": w, "h": h, "frames": k, "mid": mid, "twice": twice, "there": round(there / k, 4), "grid": "".join(str(int(round(min(1.0, float(v)) * 9))) for v in (grid / np.maximum(1, np.bincount(np.arange(k) * 3 // k, minlength=3))[:, None, None]).max(0).ravel())}
 
 
 if __name__ == "__main__":

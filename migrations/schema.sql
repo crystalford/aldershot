@@ -1885,6 +1885,8 @@ ALTER TABLE film_drawings ADD COLUMN picture TEXT;
 ALTER TABLE film_drawings ADD COLUMN mime TEXT;
 ALTER TABLE film_drawings ADD COLUMN maker TEXT;
 ALTER TABLE film_drawings ADD COLUMN depth TEXT;
+ALTER TABLE film_cutouts ADD COLUMN mid REAL;
+ALTER TABLE film_cutouts ADD COLUMN twice REAL;
 ALTER TABLE film_clips ADD COLUMN source_id TEXT;
 ALTER TABLE film_clips ADD COLUMN start_ms INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE film_clips ADD COLUMN note TEXT;
