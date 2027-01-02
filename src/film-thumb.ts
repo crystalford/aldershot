@@ -17,7 +17,7 @@
  * already written on the picture.
  */
 import type { PlayShot } from "./film-player.ts";
-import type { Box } from "./film-plan.ts";
+import { type Box, hasWords } from "./film-plan.ts";
 import type { Find } from "./seen.ts";
 
 export interface Frame { src: string; /** Seconds into it; null for a photo. */ at: number | null; box: Box | null; /** What it was picked for. */ why: string; n: number }
@@ -43,7 +43,7 @@ export const TITLE_CUT = 60, TITLES_MOST = 8;
 /** His own lines that could be a title: short, whole, and not opening on a word that needs the one before. */
 export function titlesFrom(shots: readonly PlayShot[]): string[] {
   const out: Array<{ t: string; at: number }> = [];
-  for (const s of shots) for (const one of (s.sound.mode === "vo" || s.sound.mode === "sync" ? s.sound.text ?? "" : "").split(/(?<=[.?!])\s+/)) {
+  for (const s of shots) for (const one of (hasWords(s) ? s.sound.text ?? "" : "").split(/(?<=[.?!])\s+/)) {
     const t = one.replace(/^["“]|["”]$/g, "").replace(/\.$/, "").trim(), w = t.split(/\s+/);
     if (w.length < 3 || t.length > TITLE_CUT || /^(?:and|but|so|or|then|because|that|this|it|which|he|she|they|his|her|their|there)\b/i.test(t) || /,$/.test(t) || out.some((x) => x.t.toLowerCase() === t.toLowerCase())) continue;
     /* A question, a number or a name pulls more than a plain line does. */
