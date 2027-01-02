@@ -338,6 +338,8 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE film_sittings (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, items TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE clip_places (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, r2_key TEXT NOT NULL, from_s INTEGER NOT NULL, look TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE UNIQUE INDEX clip_places_by_file ON clip_places(user_id, r2_key, from_s);
+    CREATE TABLE clip_poses (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, r2_key TEXT NOT NULL, from_s INTEGER NOT NULL, poses TEXT NOT NULL, created_at INTEGER NOT NULL);
+    CREATE UNIQUE INDEX clip_poses_by_file ON clip_poses(user_id, r2_key, from_s);
     CREATE TABLE film_straights (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, r2_key TEXT NOT NULL, done TEXT, created_at INTEGER NOT NULL);
     CREATE TABLE own_style (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, state TEXT NOT NULL, seen TEXT, created_at INTEGER NOT NULL);
     CREATE TABLE film_wide_rules (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, rule TEXT NOT NULL, on_ INTEGER NOT NULL, created_at INTEGER NOT NULL, value TEXT);

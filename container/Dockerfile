@@ -89,6 +89,16 @@ RUN mkdir -p /opt/place \
   && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/place/dinov2-small.onnx \
      https://huggingface.co/Xenova/dinov2-small/resolve/c2bb04a51fab207c420665f1946016107bffc701/onnx/model_quantized.onnx \
   && echo "3afdc8bc63b50558d6e5770f5b799bb82455c2311183a2de43803f343a29d917  /opt/place/dinov2-small.onnx" | sha256sum -c -
+# ── How somebody is sitting or standing ───────────────────────
+#
+# container/pose.py finds where somebody's head, arms and hands are, for a cut
+# from one person to another in the same pose (src/film-same-pose.ts). MoveNet
+# Thunder (Google), Apache 2.0, ONNX, run by the onnxruntime already here.
+# Pinned to one revision and checked by hash.
+RUN mkdir -p /opt/pose \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/pose/movenet-thunder.onnx \
+     https://huggingface.co/Xenova/movenet-singlepose-thunder/resolve/38296077a99667cdad67af5096ce7eeb9b327453/onnx/model.onnx \
+  && echo "3dca9f6e5f8a64dc9935a5be06fd8bf81bf01e696c9c05c6f2a650e0a401b763  /opt/pose/movenet-thunder.onnx" | sha256sum -c -
 # RNNoise model for the arnndn denoise filter (enhance-audio) — a general-
 # purpose model, not fine-tuned per-user; bundled at build time so no network
 # fetch happens per request. See https://github.com/richardpl/arnndn-models.
@@ -230,6 +240,7 @@ COPY crosses.py .
 COPY pointmap.py .
 COPY cutout.py .
 COPY place.py .
+COPY pose.py .
 COPY models/ models/
 RUN /opt/venv/bin/python -c "import cutout, facemap, place, pointmap; facemap.detector(); facemap.Marks(); cutout.net(); place.net()"
 COPY soft.mjs .

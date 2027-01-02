@@ -261,6 +261,8 @@ import { watchSheet } from "./film-eyes.ts";
 import { numbered, lookSheet } from "./film-see.ts";
 import { getLook, isLook, setLook } from "./picture-look.ts";
 import { isCapsLook } from "./film-captions.ts";
+import { askPoses, cutOnMatch, matches, matchId, posesGoing, posesKept, toPose, usedClips, type Used } from "./film-same-pose.ts";
+import { renderMatches, type MatchData, type MatchSide } from "./ui/pages/film-same-pose.ts";
 import { askPlaces, clipsPlayed, cutThere, lookKey, placeLooks, places, placesGoing, sameStart, toLook, twice, type OnShot } from "./film-place.ts";
 import { KEEPS, renderPlaces, type PlaceShot } from "./ui/pages/film-place.ts";
 import { signLabel } from "./film-sign.ts";
@@ -4451,6 +4453,43 @@ app.post("/p/:id/film/places", async (c) => {
     return c.redirect(n ? `${here}?cut=1` : here, 303);
   }
   await askPlaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id);
+  return c.redirect(here, 303);
+});
+app.get("/p/:id/film/match", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), used = usedClips(now), have = await posesKept(c.env.DB, user.id, used), left = toPose(used, have).length, job = await posesGoing(c.env.DB, user.id, project.id);
+  const shots = new Map(numbered(now).map((x) => [`${x.section}:${x.i}`, x])), side = (u: Used, at: number, box: MatchSide["box"]): MatchSide => { const s = shots.get(`${u.ref.section}:${u.ref.i}`); return { n: s?.n ?? 0, src: `/media/${u.clip.key}`, at, box }; };
+  const is = c.req.query("did"), did: MatchData["did"] = is === "cut" && c.req.query("back") ? { is, at: Number(c.req.query("at")) || 0, back: c.req.query("back")! } : is === "back" || is === "stale" ? { is } : null;
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Match cuts", email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/match/stamp`, placesStamp(job, left), Boolean(job?.going))}${renderMatches({
+    projectId: project.id, of: new Set(used.map((u) => u.clip.key)).size < 2 ? 0 : toPose(used, new Map()).length, left, going: Boolean(job?.going), failed: job?.state === "failed", did,
+    matches: matches(used, have).map((m) => ({ id: matchId(m), near: m.near, a: side(m.a, m.ta, m.a.crop), b: side(m.b, m.tb, m.crop ?? m.b.crop) })),
+  })}${liveScript()}`));
+});
+app.get("/p/:id/film/match/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.notFound();
+  const job = await posesGoing(c.env.DB, user.id, project.id), used = usedClips(await filmNow(c.env.DB, project.id, plan));
+  return c.json({ stamp: placesStamp(job, toPose(used, await posesKept(c.env.DB, user.id, used)).length), waiting: Boolean(job?.going) }, 200, { "cache-control": "no-store" });
+});
+app.post("/p/:id/film/match", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  const here = `/p/${project.id}/film/match`, f = await c.req.parseBody(), db = c.env.DB;
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  if (f.do === "cut") {
+    /* Worked out again from the video as it is: what the page had may have moved since. */
+    const now = await filmNow(db, project.id, plan), used = usedClips(now), m = matches(used, await posesKept(db, user.id, used)).find((x) => matchId(x) === String(f.match));
+    if (!m || !(await cutOnMatch(db, project.id, project.title || "Untitled", m))) return c.redirect(`${here}?did=stale`, 303);
+    const after = await filmNow(db, project.id, (await getFilmPlan(db, project.id))!), s = shotsNow(after).find((x) => x.section === m.a.ref.section && x.shot - 1 === m.a.ref.i), at = s ? s.startS + (m.near && m.a.of === 1 ? s.dur : m.a.secs * (m.near ? 1 : 0.5)) : 0;
+    return c.redirect(`${here}?did=cut&at=${at.toFixed(1)}&back=${encodeURIComponent((await scriptsBefore(db, project.id))[0]?.id ?? "")}`, 303);
+  }
+  if (f.do === "undo") return c.redirect(`${here}?did=${(await scriptsBefore(db, project.id))[0]?.id === String(f.back) && (await putBack(db, project.id, String(f.back))) ? "back" : "stale"}`, 303);
+  await askPoses(db, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id);
   return c.redirect(here, 303);
 });
 app.get("/p/:id/film/names", async (c) => {

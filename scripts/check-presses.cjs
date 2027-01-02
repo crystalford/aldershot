@@ -3036,6 +3036,43 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* A MATCH CUT (decision 258): found between two clips, played on its card, cut on by a press, and put back by Undo. MATCH_FILES="a.mp4,b.mp4" and MATCH_SHOT to look at it with real footage. */
+  await press("Cut on it makes two clips meet on the pose they share, the cut plays on its card first, and Undo puts the script back", async () => {
+    const V = "https://www.youtube.com/watch?v=pressmatch", part = (k) => "[clip: Them | " + V + k + " | 1:00-1:02 | A | free]", made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, match", claim: "", script: "# One\n\nHe waits.\n" + part(1) + "\n\nSo does she.\n" + part(2), told: "asis", asis: "1" }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2], dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+    if (!id) return "no film was made";
+    try {
+      const files = (process.env.MATCH_FILES || "").split(",").filter(Boolean).map((f) => require("node:fs").readFileSync(f)), at = files.length ? [4, 3] : [2.85, 0.1];
+      for (const i of [0, 1]) { const r = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:" + i), { headers: { "content-type": "video/mp4", "x-duration-ms": files.length ? "10000" : "3000", origin: BASE }, data: files[i] || Buffer.from(CUT_MP4, "base64") }); if (!r.ok()) return "a clip wasn't taken: " + (await r.text()).slice(0, 200); }
+      for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) {
+        const { DatabaseSync } = require("node:sqlite"), d = new DatabaseSync(require("node:path").join(dir, f));
+        d.exec("PRAGMA busy_timeout = 5000");
+        try {
+          const user = d.prepare("SELECT user_id AS u FROM v2_projects WHERE id = ?").get(id).u, arms = [0, -0.6, null, null, null, null, null, null, null, null, 0.5, 0, -0.5, 0, 1, 0, -1, 0, 1.6, -0.4, -1.6, -0.4, null, null, null, null];
+          for (const i of [0, 1]) {
+            const c = d.prepare("SELECT id, r2_key FROM film_clips WHERE project_id = ? AND block = ?").get(id, i);
+            d.prepare("UPDATE film_clips SET credit = 'A', from_url = ?, licence = 'free', start_ms = 0, own_sound = 0 WHERE id = ?").run(V + (i + 1), c.id);
+            d.prepare("INSERT INTO clip_poses (id, user_id, project_id, r2_key, from_s, poses, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)").run("m" + i + id, user, id, c.r2_key, JSON.stringify({ f: files.length ? 10 : 3, w: 1, c: [], p: [[at[i], i ? 0.8 : 0.9, 0.5, i ? 0.24 : 0.3, 0, ...arms]] }), Date.now());
+          }
+        } finally { d.close(); }
+      }
+      await go(BASE + "/p/" + id + "/film/match");
+      const card = page.locator("[data-match]");
+      if ((await card.count()) !== 1) return "matches on the page: " + (await card.count()) + " " + (await page.locator("#matches").innerText()).slice(0, 300);
+      if (process.env.MATCH_SHOT) { await page.waitForTimeout(2500); await page.screenshot({ path: process.env.MATCH_SHOT, fullPage: true }); }
+      await card.locator("[data-play]").click();
+      await page.waitForFunction(() => document.querySelector("[data-stage]").dataset.playing === "two", null, { timeout: 15000 });
+      if (!(await page.evaluate(() => { const o = document.querySelector("[data-one]"), t = document.querySelector("[data-two]"); return o.style.visibility === "hidden" && t.style.visibility === "visible"; }))) return "the second clip isn't what is seen after the cut";
+      await page.waitForFunction(() => document.querySelector("[data-stage]").hidden, null, { timeout: 15000 });
+      await Promise.all([page.waitForURL(/did=cut/), card.locator("button", { hasText: "Cut on it" }).click()]);
+      if (!/The two clips meet on that moment now/.test(await page.locator("#matches").innerText())) return "it doesn't say it is done";
+      const shots = await page.evaluate(async (p) => JSON.parse(new DOMParser().parseFromString(await (await fetch(p)).text(), "text/html").querySelector("script.film-play").textContent).shots, "/p/" + id + "/film");
+      if (Math.abs(shots[0].clip.fromS + shots[0].dur - at[0]) > 0.06 || Math.abs(shots[1].clip.fromS - at[1]) > 0.06) return "they don't meet on it: " + JSON.stringify(shots.slice(0, 2).map((s) => [s.clip.fromS, s.dur]));
+      if (!shots[1].clip.view) return "the second isn't framed on them";
+      await Promise.all([page.waitForURL(/did=back/), page.locator("#matches button", { hasText: "Undo" }).click()]);
+      return (await card.count()) === 1 || "put back, the match isn't there to make again";
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts): the speaker on the page keeps a voice and loses a deep note, what is played goes through it, and pressed again it is as it was. */
   await press("Hear it on a phone plays the video through a small speaker, which keeps the voice and loses the deep bass, and pressed again doesn't", async () => {
     const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, heard", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.\n\nThe wind took it.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
