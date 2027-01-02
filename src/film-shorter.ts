@@ -31,7 +31,7 @@ export interface Length { id: string; name: string; secs: number }
 /** Opens on a word that needs what came before. */
 const leans = (text: string): boolean => problems({ text, durationMs: 10_000 }).some((p) => p.kind === "starts-mid-sentence" || p.kind === "dangling-referent");
 /** A cue that plays off the shot before. */
-const OFF_BEFORE = /^\[\s*(?:whip pan|through the eye)\b/i;
+const OFF_BEFORE = /^\[\s*(?:whip pan|through the (?:eye|frame))\b/i;
 const AGAIN = /^\[\s*run it back\b/i;
 
 export function thoughts(film: WatchFilm): Thought[] {

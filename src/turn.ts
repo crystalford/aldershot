@@ -79,7 +79,7 @@ const ASKS: Record<PictureCheck, { ask: (note: string) => string; tell: string |
   gap: { ask: (n) => `They stop talking in the middle of this, and ${n.replace(/ of it$/, "")} could go.`, tell: null },
 };
 /** An effect, by how a check names it, and how it is taken off. */
-const OFFS: Array<[RegExp, string]> = [[/jumps in|soon after/, "closer"], [/^a hold/, "hold"], [/^a freeze/, "freeze"], [/^a stutter/, "stutter"], [/^words behind/, "words_behind"], [/lifted out/, "lift"], [/^a line round/, "outline"], [/whip pan/, "whip_pan"], [/through an eye/, "through_eye"], [/light sweep/, "light_sweep"], [/^a ring/, "ring"], [/^a name/, "label"], [/^an arrow/, "arrow"], [/^one clip/, "montage"], [/^a clip is playing/, "speed_ramp"]];
+const OFFS: Array<[RegExp, string]> = [[/jumps in|soon after/, "closer"], [/^a hold/, "hold"], [/^a freeze/, "freeze"], [/^a stutter/, "stutter"], [/^words behind/, "words_behind"], [/lifted out/, "lift"], [/^a line round/, "outline"], [/whip pan/, "whip_pan"], [/through an eye/, "through_eye"], [/into a frame/, "through_frame"], [/light sweep/, "light_sweep"], [/^a ring/, "ring"], [/^a name/, "label"], [/^an arrow/, "arrow"], [/^one clip/, "montage"], [/^a clip is playing/, "speed_ramp"]];
 export function fixFor(kind: PictureCheck, note: string): TurnOption | null {
   if (kind === "cutins" || /^(?:a line cut in|run back)/.test(note)) return { label: "Take it out", edit: { do: "take_out" } };
   if (!["closer", "worn", "beat", "busy", "untold"].includes(kind)) return null;

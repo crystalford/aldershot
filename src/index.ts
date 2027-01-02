@@ -5796,7 +5796,7 @@ app.post("/p/:id/film/shot/over", async (c) => {
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string).replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim() : ""), ref = shotRef(text("at")), plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
-  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" || text("as") === "stretch" ? text("as") : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
+  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" || text("as") === "stretch" ? text("as") : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, ...(text("into") ? { into: text("into").split(" ").map(Number) } : {}), place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
   if (text("back") === "film") return c.redirect(`/p/${project.id}/film?at=${encodeURIComponent(text("at"))}`, 303);
   if (!problem) {
     const now = await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id)) ?? plan);
@@ -6121,7 +6121,7 @@ app.get("/p/:id/film/shot", async (c) => {
         shelf: { list: await shelfOf(c.env.DB, user.id), ...(c.req.query("shelf") === "kept" ? { kept: true } : keepSays(c.req.query("shelf")) ? { problem: keepSays(c.req.query("shelf")) } : {}) },
         outs: { can: now.film.sections.reduce((n, x) => n + x.blocks.length, 0) > 1, ...(c.req.query("out") ? { why: c.req.query("out") } : {}), ...(c.req.query("gone") ? { was: c.req.query("gone") } : {}) },
         lift: liftOn(section.blocks[ref.i].own?.over?.voice, (await liftsWrong(c.env.DB, project.id, now.film)).find((w) => w.ref.section === ref.section && w.ref.i === ref.i)?.why),
-        over: overAt(now, ref, c.req.query("over"), shotsNow(now).find((x) => x.section === ref.section && x.shot === ref.i + 1)),
+        over: ((all) => { const k = all.findIndex((x) => x.section === ref.section && x.shot === ref.i + 1); return overAt(now, ref, c.req.query("over"), all[k], all[k - 1]); })(shotsNow(now)),
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: cutsOn(now.clips, ref, now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)) ?? piecesOn(now.clips, ref),
         beat: Boolean(now.beat),

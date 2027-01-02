@@ -1,7 +1,7 @@
 """
 A CUT GOT ACROSS BY MOVING THE PICTURE (src/film-cross.ts, decision 162): the
 frames of one part of the film that a whip pan or a way in through an eye
-changes, drawn; the rest passed on as they are.
+changes, or into a frame in the picture, drawn; the rest passed on as they are.
 
   python crosses.py plan.json
   plan.json  {"part": "in.mp4", "out": "out.mp4", "w": 1920, "h": 1080,
@@ -54,6 +54,15 @@ def drawn(img, f, w, h, inside):
         yy, xx = np.ogrid[:h, :w]
         a = np.clip((r - np.sqrt((xx - x) ** 2 + (yy - y) ** 2)) / max(1.0, r * SOFT), 0, 1).astype(np.float32)
         a = (a * a * (3 - 2 * a) * much)[..., None]
+        out = np.clip(out * (1 - a) + near * a + 0.5, 0, 255).astype(np.uint8)
+    box = f.get("box")
+    if box and inside is not None and box[4] > 0:
+        z, cx, cy = f["behind"]
+        near = cv2.warpAffine(inside, np.float32([[z, 0, (cx - z / 2) * w], [0, z, (cy - z / 2) * h]]), (w, h), flags=cv2.INTER_AREA if z < 0.5 else cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        # Its edges fall where they fall, a part of a pixel at a time, or it would be seen to step as it grows.
+        across = np.clip(np.minimum(np.arange(w) + 1 - box[0] * w, box[2] * w - np.arange(w)), 0, 1)
+        down = np.clip(np.minimum(np.arange(h) + 1 - box[1] * h, box[3] * h - np.arange(h)), 0, 1)
+        a = (np.outer(down, across).astype(np.float32) * box[4])[..., None]
         out = np.clip(out * (1 - a) + near * a + 0.5, 0, 255).astype(np.uint8)
     return out
 

@@ -51,7 +51,7 @@ import type { Tone } from "./film-finish.ts";
 import { matched } from "./film-light.ts";
 import { postAt } from "./film-post-at.ts";
 import { stopsDead } from "./film-music.ts";
-import { CROSS_NEEDS_S, CROSS_S, eyePath, type CrossKind, type CrossWhy, type Entering, type Leaving } from "./film-cross.ts";
+import { CROSS_NEEDS_S, CROSS_S, eyePath, type CrossKind, type CrossWhy, type Entering, type Into, type Leaving } from "./film-cross.ts";
 import { STUTTER_NEEDS_S } from "./film-stutter.ts";
 import { fadeAt, type FadeAt } from "./film-fade.ts";
 import { softAt, type SoftAt } from "./film-soft.ts";
@@ -159,7 +159,7 @@ export interface PlayShot {
   /** Light goes across the cut into it (src/film-mark.ts, sweepOf). */
   sweep?: true;
   /** The picture gets here from the shot before by moving (src/film-cross.ts): how, or why it is a plain cut. On the shot before, how it goes. */
-  cross?: CrossKind; crossWhy?: CrossWhy; enter?: Entering; leave?: Leaving;
+  cross?: CrossKind; /** What is gone into, where that is a frame in it. */ into?: Into; crossWhy?: CrossWhy; enter?: Entering; leave?: Leaving;
   /** It is grey, or grey until then (src/film-tone.ts). */
   tone?: ToneAt;
   /** The picture goes to white or to black (src/film-fade.ts): from when, and by when it is gone. */
@@ -699,7 +699,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         if (notes.length) shot.notes = notes;
         if (wantsCutout(over)) cutting.push({ shot, colour: Boolean(over.colour), up: Boolean(shot.captions), ...(over.them && when(over.them.on) !== null ? { them: { as: over.them.as, at: Math.round(Math.max(0, Math.min(when(over.them.on)!, whole - 0.5)) * 100) / 100 } } : {}) });
         if (over.count) shot.up = { by: over.count.by ?? 1, at: Math.round((when(over.count.on) ?? 0) * 100) / 100 };
-        if (over.cross) shot.cross = over.cross;
+        if (over.cross) { shot.cross = over.cross; if (over.into) shot.into = over.into; }
         if (over.sweep && !over.cross) shot.sweep = true;
         if (over.stutter && canStutter(shot)) shot.stutter = true;
         /* A word that isn't said any more leaves it as it was: grey for good would be a guess. */
@@ -899,8 +899,18 @@ function crossed(shots: PlayShot[], clips: FilmClip[]): PlayShot[] {
     if (!was) return plain("first");
     if (was.dur < CROSS_NEEDS_S.before || s.dur < CROSS_NEEDS_S.after) return plain("short");
     const going: Leaving = { as, s: t.out };
+    const next = s.scene ? null : s.look === "clip" && s.clip ? { src: s.clip.src, from: s.clip.fromS, ...(s.clip.view ? { view: s.clip.view } : {}) } : s.look === "picture" && s.image ? { src: s.image, still: true as const, from: 0 } : null;
+    if (as === "frame") {
+      /* A rectangle in the picture, or one of the clips that are on at once there. */
+      const into = s.into ?? [], tile = into.length === 1 ? (was.montage?.together ? was.montage.cuts[into[0]! - 1]?.view?.place : undefined) : into.map((n) => n / 100);
+      if (was.scene) return plain("drawn");
+      if (tile?.length !== 4) return plain("noframe");
+      if (!next) return plain("into");
+      going.box = [tile[0]!, tile[1]!, tile[2]!, tile[3]!];
+      going.next = next;
+    }
     if (as === "eye") {
-      const c = was.look === "clip" && !was.scene && was.inset?.layout !== "side" ? was.clip : null, v = c?.view, next = s.scene ? null : s.look === "clip" && s.clip ? { src: s.clip.src, from: s.clip.fromS, ...(s.clip.view ? { view: s.clip.view } : {}) } : s.look === "picture" && s.image ? { src: s.image, still: true as const, from: 0 } : null;
+      const c = was.look === "clip" && !was.scene && was.inset?.layout !== "side" ? was.clip : null, v = c?.view;
       if (!c || v?.place) return plain("apart");
       if (!next) return plain("inside");
       const kept = clips.filter((x) => `/media/${x.key}` === c.src && x.face?.eye), rate = v?.drain ? 0 : v?.rate ?? 1, from = c.fromS + (was.dur - t.out) * rate, f = kept.find((x) => x.face!.from <= from + 0.05 && x.face!.till >= from + t.out * rate - 0.05)?.face;

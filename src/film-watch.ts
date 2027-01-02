@@ -163,6 +163,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "light sweep") return ["Light goes across the cut into it", "Takes the light off the cut", "Light"];
     if (h === "whip pan") return ["Whips across from the shot before", "No longer whips across to it", "Whip pan"];
     if (h === "through the eye") return ["Goes in through the eye of whoever is on before it", "No longer goes in through their eye", "Through the eye"];
+    if (h === "through the frame") return ["The shot before goes into a frame in it, and this is inside", "No longer goes in through a frame", "Into a frame"];
     if (h === "them in colour" || h === "them in color") return ["Only they are in colour", "Everything is in colour again", "In colour"];
     if (h === "black and white") return ["In black and white", "Back in colour", "Black and white"];
     if (h === "colour arrives" || h === "color arrives") return ["The colour comes in" + (first ? " on " + quote(first.replace(/^on /i, "").replace(/^["\u201C]|["\u201D]$/g, ""), 40) : " slowly"), "In colour from the start", "Colour"];
@@ -187,7 +188,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "music up" || h === "music down" || h === "music back" || h === "hold music") return [({ "music up": "Turns the music up", "music down": "Turns the music down", "music back": "Brings the video\u2019s music back", "hold music": "Puts hold music on" } as Record<string, string>)[h], "The music is as it was", "Sound"];
     return at || h ? null : null;
   };
-  const SMALL = ["becomes the music", "slow", "closer", "on screen", "circle", "arrow", "label", "outline", "lift", "stretch", "light sweep", "whip pan", "through the eye", "count up", "stutter", "black and white", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus", "let it land", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "best face", "side by side", "swing", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const SMALL = ["becomes the music", "slow", "closer", "on screen", "circle", "arrow", "label", "outline", "lift", "stretch", "light sweep", "whip pan", "through the eye", "through the frame", "count up", "stutter", "black and white", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus", "let it land", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "best face", "side by side", "swing", "sound out", "no music", "music up", "music down", "music back", "hold music"];
   const timeless = (c: string): string => c.replace(/\|\s*[\d.]+ seconds?\s*(?=[|\]])/, ""), starts = (t: string): string => span(t).split(/[-\u2013]/)[0].trim();
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);

@@ -298,7 +298,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
         else by.set(first, { ...by.get(first), voice: over.voice });
       }
       if (over.sweep && first) by.set(first, { ...by.get(first), sweep: true });
-      if (over.cross && first) by.set(first, { ...by.get(first), cross: over.cross });
+      if (over.cross && first) by.set(first, { ...by.get(first), cross: over.cross, ...(over.into ? { into: over.into } : {}) });
       if (over.stutter && first) { if (first.sound.mode === "sync") problems.push("[stutter] is under a clip that is heard. It is for a quiet one: it would put their words out of step with their mouth."); else by.set(first, { ...by.get(first), stutter: true }); }
       if (over.tone) { const w = over.tone, b = at(w.on); if (b) { for (const x of w.on ? mine.slice(0, mine.indexOf(b)) : []) by.set(x, { ...by.get(x), tone: { as: "grey" } }); by.set(b, { ...by.get(b), tone: w }); if (w.as === "grey") for (const x of mine) by.set(x, { ...by.get(x), tone: w }); } else problems.push(`“${w.on}” isn’t in the words above ${toneSaid(w)}.`); }
       if (over.fade) { const w = over.fade, b = w.on ? at(w.on) : mine.at(-1); if (b) by.set(b, { ...by.get(b), fade: w }); else problems.push(w.on ? `“${w.on}” isn’t in the words above ${fadeSaid(w)}.` : `${fadeSaid(w)} has nothing above it to go.`); }

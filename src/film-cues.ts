@@ -26,7 +26,7 @@ import { countIn } from "./film-count.ts";
 import { CARRY, CARRY_SAID } from "./film-carry.ts";
 import { RANT, RANT_SAID } from "./film-rant-cue.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
-import { CROSS_CUE, type CrossKind } from "./film-cross.ts";
+import { CROSS_CUE, type CrossKind, intoOf } from "./film-cross.ts";
 import { postAt } from "./film-post-at.ts";
 import { isToldCue, toldIn, toldSaid, type Told } from "./film-told.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
@@ -63,9 +63,9 @@ export const KINDS: Record<string, Cue["kind"]> = {
 };
 export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "stretch", "note", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
-const CUE = /\[\s*(side by side|becomes the music|run it back|words that move|through the eye|black and white|let it land|fade to white|fade to black|comes into focus|goes out of focus|out of focus|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
+const CUE = /\[\s*(side by side|becomes the music|run it back|words that move|through the (?:eye|frame)|black and white|let it land|fade to white|fade to black|comes into focus|goes out of focus|out of focus|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", RANT_SAID, "black and white", "colour arrives", "color arrives", "let it land", "keep this", "to white", "to black", "into focus", "out of focus"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", CROSS_CUE.whip, CROSS_CUE.eye, "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", RANT_SAID, "black and white", "colour arrives", "color arrives", "let it land", "keep this", "to white", "to black", "into focus", "out of focus"]);
 /** A shot with its colour out, or coming in (src/film-tone.ts). */
 const TONES = new Map<string, "grey" | "arrives">([["black and white", "grey"], ["colour arrives", "arrives"], ["color arrives", "arrives"]]);
 /** The picture gone to one colour (src/film-fade.ts), with or without the word it goes on. */
@@ -437,13 +437,15 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       continue;
     }
     if (m[2] === undefined && !BARE.has(bare)) continue;
-    const cross = m[2] === undefined ? (Object.keys(CROSS_CUE) as CrossKind[]).find((k) => CROSS_CUE[k] === bare) : undefined;
+    const into = bare === CROSS_CUE.frame ? intoOf((m[2] ?? "").trim().split(/[\s,]+/).filter(Boolean).map(Number)) : null;
+    if (bare === CROSS_CUE.frame && !into) problems.push(`[${CROSS_CUE.frame}] needs to say what to go into: the left, top, right and bottom of it in hundredths of the picture, like [${CROSS_CUE.frame}: 62 20 84 44], or which of the clips side by side before it, like [${CROSS_CUE.frame}: 3].`);
+    const cross = bare === CROSS_CUE.frame ? (into ? ("frame" as const) : undefined) : m[2] === undefined ? (Object.keys(CROSS_CUE) as CrossKind[]).find((k) => CROSS_CUE[k] === bare) : undefined;
     if (cross) {
       const words = paragraph.slice(at, m.index).trim();
       if (words || !open) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
       if (open.over?.cross && open.over.cross !== cross) problems.push(`[${bare}] is on a shot that already has [${CROSS_CUE[open.over.cross]}]. The picture gets to a shot one way: keep one of them.`);
-      else (open.over ??= {}).cross = cross;
+      else { (open.over ??= {}).cross = cross; if (into) open.over.into = into; }
       continue;
     }
     if (m[2] === undefined && (bare === "let it land" || bare === "keep this" || TONES.has(bare) || FADES.test(bare) || SOFTS.test(bare))) {
@@ -626,7 +628,7 @@ Rules:
 - For a real map, write [map: fill Oklahoma; Kansas; Texas | places Boise City, Oklahoma; New York City | join | caption May 1934] under the line. fill is the countries, states or provinces filled in; places are pinned where they really are, each town with the state or country it is in; join draws the way from one to the next, only when something went that way. Leave out any part you don't need, and give no coordinates. To show how big an area is, write [map: size 5 million acres | of grass plowed | New Jersey]: the area, what it is, and a country, state or province to lay it over at the same scale.
 - To keep a count on the screen through the whole video, write [running count: Times his story changes] once, on a line of its own: what it counts, in a few words. It starts at 0 and goes up where you write [count up] under a line; [count up: on "never"] on a word, [count up: 2] by more than one. Aldershot adds it up. It is for something the video shows happening again and again, and each one has to be on the screen when it goes up.
 - To have light go across the cut into a shot, write [light sweep] under its line. It is for one big change of place or time, once or twice in a video. A plain cut is nearly always better.
-- To have the shot before run off to the side and this one come in after it, as if the camera had been swung round, write [whip pan] under this shot's line. To have the shot before go in on somebody's eye and this shot be what is inside it, write [through the eye]; the shot before has to end on one clip of somebody with an open eye you can see. Each is for one change of place, or of what is in somebody's head, once or twice in a video.
+- To have the shot before run off to the side and this one come in after it, as if the camera had been swung round, write [whip pan] under this shot's line. To have the shot before go in on somebody's eye and this shot be what is inside it, write [through the eye]; the shot before has to end on one clip of somebody with an open eye you can see. To have the camera go into something in the shot before (a picture on the wall, a television, a window, a doorway) and this shot be what is inside it, write [through the frame: 62 20 84 44]: its left, top, right and bottom, in hundredths of the picture as it is at the end of that shot. Look at that shot before you write them. Where that shot is clips side by side, write which one to go into: [through the frame: 3]. Each is for one change of place, or of what is in somebody's head, once or twice in a video.
 - To make a clip catch as it starts, its first quarter second three times and then on, write [stutter] under it. For a quiet clip only, on one hard moment, once or twice in a video.
 - To stay on somebody after they finish, with nothing said and the music out, write [hold] under their clip. Once or twice in a video. The picture under a paragraph of mine can stay on after I finish too: hold 2 in its cue, for two seconds.
 - To have somebody say it again, write [run it back: "the words to hear again"] on its own straight after their clip. The picture runs back and they say it again, closer. No link or time is needed: it is the clip above. The words must be exactly theirs, from what was just heard.

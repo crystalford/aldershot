@@ -533,7 +533,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.mix ? { mix: { key: s.mix.src.replace(/^\/media\//, ""), from: s.mix.from, dur: s.mix.dur, ...(s.mix.hold ? { hold: true as const } : {}), ...(s.mix.view ? { view: s.mix.view } : {}) } } : {}),
       ...(montageClips ? { montageClips } : {}),
       ...(s.rewind && clipKey ? { rewind: s.rewind } : {}),
-      ...(s.leave || s.enter ? { cross: { frames: crossFrames(s.dur, s.leave, s.enter), ...(s.leave?.as === "eye" ? { next: true as const } : {}) } } : {}),
+      ...(s.leave || s.enter ? { cross: { frames: crossFrames(s.dur, s.leave, s.enter), ...(s.leave?.next ? { next: true as const } : {}) } } : {}),
       ...(s.stutter && clipKey ? { stutter: { frames: STUTTER_FRAMES, plays: STUTTER_PLAYS } } : {}),
       ...(s.tone ? { tone: s.tone } : {}),
       ...(s.fade ? { fade: s.fade } : {}),
