@@ -3164,6 +3164,29 @@ async function main() {
     } finally { for (const id of made) if (id) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); if (g) await page.request.post(BASE + "/footage/group", { form: { do: "drop", id: g } }).catch(() => {}); }
   });
 
+  /* INTO A FRAME (decision 271): a box dragged over the end of the shot before, and the script has it; with nothing dragged it says so. */
+  await press("A box dragged over the shot before is what the camera goes into, and with nothing dragged it says so", async () => {
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, into a frame", claim: "", script: "# One\n\nHe kept one picture of her on the wall behind him.\n[clip: His room | https://www.youtube.com/watch?v=pressframe1 | 0:00-0:05 | A | public domain]\n\nIt was taken the summer before.\n[clip: The summer | https://www.youtube.com/watch?v=pressframe2 | 0:00-0:05 | A | public domain]", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    try {
+      for (const i of [0, 1]) { const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:" + i), { headers: { "content-type": "video/mp4", "x-duration-ms": "5000", origin: BASE }, data: Buffer.from(CUT_MP4, "base64") }); if (!sent.ok()) return "a clip wasn't taken: " + (await sent.text()).slice(0, 200); }
+      const shot = BASE + "/p/" + id + "/film/shot?at=" + encodeURIComponent("s1:1"), open = () => page.evaluate(() => { for (const d of document.querySelectorAll("details")) if (d.querySelector("[data-into]")) d.open = true; });
+      await go(shot); await open();
+      const form = page.locator("form[data-into]");
+      if (!(await form.count())) return "there is nothing to drag over";
+      await form.locator("button").click();
+      if (!/Drag a box over it first/.test(await form.innerText())) return "with nothing dragged it doesn't say so";
+      await form.scrollIntoViewIfNeeded();
+      const b = await form.locator("[data-into-on]").boundingBox();
+      await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.2); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5, { steps: 4 }); await page.mouse.up();
+      if (process.env.INTO_SHOT) await page.screenshot({ path: process.env.INTO_SHOT });
+      await Promise.all([page.waitForNavigation(), form.locator("button").click()]);
+      if (!/goes into a frame in its picture/.test(await page.content())) return "the shot doesn't say it";
+      await go(BASE + "/p/" + id + "/film");
+      const shots = await page.evaluate(() => JSON.parse(document.querySelector("script.film-play").textContent).shots), box = shots.map((x) => x.leave && x.leave.box).find(Boolean);
+      return (box && Math.abs(box[0] - 0.3) < 0.02 && Math.abs(box[3] - 0.5) < 0.02) || "the film goes into " + JSON.stringify(box);
+    } finally { if (id) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
+  });
+
   /* THEIR CHANNELS (decision 269): what is new on one is saved to the project it fits, and watching is stopped and started. The channel is the fixture's, made up, so YouTube has no list for it and the page has to say that and carry on. */
   await press("Something new on a watched channel is saved to the video it fits, and a channel is stopped and watched again", async () => {
     const FILE_PAGE = BASE + "/footage/file?g=fixture-group", id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, the harbour cut off", claim: "", script: "# One\n\nThe harbour was cut off and nobody saw bread.\n\n\"We were cut off.\"\n[clip: The harbour | https://www.youtube.com/watch?v=fixturetol2 | 1:05-1:14 | A harbour channel | free | own sound]\n\nThe bread in the storm was five days old. Five days in a storm, and the boats stayed out.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];

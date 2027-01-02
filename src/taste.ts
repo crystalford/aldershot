@@ -27,7 +27,7 @@ export const MOVES: Readonly<Record<string, string>> = {
   freeze: "stopping the picture on somebody", hold: "staying on somebody after they’ve finished", closer: "jumping in closer", "on screen": "words on the screen", circle: "a ring round something", arrow: "an arrow", label: "a name label",
   outline: "a line round somebody", lift: "lifting somebody off the picture", stretch: "the room pulling away behind somebody", stutter: "stuttering the picture", "light sweep": "a sweep of light", "whip pan": "a whip pan", "through the eye": "going in through an eye", "through the frame": "going into a frame in the picture",
   "colour arrives": "colour coming into a grey picture", "to white": "fading to white", "to black": "fading to black", "into focus": "coming into focus", "out of focus": "going out of focus", "run it back": "running a clip back", "becomes the music": "making music out of a rant",
-  "side by side": "clips side by side", "face lock": "holding faces in one place across cuts", "speed ramp": "racing through time",
+  "side by side": "clips side by side", "old screens": "clips on old screens in a dark room", "face lock": "holding faces in one place across cuts", "speed ramp": "racing through time",
 };
 /** An answer is about a few moves at most: with more than this in a set put back whole, which one was the trouble isn't known. */
 export const SET_KINDS_MOST = 3;

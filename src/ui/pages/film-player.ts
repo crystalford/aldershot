@@ -723,7 +723,7 @@ function mount(root, dataEl, drive) {
       return;
     }
     crossOn = true;
-    const f = crossAt(on.as, Boolean(go), go ? (lt - (sh.dur - go.s)) / go.s : lt / come.s, go && go.eye ? go.eye : null, go && go.box ? go.box : null), W = insideEl.clientWidth, H = insideEl.clientHeight;
+    const f = crossAt(on.as, Boolean(go), go ? (lt - (sh.dur - go.s)) / go.s : lt / come.s, go && go.eye ? go.eye : null, go && go.box ? go.box : null, Boolean(go && go.round)), W = insideEl.clientWidth, H = insideEl.clientHeight;
     /* Everything moves about the frame's own corner, wherever in the frame it is. */
     for (const x of goes) {
       const own = x === el.pic && sh.kinetic && /^scale\(([\d.]+)\)$/.exec(x.style.transform || ""), k = own ? Number(own[1]) : 1;
@@ -739,7 +739,7 @@ function mount(root, dataEl, drive) {
       const x = insideEl.getContext("2d"), z = f.behind;
       x.fillStyle = "#000"; x.fillRect(0, 0, 960, 540);
       x.drawImage(c, (z[1] - z[0] / 2) * 960, (z[2] - z[0] / 2) * 540, z[0] * 960, z[0] * 540);
-      insideEl.style.clipPath = f.box ? "inset(" + (f.box[1] * 100).toFixed(3) + "% " + ((1 - f.box[2]) * 100).toFixed(3) + "% " + ((1 - f.box[3]) * 100).toFixed(3) + "% " + (f.box[0] * 100).toFixed(3) + "%)" : "";
+      insideEl.style.clipPath = f.box ? "inset(" + (f.box[1] * 100).toFixed(3) + "% " + ((1 - f.box[2]) * 100).toFixed(3) + "% " + ((1 - f.box[3]) * 100).toFixed(3) + "% " + (f.box[0] * 100).toFixed(3) + "%" + (f.box[5] ? " round " + (f.box[5] * W).toFixed(1) + "px" : "") + ")" : "";
       if (f.box) { insideEl.style.webkitMaskImage = insideEl.style.maskImage = ""; insideEl.style.opacity = f.box[4].toFixed(3); return; }
       const r = f.ax * f.hole[2] * W, m = "radial-gradient(circle at " + ((f.ax * f.hole[0] + f.bx) * W).toFixed(1) + "px " + ((f.ay * f.hole[1] + f.by) * H).toFixed(1) + "px,#000 " + (r * 0.8).toFixed(1) + "px,transparent " + r.toFixed(1) + "px)";
       insideEl.style.webkitMaskImage = m; insideEl.style.maskImage = m;

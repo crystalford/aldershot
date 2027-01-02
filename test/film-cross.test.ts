@@ -7,6 +7,7 @@
  * sections of a long film as it does inside one.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
@@ -32,7 +33,7 @@ async function film(script: string) {
   realSchema(raw);
   raw.exec("PRAGMA foreign_keys = OFF");
   const db = fakeD1(raw) as unknown as D1Database, id = await createFilmFromScript(db, "u1", { title: "One", script }), now = async () => filmNow(db, id, (await getFilmPlan(db, id))!), n = await now();
-  for (const w of wantedOf(n.film, n.finds, n.clips)) await addFilmClip(db, { projectId: id, ref: w.ref, key: `${w.find.url.slice(-1)}.mp4`, mime: "video/mp4", durMs: 60_000, startMs: w.find.startS * 1000, ...(w.cut ? { cut: w.cut } : {}), stock: { credit: "x", url: w.find.url, licence: "x" } } as Parameters<typeof addFilmClip>[1]);
+  for (const w of wantedOf(n.film, n.finds, n.clips)) await addFilmClip(db, { projectId: id, ref: w.ref, key: `${w.find.url.slice(-1)}.mp4`, mime: "video/mp4", durMs: 60_000, startMs: w.find.startS * 1000, ...(w.cut !== undefined ? { cut: w.cut } : {}), stock: { credit: "x", url: w.find.url, licence: "x" } } as Parameters<typeof addFilmClip>[1]);
   const shots = async () => { const f = await now(); return playerShots(f.film, f, f.wide).filter((s) => s.section); };
   return { db, id, now, shots, plan: async () => { const f = await now(); return filmRenderPlan(playerShots(f.film, f, f.wide), {}); } };
 }
@@ -204,3 +205,22 @@ test("an editor says where; one that doesn't is told what it needs, and never ma
   assert.ok(!/through the frame/.test(no.script) && /drag a box/.test(JSON.stringify(no)), JSON.stringify(no).slice(0, 300));
   assert.match(JSON.stringify(applyEdits(film, [{ shot: 2, do: "through_frame", text: "3" }], "One")), /side by side in the shot before/);
 });
+
+test("drawn: at the start it is the shot before, untouched; at the end it is the next shot, every pixel; and a round corner shows what is behind it", { skip: !hasCv() }, () => {
+  const box = [0.3, 0.2, 0.6, 0.5], at = (u: number, round = false) => JSON.stringify(crossAt("frame", true, u, null, box, round));
+  const out = JSON.parse(execFileSync("python3", ["-c", `
+import sys, json
+sys.path.insert(0, "container")
+import numpy as np, crosses
+w, h = 320, 180
+was = np.zeros((h, w, 3), np.uint8); was[:, :, 2] = np.arange(w) * 255 // w
+inside = np.zeros((h, w, 3), np.uint8); inside[:, :, 1] = np.arange(h)[:, None]
+d = lambda f: crosses.drawn(was.copy(), json.loads(f), w, h, inside)
+mid = d(sys.argv[3])
+f = json.loads(sys.argv[3]); l, t = int(f["box"][0] * w), int(f["box"][1] * h)
+print(json.dumps([int(np.abs(d(sys.argv[1]).astype(int) - was).max()), int(np.abs(d(sys.argv[2]).astype(int) - inside).max()), mid[t + 2, l + 2].tolist(), mid[int((f["box"][1] + f["box"][3]) / 2 * h), l + 3].tolist()]))`, at(0), at(1), at(0.45, true)], { encoding: "utf8" })) as [number, number, number[], number[]];
+  assert.ok(out[0] <= 1 && out[1] <= 1, JSON.stringify(out));
+  assert.ok(out[2][2]! > 40 && out[2][1]! < 10, `the corner is still the shot before: ${out[2]}`);
+  assert.ok(out[3][1]! > 40 && out[3][2]! < 10, `and its side is the next: ${out[3]}`);
+});
+function hasCv(): boolean { try { execFileSync("python3", ["-c", "import cv2"], { stdio: "ignore" }); return true; } catch { return false; } }

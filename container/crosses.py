@@ -62,7 +62,14 @@ def drawn(img, f, w, h, inside):
         # Its edges fall where they fall, a part of a pixel at a time, or it would be seen to step as it grows.
         across = np.clip(np.minimum(np.arange(w) + 1 - box[0] * w, box[2] * w - np.arange(w)), 0, 1)
         down = np.clip(np.minimum(np.arange(h) + 1 - box[1] * h, box[3] * h - np.arange(h)), 0, 1)
-        a = (np.outer(down, across).astype(np.float32) * box[4])[..., None]
+        a = np.outer(down, across).astype(np.float32)
+        rad = box[5] * w if len(box) > 5 else 0
+        if rad >= 1:
+            yy, xx = np.ogrid[:h, :w]
+            dx = np.maximum(np.maximum(box[0] * w + rad - xx - 0.5, xx + 0.5 - (box[2] * w - rad)), 0)
+            dy = np.maximum(np.maximum(box[1] * h + rad - yy - 0.5, yy + 0.5 - (box[3] * h - rad)), 0)
+            a = a * np.clip(rad + 0.5 - np.sqrt(dx * dx + dy * dy), 0, 1).astype(np.float32)
+        a = (a * box[4])[..., None]
         out = np.clip(out * (1 - a) + near * a + 0.5, 0, 255).astype(np.uint8)
     return out
 

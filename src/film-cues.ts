@@ -65,7 +65,7 @@ export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "ou
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|becomes the music|run it back|words that move|through the (?:eye|frame)|black and white|let it land|fade to white|fade to black|comes into focus|goes out of focus|out of focus|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", CROSS_CUE.whip, CROSS_CUE.eye, "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", RANT_SAID, "black and white", "colour arrives", "color arrives", "let it land", "keep this", "to white", "to black", "into focus", "out of focus"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", CROSS_CUE.whip, CROSS_CUE.eye, "stutter", "them in colour", "them in color", "swing", "old screens", "words that move", "montage", "best face", "count up", RANT_SAID, "black and white", "colour arrives", "color arrives", "let it land", "keep this", "to white", "to black", "into focus", "out of focus"]);
 /** A shot with its colour out, or coming in (src/film-tone.ts). */
 const TONES = new Map<string, "grey" | "arrives">([["black and white", "grey"], ["colour arrives", "arrives"], ["color arrives", "arrives"]]);
 /** The picture gone to one colour (src/film-fade.ts), with or without the word it goes on. */
@@ -239,6 +239,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     else if (BESIDE.test(p)) look.beside = true;
     else if (/^(?:the )?whole screen$/i.test(p)) look.whole = true;
     else if (/^swing$/i.test(p)) look.beside = look.swing = true;
+    else if (/^old screens$/i.test(p)) look.beside = look.old = true;
     else if (LINGER.test(p)) {
       const n = Number(LINGER.exec(p)![1] ?? LINGER_S);
       if (n < LINGER_LEAST_S || n > LINGER_MOST_S) return { problem: `${short} holds for longer or shorter than it can. Write ${LINGER_LEAST_S} to ${LINGER_MOST_S} seconds, like hold 2.` };
@@ -299,7 +300,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.rant ? [RANT_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.rant ? [RANT_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : k.old ? "old screens" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -487,7 +488,7 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       for (const l of fit) l.look = { ...l.look, face: true };
       continue;
     }
-    if (m[2] === undefined && (bare === "side by side" || bare === "swing")) {
+    if (m[2] === undefined && (bare === "side by side" || bare === "swing" || bare === "old screens")) {
       const words = paragraph.slice(at, m.index).trim(), on = words ? undefined : open?.cues.at(-1) ?? open?.quiet.at(-1);
       if (words) parts.push((open = { words, cues: [], quiet: [] }));
       at = m.index + m[0].length;
@@ -495,7 +496,7 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       if (all.length < 2) { problems.push(`[${bare}] needs two clips above it: one as a clip, and the next under it as [then: …].`); continue; }
       if (bare === "swing" && all.length > 2) { problems.push("[swing] goes between two clips, and there are more above it. Use [side by side], or take the others out."); continue; }
       if (all.some((l) => l.look?.freeze || l.look?.place || l.look?.cover)) { problems.push(`[${bare}] is under a clip that is stopped, in one part of the screen, or covered in part.`); continue; }
-      for (const l of all) l.look = { ...l.look, beside: true, ...(bare === "swing" ? { swing: true as const } : {}) };
+      for (const l of all) { const { swing: _s, old: _o, ...had } = l.look ?? {}; l.look = { ...had, beside: true, ...(bare === "swing" ? { swing: true as const } : bare === "old screens" ? { old: true as const } : {}) }; }
       continue;
     }
     if (bare === RANT_SAID) {
@@ -596,6 +597,7 @@ Rules:
 - To stop somebody as I start talking, write [freeze] on its own under what I say. The clip just before it stops on its last frame, the colour goes out of it and it moves in slowly on them while I talk. It holds for the whole of what I say, and the next clip of them brings them back. Where I say two paragraphs one after the other, put [freeze] under each and it carries on. Don't cut away from a freeze with [then: …] unless I ask.
 - To have clips on the screen at the same time, write [side by side] on its own under the two or more of them that are under one line. Two or three stand in a row, and up to eight make a wall. It is for a comparison the line is making: then and now, what he said and what he did, the same thing in many places. Put corner 2016 on each to say which is which, and [face lock] under them as well to bring the eyes level.
 - To fill a wall a clip at a time, write [side by side] under them and say which word each comes in on: [then: the second one | https://link | 1:02-1:05 | on "and then"]. The first is there from the start, and each of the others arrives in its place on its word.
+- To have them on old televisions on a shelf in a dark room, write [old screens] under them in place of [side by side]. The sets come on one after another. For many people saying the same thing, or the same person over the years; and then the camera can go into one of them, with [through the frame: 2] under the next line. Once in a video.
 - To go back and forth between two clips, faster each time, write [swing] under the two of them. One is on the left, then the other on the right. For two things that answer each other or can't both be true. Once in a video.
 - To hold people's faces still and matched, write [face lock] on its own under the clips of a line. Their eyes stay on one point at one size, across every clip under that line and on into the next line that has it too. It is for cutting between faces: one person over the years, or several people one after another. Only where a face is clear and fairly large in every clip.
 - To land each clip on the best moment of somebody's face, write [best face] on its own under the clips. Aldershot looks through the part of the video it has and starts each clip where they face the camera with their eyes open, instead of on a blink. It is for faces that go by quickly: one person over the years, with [face lock] under them too. Write best face 2 on one clip to have the next best moment instead. Only on clips nobody is heard in.

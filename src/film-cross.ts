@@ -57,15 +57,15 @@ export const IRIS_LEAST = 0.0035, OPEN_LEAST = 0.55;
 export const SURE_LEAST = 0.8;
 
 /** The end or the start of a shot, going across a cut. `eye`: where the eye is at each thirtieth of a second of it, across, down and half the iris, as parts of the frame. `next`: what is inside it, and how that is framed. */
-export interface Leaving { as: CrossKind; s: number; eye?: number[]; /** The rectangle that is gone into, as parts of the frame. */ box?: [number, number, number, number]; next?: { src: string; still?: true; from: number; view?: import("./film-player.ts").ReelLook } }
+export interface Leaving { as: CrossKind; s: number; eye?: number[]; /** The rectangle that is gone into, as parts of the frame. */ box?: [number, number, number, number]; /** Its corners are round, as an old screen's are. */ round?: true; next?: { src: string; still?: true; from: number; view?: import("./film-player.ts").ReelLook } }
 export interface Entering { as: CrossKind; s: number }
 /** Why a cut that was asked to be one of these is a plain one. */
 export type CrossWhy = "first" | "short" | "waiting" | "noeye" | "small" | "apart" | "inside" | "noframe" | "drawn" | "into";
 
-export interface CrossFrame { /** What is at p across is drawn at ax·p + bx, and the same down. */ ax: number; bx: number; ay: number; by: number; /** How far it is smeared across before that, as a part of its width. */ blur: number; /** How bright: 1 is as it is. */ lit: number; /** The hole in it, in its own parts of the frame: across, down, how wide, and how much is seen through. */ hole?: [number, number, number, number]; /** The next picture, behind it: how large, and where its middle is. */ behind?: [number, number, number]; /** A hole with four corners, on the screen: left, top, right, bottom, and how much is seen through. */ box?: [number, number, number, number, number] }
+export interface CrossFrame { /** What is at p across is drawn at ax·p + bx, and the same down. */ ax: number; bx: number; ay: number; by: number; /** How far it is smeared across before that, as a part of its width. */ blur: number; /** How bright: 1 is as it is. */ lit: number; /** The hole in it, in its own parts of the frame: across, down, how wide, and how much is seen through. */ hole?: [number, number, number, number]; /** The next picture, behind it: how large, and where its middle is. */ behind?: [number, number, number]; /** A hole with four corners, on the screen: left, top, right, bottom, how much is seen through, and how round its corners are, as a part of the frame's width. */ box?: [number, number, number, number, number, number] }
 
 /** How it is drawn `u` of the way through its part of the cut, from 0 to 1. Sent to the page as its own source, so it closes over nothing. */
-export function crossAt(as: CrossKind, leaving: boolean, u: number, eye: readonly number[] | null, box?: readonly number[] | null): CrossFrame {
+export function crossAt(as: CrossKind, leaving: boolean, u: number, eye: readonly number[] | null, box?: readonly number[] | null, round = false): CrossFrame {
   const c = (n: number, a: number, b: number): number => Math.max(a, Math.min(b, n)), t = c(u, 0, 1);
   if (as === "whip") {
     const e = leaving ? Math.pow(t, 2.6) : Math.pow(1 - t, 4), s = 1 + 3.4 * e, o = leaving ? 0.88 : 0.12;
@@ -78,7 +78,7 @@ export function crossAt(as: CrossKind, leaving: boolean, u: number, eye: readonl
     /* Each moment as much nearer than the last as the one before it, which is how going toward something looks; starting and stopping softly, since the next shot starts standing still. */
     const k = t * t * t * (t * (t * 6 - 15) + 10), s = Math.exp(Math.log(most) * k), g = (s - 1) / (most - 1), bx = (0.5 - most * cx) * g, by = (0.5 - most * cy) * g;
     const on = [Math.max(0, s * l + bx), Math.max(0, s * u0 + by), Math.min(1, s * r + bx), Math.min(1, s * b + by)], z = Math.max(on[2] - on[0], on[3] - on[1]);
-    return { ax: s, bx, ay: s, by, blur: 0, lit: 1, behind: [z, (on[0] + on[2]) / 2, (on[1] + on[3]) / 2], box: [on[0], on[1], on[2], on[3], c((t - 0.08) / 0.34, 0, 1)] };
+    return { ax: s, bx, ay: s, by, blur: 0, lit: 1, behind: [z, (on[0] + on[2]) / 2, (on[1] + on[3]) / 2], box: [on[0], on[1], on[2], on[3], c((t - 0.08) / 0.34, 0, 1), round ? 0.1 * (r - l) * s * (1 - c((t - 0.55) / 0.3, 0, 1)) : 0] };
   }
   const n = eye ? Math.floor(eye.length / 3) : 0;
   if (!n || !eye || !leaving) return { ax: 1, bx: 0, ay: 1, by: 0, blur: 0, lit: 1 };
@@ -98,7 +98,7 @@ export function crossFrames(dur: number, leave: Leaving | undefined, enter: Ente
   for (let n = 0; n < all + (leave ? 3 : 0); n++) {
     const s = Math.min(dur, n / 30);
     if (enter && enter.s > 0 && s < enter.s) out.push({ n, ...crossAt(enter.as, false, s / enter.s, null) });
-    else if (leave && s > dur - leave.s) out.push({ n, ...crossAt(leave.as, true, (s - (dur - leave.s)) / leave.s, leave.eye ?? null, leave.box ?? null) });
+    else if (leave && s > dur - leave.s) out.push({ n, ...crossAt(leave.as, true, (s - (dur - leave.s)) / leave.s, leave.eye ?? null, leave.box ?? null, Boolean(leave.round)) });
   }
   return out.map((f) => ({ ...f, ...(f.box ? { box: f.box.map((x) => Math.round(x * 1e5) / 1e5) as CrossFrame["box"] } : {}), ...(f.hole ? { hole: f.hole.map((x) => Math.round(x * 1e5) / 1e5) as CrossFrame["hole"] } : {}) }));
 }

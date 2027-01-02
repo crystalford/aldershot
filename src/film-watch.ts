@@ -182,6 +182,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "face lock") return ["Holds the faces in one place", "Lets the faces move again", "Face Lock"];
     if (h === "best face") return ["Starts where their eyes are open and they face you", "Starts where it was told to again", "Best face"];
     if (h === "side by side") return ["Puts the clips on at once", "Plays the clips one after another", "Side by side"];
+    if (h === "old screens") return ["Its clips are on old screens in a dark room", "No longer on old screens", "Old screens"];
     if (h === "swing") return ["Goes from one clip to the other and back", "No longer goes back and forth", "Swing"];
     if (h === "sound out") return ["The music stops dead", "The music no longer stops", "Sound"];
     if (h === "no music") return ["Takes the music out", "Brings the music back", "Sound"];
