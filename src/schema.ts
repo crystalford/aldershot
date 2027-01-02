@@ -1132,6 +1132,31 @@ const STATEMENTS: string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (project_id, mark)
   )`,
+  /* What is drawn from scratch for a film, in code (src/film-pieces.ts): for a shot, or for every title, word, name or caption, or the look they share. */
+  `CREATE TABLE IF NOT EXISTS film_pieces (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    for_ TEXT NOT NULL,
+    section TEXT,
+    block INTEGER,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL,
+    fonts TEXT,
+    through INTEGER NOT NULL DEFAULT 0,
+    off INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS film_pieces_by_film ON film_pieces(project_id)`,
+  /* And what each was drawn into, by everything it was drawn from. No file where it couldn't be, and why. */
+  `CREATE TABLE IF NOT EXISTS film_drawn (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    mark TEXT NOT NULL,
+    r2_key TEXT,
+    why TEXT,
+    tries INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, mark)
+  )`,
   `CREATE TABLE IF NOT EXISTS film_straights (
      id TEXT PRIMARY KEY,
      user_id TEXT NOT NULL REFERENCES v2_users(id),

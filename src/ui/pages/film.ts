@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { drawnCard, type DrawnRow } from "./drawn.ts";
 import { LEFT } from "./film-left.ts";
 import { DELIVERY } from "./film-delivery.ts";
 import { CAPS_LOOKS, CAPS_NAME, type CapsLook } from "../../film-captions.ts";
@@ -301,6 +302,8 @@ export interface FilmPageData {
   /** What was noticed across their videos, asked on this page (src/own-style.ts). */
   own?: { offers: Offer[]; said?: keyof typeof OWN_SAID };
   cleaned?: string;
+  /** What was made for it from scratch (src/film-pieces.ts). */
+  drawn?: DrawnRow[];
   styleFrom?: { films: Array<{ id: string; title: string }>; took?: { title: string; names: string[]; was: string } };
   /** Why the last picture given wasn't taken, when it wasn't. */
   refWhy?: keyof typeof REF_PROBLEMS | null;
@@ -741,7 +744,7 @@ export function renderFilm(d: FilmPageData): string {
     }`;
   const player = (under: string): string => renderNow(d.projectId, playing, film.totalS, { under, music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, sign: wide.house ? wide.sign : undefined, caps: wide.caps, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
   /* What the open way of seeing the film shows, where it isn't the film's own list. The same on both pages. */
-  const panelOf = (): string => lens === "rules" ? rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null, d.page ? PAGE_WORDS.style : undefined, d.styleFrom, d.own, d.cleaned) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith);
+  const panelOf = (): string => lens === "rules" ? drawnCard(d.projectId, d.drawn ?? []) + rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null, d.page ? PAGE_WORDS.style : undefined, d.styleFrom, d.own, d.cleaned) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith);
   /* Under the last part: adding to the film, and what can be done to all of it. */
   const foot = `<div style="margin-top:26px">${addPart(d.projectId)}<a href="/p/${esc(d.projectId)}/film/script" data-script style="display:block;margin-top:10px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">${SCRIPT_CHANGE}</span><span style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">${SCRIPT_CHANGE_SAYS}</span></a></div>
     <div id="ways" style="margin-top:26px">

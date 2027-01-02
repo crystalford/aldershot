@@ -13,7 +13,7 @@ export const lastWorked = (tables: readonly string[], id: string): string =>
  * "i cant find it in the projects").
  */
 export async function filmsTouched(db: D1Database, userId: string): Promise<Map<string, number>> {
-  const tables = ["film_rules", "film_wide_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_scenes", "film_talk"];
+  const tables = ["film_rules", "film_wide_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_scenes", "film_talk", "film_pieces"];
   const { results } = await db.prepare(`SELECT p.id AS id, ${lastWorked(tables, "p.id")} AS t FROM v2_projects p WHERE p.user_id = ? AND EXISTS (SELECT 1 FROM film_plans f WHERE f.project_id = p.id)`).bind(userId).all<{ id: string; t: number | null }>();
   return new Map((results ?? []).map((r) => [r.id, Number(r.t ?? 0)]));
 }

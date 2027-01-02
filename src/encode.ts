@@ -295,18 +295,19 @@ export function encoderFor(
   /* Structurally typed rather than `Env`, so the tests can hand it a stub —
      but `RENDER` is the DO namespace as declared, not a widened one, because
      a namespace parameterised on its class does not assign to a bare one. */
-  env: { RENDER?: Machines; ALIGN?: Machines; RENDER_URL?: string },
+  env: { RENDER?: Machines; ALIGN?: Machines; DRAW?: Machines; RENDER_URL?: string; DRAW_URL?: string },
   name: string,
 ): Encoder | null {
-  if (env.RENDER_URL) {
-    const base = env.RENDER_URL;
+  const draws = name.startsWith("draw-"), at = draws ? env.DRAW_URL : env.RENDER_URL;
+  if (at) {
+    const base = at;
     return {
       fetch: (u: string, init?: RequestInit) =>
         fetch(`${base}${new URL(u).pathname}${new URL(u).search}`, init),
     };
   }
   /* What lines words up is on a machine of its own kind, the only one with the model for it. */
-  const on = (name.startsWith("align-") ? env.ALIGN : undefined) ?? env.RENDER;
+  const on = draws ? env.DRAW : (name.startsWith("align-") ? env.ALIGN : undefined) ?? env.RENDER;
   if (!on) return null;
   const stub = on.get(on.idFromName(name)) as unknown as Encoder & {
     sleepNow?(): Promise<void>;

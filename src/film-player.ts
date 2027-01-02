@@ -41,6 +41,7 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import { type PieceOn, type Pieces, withPieces } from "./film-pieces.ts";
 import type { MeFile } from "./screen-me.ts";
 import { type Even, withLevels, type Sounds } from "./film-studio.ts";
 import type { PageShot } from "./film-page.ts";
@@ -146,6 +147,8 @@ export interface PlayShot {
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
   clip?: { src: string; durS: number | null; fromS: number; /** What they say becomes the music after them. */ rant?: true; /** Words of its quote that it doesn't play (src/film-clips.ts, `lostWords`). */ lost?: string; /** Seconds of quiet between its words that could go (src/film-gaps.ts). */ gap?: number; /** The same as a voice's: dB (src/film-studio.ts). */ level?: number; /** Evened out in the file, where it mutters and shouts (container/even.mjs); `level` is the nearest a page can play. */ even?: Even; /** Turned by the person, in dB, in `level` already. */ volume?: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; /** That is where the last word of its line ends (src/clip-words.ts): with somebody still talking after it, or with a gap. */ words?: "mid" | "gap"; sound: boolean; /** It is a line cut in to answer what was just said (decision 116). */ cutin?: true; /** It stays on them after their last word, with nothing under it (decision 122). */ linger?: true; /** What was just heard, again (decision 123). */ again?: true; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
+  /** Drawn for it from scratch, in the order they go over it (src/film-pieces.ts). */
+  pieces?: PieceOn[];
   /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
   inset?: { src: string; durS: number | null; /** Filling it is for somebody who recorded their screen (src/screen-me.ts); a take that fills the frame is the shot's own picture. */ layout: TakeLayout; /** Where in the file it starts: the voice's own start. */ fromS?: number } | null;
   /** A title card set over a clip (src/film-title.ts): its words as one SVG, laid over the clip. */
@@ -819,9 +822,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] }; sounds?: Sounds; rants?: ReadonlyMap<string, string> }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] }; sounds?: Sounds; rants?: ReadonlyMap<string, string>; pieces?: Pieces }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return withRants(withLevels(withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names), now.sounds), now.rants);
+  return withPieces(withRants(withLevels(withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names), now.sounds), now.rants), now.film, now.pieces, now.takes);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

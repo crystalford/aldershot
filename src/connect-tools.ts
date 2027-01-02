@@ -112,6 +112,8 @@ import { STOCK_Q_MAX } from "./stock-nasa.ts";
 import { askReel, BAND_TEXT, filmReels, judgeShots, REEL_MAX_BYTES, reelNow } from "./film-reels.ts";
 import { cantAsk, questionBeat, questionSearches, subjectOf } from "./material-scout.ts";
 import { SCOUT_CEILING } from "./scout-stop.ts";
+import { addPiece, askPieces, CODE_MOST, type Drawer, dropPiece, fontAsked, FONTS_MOST, FOR_SAYS, type Piece as Drawn, PIECE_FOR, type PieceFor, piecesLeft, piecesWrong, TheirCode, withPieces } from "./film-pieces.ts";
+import { HOW_TO_DRAW } from "./how-to-draw.ts";
 import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
 
@@ -128,6 +130,7 @@ export const INSTRUCTIONS = [
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
   "A quote is what somebody really said. Never shorten one without telling the person, with the words that would go, before you change it. When a clip is too long, a second clip over the end of it, or the quote in two pieces, keeps all of it.",
   "film_style says how the whole film is cut and looks: captions, credits, the music made for it, how much room is left after a line, the finish over it, how generated pictures look. change_film_style changes any of those. When somebody asks for a feeling (tighter, warmer, calmer), read it and choose the settings yourself: say what you will change in plain words, never the names of the switches.",
+  "Anything Aldershot doesn't already have, you can make: how_to_draw says how to write a title, a graphic, a whole look or a 3D scene in code, with the line's timing and the shot's own footage in it. When somebody wants something designed, or says a video looks plain or like a template, design it for that video: say what you have in mind in a sentence, look at it with try_drawing until it is good, then put_drawing.",
   "Some decisions are the person's: which clip is better, how it should end, what to leave out. In a chat, ask them there. When they would rather answer later or on their phone, or you are working while they are away, use ask_person. get_film says when they have answered; read_answers has what they said.",
   "When you go through what somebody has recorded, call read_recordings first: it has what Aldershot's own checks found. Put every line you think should be read again on their list with record_again, with the reason, so it is on their page as something to do and not only in this chat.",
   "Everything you change on a film is one set on the film's page until the person keeps it or puts it all back, so make the changes that belong together and then tell them, in plain words, what is different and that it is there to look at.",
@@ -141,6 +144,17 @@ const def = (name: string, title: string, description: string, properties: Recor
 const FILM_ID = str("The film's id, from list_films.");
 const SHOT = { type: "integer", minimum: 1, description: "The shot's number, from look_at_film." };
 const SCRIPT = str("The whole script, as plain text. A line starting with # names a section. What is seen goes in square brackets under the words it goes with; see script_format.");
+
+/** What a drawing is given as, tried or put in. */
+const DRAWING = {
+  for: { type: "string", enum: [...PIECE_FOR], description: "What it is for: shot (then give shot), titles, words, names, captions, or look, the code the others share. Left out, a shot." },
+  shot: { type: "integer", minimum: 1, description: "The shot's number, from look_at_film. For try_drawing with titles, words, names, captions or look: which shot to try it on." },
+  code: str("The whole code, as how_to_draw says: an ES module that exports draw."),
+  fonts: { type: "array", maxItems: FONTS_MOST, items: { type: "string" }, description: "Typefaces from Google Fonts, like Abril Fatface or Inter:wght@400;700." },
+  through: { type: "boolean", description: "For a shot: what is under it shows wherever nothing is drawn." },
+  id: str("One that is in the film already, to change it."),
+  edits: { type: "array", maxItems: 40, items: { type: "object", properties: { was: { type: "string" }, now: { type: "string" } }, required: ["was", "now"], additionalProperties: false }, description: "With id: what to change in its code. Each was is in it exactly once." },
+};
 
 export const TOOLS: readonly ToolDef[] = [
   def("list_films", "List your videos", "The person's films, newest first: each one's id, name, link, length and where it stands.", {}, [], false),
@@ -195,6 +209,11 @@ export const TOOLS: readonly ToolDef[] = [
   def("read_recordings", "Read how the recordings came out", "Every line the person has recorded for a film: the words, and what Aldershot's own checks found in the recording (whether the words match, whether part is missing, whether it is distorted), how it was read where that stands out from how they usually read (rushed, flat, trailing off; it can be right for the line, so offer it and never call it a mistake), whether it is on their Record again list and who put it there, and whether they have listened and kept it. Read this before saying a line should be recorded again.", { film_id: FILM_ID }, ["film_id"], false),
   def("record_again", "Ask for a line to be recorded again", "Puts a line on the person's Record again list, at the top of the video's page and on Your turn, with your reason beside it. Whenever you tell somebody to read a line again, put it here too: a line you only name in the chat isn't on their page. Say what is wrong in one plain sentence they can listen for. Never for a recording they have listened to and kept.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words of the line, so the right one is put on."), reason: str("What is wrong with the recording, in one plain sentence.") }, ["film_id", "shot", "starts", "reason"], true),
   def("take_off_record_again", "Take a line off Record again", "Takes off what you put on the Record again list for a line. What Aldershot's own checks found stays until the line is recorded again or the person says it's fine.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words of the line, so the right one is taken off.") }, ["film_id", "shot", "starts"], true),
+  def("how_to_draw", "Read how to draw from scratch", "How to make a look, a title, a graphic, a 3D scene or anything else that Aldershot doesn't already have: you write the code, and it is drawn into the video with the line's timing, the shot's own footage and any typeface. Read it before try_drawing and put_drawing. Read it whenever somebody wants something designed, special, advanced, or of its own.", {}, [], false),
+  def("list_drawings", "Read what was drawn for a video", "What has been drawn from scratch for a film: each one's id, name and what it is for, and whether it is in yet or what is wrong with its code. Give id to read one's code.", { film_id: FILM_ID, id: str("One drawing's id, to read its code.") }, ["film_id"], false),
+  def("try_drawing", "Try a drawing", "Draws your code for a shot and gives you frames of it, with anything the code said or got wrong. Nothing in the film is changed. Use it until it looks right, then put_drawing. To change one that is in the film, give its id and edits instead of the whole code.", { film_id: FILM_ID, ...DRAWING, at: { type: "array", maxItems: 12, items: { type: "number" }, description: "The seconds to see, from the start of the shot. Left out, six across all of it. Ask for a few close together to see how something moves." } }, ["film_id"], false),
+  def("put_drawing", "Put a drawing in a video", "Puts your code in the film: on one shot, or for every title, all words on the screen, every name or the captions, or as the look the others share. It is drawn in the next minute or two, and again by itself whenever the line or the clip changes. What was there before is kept under it. To change one that is there, give its id and edits.", { film_id: FILM_ID, ...DRAWING, name: str("What it is, in a few words, as the person will see it: Scoreboard falling apart.") }, ["film_id"], true),
+  def("take_off_drawing", "Take a drawing off", "Takes off something that was drawn from scratch. What was there before it comes back.", { film_id: FILM_ID, id: str("The drawing's id, from list_drawings.") }, ["film_id", "id"], true),
   def("manual", "Read what Aldershot can do", "The manual: everything Aldershot can do, what each thing is for, and what to write in a script to get it. With no topic it lists the names. Read it before saying something can't be done, and before suggesting how a film could be cut.", { topic: str("A thing's name or a part of one, like face lock, music or clips. “all” for the whole manual.") }, [], false),
   def("script_format", "How to write a script", "How a script says what is seen under each line. Read this before writing a script for start_film, add_to_film or change_script.", {}, [], false),
   def("start_film", "Start a video", "Makes a new film from a script and returns its link. The words are laid out as shots exactly as written; nothing is rewritten.", { title: str("What the film is called."), script: SCRIPT, claim: str("What the film argues, in one sentence. Optional.") }, ["title", "script"], true),
@@ -287,9 +306,29 @@ export function swapSays(s: SwapSeen): string {
   ].filter(Boolean).join("\n");
 }
 
+/** A drawing as it was given: whole, or one that is there with some of its code changed. */
+export function drawingGiven(now: FilmNow, a: Record<string, unknown>): { piece: Omit<Drawn, "id" | "at">; id?: string; name: string } | { problem: string } {
+  const id = typeof a.id === "string" ? a.id : "", was = id ? now.pieces?.list.find((p) => p.id === id) : undefined;
+  if (id && !was) return { problem: "There is no drawing with that id in that film. list_drawings has them." };
+  let code = typeof a.code === "string" && a.code.trim() ? a.code : was?.code ?? "";
+  if (!code) return { problem: "It needs the code. how_to_draw says how it is written." };
+  for (const [k, e] of (Array.isArray(a.edits) ? (a.edits as Array<{ was?: unknown; now?: unknown }>) : []).entries()) {
+    const from = String(e?.was ?? ""), n = from ? code.split(from).length - 1 : 0;
+    if (n !== 1) return { problem: `Edit ${k + 1}: what it changes is in the code ${n ? `${n} times, so it isn't clear which is meant. Give more of the line` : "nowhere. Read the code with list_drawings"}.` };
+    code = code.replace(from, () => String(e.now ?? ""));
+  }
+  if (code.length > CODE_MOST) return { problem: `That is more code than one drawing can have, which is ${CODE_MOST.toLocaleString("en-US")} characters.` };
+  const for_ = (PIECE_FOR as readonly string[]).includes(String(a.for)) ? (a.for as PieceFor) : was?.for ?? "shot", fonts = Array.isArray(a.fonts) ? a.fonts.map(String).slice(0, FONTS_MOST) : was?.fonts ?? [], odd = fonts.find((x) => !fontAsked(x));
+  if (odd) return { problem: `“${odd.slice(0, 60)}” isn't a typeface as Google Fonts names one. Write the family, like Abril Fatface, and after a colon what it should come in, like Inter:wght@400;700.` };
+  if (for_ !== "look" && !/export\s+(async\s+)?(function\s+draw|(const|let|var)\s+draw)\b|export\s*\{[^}]*\bdraw\b/.test(code)) return { problem: "The code has to export draw: export function draw(t, f) { … }" };
+  const x = for_ === "shot" ? (a.shot ? numbered(now).find((s) => s.n === Number(a.shot)) : was?.ref ? { section: was.ref.section, i: was.ref.i } : undefined) : undefined;
+  if (for_ === "shot" && !x) return { problem: a.shot ? `There is no shot ${Number(a.shot) || 0}. look_at_film has every shot by its number.` : "Say which shot it is for, by its number from look_at_film." };
+  return { piece: { for: for_, ...(x ? { ref: { section: x.section, i: x.i } } : {}), name: was?.name ?? "", code, fonts, through: typeof a.through === "boolean" ? a.through : was?.through ?? false }, ...(was ? { id: was.id } : {}), name: was?.name ?? "" };
+}
+
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: JobMessage) => Promise<void>) | null = null, /** A stretch of that copy as one picture (src/film-eyes.ts). */ watch: ((projectId: string, key: string, w: Watch) => ReturnType<typeof watchSheet>) | null = null, /** The libraries, and the person's own keys for Pixabay and for Scout (src/connect-reach.ts). */ reach: { get: typeof fetch; pixabay: () => Promise<string | null>; claude: () => Promise<boolean>; /** What matches a sentence with a picture (src/seen.ts). */ eyes?: Pick<Eyes, "words"> } | null = null): McpServer {
+export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: JobMessage) => Promise<void>) | null = null, /** A stretch of that copy as one picture (src/film-eyes.ts). */ watch: ((projectId: string, key: string, w: Watch) => ReturnType<typeof watchSheet>) | null = null, /** The libraries, and the person's own keys for Pixabay and for Scout (src/connect-reach.ts). */ reach: { get: typeof fetch; pixabay: () => Promise<string | null>; claude: () => Promise<boolean>; /** What matches a sentence with a picture (src/seen.ts). */ draw?: Drawer | null; eyes?: Pick<Eyes, "words"> } | null = null): McpServer {
   const link = (id: string) => `${origin}/p/${id}/film`;
   const film = async (a: Record<string, unknown>) => {
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
@@ -733,6 +772,65 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!done.length) return say("It is already that way, so nothing was changed.");
       await wrote(db, userId, grant, "change_film_style", `Changed how “${f.project.title}” is cut`, f.project.id);
       return say(`Changed on “${f.project.title}”:\n${done.map((x) => `- ${x.what}: was ${x.was}, now ${x.now}`).join("\n")}\nTo put it back, call this again with what each one was.\n${link(f.project.id)}`);
+    },
+    async how_to_draw() {
+      return say(HOW_TO_DRAW);
+    },
+    async list_drawings(a) {
+      const f = await film(a), id = given(a, "id", 40);
+      if (!f) return no(NO_FILM);
+      const now = await filmNow(db, f.project.id, f.plan), list = now.pieces?.list ?? [];
+      if (id) { const p = list.find((x) => x.id === id); return p ? say(`${p.name}. ${FOR_SAYS[p.for]}${p.fonts.length ? `. Typefaces: ${p.fonts.join("; ")}` : ""}.\n\n${p.code}`) : no("There is no drawing with that id in that film. Call list_drawings without one."); }
+      if (!list.length) return say("Nothing has been drawn from scratch for it yet. how_to_draw says how.");
+      const shots = shotsNow(now), nOf = new Map(numbered(now).map((x) => [`${x.section}:${x.i}`, x.n])), wrong = piecesWrong(shots, now.pieces);
+      return say(list.map((p) => {
+        const on = shots.flatMap((s) => (s.pieces ?? []).filter((x) => x.id === p.id)), bad = wrong.find((w) => on.some((x) => x.name === w.name)), n = p.ref ? nOf.get(`${p.ref.section}:${p.ref.i}`) : null;
+        return `- ${p.name} (id ${p.id}). ${FOR_SAYS[p.for]}${n ? `, shot ${n}` : ""}. ${p.for === "look" ? "" : bad ? `It couldn't be drawn: ${bad.why}` : !on.length ? "It isn't on anything now." : on.every((x) => x.src) ? `It is in, on ${count(on.length, "shot")}.` : `${on.filter((x) => x.src).length} of ${on.length} drawn so far.`}`.trim();
+      }).join("\n"));
+    },
+    async try_drawing(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      if (!reach?.draw) return no("Nothing can be drawn just now. Try again later.");
+      const now = await filmNow(db, f.project.id, f.plan), got = drawingGiven(now, a), shots = shotsNow(now), nums = numbered(now);
+      if ("problem" in got) return no(got.problem);
+      const { piece } = got, had = now.pieces?.list ?? [], x = nums.find((s) => s.n === Number(a.shot)) ?? (piece.ref ? nums.find((s) => s.section === piece.ref!.section && s.i === piece.ref!.i) : undefined);
+      /* On the film as it is, with this put where it would go: what comes back is what it would be handed. */
+      const list = [...had.filter((p) => p.id !== got.id), { ...piece, id: "trying", at: Date.now() }], tried = withPieces(shots.map(({ pieces: _p, ...s }) => s as PlayShot), now.film, { list, made: new Map(), failed: new Map() }, now.takes);
+      const at = tried.find((s) => s.pieces?.some((p) => (piece.for === "look" ? true : p.id === "trying")) && (!x || (s.section === x.section && s.shot - 1 === x.i))), on = at?.pieces?.find((p) => piece.for === "look" || p.id === "trying");
+      if (!on) return no(piece.for === "look" ? "The look is tried on something that uses it: put a title or a drawing on a shot first, or try that with the look in its code." : x ? `Shot ${x.n} has nothing for that: ${piece.for === "titles" ? "it isn't a title card" : piece.for === "words" ? "there are no words on the screen in it" : piece.for === "names" ? "nobody is named in it" : piece.for === "captions" ? "it has no captions" : "it can't be drawn on"}.` : "There is nothing in the film for that to be drawn for.");
+      const look = list.filter((p) => p.for === "look").at(-1), code = piece.for === "look" ? had.find((p) => p.id === on.id)! : piece, want = Array.isArray(a.at) ? a.at.map(Number).filter((n) => Number.isFinite(n) && n >= 0).slice(0, 12) : [], dur = on.ask.film.dur;
+      try {
+        const r = await reach.draw.look({ code: code.code, ...(look ? { look: look.code } : {}), fonts: [...(look?.fonts ?? []), ...code.fonts], ask: on.ask }, want.length ? want : Array.from({ length: 6 }, (_, k) => Math.round(dur * ((k + 0.5) / 6) * 100) / 100));
+        const n = nums.find((s) => s.section === at!.section && s.i === at!.shot - 1)?.n, text = [r.problem ? `It couldn't be drawn. ${r.problem}` : `On shot ${n}, ${Number(dur.toFixed(1))} seconds long, at ${r.at.map((s) => s.toFixed(2)).join(", ")} seconds, left to right and then down.`, r.says.length ? `What the code said:\n${r.says.join("\n")}` : "", r.frameMs && r.frameMs > 900 ? `Each frame takes ${(r.frameMs / 1000).toFixed(1)} seconds to draw. Under a second would be better.` : "", r.problem ? "" : "Nothing in the film is changed."].filter(Boolean).join("\n\n");
+        return r.sheet ? { content: [{ type: "text", text }, { type: "image", data: base64(r.sheet), mimeType: "image/jpeg" }] } : no(text);
+      } catch (e) {
+        if (e instanceof TheirCode) return no(e.message);
+        console.error("[connect] it couldn't be tried", e);
+        return no("The machine that draws is still starting, which it does when nobody has used it for a while. Call this again in half a minute, the same way.");
+      }
+    },
+    async put_drawing(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      const now = await filmNow(db, f.project.id, f.plan), got = drawingGiven(now, a);
+      if ("problem" in got) return no(got.problem);
+      const { piece } = got, name = given(a, "name", 80).trim() || got.name;
+      if (!name) return no("Give it a name of a few words: it is what the person sees.");
+      if (piece.ref) { const s = now.film.sections.find((y) => y.id === piece.ref!.section)?.blocks[piece.ref.i]; if (s?.own?.over?.keep) return no("The person has said that shot is finished, so nothing but their own hand changes it."); }
+      const id = await addPiece(db, f.project.id, { ...piece, name });
+      if (got.id) await dropPiece(db, f.project.id, got.id);
+      const next = await filmNow(db, f.project.id, f.plan), left = piecesLeft(shotsNow(next), next.pieces), on = shotsNow(next).filter((s) => s.pieces?.some((p) => piece.for === "look" || p.id === id)).length;
+      if (make && left.length) await askPieces(db, make, userId, f.project.id, left);
+      await wrote(db, userId, grant, "put_drawing", `Drew “${name}” for “${f.project.title}”`, f.project.id);
+      return say(`“${name}” is in, id ${id}. ${piece.for === "shot" ? "" : on ? `It is on ${count(on, "shot")}. ` : "Nothing in the film uses it yet. "}${left.length ? `${count(left.length, "piece")} to draw, which takes a minute or two each; until then the shots are as they were. list_drawings says when.` : ""}\n${link(f.project.id)}`);
+    },
+    async take_off_drawing(a) {
+      const f = await film(a), id = given(a, "id", 40);
+      if (!f) return no(NO_FILM);
+      if (!(await dropPiece(db, f.project.id, id))) return no("There is no drawing with that id in that film. list_drawings has them.");
+      await wrote(db, userId, grant, "take_off_drawing", `Took a drawing off “${f.project.title}”`, f.project.id);
+      return say(`It's off, and what was there before is back. ${link(f.project.id)}`);
     },
     async manual(a) {
       const topic = given(a, "topic", 120);

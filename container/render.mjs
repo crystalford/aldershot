@@ -1591,6 +1591,26 @@ function render(plan, res) {
           await rename(laid, out);
         }
         /*
+         * WHAT WAS DRAWN FOR IT FROM SCRATCH (src/film-pieces.ts, decision 274),
+         * in order, over whatever is there. One that is seen through has its
+         * picture in the top half of its file, and how much of it is there in
+         * the bottom half; the page puts the two together the same way.
+         */
+        for (const [k, p] of (Array.isArray(cut.pieces) ? cut.pieces : []).filter((x) => x && x.url).entries()) {
+          const len = Math.max(0.1, cut.end_s - cut.start_s), on = out.replace(/\.mp4$/, `-drawn${k}.mp4`), held = "fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=600";
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out, "-i", at(p.url),
+            "-filter_complex", p.through
+              ? `[1:v]${held},split[a][b];[a]crop=iw:ih/2:0:0,scale=${w}:${h},format=gbrp[c];[b]crop=iw:ih/2:0:ih/2,scale=${w}:${h},format=gray[d];[c][d]alphamerge[e];[0:v][e]overlay=0:0:alpha=premultiplied:format=auto,format=yuv420p[v]`
+              : `[1:v]${held},scale=${w}:${h},format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a", "-t", len.toFixed(3),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", on,
+          ]);
+          await rename(on, out);
+        }
+        /*
          * THE SHOT BEFORE DISSOLVES INTO IT (src/film-title.ts): that shot's
          * clip, going on from where it had got to, laid over this one's
          * first moments and fading on the player's ease. Its own pass, as

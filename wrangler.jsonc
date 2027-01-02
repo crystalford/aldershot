@@ -197,6 +197,20 @@
       "max_instances": 20,
       "rollout_active_grace_period": 900,
       "instance_type": "standard-4"
+    },
+    /*
+     * WHAT DRAWS CODE WRITTEN FOR A VIDEO (decision 274): a browser with no
+     * way out of the machine, and nothing on the machine to take. Its own
+     * image out of its own folder, so a change to it touches no other kind.
+     * Four cores: a frame is drawn by each.
+     */
+    {
+      "class_name": "DrawContainer",
+      "image": "./drawing/Dockerfile",
+      "name": "aldershot-drawing",
+      "max_instances": 20,
+      "rollout_active_grace_period": 900,
+      "instance_type": "standard-4"
     }
   ],
   "durable_objects": {
@@ -204,6 +218,8 @@
       { "name": "RENDER", "class_name": "RenderContainer" },
       { "name": "AUDIO", "class_name": "AudioContainer" },
       { "name": "ALIGN", "class_name": "AlignContainer" },
+      /* Code written for a video, drawn in a browser that can reach nothing (drawing/draw.mjs). */
+      { "name": "DRAW", "class_name": "DrawContainer" },
       /* What runs the jobs, and the door they go through (src/job-start.ts). The queue below is there for when these can't be reached. */
       { "name": "JOB_RUNNER", "class_name": "JobRunner" },
       { "name": "JOB_GATE", "class_name": "JobGate" }
@@ -213,7 +229,8 @@
     { "tag": "v1", "new_sqlite_classes": ["RenderContainer"] },
     { "tag": "v2", "new_sqlite_classes": ["AudioContainer"] },
     { "tag": "v3", "new_sqlite_classes": ["JobRunner", "JobGate"] },
-    { "tag": "v4", "new_sqlite_classes": ["AlignContainer"] }
+    { "tag": "v4", "new_sqlite_classes": ["AlignContainer"] },
+    { "tag": "v5", "new_sqlite_classes": ["DrawContainer"] }
   ],
 
   // ONE VAR, AND THE RULE ABOUT WHAT MAY NOT JOIN IT.

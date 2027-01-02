@@ -22,6 +22,7 @@
  * A TAKE OF THE OLD WORDS is said to be one, in the canvas's sentence, with
  * its two ways out: record it again, or put the old words back.
  */
+import { drawnCard, type DrawnRow } from "./drawn.ts";
 import { mapReads, notOnMap } from "../../geo-places.ts";
 import { frameTool, pageTool } from "./photo-frame.ts";
 import { youtubeId } from "../../find-embed.ts";
@@ -187,6 +188,8 @@ export interface ShotPageData {
   /** Its voice is out of one of their videos (src/film-lift.ts): which part, and why there is none yet when there isn't. */
   lift?: { href: string; says: string; why?: string };
   over?: OverOf;
+  /** What was made for it from scratch (src/film-pieces.ts). */
+  drawn?: DrawnRow[];
   /** What is on the person's shelf (src/shelf.ts), and how keeping this shot went. */
   shelf?: { list: Kept[]; kept?: boolean; problem?: string };
   /** What was collected for this film that could be this shot's picture: the ones that fit its line first, and how many do (src/material-use.ts). */
@@ -1690,6 +1693,7 @@ export function renderShot(d: ShotPageData): string {
     }
     ${shotNote(d.projectId, at, b.own?.over?.note ?? "", field, button)}
     ${d.lift ? `<div style="margin:14px 0;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${d.lift.why ? `<div data-content role="alert" style="margin-bottom:4px;color:${C.ink}">${esc(d.lift.why)}</div>` : ""}<span>${LIFT_FROM}</span> <a data-content href="${esc(d.lift.href)}" style="color:${C.ink}">${esc(d.lift.says)}</a></div>` : ""}
+    ${d.drawn ? drawnCard(d.projectId, d.drawn, at) : ""}
     ${d.over ? `<details data-over${d.over.problem || !noOver(d.over.over) || d.over.heard?.linger || (d.over.heard?.rant ?? "off") !== "off" ? " open" : ""}><summary><span>${OVER_HEAD}</span></summary>${overBlock(d.projectId, at, d.over)}</details>` : ""}
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${takeOut(d.projectId, at, d.outs)}
