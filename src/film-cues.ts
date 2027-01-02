@@ -436,7 +436,7 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       else open.told = told;
       continue;
     }
-    if (m[2] === undefined && !BARE.has(bare)) continue;
+    if (m[2] === undefined && !BARE.has(bare) && bare !== CROSS_CUE.frame) continue;
     const into = bare === CROSS_CUE.frame ? intoOf((m[2] ?? "").trim().split(/[\s,]+/).filter(Boolean).map(Number)) : null;
     if (bare === CROSS_CUE.frame && !into) problems.push(`[${CROSS_CUE.frame}] needs to say what to go into: the left, top, right and bottom of it in hundredths of the picture, like [${CROSS_CUE.frame}: 62 20 84 44], or which of the clips side by side before it, like [${CROSS_CUE.frame}: 3].`);
     const cross = bare === CROSS_CUE.frame ? (into ? ("frame" as const) : undefined) : m[2] === undefined ? (Object.keys(CROSS_CUE) as CrossKind[]).find((k) => CROSS_CUE[k] === bare) : undefined;

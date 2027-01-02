@@ -32,7 +32,7 @@ async function film(script: string) {
   realSchema(raw);
   raw.exec("PRAGMA foreign_keys = OFF");
   const db = fakeD1(raw) as unknown as D1Database, id = await createFilmFromScript(db, "u1", { title: "One", script }), now = async () => filmNow(db, id, (await getFilmPlan(db, id))!), n = await now();
-  for (const w of wantedOf(n.film, n.finds, n.clips)) await addFilmClip(db, { projectId: id, ref: w.ref, key: `${w.find.url.slice(-1)}.mp4`, mime: "video/mp4", durMs: 60_000, startMs: w.find.startS * 1000, stock: { credit: "x", url: w.find.url, licence: "x" } } as Parameters<typeof addFilmClip>[1]);
+  for (const w of wantedOf(n.film, n.finds, n.clips)) await addFilmClip(db, { projectId: id, ref: w.ref, key: `${w.find.url.slice(-1)}.mp4`, mime: "video/mp4", durMs: 60_000, startMs: w.find.startS * 1000, ...(w.cut ? { cut: w.cut } : {}), stock: { credit: "x", url: w.find.url, licence: "x" } } as Parameters<typeof addFilmClip>[1]);
   const shots = async () => { const f = await now(); return playerShots(f.film, f, f.wide).filter((s) => s.section); };
   return { db, id, now, shots, plan: async () => { const f = await now(); return filmRenderPlan(playerShots(f.film, f, f.wide), {}); } };
 }
@@ -141,4 +141,66 @@ test("said in the box under the film: one way across a cut, on the shot that was
   const done = applyEdits(f, [{ shot: 2, do: "whip_pan" } as never]);
   assert.match(done.script, /\[whip pan\]/); assert.ok(!/light sweep/.test(done.script));
   assert.deepEqual(applyEdits(f, [{ shot: 1, do: "whip_pan" } as never]).cant.map((c) => c.why), ["can’t be on the first shot"]);
+});
+
+/* INTO A FRAME (decision 271). In the person's terms: there is a picture on the wall behind him. I drag a box over it, and the camera goes into it and the next part is inside. */
+const INTO = "[through the frame: 60 20 80 45]";
+test("ACCEPTANCE: the camera goes into a box in the shot before and the next shot is inside it; the script says it, and says it again; neither shot is longer or shorter", async () => {
+  const f = await film(THREE(INTO)), plain = await film(THREE("")), [a, b] = await f.shots(), [pa, pb] = await plain.shots();
+  assert.deepEqual([b!.cross, b!.crossWhy, a!.leave!.as, a!.leave!.box, a!.leave!.next!.src, b!.enter, b!.tin], ["frame", undefined, "frame", [0.6, 0.2, 0.8, 0.45], b!.clip!.src, undefined, "cut"]);
+  assert.deepEqual([a!.dur, b!.dur], [pa!.dur, pb!.dur]);
+  assert.match(filmScript(await f.now()), /\[through the frame: 60 20 80 45\]/);
+  const cut = (await f.plan()).cuts[0]!;
+  assert.ok(cut.cross!.next && cut.cross!.frames.length >= 38 && cut.cross!.frames.every((x) => x.box));
+});
+
+test("it starts on the picture as it is, never shows past its edge, gets nearer all the way, and ends on exactly the next shot", () => {
+  for (const box of [[0.6, 0.2, 0.8, 0.45], [0, 0, 0.1, 0.5], [0.9, 0.9, 1, 1], [0.1, 0.4, 0.9, 0.5]]) {
+    const at = (u: number) => crossAt("frame", true, u, null, box), first = at(0), last = at(1);
+    assert.deepEqual([first.ax, Math.abs(first.bx), Math.abs(first.by), first.box![4]], [1, 0, 0, 0]);
+    const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`);
+    for (const [x, want] of [[last.box![0], 0], [last.box![1], 0], [last.box![2], 1], [last.box![3], 1], [last.behind![0], 1], [last.behind![1], 0.5], [last.behind![2], 0.5], [last.box![4], 1]] as const) near(x, want);
+    let was = 0;
+    for (let k = 0; k <= 60; k++) {
+      const c = at(k / 60), [z, mx, my] = c.behind!, [l, t, r, b] = c.box!;
+      assert.ok(c.bx <= 1e-9 && c.by <= 1e-9 && c.ax + c.bx >= 1 - 1e-9 && c.ay + c.by >= 1 - 1e-9, "the shot before still fills the picture");
+      assert.ok(mx - z / 2 <= l + 1e-9 && mx + z / 2 >= r - 1e-9 && my - z / 2 <= t + 1e-9 && my + z / 2 >= b - 1e-9, "and the next one fills the box");
+      assert.ok(c.ax >= was); was = c.ax;
+    }
+  }
+});
+
+test("what to go into has to be said, and be a part of the picture that can be gone into; or it is one of the clips side by side, by its number", async () => {
+  for (const bad of ["[through the frame]", "[through the frame: 60 20]", "[through the frame: 60 20 62 45]", "[through the frame: 0 0 100 100]", "[through the frame: 60 20 180 45]", "[through the frame: the door]"])
+    await assert.rejects(film(THREE(bad)), /needs to say what to go into/, bad);
+  const wall = (n: string) => `# One\n\nThey all said the same thing in the same week.\n[clip: A | ${yt(1)} | 0:05-0:15 | A | free]\n[then: B | ${yt(2)} | 0:05-0:15 | B | free]\n[then: C | ${yt(3)} | 0:05-0:15 | C | free]\n[side by side]\n\nAnd this is the one that started it.\n${clip(4)}\n[through the frame: ${n}]`;
+  const f = await film(wall("2")), [a, b] = await f.shots();
+  assert.deepEqual([b!.crossWhy, a!.leave!.box], [undefined, a!.montage!.cuts[1]!.view!.place]);
+  const g = (await (await film(wall("5"))).shots())[1]!;
+  assert.deepEqual([g.crossWhy, g.enter], ["noframe", undefined]);
+  assert.match(CROSS_WHY.noframe, /plain cut/);
+});
+
+test("the shot's page has the end of the shot before to drag over, or its clips by number; a press puts it on, one too small is said to be, and it comes off", async () => {
+  const f = await film(THREE("")), plan = async () => (await getFilmPlan(f.db, f.id))!, at = { section: "s1", i: 1 }, page = async () => { const [a, b] = await f.shots(); return overBlock(f.id, "s1:1", overAt(await f.now(), at, undefined, b, a)!); };
+  assert.match(await page(), /data-into .*data-box="0 0 1 1"/s);
+  const press = async (into: number[]) => changeOver(f.db, { id: f.id, title: "One" }, await plan(), at, { does: "into", text: "", on: "", k: 0, into });
+  assert.equal(await press([1, 1, 2, 2]), "into");
+  assert.equal(await press([10, 20, 30, 60]), null);
+  const s = (await f.shots())[1]!;
+  assert.deepEqual([s.cross, s.into], ["frame", [10, 20, 30, 60]]);
+  assert.ok((await page()).includes(CROSS_SAYS.frame));
+  await changeOver(f.db, { id: f.id, title: "One" }, await plan(), at, { does: "whip", text: "", on: "", k: 0 });
+  assert.match(filmScript(await f.now()), /\[whip pan\]/);
+  assert.ok(!/through the frame/.test(filmScript(await f.now())), "one way across a cut");
+  await changeOver(f.db, { id: f.id, title: "One" }, await plan(), at, { does: "cross-off", text: "", on: "", k: 0 });
+  assert.equal((await f.shots())[1]!.cross, undefined);
+});
+
+test("an editor says where; one that doesn't is told what it needs, and never makes a place up", () => {
+  const film = { asks: [], shots: [{ k: "s1:0", t: `One thing.\n${clip(1)}`, d: 4 }, { k: "s1:1", t: `Another.\n${clip(2)}\n[whip pan]`, d: 4 }] } as unknown as WatchFilm;
+  assert.match(applyEdits(film, [{ shot: 2, do: "through_frame", text: "62 20 84 44" }], "One").script, /Another\.\n.*\n\[through the frame: 62 20 84 44\]/);
+  const no = applyEdits(film, [{ shot: 2, do: "through_frame", text: "the window" }], "One");
+  assert.ok(!/through the frame/.test(no.script) && /drag a box/.test(JSON.stringify(no)), JSON.stringify(no).slice(0, 300));
+  assert.match(JSON.stringify(applyEdits(film, [{ shot: 2, do: "through_frame", text: "3" }], "One")), /side by side in the shot before/);
 });
