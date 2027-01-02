@@ -18,14 +18,17 @@
  *   - WHAT NO SHOT WANTS ANY MORE IS TAKEN OFF THE LIST. A script changed
  *     twice left the clips of the first two on it, in front of the third's.
  */
-import { saysWhereItEnds, type Find } from "./film-crew.ts";
-import type { FilmClip } from "./film-clips.ts";
+import { clipsOfFind, saysWhereItEnds, type Find } from "./film-crew.ts";
+import { clipOf, dropFilmClip, type FilmClip } from "./film-clips.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
-import { askLonger, attachFetched, FETCHED_TERMS, inTurn, mayFetch, online, queueWanted, waitingSays, wantedOf, whyOf, type FetchJob, type Wanted } from "./home-fetch.ts";
+import { askLonger, attachFetched, FETCHED_TERMS, inTurn, mayFetch, online, queueWanted, waitingSays, wantedOf, whyOf, wholeClipS, type FetchedFile, type FetchJob, type Wanted } from "./home-fetch.ts";
 import { paceNow, PACES, restSays, restShown, waitsS, type PaceRow } from "./home-pace.ts";
 import { isMaterialJob } from "./material.ts";
 import { isRhythmJob } from "./film-rhythm-job.ts";
 import { fromShelf } from "./shelf.ts";
+import { openPlace, PLACE_NAMES } from "./open-places.ts";
+import { addFilmRule } from "./film-store.ts";
+import type { FilmPlan } from "./film-plan.ts";
 
 const at = (ref: { section: string; i: number }): string => `${ref.section}:${ref.i}`;
 const startOf = (f: Pick<Find, "startS">): number => Math.max(0, f.startS);
@@ -84,6 +87,33 @@ export async function tidyList(db: D1Database, projectId: string, wanted: Wanted
     await db.prepare(`UPDATE home_fetch_jobs SET status = 'dropped' WHERE project_id = ? AND section = ? AND block = ? AND status IN ('queued', 'failed')${only}`).bind(projectId, w.ref.section, w.ref.i, ...(only ? [w.find.url, startOf(w.find)] : [])).run();
   }
   return n;
+}
+
+/** A fetched file, on the shot it was for, if that shot is still waiting for that find. From the person's computer or from our own server (src/open-fetch.ts), it goes on the same way. */
+export async function putOnShot(db: D1Database, j: FetchJob, file?: FetchedFile): Promise<{ put: { onShot: boolean; why: string }; plan: FilmPlan | null }> {
+  const as = file ? { file } : {};
+  const plan = await getFilmPlan(db, j.project_id);
+  const now = plan ? await filmNow(db, j.project_id, plan) : null;
+  const b = now?.film.sections.find((s) => s.id === j.section)?.blocks[j.block];
+  let find = null;
+  for (const f of now?.finds ?? []) if (f.ref.section === j.section && f.ref.i === j.block && (!find || f.at >= find.at)) find = f;
+  const ref = { section: j.section, i: j.block }, on = now ? clipOf(now.clips, ref) : null;
+  /* The shorter stretch of the same video, fetched before this one, gives way to it; anything else on the shot is the person's and stays. */
+  const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);
+  /* One of several clips under a line goes on beside the others (decision 99). */
+  const cuts = find?.then ? clipsOfFind(find) : null, cut = cuts ? cuts.findIndex((f) => f.url === j.url && Math.max(0, f.startS) === j.at_s) : -1;
+  const put = b && now && plan && cuts
+    ? await attachFetched(db, j, { ...as, find: cuts[cut] ?? null, kind: b.picture.kind, hasClip: now.clips.some((x) => x.ref.section === ref.section && x.ref.i === ref.i && x.cut === cut && x.stock?.url === j.url), sync: false, cut })
+    : b && now && plan
+    ? await attachFetched(db, j, { ...as, find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === "sync" })
+    : { onShot: false, why: "The video isn't there any more." };
+  if (put.onShot && on && !cuts) await dropFilmClip(db, j.project_id, ref, on.id);
+  /* Somebody speaking, and all of it is here: the shot is as long as they speak for, as a rule that can be switched off. A length set by hand is left, and so is one the script gave: a clip with its own in and out plays from the one to the other (decision 95). */
+  const whole = put.onShot && !cuts && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;
+  if (whole && now && plan && whole !== b!.dur && !now.rules.some((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && r.secs)) {
+    await addFilmRule(db, j.project_id, { kind: "shot", section: ref.section, block: ref.i, secs: whole, text: `“${now.film.sections.find((s) => s.id === ref.section)!.title}”, shot ${ref.i + 1}: as long as its clip, ${whole} seconds.` }, plan.acts.length);
+  }
+  return { put, plan };
 }
 
 export type ArriveState = "now" | "next" | "later" | "failed";
@@ -172,7 +202,7 @@ export async function arriving(db: D1Database, userId: string, projectId: string
   if (!jobs.length) return null;
   /* The computer takes them in turn, whichever film they are for (src/home-fetch.ts, inTurn). */
   const [queued, going, each] = await Promise.all([
-    db.prepare(`SELECT id, url FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) ORDER BY ${inTurn()}`).bind(userId, now).all<{ id: string; url: string }>(),
+    db.prepare(`SELECT id, url FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND COALESCE(ours, 0) != 1 AND (not_before IS NULL OR not_before <= ?) ORDER BY ${inTurn()}`).bind(userId, now).all<{ id: string; url: string }>(),
     goingOf(db, userId),
     paceOf(db, userId),
   ]);
@@ -180,12 +210,19 @@ export async function arriving(db: D1Database, userId: string, projectId: string
   const urls = [...new Set((queued.results ?? []).map((r) => r.url))], place = new Map((queued.results ?? []).map((r) => [r.id, urls.indexOf(r.url)])), line = { indexOf: (id: string): number => place.get(id) ?? -1 };
   const other = going && going.project_id !== projectId ? 1 : 0, since = going ? going.claimed_at ?? now : null;
   const on = online(seenAt, now) || (since !== null && !going!.beat_at && now - since < WORKING_MS), rest = on && !going ? restShown(row, now) : null, pace = paceNow(row, now), shots = new Map<string, OnItsWay>();
-  let doing: Arriving["now"] = null, waiting = 0, failed = 0, firstFailed: string | null = null, last = -1, next = -1;
+  let doing: Arriving["now"] = null, waiting = 0, here = 0, failed = 0, firstFailed: string | null = null, last = -1, next = -1;
   for (const w of wanted) {
     const j = jobs.filter((x) => fits(x, w)).at(-1), key = at(w.ref), had = shots.get(key);
     /* Of several under one line, the card says the one coming now, or else the first of them. */
     if (had && (!j || (j.status !== "claimed" && had.state !== "failed"))) { if (j?.status === "queued") { waiting++; last = Math.max(last, line.indexOf(j.id)); } else if (j?.status === "failed") { failed++; firstFailed ??= key; } continue; }
     if (!j) continue;
+    /* One we bring in ourselves, from an open library: nothing to do with their computer, and it doesn't wait for it. */
+    if (j.ours === 1 && (j.status === "queued" || j.status === "claimed")) {
+      const p = openPlace(j.url), where = p ? PLACE_NAMES[p.at] : "its library", later = j.status === "queued" && (j.again_at ?? 0) > now;
+      waiting++; here++;
+      shots.set(key, { state: "now", ahead: 0, says: later ? `${where[0]!.toUpperCase()}${where.slice(1)} didn’t answer, and is asked again in a few minutes` : `Coming in from ${where}`, clip: { head: "Coming in", under: later ? "Asking again in a few minutes" : `From ${where}` } });
+      continue;
+    }
     if (j.status === "claimed") {
       /* The upload is begun once the file is on their computer. */
       const sending = Boolean(j.upload_id);
@@ -196,8 +233,8 @@ export async function arriving(db: D1Database, userId: string, projectId: string
     } else if (j.status === "failed") {
       failed++;
       firstFailed ??= key;
-      const why = whyOf(j.error);
-      shots.set(key, { state: "failed", ahead: 0, says: `Your computer couldn’t get this one: ${why}.`, clip: { head: "This clip didn’t come", under: `${why}.` } });
+      const why = whyOf(j.error), ours = j.ours === 1;
+      shots.set(key, { state: "failed", ahead: 0, says: ours ? `This one couldn’t be brought in: ${why}.` : `Your computer couldn’t get this one: ${why}.`, clip: { head: "This clip didn’t come", under: `${why}.` } });
     } else if (j.status === "queued") {
       waiting++;
       if (j.not_before && j.not_before > now) { shots.set(key, { state: "later", ahead: 0, says: "Waiting until it’s out", clip: { head: "Not out yet", under: "Your computer tries again when it is" } }); continue; }
@@ -211,7 +248,7 @@ export async function arriving(db: D1Database, userId: string, projectId: string
     }
   }
   if (!waiting && !failed) return null;
-  const isIn = clips.filter((c) => c.stock?.licence === FETCHED_TERMS), inOn = new Set(isIn.map((c) => `${at(c.ref)}${c.cut === undefined ? "" : `+${c.cut}`}`));
+  const isIn = clips.filter((c) => c.stock && (c.stock.licence === FETCHED_TERMS || openPlace(c.stock.url))), inOn = new Set(isIn.map((c) => `${at(c.ref)}${c.cut === undefined ? "" : `+${c.cut}`}`));
   const till = each && waiting ? (last < 0 ? tillIn(each, since, -1, now, pace) : tillIn(each, since, last, now, pace)) : null;
   return {
     in: inOn.size,
@@ -221,7 +258,7 @@ export async function arriving(db: D1Database, userId: string, projectId: string
     now: doing,
     first: doing || next < 0 ? 0 : next + other,
     left: on && !rest && till ? leftSays(till) : null,
-    stalled: !waiting ? null : !on ? waitingSays(seenAt, now, Boolean(going)) : rest ? restSays(rest, now) : null,
+    stalled: waiting === here ? null : !on ? waitingSays(seenAt, now, Boolean(going)) : rest ? restSays(rest, now) : null,
     ...(rest ? { resting: true } : {}),
     firstFailed,
     shots,

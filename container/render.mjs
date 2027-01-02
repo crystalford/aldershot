@@ -3188,6 +3188,42 @@ async function pieceLine(body, res) {
   }
 }
 
+/**
+ * ONE STRETCH OF A VIDEO IN AN OPEN LIBRARY (src/open-fetch.ts), cut out where
+ * it lies: ffmpeg goes to the second and reads only what it needs, so a film
+ * of a gigabyte is a few seconds' work. Made the way the person's own
+ * computer makes one (src/home-one-agent.ts). No taller than a film is.
+ */
+const PART_MOST_S = 200;
+async function partOf(body, res) {
+  const from = Math.max(0, Number(body.from) || 0), long = Math.min(PART_MOST_S, (Number(body.to) || 0) - from);
+  if (!/^https:\/\//.test(String(body.url)) || !(long > 0)) return jsonError(res, 400, { error: "that isn't a part of a video" });
+  const out = `/tmp/part-${randomUUID()}.mp4`;
+  try {
+    await new Promise((resolve, reject) => {
+      let log = "";
+      const ff = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-threads", String(FF_THREADS), "-user_agent", "Aldershot/1.0 (https://aldershot.io; a video editor)", "-ss", from.toFixed(3), "-i", body.url, "-t", long.toFixed(3), "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=-2:'min(1080,trunc(ih/2)*2)',setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-movflags", "+faststart", out], { stdio: ["ignore", "ignore", "pipe"] });
+      const stop = setTimeout(() => { try { ff.kill("SIGKILL"); } catch {} }, 240000);
+      ff.stderr.on("data", (d) => (log = (log + d).slice(-6000)));
+      ff.on("error", (e) => { clearTimeout(stop); reject(e); });
+      ff.on("close", (code) => { clearTimeout(stop); if (code === 0) resolve(); else reject(new Error(whyFailed(log))); });
+    });
+    const secs = await new Promise((resolve) => {
+      let said = "";
+      const pr = spawn("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out]);
+      pr.stdout.on("data", (d) => (said += d)); pr.on("error", () => resolve(0)); pr.on("close", () => resolve(Number(said) || 0));
+    });
+    if (!(secs > 0.1)) return jsonError(res, 422, { error: "The video ends before that" });
+    const { size } = await stat(out);
+    res.writeHead(200, { "content-type": "video/mp4", "content-length": String(size), "x-seconds": secs.toFixed(3) });
+    await new Promise((resolve, reject) => { const r = createReadStream(out); r.on("error", reject); res.on("close", resolve); r.pipe(res); });
+  } catch (e) {
+    if (!res.headersSent) jsonError(res, 500, { error: `it couldn't be cut: ${String(e?.message ?? e).replace(/https?:\/\/\S+/g, "the video").slice(-300)}` });
+  } finally {
+    await unlink(out).catch(() => {});
+  }
+}
+
 /** Words out of a recorded line, and its long pauses shortened (trim.mjs). Opened once to PCM; the joining is done here and not by ffmpeg. */
 async function trimLine(body, res) {
   const parts = trimAsk(body);
@@ -3391,6 +3427,7 @@ const server = createServer(async (req, res) => {
   if (path === "/voice") return voiceLine(body, res);
   if (path === "/trim") return trimLine(body, res);
   if (path === "/piece") return pieceLine(body, res);
+  if (path === "/part") return partOf(body, res);
   if (path === "/watch") return watchIt(body, res);
 
   res.writeHead(404).end();

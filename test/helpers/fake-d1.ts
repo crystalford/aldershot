@@ -310,7 +310,7 @@ export function schema(db: DatabaseSync): void {
       asked_at INTEGER NOT NULL,
       moved_at INTEGER NOT NULL
   );
-    CREATE TABLE home_fetch_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
+    CREATE TABLE home_fetch_jobs (ours INTEGER, id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, section TEXT NOT NULL, block INTEGER NOT NULL,
       url TEXT NOT NULL, from_s REAL, to_s REAL, at_s REAL NOT NULL, channel TEXT, title TEXT, status TEXT NOT NULL DEFAULT 'queued',
       r2_key TEXT, upload_id TEXT, parts TEXT, bytes INTEGER, seconds REAL, error TEXT, tries INTEGER NOT NULL DEFAULT 0, not_before INTEGER,
       created_at INTEGER NOT NULL, claimed_at INTEGER, done_at INTEGER, mission_id TEXT, ledger_id TEXT, beat_at INTEGER, again_at INTEGER, taken_by TEXT, UNIQUE (project_id, section, block, url, at_s));

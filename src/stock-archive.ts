@@ -32,7 +32,7 @@ import { CLIP_MAX_BYTES } from "./film-clips.ts";
 import type { StockPicture } from "./stock-nasa.ts";
 
 export const ARCHIVE_HOST = "archive.org";
-export const ARCHIVE_SHOWN = 6;
+export const ARCHIVE_SHOWN = 8;
 /* Asked for more than are shown: the index is asked for anything under a Creative Commons address, and those this can't use (NC, ND, BY-SA) are left out here. */
 const ARCHIVE_ASKED = 100;
 export const ARCHIVE_WAIT_MS = 12000;
@@ -80,6 +80,18 @@ export function archiveLicence(url: unknown): { licence: string; licenceUrl: str
 }
 
 /**
+ * THE GOVERNMENT'S OWN FILMS (FedFlix, decision 281): over thirteen thousand
+ * made for the United States, its Ford and Bureau of Mines films among them.
+ * The collection says of itself "This collection is public domain", and more
+ * than half of its items carry no licence address of their own, so a search
+ * that asked for one never found them: 213 of its 230 films with Detroit in
+ * them, on 2 January 2027.
+ */
+export const GOV_COLLECTION = "FedFlix";
+export const GOV_FILMS = { licence: "Public domain", licenceUrl: "https://archive.org/details/FedFlix" };
+export const govFilm = (collection: unknown): boolean => (Array.isArray(collection) ? collection : [collection]).includes(GOV_COLLECTION);
+
+/**
  * The search, asked of the Archive's own index for moving pictures with a
  * Creative Commons address for a licence; which of those a film may use is
  * read here, item by item (`archiveLicence`). The index is not asked for the
@@ -89,11 +101,11 @@ export function archiveLicence(url: unknown): { licence: string; licenceUrl: str
 /** Words that are in every search and say nothing about it. */
 const SMALL = new Set("a an and at by film footage for from in into of on or the to video with".split(" "));
 /** `some`: any of its words will do, where nothing has all of them. */
-export function archiveSearchUrl(q: string, some = false): string {
+export function archiveSearchUrl(q: string, some = false, gov = false): string {
   const said = q.replace(/["\\/:()*?^~[\]{}!]/g, " ").replace(/\s+/g, " ").trim().slice(0, ARCHIVE_Q_MAX);
   const words = some ? said.split(" ").filter((w) => !SMALL.has(w.toLowerCase())).join(" OR ") : said;
-  const query = `(${words}) AND mediatype:movies AND licenseurl:*creativecommons*`;
-  const fl = ["identifier", "title", "year", "creator", "licenseurl"].map((f) => `fl[]=${f}`).join("&");
+  const query = `(${words}) AND mediatype:movies AND ${gov ? `collection:${GOV_COLLECTION}` : "licenseurl:*creativecommons*"}`;
+  const fl = ["identifier", "title", "year", "creator", "licenseurl", "collection"].map((f) => `fl[]=${f}`).join("&");
   return `https://${ARCHIVE_HOST}/advancedsearch.php?q=${encodeURIComponent(query)}&${fl}&rows=${ARCHIVE_ASKED}&output=json`;
 }
 const archiveMetaUrl = (id: string): string => `https://${ARCHIVE_HOST}/metadata/${encodeURIComponent(id)}`;
@@ -106,9 +118,9 @@ function readItem(o: Record<string, unknown> | null | undefined): ArchiveItem | 
   if (!o || typeof o !== "object") return null;
   const id = tidy(o.identifier, 100);
   const title = tidy(o.title, 140);
-  const lic = archiveLicence(o.licenseurl);
+  const lic = archiveLicence(o.licenseurl) ?? (govFilm(o.collection) ? GOV_FILMS : null);
   if (!ID.test(id) || !title || !lic) return null;
-  const year = /\b(1[89]\d\d|20\d\d)\b/.exec(tidy(o.year, 20) || tidy(o.date, 20))?.[1] ?? null;
+  const year = /\b(1[89]\d\d|20\d\d)\b/.exec(typeof o.year === "number" ? String(o.year) : tidy(o.year, 20) || tidy(o.date, 20))?.[1] ?? null;
   const made = tidy(o.creator, 80);
   return { id, title, year, credit: made || "Internet Archive", thumb: archiveThumb(id), page: archivePage(id), ...lic };
 }
@@ -138,16 +150,23 @@ export const ARCHIVE_PROBLEMS = {
 
 export type ArchiveFound = { q: string; list: ArchiveItem[]; /** Nothing had all of the words, and these have some. */ some?: true } | { q: string; problem: ArchiveProblem };
 
-export async function archiveSearch(get: Fetcher, q: string): Promise<ArchiveFound> {
+/** One of each until there are enough, and none twice. */
+function inTurns(a: ArchiveItem[], b: ArchiveItem[], most: number): ArchiveItem[] {
+  const out: ArchiveItem[] = [];
+  for (let k = 0; k < Math.max(a.length, b.length) && out.length < most; k++) for (const x of [a[k], b[k]]) if (x && out.length < most && !out.some((y) => y.id === x.id)) out.push(x);
+  return out;
+}
+export async function archiveSearch(get: Fetcher, q: string, most = ARCHIVE_SHOWN): Promise<ArchiveFound> {
   const said = q.replace(/\s+/g, " ").trim().slice(0, ARCHIVE_Q_MAX);
   if (!said) return { q: said, list: [] };
   try {
-    const res = await get(archiveSearchUrl(said), { signal: AbortSignal.timeout(ARCHIVE_WAIT_MS) });
-    const list = res.ok ? readArchiveSearch(await res.json()) : null;
+    /* Two questions, answered side by side: what carries a licence, and the government's films, which mostly don't. */
+    const [theirs, gov] = await Promise.all([false, true].map((g) => get(archiveSearchUrl(said, false, g), { signal: AbortSignal.timeout(ARCHIVE_WAIT_MS) }).then(async (r) => (r.ok ? readArchiveSearch(await r.json(), most) : null)).catch(() => null)));
+    const list = theirs || gov ? inTurns(gov ?? [], theirs ?? [], most) : null;
     if (!list) return { q: said, problem: "aaway" };
     if (list.length || said.split(" ").filter((w) => !SMALL.has(w.toLowerCase())).length < 2) return { q: said, list };
     /* Its index wants every word, and a line of somebody's has more in it than any title does. The ones with the most of them come first. Nothing is made of this one not answering: the answer to what was asked is known. */
-    const again = await get(archiveSearchUrl(said, true), { signal: AbortSignal.timeout(ARCHIVE_WAIT_MS) }).then(async (r) => (r.ok ? readArchiveSearch(await r.json()) : null)).catch(() => null);
+    const again = await get(archiveSearchUrl(said, true), { signal: AbortSignal.timeout(ARCHIVE_WAIT_MS) }).then(async (r) => (r.ok ? readArchiveSearch(await r.json(), most) : null)).catch(() => null);
     return again?.length ? { q: said, list: again, some: true } : { q: said, list };
   } catch {
     return { q: said, problem: "aaway" };
@@ -194,7 +213,7 @@ export async function archiveItem(get: Fetcher, id: string, most: number): Promi
     if (!res.ok) return { problem: res.status === 404 ? "agone" : "aaway" };
     const json = (await res.json()) as { metadata?: Record<string, unknown>; files?: unknown } | null;
     if (!json || !json.metadata || tidy(json.metadata.identifier, 100) !== id) return { problem: "agone" };
-    if (!archiveLicence(json.metadata.licenseurl)) return { problem: "anot" };
+    if (!archiveLicence(json.metadata.licenseurl) && !govFilm(json.metadata.collection)) return { problem: "anot" };
     item = readItem(json.metadata);
     files = json.files;
     file = pickArchiveFile(files, most);

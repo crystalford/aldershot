@@ -98,7 +98,7 @@ function ofLook(l: Pick<Look, "id" | "kind" | "ask">): OneJob {
 export const oneRuns = async (db: D1Database, userId: string, now = Date.now()): Promise<boolean> =>
   ((await db.prepare("SELECT one_seen_at AS at FROM home_fetchers WHERE user_id = ?").bind(userId).first<{ at: number | null }>())?.at ?? 0) > now - ONE_QUIET_MS;
 
-const DUE = "status = 'queued' AND (not_before IS NULL OR not_before <= ?2) AND (again_at IS NULL OR again_at <= ?2)";
+const DUE = "COALESCE(ours, 0) != 1 AND status = 'queued' AND (not_before IS NULL OR not_before <= ?2) AND (again_at IS NULL OR again_at <= ?2)";
 const FREE = "claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL, taken_by = NULL";
 
 /** What is waiting, and the pace this site last heard. Nothing is claimed by asking. */

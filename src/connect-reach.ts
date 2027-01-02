@@ -21,6 +21,7 @@
 import { betweenS, paceNow, restOf, type PaceRow } from "./home-pace.ts";
 import { archiveSearch, ARCHIVE_PROBLEMS, ARCHIVE_SOME, type Fetcher } from "./stock-archive.ts";
 import { COMMONS_PROBLEMS, commonsFor } from "./stock-commons.ts";
+import { openSearch } from "./open-places.ts";
 import { NASA_TERMS, nasaSearch, nasaVideoSearch, STOCK_PROBLEMS } from "./stock-nasa.ts";
 import { PIXABAY_PROBLEMS, pixabaySearch } from "./stock-pixabay.ts";
 
@@ -47,9 +48,9 @@ export function lineSays(ahead: number, row: PaceRow | null, shared: boolean, no
 
 // ── the free libraries ──────────────────────────────────────────────
 
-export const LIBRARIES = ["nasa", "commons", "archive", "pixabay"] as const;
+export const LIBRARIES = ["archive", "loc", "commons", "nasa", "pixabay"] as const;
 export type Library = (typeof LIBRARIES)[number];
-export const LIBRARY_NAMES: Record<Library, string> = { nasa: "NASA", commons: "Wikimedia Commons", archive: "Internet Archive", pixabay: "Pixabay" };
+export const LIBRARY_NAMES: Record<Library, string> = { nasa: "NASA", loc: "Library of Congress", commons: "Wikimedia Commons", archive: "Internet Archive", pixabay: "Pixabay" };
 export interface Free { kind: "photo" | "video" | "film"; title: string; year: string | null; credit: string; licence: string; page: string; thumb: string; about?: string }
 export interface FromLibrary { library: Library; list: Free[]; problem: string | null }
 /** Every library asked at once. One that doesn't answer says so and holds nobody else up. */
@@ -61,8 +62,13 @@ export async function searchLibraries(get: typeof fetch, q: string, where: reado
       const list = [...("list" in videos ? videos.list.map(as("video")) : []), ...("list" in stills ? stills.list.map(as("photo")) : [])];
       return { list, problem: "problem" in stills ? STOCK_PROBLEMS[stills.problem] : "problem" in videos ? STOCK_PROBLEMS[videos.problem] : null };
     },
-    commons: async () => { const r = await commonsFor(get, q); return "problem" in r ? { list: [], problem: COMMONS_PROBLEMS[r.problem] } : { list: r.list.map((p) => ({ kind: "photo", title: p.title, year: p.year, credit: p.credit, licence: p.terms, page: p.page, thumb: p.thumb })), problem: null }; },
-    archive: async () => { const r = await archiveSearch(g, q); return "problem" in r ? { list: [], problem: ARCHIVE_PROBLEMS[r.problem] } : { list: r.list.map((p) => ({ kind: "film", title: p.title, year: p.year, credit: p.credit, licence: p.licence, page: p.page, thumb: p.thumb, ...(p.about ? { about: p.about } : {}) })), problem: r.some ? ARCHIVE_SOME : null }; },
+    commons: async () => {
+      /* Its videos and its photographs, asked for apart: one not answering leaves the other. */
+      const [r, v] = await Promise.all([commonsFor(get, q), openSearch(get as never, "commons", q)]), photos = "list" in r ? r.list.map((p): Free => ({ kind: "photo", title: p.title, year: p.year, credit: p.credit, licence: p.terms, page: p.page, thumb: p.thumb })) : [];
+      return { list: [...(v ?? []).map((p): Free => ({ kind: "video", ...p })), ...photos], problem: "problem" in r ? COMMONS_PROBLEMS[r.problem] : v ? null : "Its videos didn’t answer, only its photographs. Try again in a minute." };
+    },
+    loc: async () => { const v = await openSearch(get as never, "loc", q); return v ? { list: v.map((p): Free => ({ kind: "film", ...p })), problem: null } : { list: [], problem: "The Library of Congress didn’t answer. Try again in a minute." }; },
+    archive: async () => { const r = await archiveSearch(g, q, 14); return "problem" in r ? { list: [], problem: ARCHIVE_PROBLEMS[r.problem] } : { list: r.list.map((p) => ({ kind: "film", title: p.title, year: p.year, credit: p.credit, licence: p.licence, page: p.page, thumb: p.thumb, ...(p.about ? { about: p.about } : {}) })), problem: r.some ? ARCHIVE_SOME : null }; },
     pixabay: async () => {
       if (!pixabayKey) return { list: [], problem: "It is searched on the person's own Pixabay key, and there isn't one. It is free, in Settings under Connections." };
       const r = await pixabaySearch(g as never, pixabayKey, q);

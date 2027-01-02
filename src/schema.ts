@@ -2877,6 +2877,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "jobs", column: "beat_at", ddl: "ALTER TABLE jobs ADD COLUMN beat_at INTEGER" },
   /* The one section of the film it is, where it isn't all of it. */
   /* What the video was when a file of it was made, to say when it has changed since; and whether they asked to be told when it is done: 1 asked, 2 told (src/film-exported.ts, decision 280). */
+  /* Ours to get, from an open library (src/open-fetch.ts): 1 while our server is to get it, 0 once it is the computer's, null on a row from before. */
+  { table: "home_fetch_jobs", column: "ours", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN ours INTEGER" },
   { table: "renders", column: "of_film", ddl: "ALTER TABLE renders ADD COLUMN of_film TEXT" },
   { table: "renders", column: "tell", ddl: "ALTER TABLE renders ADD COLUMN tell INTEGER NOT NULL DEFAULT 0" },
   { table: "renders", column: "section", ddl: "ALTER TABLE renders ADD COLUMN section TEXT" },

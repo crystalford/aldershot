@@ -377,7 +377,7 @@ test("a clip's in and out are how long its shot is, reworded or moved to another
   assert.equal(saysWhereItEnds((await f.now()).rules, back.ref), true);
   const open = [{ id: "a", on: true, kind: "link", section: "s1", block: 0, link: { url: "https://a.b", atS: 4 } }] as never;
   assert.deepEqual([saysWhereItEnds(open, { section: "s1", i: 0 }), saysWhereItEnds([], { section: "s1", i: 0 })], [false, false]);
-  assert.match(readFileSync(join(import.meta.dirname, "../src/index.ts"), "utf8"), /b\?\.sound\.mode === "sync" && !saysWhereItEnds\(now!\.rules, ref\) \? wholeClipS\(j\) : null/);
+  assert.match(readFileSync(join(import.meta.dirname, "../src/home-arriving.ts"), "utf8"), /b\?\.sound\.mode === "sync" && !saysWhereItEnds\(now!\.rules, ref\) \? wholeClipS\(j\) : null/);
 });
 
 test("what somebody says in a clip, written another way in the script, is what the film says they said, in a section that stays", async () => {
