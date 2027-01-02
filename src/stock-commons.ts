@@ -66,12 +66,17 @@ export const COMMONS_PROBLEMS: Record<CommonsProblem, string> = {
 export type CommonsFound = { q: string; list: CommonsPicture[] } | { q: string; problem: CommonsProblem };
 
 /** A search from a shot's page: what it has, or that it didn't answer. Told apart, since "nothing" and "no answer" are different things to do next. */
-export async function commonsFor(get: typeof fetch, q: string): Promise<CommonsFound> {
-  const r = await get(commonsUrl(q), { headers: { "user-agent": COMMONS_AGENT }, signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
-  if (!r?.ok) return { q, problem: "caway" };
-  /* It says it is too busy with a 200 and an error inside. That is no answer, and never "it has none". */
-  const json = (await r.json().catch(() => null)) as { error?: unknown } | null;
-  return !json || json.error ? { q, problem: "caway" } : { q, list: readCommons(json) };
+export async function commonsFor(get: typeof fetch, q: string, wait: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<CommonsFound> {
+  /* Asked twice: it turns away a crowd from one address, which is what this app's are, and lets the same one in a moment later. Why is written in the log, where "didn't answer" alone said nothing. */
+  for (let go = 0; go < 2; go++) {
+    if (go) await wait(1200);
+    const r = await get(commonsUrl(q), { headers: { "user-agent": COMMONS_AGENT, "api-user-agent": COMMONS_AGENT, accept: "application/json" }, signal: AbortSignal.timeout(WAIT_MS) }).catch((e) => { console.error("[commons] no answer", e); return null; });
+    /* It says it is too busy with a 200 and an error inside. That is no answer, and never "it has none". */
+    const json = r?.ok ? ((await r.json().catch(() => null)) as { error?: unknown } | null) : null;
+    if (json && !json.error) return { q, list: readCommons(json) };
+    if (r) console.error(`[commons] answered ${r.status}`, JSON.stringify(json?.error ?? null).slice(0, 200));
+  }
+  return { q, problem: "caway" };
 }
 
 const NAMED = /^File:[^|#<>\[\]{}\n]{1,240}$/;

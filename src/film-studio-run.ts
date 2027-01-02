@@ -4,7 +4,7 @@ import type { Env } from "./env.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { shotsNow } from "./film-player.ts";
 import { loudIn } from "./film-redo.ts";
-import { keepSound, LOUD, nothingLeft, OLD_MACHINE, soundsLeft, spanKey, studioKey, type ToDo } from "./film-studio.ts";
+import { CLIP_LUFS, type Even, keepSound, LOUD, nothingLeft, OLD_MACHINE, soundsLeft, spanKey, studioKey, type ToDo } from "./film-studio.ts";
 import { createJob, latestJobFor } from "./jobs.ts";
 import type { JobMessage } from "./queue.ts";
 import { presignGet } from "./r2sign.ts";
@@ -19,7 +19,7 @@ export class NotYet extends Error {}
 
 export interface Studio {
   voice(key: string, lane: number): Promise<{ bytes: ArrayBuffer; lufs: number }>;
-  loud(spans: ToDo["spans"]): Promise<Array<{ lufs: number | null } | { why: string }>>;
+  loud(spans: ToDo["spans"]): Promise<Array<{ lufs: number | null; usual?: number | null; even?: Even } | { why: string }>>;
 }
 
 export function studioOn(env: Env, userId: string): Studio {
@@ -40,8 +40,11 @@ export function studioOn(env: Env, userId: string): Studio {
     },
     async loud(spans) {
       const urls = new Map(await Promise.all([...new Set(spans.map((s) => s.key))].map(async (k) => [k, await presignGet(env, k, 3600)] as const)));
-      const res = await ask(`align-studio-${userId}-0`, "/loudness", { spans: spans.map((s) => ({ url: urls.get(s.key), from: s.from / 1000, seconds: (s.to - s.from) / 1000 })) }, 8 * 60_000);
-      return ((await res.json()) as { spans: Array<{ lufs: number | null } | { why: string }> }).spans;
+      const res = await ask(`align-studio-${userId}-0`, "/loudness", { target: CLIP_LUFS, spans: spans.map((s) => ({ url: urls.get(s.key), from: s.from / 1000, seconds: (s.to - s.from) / 1000 })) }, 8 * 60_000);
+      const got = ((await res.json()) as { spans: Array<{ lufs: number | null; usual?: number | null; even?: Even } | { why: string }> }).spans;
+      /* One from before it measured what is usual says only the average. */
+      if (got.some((x) => "lufs" in x && x.lufs !== null && x.usual === undefined)) throw new NotYet("missing url");
+      return got;
     },
   };
 }
@@ -96,7 +99,7 @@ export async function runSounds(env: Pick<Env, "DB" | "MEDIA">, o: { userId: str
         had.add(spanKey(s));
         const g = got[k] ?? { why: "it wasn't answered" }, part = spanKey(s).slice(s.key.length + 1);
         if ("why" in g) failed++; else done++;
-        await keepSound(env.DB, o.projectId, { key: s.key, part, ...("why" in g ? { why: g.why } : { lufs: g.lufs }) }, ms());
+        await keepSound(env.DB, o.projectId, { key: s.key, part, ...("why" in g ? { why: g.why } : { lufs: g.lufs, even: g.even ?? null }) }, ms());
       }
     }
     const next = left.voices.slice(0, LANES * 2);

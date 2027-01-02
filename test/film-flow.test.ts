@@ -300,7 +300,7 @@ test("a time is written as it is rounded", () => {
 
 test("the page and the encoder do the same with it", () => {
   const js = playerScript(), enc = readFileSync(new URL("../container/render.mjs", import.meta.url).pathname, "utf8");
-  assert.match(js, /const loud = over \? 0 : sh\.clip\.sound \? heardAt\(sh\.heard, lt\) \* turned\(sh\.clip\.level\) : 1;\s*if \(clipEl\.volume !== loud\) clipEl\.volume = loud;/);
+  assert.match(js, /if \(over \|\| !sh\.clip\.sound\) \{ const loud = over \? 0 : 1; if \(clipEl\.volume !== loud\) clipEl\.volume = loud; \} else loudly\(clipEl, sh\.clip\.level \|\| 0, heardAt\(sh\.heard, lt\)\);/);
   assert.ok(js.includes("startAir(key); }") && js.includes("letGo(a);"), "a section's music is made near it and let go behind it");
   assert.ok(enc.includes("`afade=t=in:st=${Math.max(0, num(hd.from, 0)).toFixed(3)}:d=${come.toFixed(3)},`") && enc.includes("`afade=t=out:st=${Math.max(0, num(hd.to, holdS)).toFixed(3)}:d=${go.toFixed(3)},`"));
   assert.ok(enc.includes("fade=t=out:st=0:d=${ms}:alpha=1") && enc.includes("c.mix && c.mix.url, ...montageUrls(c)"));

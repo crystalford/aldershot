@@ -113,7 +113,8 @@ export function heardFindings(shots: ReadonlyArray<PlayShot>, h: Heard, placed: 
   heard.forEach((x, k) => {
     const was = heard[k - 1], by = was ? x.top - was.top : 0;
     /* Only from one straight into the other: with something between them nobody hears the step. */
-    if (was && x.s.startS - (was.s.startS + was.s.dur) < 2 && Math.abs(by) > JUMP_DB) out.push({ ref: ref(x.s), startS: x.s.startS, kind: "jump", text: `${whose(x.s)} at ${fmt(x.s.startS)} is much ${by > 0 ? "louder" : "quieter"} than the one before it.` });
+    /* One the person has turned is where they want it. */
+    if (was && !x.s.clip?.volume && !was.s.clip?.volume && x.s.startS - (was.s.startS + was.s.dur) < 2 && Math.abs(by) > JUMP_DB) out.push({ ref: ref(x.s), startS: x.s.startS, kind: "jump", text: `${whose(x.s)} at ${fmt(x.s.startS)} is much ${by > 0 ? "louder" : "quieter"} than the one before it.` });
   });
   return out.sort((x, y) => x.startS - y.startS);
 }
@@ -181,7 +182,24 @@ export interface FilmCheck { /** The one section it is of, where it isn't all of
 /** Longer than a copy can take, so whatever was making it is gone. */
 const LOST_MS = FILM_RENDER_DEADLINE_MS + 10 * 60 * 1000;
 /** How many copies one person can have made in a day: each is a few minutes of a machine. */
-export const CHECKS_A_DAY = 30;
+export const CHECKS_A_DAY = 400;
+/**
+ * WHAT A DAY HAS, IN SECTIONS MADE (decision 253). It was thirty copies, and a
+ * copy is ten machines or one: on 1 Jan 2027 an edited film and the chat
+ * helping with it ran out by nine at night, a third of them lost to one shot
+ * that couldn't be made. So what is counted is what was made, a part of a long
+ * film or the whole of a short one, and putting a copy together is one more.
+ * What was there already and was used again costs nothing.
+ */
+export async function checksLeft(d: D1Database, userId: string, now = Date.now()): Promise<number> {
+  const r = await d.prepare("SELECT (SELECT COUNT(*) FROM film_parts WHERE user_id = ?1 AND made_at > ?2) + (SELECT COUNT(*) FROM film_checks WHERE user_id = ?1 AND created_at > ?2 AND state <> 'failed') AS n").bind(userId, now - 86_400_000).first<{ n: number }>();
+  return Math.max(0, CHECKS_A_DAY - Number(r?.n ?? 0));
+}
+/** What is left, said before it runs out: how many more small changes can be checked, and how many more times all of it. Null while there is plenty. */
+export function checksSay(left: number, parts: number): string | null {
+  const small = Math.floor(left / 2), all = Math.floor(left / (parts + 1));
+  return all >= 8 && small >= 40 ? null : `Copies left in this day: about ${small} more after a change to one section${parts > 1 ? `, or ${all} with every section made again` : ""}. Put several changes together before checking.`;
+}
 
 /** Changed when a copy is made another way, or looked at for something more: one from before isn't what would come out now, and wasn't looked at for it. */
 export const CHECK_V = 3;
@@ -212,8 +230,7 @@ export interface CheckAsk { type: "film-check"; jobId: string; checkId: string; 
 export async function askCheck(d: D1Database, userId: string, projectId: string, film: FilmNow, send: (m: CheckAsk) => Promise<void>, now = Date.now(), section: string | null = null): Promise<{ check: FilmCheck; is: string; /** Why the last one didn't come, where this is another go at it. */ missed?: string } | "many"> {
   const is = await filmIs(d, projectId, film), had = await latestCheck(d, projectId, now, section);
   if (had && ((had.of === is && had.state !== "failed") || had.state === "making")) return { check: had, is };
-  const today = await d.prepare("SELECT COUNT(*) AS n FROM film_checks WHERE user_id = ? AND created_at > ?").bind(userId, now - 86_400_000).first<{ n: number }>();
-  if (Number(today?.n ?? 0) >= CHECKS_A_DAY) return "many";
+  if (!(await checksLeft(d, userId, now))) return "many";
   const id = ulid(now);
   await d.prepare("INSERT INTO film_checks (id, project_id, user_id, of_film, state, created_at, section) VALUES (?, ?, ?, ?, 'making', ?, ?)").bind(id, projectId, userId, is, now, section).run();
   const job = await createJob(d, { user_id: userId, type: "film-check", ref_id: id });

@@ -12,7 +12,7 @@ import { soundsOf, type Sounds } from "./film-studio.ts";
 import { namesOut, type NamesOut } from "./film-names-store.ts";
 import { aboutsFor, type Abouts } from "./video-about.ts";
 import { OVER_SAYS } from "./film-over.ts";
-import { BEST_MOST, LINGER_S, MUSIC_HERE, type MusicHere, hasWords, type ClipLook, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { BEST_MOST, isVolume, LINGER_S, MUSIC_HERE, type MusicHere, hasWords, type ClipLook, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { addFilmTake, filmTakes, readsIn, takeRules, type FilmTake } from "./film-takes.ts";
@@ -516,6 +516,17 @@ export async function setClipBest(db: D1Database, projectId: string, plan: FilmP
   if (!link || !c.stock) return setAllClips(db, projectId, plan, ref, "best", on, now, false, n);
   const say = <T extends { look?: ClipLook }>(l: T, k: number): T => (k === one.cut ? { ...l, look: { ...l.look, best: n } } : l);
   await addFilmRule(db, projectId, linkRule(plan, { ...ref, link: { ...say(link, 0), ...(link.then ? { then: link.then.map((l, k) => say(l, k + 1)) } : {}) } }), plan.acts.length, now);
+  return true;
+}
+/** The clip that is heard on a shot, turned up or down (decision 252): by its link, which is what the script says, or on the clip where it came by none. 0 leaves it to Studio sound. */
+export async function setClipVolume(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, volume: number, now = Date.now()): Promise<boolean> {
+  const clip = clipOf(await filmClips(db, projectId), ref);
+  if (!clip || isPhoto(clip) || !clip.ownSound || (volume !== 0 && !isVolume(volume))) return false;
+  const put = (k: ClipLook | null | undefined): ClipLook | undefined => { const { volume: _was, ...kept } = k ?? {}, next: ClipLook = { ...kept, ...(volume ? { volume } : {}) }; return Object.keys(next).length ? next : undefined; };
+  const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
+  if (link && clip.stock && link.url === clip.stock.url) { const { look: _look, ...rest } = link, look = put(link.look); await addFilmRule(db, projectId, linkRule(plan, { ...ref, link: { ...rest, ...(look ? { look } : {}) } }), plan.acts.length, now); }
+  const look = put(clip.look);
+  await db.prepare("UPDATE film_clips SET look = ? WHERE id = ? AND project_id = ?").bind(look ? JSON.stringify(look) : null, clip.id, projectId).run();
   return true;
 }
 /** All of a line's clips on at once, or one after another (decision 119). Only a line with several, all by link, has a script to say it in. */

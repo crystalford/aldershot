@@ -49,11 +49,21 @@ export const MATCH_LEAST = 3;
 const middle = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b), k = Math.floor(s.length / 2); return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 const within = (n: number, [lo, hi]: readonly [number, number]): number => Math.max(lo, Math.min(hi, n)), r3 = (n: number): number => Math.round(n * 1000) / 1000;
 
+/**
+ * THE MIDDLE, TO THE NEAREST STEP. Put a clip in or take one out and the middle
+ * of a hundred moves by a fraction nobody can see; every clip was brought to
+ * that fraction, so every part of a long film was a different part, and each
+ * small edit made all of it again (1 Jan 2027: thirty copies of one film in a
+ * day, ten parts every time). Within a step the film's middle is where it was.
+ */
+const MID_STEP = 6, SPAN_STEP = 12, COLOUR_STEP = 4;
+const step = (n: number, by: number): number => Math.round(n / by) * by;
+
 /** What to do to each clip, by its id. One already where the rest are isn't here. */
 export function matched(all: ReadonlyArray<{ id: string; light: Light | null | undefined }>): Map<string, Tone> {
   const have = all.flatMap((c) => (c.light ? [{ id: c.id, l: c.light, span: Math.max(20, c.light.high - c.light.low) }] : [])), out = new Map<string, Tone>();
   if (have.length < MATCH_LEAST) return out;
-  const mid = middle(have.map((c) => c.l.mid)), span = middle(have.map((c) => c.span)), coloured = have.filter((c) => c.l.colour > NO_COLOUR), colour = coloured.length ? middle(coloured.map((c) => c.l.colour)) : 0;
+  const mid = step(middle(have.map((c) => c.l.mid)), MID_STEP), span = step(middle(have.map((c) => c.span)), SPAN_STEP), coloured = have.filter((c) => c.l.colour > NO_COLOUR), colour = coloured.length ? Math.max(COLOUR_STEP, step(middle(coloured.map((c) => c.l.colour)), COLOUR_STEP)) : 0;
   for (const c of have) {
     /* Its brights and darks brought as far apart as the rest's, then its middle to where theirs is; whatever moving it up or down can't do, its light does. */
     const want = c.l.mid + (mid - c.l.mid) * WAY, by = within(1 + (span / c.span - 1) * WAY, LIGHT), moved = within(want - by * c.l.mid, MOVED), light = within((want - moved) / Math.max(12, c.l.mid), LIGHT);

@@ -23,8 +23,8 @@ import type { FilmCut, FilmRenderPlan } from "./film-render.ts";
 
 /** Longer than this and a film is made in parts. Under it, one go is about as quick: there is a machine to start for each part, and the joining after. */
 export const LONG_S = 5 * 60;
-/** And the most of a film one part has. The video is as slow as its longest part: at six minutes, one long section held up a quarter of an hour that was otherwise done. */
-export const PART_MOST_S = 150;
+/** And the most of a film one part has. The video is as slow as its longest part: at six minutes, one long section held up a quarter of an hour that was otherwise done. At two and a half a small change to one waited three minutes for the rest of it (decision 253). */
+export const PART_MOST_S = 80;
 /** Changed when the encoder makes a part another way, so the ones from before aren't used. */
 export const PART_V = 1;
 
@@ -32,18 +32,30 @@ const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 export interface FilmPart { /** Which of the film's cuts are in it: from, up to and not with. */ from: number; till: number; /** The section it is, and what that is called. */ section: string; title: string; secs: number; /** Which of a section's parts it is, where there is more than one. */ of?: [number, number] }
 
-/** The film's parts, in order. The credits after the last section go with it. */
-export function filmParts(shots: ReadonlyArray<{ section: string; sceneTitle: string; dur: number; scene?: unknown; stage?: unknown }>, most = PART_MOST_S): FilmPart[] {
+/** What a shot is, whatever else changes round it: what is said and seen on it, as one number. */
+const markOf = (s: PartShot): number => { let h = 2166136261; for (const c of `${s.what ?? ""}|${s.sound?.text ?? ""}|${s.clip?.src ?? ""}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
+interface PartShot { section: string; sceneTitle: string; dur: number; scene?: unknown; stage?: unknown; what?: string; sound?: { text?: string }; clip?: { src?: string } | null }
+/**
+ * The film's parts, in order. The credits after the last section go with it.
+ *
+ * WHERE A LONG SECTION IS CUT depends on the shots and not on how long they
+ * are together. Cut into even lengths, a shot made a second shorter moved
+ * every cut after it, and every part of the section was made again. So of the
+ * shots a part could end at, it ends at the one whose own number is lowest:
+ * the same one, whatever was changed before it.
+ */
+export function filmParts(shots: ReadonlyArray<PartShot>, most = PART_MOST_S): FilmPart[] {
   const out: FilmPart[] = [], secs = (a: number, b: number): number => r3(shots.slice(a, b).reduce((n, s) => n + s.dur, 0));
   for (let a = 0; a < shots.length; ) {
     let b = a + 1;
     while (b < shots.length && (shots[b].section === shots[a].section || !shots[b].section)) b++;
-    const mine = shots.slice(a, b), all = secs(a, b), n = mine.some((s) => s.scene || s.stage) ? 1 : Math.ceil(all / most), cuts = [a];
-    /* As even as its cuts allow: a last part of a few seconds is a machine started for nothing. */
-    for (let k = 1; k < n; k++) {
-      let at = cuts[k - 1] + 1;
-      while (at < b - 1 && secs(a, at) < (all * k) / n) at++;
-      if (at > cuts[k - 1] && at < b) cuts.push(at);
+    const cuts = [a], whole = shots.slice(a, b).some((s) => s.scene || s.stage);
+    while (!whole && secs(cuts.at(-1)!, b) > most * 1.15) {
+      const from = cuts.at(-1)!, all = Array.from({ length: b - from - 1 }, (_, k) => from + 1 + k), could = all.filter((at) => secs(from, at) >= most * 0.4 && secs(from, at) <= most && secs(at, b) >= most * 0.3);
+      /* One shot longer than a part is a part by itself. */
+      const at = could.length ? could.reduce((x, y) => (markOf(shots[y]) <= markOf(shots[x]) ? y : x)) : all.find((x) => secs(from, x) > most) ?? all.at(-1);
+      if (at === undefined) break;
+      cuts.push(at);
     }
     cuts.forEach((from, k) => { const till = cuts[k + 1] ?? b; out.push({ from, till, section: shots[a].section, title: shots[a].sceneTitle, secs: secs(from, till), ...(cuts.length > 1 ? { of: [k + 1, cuts.length] as [number, number] } : {}) }); });
     a = b;

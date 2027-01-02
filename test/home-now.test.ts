@@ -68,5 +68,5 @@ test("whose turns they were: what the pace has that isn't ours is Canopticon's",
 
 test("a thing's name is its own words, and a part of a video is that video", () => {
   const r = (kind: string, ask: string, status = "queued") => ({ kind, ask, hunt_id: "see:none", status, claimed_at: null, done_at: null });
-  assert.deepEqual(thingsOf([r("frames", `${V(1)} 3-9`), r("words", V(1)), r("search", V(1)), r("frames", V(2), "failed")]).map((t) => [t.key, t.search, t.open]), [[V(1), false, true], [V(1), true, true], [V(2), false, false]]);
+  assert.deepEqual(thingsOf([r("frames", `${V(1)} 3-9`), r("words", V(1)), r("search", V(1)), r("frames", V(2), "failed"), r("frames", V(3)), r("words", V(3), "done")]).map((t) => [t.key, t.search, t.open]), [[V(1), false, true], [V(1), true, true], [V(2), false, false], [V(3), false, true]]);
 });

@@ -1087,6 +1087,7 @@ const STATEMENTS: string[] = [
     tries INTEGER NOT NULL,
     made INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
+    even TEXT,
     PRIMARY KEY (r2_key, part)
   )`,
   `CREATE INDEX IF NOT EXISTS film_sounds_by_film ON film_sounds(project_id)`,
@@ -2657,6 +2658,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    * existed — so every account that predates this column keeps the behaviour
    * it has had all along.
    */
+  /* What evens out a clip that mutters and shouts (src/film-studio.ts). */
+  { table: "film_sounds", column: "even", ddl: "ALTER TABLE film_sounds ADD COLUMN even TEXT" },
   /* How many times a day a connected chat may send Scout, on the person's own key (src/connect-reach.ts). None until they say. */
   { table: "v2_users", column: "chat_scouts", ddl: "ALTER TABLE v2_users ADD COLUMN chat_scouts INTEGER" },
   { table: "v2_users", column: "ask_mode", ddl: "ALTER TABLE v2_users ADD COLUMN ask_mode TEXT" },
