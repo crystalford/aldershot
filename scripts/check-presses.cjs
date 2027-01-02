@@ -3176,6 +3176,8 @@ async function main() {
       await form.locator("button").click();
       if (!/Drag a box over it first/.test(await form.innerText())) return "with nothing dragged it doesn't say so";
       await form.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => document.querySelector("[data-into] video").readyState >= 1, null, { timeout: 8000 }).catch(() => {});
+      if ((await page.evaluate(() => document.querySelector("[data-into] video").readyState)) < 1) return "the end of the shot before never opens";
       const b = await form.locator("[data-into-on]").boundingBox();
       await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.2); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5, { steps: 4 }); await page.mouse.up();
       if (process.env.INTO_SHOT) await page.screenshot({ path: process.env.INTO_SHOT });
