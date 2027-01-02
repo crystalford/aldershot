@@ -19,6 +19,7 @@
  * film with a hole in it that still plays, so the pictures in the finished file
  * are counted against the pictures in the sections.
  */
+import { ON_CLOCK, stands, ticks } from "./clock.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, statSync, writeFileSync } from "node:fs";
 import { rename, stat, unlink } from "node:fs/promises";
@@ -76,7 +77,7 @@ async function runBack(parts, loop, dir, run, threads, encode) {
   await run([
     "-hide_banner", "-loglevel", "error", "-threads", threads, "-framerate", "30", "-loop", "1", "-t", secs.toFixed(3), "-i", last, "-framerate", "30", "-loop", "1", "-t", (secs + 1).toFixed(3), "-i", first,
     "-filter_complex", `[1:v]format=rgba,fade=t=in:st=${hold.toFixed(3)}:d=${Math.max(0.1, turn - 0.1).toFixed(3)}:alpha=1[f];[0:v][f]overlay=shortest=1:format=auto,scale=out_range=tv,format=yuv420p[v]`,
-    "-map", "[v]", "-an", ...encode, "-y", to,
+    "-map", "[v]", "-an", ...encode, ...ON_CLOCK, "-y", to,
   ]);
   return { file: to, secs };
 }
@@ -142,6 +143,9 @@ export async function joinParts({ plan, job, dir, run, threads, level, heardIn, 
   /* A section that broke off leaves a film with a hole in it that still plays. The file says at its end how many pictures it has, and that is still here. */
   const got = Number(await ask(["-select_streams", "v:0", "-show_entries", "stream=nb_frames", "-of", "default=nk=1:nw=1", outPath])) || 0;
   if (got !== want) throw new Error(`the sections couldn't be joined: ${got} of ${want} pictures came through`);
+  /* All of them can be there and still be stamped with one moment: the picture stands still while the sound goes on, and nothing else says so. */
+  const wrong = stands(await ticks(outPath));
+  if (wrong) throw new Error(wrong);
   job.slices.end();
   job.bytes = (await stat(outPath)).size;
   console.log(`joined ${parts.length} sections, ${all.toFixed(1)}s, ${job.bytes} bytes`);

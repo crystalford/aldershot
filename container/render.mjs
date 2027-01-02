@@ -61,6 +61,7 @@ import { softAsk, softCommands } from "./soft.mjs";
 import { fpsOf, smoothed } from "./slow.mjs";
 import { joinParts, pictures } from "./parts.mjs";
 import { evenChain } from "./even.mjs";
+import { ON_CLOCK, onClock, stands, ticks } from "./clock.mjs";
 
 /**
  * The most a finished film may take a second, at its size. Moving grain is the
@@ -1828,6 +1829,19 @@ function render(plan, res) {
       job.stage = "joining it up";
       job.pct = 88;
 
+      /* Every part of a film is a held length, and its sound is joined apart from its pictures (filmSound). */
+      const film = cuts.length > 0 && parts.length === cuts.length && cuts.every((c) => c && c.svg);
+      /* One on a clock of its own is put on the one they are all on, before it is joined as it is (clock.mjs). */
+      const putOnClock = async (file) => {
+        const was = await ticks(file).catch(() => null);
+        if (onClock(was)) return;
+        const to = file.replace(/\.mp4$/, "-clock.mp4");
+        await runFfmpeg(["-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS), "-i", file, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", ...held(w, h), "-pix_fmt", "yuv420p", ...ON_CLOCK, "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", to]);
+        await rename(to, file);
+        console.log(`render ${id}: put on the clock, ${was ? `${was.pictures} pictures in ${was.secs.toFixed(2)}s, ${was.per} to the second` : "it couldn't be read"}`);
+      };
+      if (film) await pool(parts, LANES, putOnClock);
+
       // The concat demuxer takes a file list; quotes are escaped because a
       // path is data, not shell.
       const listPath = `${dir}/list.txt`;
@@ -1864,8 +1878,6 @@ function render(plan, res) {
         .map((x, k) => ({ ...x, url: at((cuts[x.cut] && cuts[x.cut].url) || plan.carries[k].url) }))
         .filter((x) => x.url && x.from >= 0 && x.at >= 0 && x.dur > 0 && x.dur <= 5)
         .slice(0, 200);
-      /* Every part of a film is a held length, and its sound is joined apart from its pictures (filmSound). */
-      const film = cuts.length > 0 && parts.length === cuts.length && cuts.every((c) => c && c.svg);
       if (carries.length || film) {
         job.stage = "carrying the sound across the cuts";
         const sound = film ? await filmSound(parts, cuts, dir, runFfmpeg) : null;
@@ -1920,7 +1932,7 @@ function render(plan, res) {
           "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS * LANES),
           "-f", "concat", "-safe", "0", "-i", listPath,
           "-vf", `subtitles=${assPath.replace(/'/g, "")}`,
-          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...(film ? ON_CLOCK : []),
           ...(plan.enhance
             ? [...enhanceArgs(ENHANCE_FILTERS, plan.steady), "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-shortest"]
             : plan.part ? ["-an"] : ["-c:a", "copy"]),
@@ -2064,7 +2076,7 @@ function render(plan, res) {
           ...args,
           "-filter_complex", g.join(";"),
           "-map", "[v]", ...(under ? ["-map", "[a]"] : ["-an"]),
-          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...held(w, h), "-pix_fmt", "yuv420p",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", ...held(w, h), "-pix_fmt", "yuv420p", ...(film ? ON_CLOCK : []),
           ...(under ? ["-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"] : []),
           "-movflags", "+faststart", "-y", finished,
         ], (s) => { job.pct = Math.max(job.pct, fromPct + Math.round(Math.min(1, s / wholeS) * (99 - fromPct))); });
@@ -2121,6 +2133,11 @@ function render(plan, res) {
       await Promise.all(
         [...local.values(), ...parts].map((p) => unlink(p).catch(() => {})),
       );
+      if (film) {
+        if (plan.part) await putOnClock(outPath);
+        const wrong = stands(await ticks(outPath));
+        if (wrong) throw new Error(wrong);
+      }
       /* A section has its sound beside it: there is nothing in the file to measure. */
       if (plan.part) {
         job.heard = plan.hear ? { ends, starts, ...(await changesIn(outPath, job)) } : null;

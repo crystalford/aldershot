@@ -207,7 +207,7 @@ COPY captions.mjs .
 COPY levels.mjs .
 COPY sum.mjs .
 COPY even.mjs .
-COPY even.mjs .
+COPY clock.mjs .
 COPY heard.mjs .
 COPY follow.mjs .
 COPY tall.mjs .
