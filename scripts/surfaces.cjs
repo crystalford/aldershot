@@ -356,6 +356,9 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/places") {
       /* The video's clips by place (src/film-place.ts): nothing looked at yet, or what was. Looking at the page asks a machine for nothing. */
       add(route, filmId ? [`/p/${filmId}/film/places`, `/p/${filmId}/film/places?keep=3`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/back") {
+      /* On a clip that is heard. The fixture's own film of other people's clips has one. */
+      add(route, fromOthers ? [`/p/${fromOthers}/film/back?at=s1%3A0`, `/p/${fromOthers}/film/back?at=s1%3A1`] : [], fromOthers ? null : "no film of other people's clips in this account");
     } else if (route === "/p/:id/film/thumbnail") {
       add(route, filmId ? [`/p/${filmId}/film/thumbnail`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/left") {

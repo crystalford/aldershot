@@ -33,6 +33,7 @@ const SAYS: Record<string, string> = {
   words: "Cutting clips on their words",
   seen: "Looking at your footage",
   rant: "Making music of what they said",
+  backtalk: "Putting in what you said",
   faces: "Finding faces, and who or what to stay on",
   tts: "Making a voice",
   page: "Reading a page",

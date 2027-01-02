@@ -153,6 +153,8 @@ import { allLeft, curveOf, dropLeft, keepLeft, lessons, slowPlaces } from "./fil
 import { renderLeft } from "./ui/pages/film-left.ts";
 import { framesOf, LOOKS_FOR, titlesFrom } from "./film-thumb.ts";
 import { renderThumb } from "./ui/pages/film-thumb.ts";
+import { askBack, backGoing, keepBack, latestBack, remarksIn } from "./film-backtalk.ts";
+import { BACK, renderBack } from "./ui/pages/film-backtalk.ts";
 import { askSeen, eyesOn, findSeen, placed as placedSeen, plainAsk, seenGoing, seenLeft } from "./seen.ts";
 import { renderSeen } from "./ui/pages/seen.ts";
 import { tellAll } from "./film-delivery.ts";
@@ -4542,6 +4544,44 @@ app.get("/p/:id/film/delivery/stamp", async (c) => {
   if (!project || !plan) return c.json({ stamp: "gone", waiting: false }, 404);
   const d = await deliveryFor(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan));
   return c.json({ stamp: String(d.left), waiting: d.left > 0 }, 200, { "cache-control": "no-store" });
+});
+/** Talk back to a clip: it plays, they stop it and say something, and each is a line of theirs in it (src/film-backtalk.ts, decision 266). */
+app.get("/p/:id/film/back", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  const now = plan ? await filmNow(c.env.DB, project.id, plan) : null, job = await backGoing(c.env.DB, user.id, project.id), last = await latestBack(c.env.DB, user.id, project.id), asked = c.req.query("at") ?? "", shots = now ? shotsNow(now) : [];
+  /* Put in, the clip is its first half, in the place it had. */
+  const s = shots.find((x) => `${x.section}:${x.shot - 1}` === asked), b = now?.film.sections.find((x) => x.id === s?.section)?.blocks[(s?.shot ?? 1) - 1];
+  if (!s?.clip?.sound || !b) return c.redirect(asked ? `/p/${project.id}/film/shot?at=${encodeURIComponent(asked)}` : `/p/${project.id}/film`, 303);
+  const words = clipOf(now!.clips, { section: s.section, i: s.shot - 1 })?.words, mine = last?.at === asked;
+  return c.html(page({ title: project.title, view: "room", screenLabel: BACK.head, email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/back/stamp`, String(job?.going ?? false), Boolean(job?.going))}${renderBack({ projectId: project.id, at: asked, clip: { src: s.clip.src.split("#")[0]!, from: s.clip.fromS, to: s.clip.fromS + (s.heard?.to ?? s.dur), box: s.clip.view?.hold ? null : s.clip.view?.box ?? null }, quote: b.sound.mode === "sync" ? b.sound.under ?? b.sound.text : "", found: Boolean(words?.heard && !words.guess), going: Boolean(job?.going), failed: mine && !last?.done ? job?.error ?? null : null, done: mine && c.req.query("done") === "1" ? last?.done ?? null : null })}`));
+});
+app.get("/p/:id/film/back/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.json({ stamp: "gone", waiting: false }, 404);
+  const job = await backGoing(c.env.DB, user.id, project.id);
+  return c.json({ stamp: String(job?.going ?? false), waiting: Boolean(job?.going) }, 200, { "cache-control": "no-store" });
+});
+app.put("/p/:id/film/back", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "That video isn’t here any more." }, 404);
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase(), ext = straightExt(mime, ""), at = c.req.query("at") ?? "";
+  let said: ReturnType<typeof remarksIn> = [];
+  try { said = remarksIn(JSON.parse(c.req.header("x-said") ?? "[]")); } catch { /* nothing that can be read is nothing said */ }
+  if (!ext) return c.json({ error: STRAIGHT_ODD }, 415);
+  if (!said.length || !/^[\w-]+:\d+$/.test(at)) return c.json({ error: BACK.none }, 400);
+  if (Number(c.req.header("content-length")) > STRAIGHT_MOST_BYTES) return c.json({ error: STRAIGHT_BIG }, 413);
+  if ((await backGoing(c.env.DB, user.id, project.id))?.going) return c.json({ error: "One is being put in now. Wait for it, then send this one." }, 409);
+  const bytes = await c.req.arrayBuffer(), id = ulid(), key = `u/${user.id}/films/${project.id}/back-${id.toLowerCase()}.${ext}`;
+  if (!bytes.byteLength) return c.json({ error: BACK.none }, 400);
+  if (bytes.byteLength > STRAIGHT_MOST_BYTES) return c.json({ error: STRAIGHT_BIG }, 413);
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
+  await keepBack(c.env.DB, { id, userId: user.id, projectId: project.id, at, key, said });
+  await askBack(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, id);
+  return c.json({ go: `/p/${project.id}/film/back?at=${encodeURIComponent(at)}&done=1` });
 });
 /** The thumbnail and the title, out of real frames of it (src/film-thumb.ts, decision 265). */
 app.get("/p/:id/film/thumbnail", async (c) => {

@@ -68,12 +68,18 @@ function closer(cue: string): string {
   return m ? cue.replace(CROP, said) : cue.replace(/\|\s*own sound\s*\]$/i, `${said}| own sound]`);
 }
 
-/** A shot's part of the script without its quiets: each piece of the quote with its own part of the video. Null where there is nothing to take, or more on the shot than can be put on two. */
-export function withoutGaps(now: Pick<FilmNow, "film" | "rules" | "clips" | "finds">, ref: BlockRef): { find: string; text: string; secs: number } | null {
+/** A cut in what somebody says: after how many of its words, and where in the file the first piece stops and the next one starts. */
+export interface CutAt { words: number; stop: number; go: number }
+/**
+ * A heard clip's part of the script in pieces, each with its own words and its
+ * own part of the video. Null where it can't be: its words aren't placed, a
+ * cut falls inside one, or there is more on the shot than can be shared out.
+ */
+export function splitQuote(now: Pick<FilmNow, "film" | "rules" | "clips" | "finds">, ref: BlockRef, cuts: readonly CutAt[], /** Every other piece closer, where nothing comes between two of them. */ nearer: boolean): { find: string; pieces: string[] } | null {
   const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i], c = clipOf(now.clips, ref), find = now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1), part = partsOf(now).find((p) => p.section === ref.section && p.i === ref.i)?.text;
-  if (!b || !c || !find || !part || b.sound.mode !== "sync") return null;
-  const text = b.sound.under ?? b.sound.text, gaps = gapsIn(c, text, b.dur), lines = part.split("\n"), clip = lines.findIndex((l) => /^\[clip:/i.test(l)), told = clipsOfFind(find);
-  if (!gaps.length || clip < 1 || told.length !== 1) return null;
+  if (!b || !c?.words || !find || !part || b.sound.mode !== "sync") return null;
+  const lines = part.split("\n"), clip = lines.findIndex((l) => /^\[clip:/i.test(l)), told = clipsOfFind(find);
+  if (clip < 1 || told.length !== 1) return null;
   const quote = lines.slice(0, clip).filter((l) => !l.startsWith("[")).join(" ").replace(/^["“\s]+|["”\s]+$/g, ""), others = lines.filter((l, k) => k !== clip && l.startsWith("["));
   const spans = /\|\s*(?:\d+:)?\d+:\d{2}(?:\.\d+)?\s*[-–]\s*(?:\d+:)?\d+:\d{2}(?:\.\d+)?\s*(?=[|\]])/;
   if (!spans.test(lines[clip]!)) return null;
@@ -81,20 +87,27 @@ export function withoutGaps(now: Pick<FilmNow, "film" | "rules" | "clips" | "fin
   const inVideo = (t: number): number => Math.round((told[0]!.startS + t - c.words!.toldMs / 1000) * 100) / 100;
   const ends = told[0]!.tillS ?? inVideo(c.fromMs / 1000 + (c.look?.stop ?? b.dur)), pieces: Array<{ words: string; from: number; to: number }> = [];
   let rest = quote, gone = 0, from = told[0]!.startS;
-  for (const g of gaps) {
+  for (const g of cuts) {
     const two = halves(rest, g.words - gone);
     if (!two) return null;
-    pieces.push({ words: two[0], from, to: inVideo(g.from + GAP_AIR_S) });
-    rest = two[1]; gone = g.words; from = inVideo(g.to - GAP_AIR_S);
+    pieces.push({ words: two[0], from, to: inVideo(g.stop) });
+    rest = two[1]; gone = g.words; from = inVideo(g.go);
   }
   pieces.push({ words: rest, from, to: ends });
   if (pieces.some((p) => p.to - p.from < 0.4 || !p.words)) return null;
   /* What lands on a word goes with the piece that says it; staying on them goes with the last; the rest was for the shot as it came up. */
   const named = (l: string): string | undefined => /\|\s*on\s*["“]([^"”]+)/i.exec(l)?.[1] ?? /^\[\s*closer:\s*["“]([^"”]+)/i.exec(l)?.[1];
-  const home = (l: string): number => { const w = named(l); return w ? Math.max(0, pieces.findIndex((p) => placeOf(p.words, w) !== null)) : /^\[\s*hold\b/i.test(l) ? pieces.length - 1 : 0; };
-  const said = pieces.map((p, k) => {
+  const home = (l: string): number => { const w = named(l); return w ? Math.max(0, pieces.findIndex((p) => placeOf(p.words, w) !== null)) : /^\[\s*(?:hold|becomes the music)\b/i.test(l) ? pieces.length - 1 : 0; };
+  return { find: part, pieces: pieces.map((p, k) => {
     const cue = lines[clip]!.replace(spans, `| ${tenths(p.from)}-${tenths(p.to)} `);
-    return [`"${p.words}"`, k % 2 ? closer(cue) : cue, ...others.filter((l) => home(l) === k)].join("\n");
-  });
-  return { find: part, text: said.join("\n\n"), secs: gapSecs(gaps) };
+    return [`"${p.words}"`, nearer && k % 2 ? closer(cue) : cue, ...others.filter((l) => home(l) === k)].join("\n");
+  }) };
+}
+
+/** A shot's part of the script without its quiets: each piece of the quote with its own part of the video. Null where there is nothing to take, or more on the shot than can be put on two. */
+export function withoutGaps(now: Pick<FilmNow, "film" | "rules" | "clips" | "finds">, ref: BlockRef): { find: string; text: string; secs: number } | null {
+  const b = now.film.sections.find((s) => s.id === ref.section)?.blocks[ref.i], c = clipOf(now.clips, ref);
+  if (!b || !c || b.sound.mode !== "sync") return null;
+  const gaps = gapsIn(c, b.sound.under ?? b.sound.text, b.dur), got = gaps.length ? splitQuote(now, ref, gaps.map((g) => ({ words: g.words, stop: g.from + GAP_AIR_S, go: g.to - GAP_AIR_S })), true) : null;
+  return got ? { find: got.find, text: got.pieces.join("\n\n"), secs: gapSecs(gaps) } : null;
 }

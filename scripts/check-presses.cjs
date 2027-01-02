@@ -3058,6 +3058,54 @@ async function main() {
     } finally { db("DELETE FROM seen_words WHERE words = 'press laughing'"); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* TALK BACK TO IT (decision 266): from the shot's page; the clip stops when the button is pressed and goes on when it is pressed again; what was said is listed with where, and sent as one recording. The machine that listens isn't here, so what is sent is read off the request. BACK_SHOT to look at it, BACK_FILE for a real clip. */
+  await press("Talk back to it stops the clip, records, goes on, and sends each thing said with where it was said", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, back", claim: "", script: '# One\n\n"I have never been late. Not once in my life."\n[clip: Him | https://www.youtube.com/watch?v=pressback01 | 0:00-0:05 | A | public domain | own sound]', told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    try {
+      const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:0"), { headers: { "content-type": "video/mp4", "x-duration-ms": "5000", origin: BASE }, data: process.env.BACK_FILE ? require("node:fs").readFileSync(process.env.BACK_FILE) : Buffer.from(CUT_MP4, "base64") });
+      if (!sent.ok()) return "the clip wasn't taken: " + (await sent.text()).slice(0, 200);
+      await go(BASE + "/p/" + id + "/film/shot?at=" + encodeURIComponent("s1:0"));
+      const to = page.locator('a[href*="/film/back"]').first();
+      if (!(await to.count())) return "the shot's page has no way to it";
+      await go(new URL(await to.getAttribute("href"), BASE).href);
+      const main = page.locator("#back [data-main]"), time = () => page.locator("#back video").evaluate((v) => [v.currentTime, v.paused]);
+      await main.click();
+      if ((await until(async () => (await time())[0] > 0.5, 8000)) !== true) return "the clip doesn't play";
+      await page.keyboard.press("Space").catch(() => {});
+      if ((await until(async () => (await main.innerText()) === "Done, go on", 2000)) !== true) await main.click();
+      const [stopped, paused] = await time();
+      if (!paused) return "it talks over me";
+      await page.waitForTimeout(1200);
+      if (Math.abs((await time())[0] - stopped) > 0.05) return "the clip moved while I was talking";
+      if (process.env.BACK_SHOT) await page.screenshot({ path: process.env.BACK_SHOT });
+      await main.click();
+      if (!/At 0:0\d, for 1 second/.test(await page.locator(".bk-list").innerText())) return "what I said isn't listed: " + (await page.locator(".bk-list").innerText());
+      const [req] = await Promise.all([page.waitForRequest((r) => r.method() === "PUT" && /\/film\/back/.test(r.url())), page.locator("[data-finish]").click()]), said = JSON.parse(req.headers()["x-said"]);
+      if (said.length !== 1 || Math.abs(said[0].at - stopped) > 0.1 || said[0].from > 0.05 || Math.abs(said[0].to - said[0].from - 1.3) > 0.7) return "it isn't sent with where and for how long: " + JSON.stringify([said, stopped]);
+      await page.waitForURL(/done=1/, { timeout: 15000 });
+      return true;
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
+  /* WHERE PEOPLE LEAVE (decision 264): a table that isn't one is said to be, and a real one is laid on the shots with the line people left at. LEFT_SHOT to look at it. */
+  await press("YouTube's numbers are laid on the video, and the line people left at is named", async () => {
+    const lines = Array.from({ length: 24 }, (_, k) => "This is the line with the number " + (k + 1) + " in it and a few more words to say."), made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, left", claim: "", script: "# One\n\n" + lines.join("\n\n"), told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    try {
+      await go(BASE + "/p/" + id + "/film/left");
+      await page.locator("textarea[name=text]").fill("Date,Views\n2026-01-01,5");
+      await Promise.all([page.waitForNavigation(), page.locator("button[value=give]").click()]);
+      if (!/doesn’t have how many/.test(await page.locator("[role=alert]").innerText())) return "a table that isn't one isn't said to be";
+      let w = 100; const rows = Array.from({ length: 101 }, (_, i) => { if (i) w *= i > 50 && i <= 54 ? 0.93 : 0.994; return i + "," + w.toFixed(2); });
+      await page.locator("textarea[name=text]").fill("Video position (%),Absolute audience retention (%)\n" + rows.join("\n"));
+      await Promise.all([page.waitForNavigation(), page.locator("button[value=give]").click()]);
+      if (process.env.LEFT_SHOT) await page.screenshot({ path: process.env.LEFT_SHOT, fullPage: true });
+      const said = await page.locator("#left").innerText();
+      if (!/Where they left/.test(said) || !/times as fast as usual/.test(said) || !/number 1[34] in it/.test(said)) return "the line isn't named: " + said.slice(0, 500);
+      await Promise.all([page.waitForNavigation(), page.locator("button[value=drop]").click()]);
+      return !/Where they left/.test(await page.locator("#left").innerText()) || "taken off, it is still there";
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* THE THUMBNAIL (decision 265): a frame is on it, the words are drawn on it, a long title is said to be cut off, two frames go side by side, and what is saved is a picture of the right size. THUMB_FILES="a.mp4,b.mp4" and THUMB_SHOT to look at it with real footage. */
   await press("The thumbnail has a frame of the video with the words on it, counts the title, and saves at YouTube's size", async () => {
     const V = "https://www.youtube.com/watch?v=pressthumb0", made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, thumb", claim: "", script: [0, 1].map((k) => (k ? "" : "# One\n\n") + "Was he ever late for 30 years of work?\n[clip: Him " + k + " | " + V + k + " | 0:00-0:03 | A | free]").join("\n\n"), told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];

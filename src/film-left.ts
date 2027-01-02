@@ -130,8 +130,9 @@ export interface Lesson { /** How many times as fast as usual they left at this 
 export function lessons(all: readonly Left[]): Map<SlowKind, Lesson> {
   const by = new Map<SlowKind, Array<{ times: number; video: string }>>();
   for (const l of all) {
-    const usual = usualFor(l.curve, l.total, l.shots);
-    for (const s of l.shots) for (const k of s.kinds) if (k === "open" || s.startS >= OPENS_S) by.set(k, [...(by.get(k) ?? []), { times: going(l.curve, l.total, s.startS, Math.min(l.total, s.startS + s.dur)) / usual, video: l.projectId }]);
+    /* A kind most of the video is made of is what is usual in it, and there is nothing to hold it against. */
+    const usual = usualFor(l.curve, l.total, l.shots), most = (k: SlowKind): boolean => l.shots.filter((s) => s.kinds.includes(k)).length > l.shots.length / 2;
+    for (const s of l.shots) for (const k of s.kinds) if ((k === "open" || s.startS >= OPENS_S) && !most(k)) by.set(k, [...(by.get(k) ?? []), { times: going(l.curve, l.total, s.startS, Math.min(l.total, s.startS + s.dur)) / usual, video: l.projectId }]);
   }
   return new Map([...by].filter(([, x]) => x.length >= 3).map(([k, x]) => [k, { times: Math.round(mid(x.map((y) => y.times)) * 10) / 10, places: x.length, videos: new Set(x.map((y) => y.video)).size }]));
 }

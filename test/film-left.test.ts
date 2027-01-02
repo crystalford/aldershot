@@ -66,6 +66,7 @@ test("what his own viewers did at a kind of place is said of the next one, and n
   assert.match(lessonSays(got.get("held")), /^People left about 2\.\d times as fast as usual at places like this, in the video you’ve given/);
   assert.match(lessonSays({ times: 1, places: 4, videos: 2 }), /haven’t cost you anybody, in the 2 videos/);
   assert.equal(lessonSays(undefined), "");
+  assert.equal(lessons([{ projectId: "a", title: "A", curve: c, total: TOTAL, shots: SHOTS.map((s) => ({ ...s, kinds: ["talk" as const] })), at: 1 }]).size, 0, "a video that is all one kind teaches nothing of it");
 });
 
 test("it is kept with the shots as they were, is only ever mine, and goes when I take it off; nothing typed in it runs", async () => {
