@@ -136,9 +136,9 @@ export function spaces(rules: readonly SectionRule[]): Map<string, number> {
  * breath after it starts. A section told as one
  * scene is timed by its scene and is left alone, but for space asked for.
  */
-export function breathe(film: ComputedFilm, o: { on: boolean; /** How much of the usual room (ROOM_OF). */ room?: number; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact>; /** The shots that are a line cut in, by shot. */ cutIns?: ReadonlySet<string>; /** The shots that run the one before them back, and how long others stay on somebody. */ agains?: ReadonlySet<string>; lingers?: ReadonlyMap<string, number>; /** Recorded lines, by shot, and how long each is read for (src/film-takes.ts, `readsIn`). */ reads?: ReadonlyMap<string, number> }): ComputedFilm {
+export function breathe(film: ComputedFilm, o: { on: boolean; /** How much of the usual room (ROOM_OF). */ room?: number; scenes?: ReadonlySet<string>; rules?: readonly SectionRule[]; /** Clips heard for exactly so long, by shot (`exactIn`). */ exact?: ReadonlyMap<string, Exact>; /** The shots that are a line cut in, by shot. */ cutIns?: ReadonlySet<string>; /** The shots that run the one before them back, and how long others stay on somebody. */ agains?: ReadonlySet<string>; lingers?: ReadonlyMap<string, number>; /** Recorded lines, by shot, and how long each is read for (src/film-takes.ts, `readsIn`). */ reads?: ReadonlyMap<string, number>; /** Shots whose clips each say how long they are on, and how long that comes to (decision 286): on for that and nothing more, whatever room the video leaves. */ lists?: ReadonlyMap<string, number> }): ComputedFilm {
   const asked = spaces(o.rules ?? []);
-  if (!o.on && !asked.size) return film;
+  if (!o.on && !asked.size && !o.lists?.size) return film;
   /* Somebody held on, run back or answered is timed to the words there, and not by how much room the film leaves. */
   const roomy = (here: string, next: string, land = false) => (n: number): number => (land || o.room === undefined || o.room === 1 || o.lingers?.has(here) || o.agains?.has(next) || o.cutIns?.has(here) || o.cutIns?.has(next) ? n : r2(n * o.room));
   let at = 0;
@@ -153,7 +153,8 @@ export function breathe(film: ComputedFilm, o: { on: boolean; /** How much of th
       /* A recorded line is on from its first word to its last, whatever the shot was planned as (decision 103). */
       const over = told ? r2(told.s - b.dur) : read !== undefined ? r2(read - b.dur) : 0, rest = told && then && then.from === told.from && !o.agains?.has(`${s.id}:${i + 1}`) && !o.lingers?.has(`${s.id}:${i}`) && !quietly(s.blocks[i + 1]) && !b.own?.over?.land ? 0 : own;
       /* A scene's last picture isn't stretched: its clock is its own. The space goes nowhere rather than out of step. */
-      const breath = r2(over + rest + (i === last && !scene ? extra : 0));
+      const list = scene ? undefined : o.lists?.get(`${s.id}:${i}`);
+      const breath = r2((list === undefined ? over + rest : list - b.dur) + (i === last && !scene ? extra : 0));
       const c = { ...b, startS: r2(at), endS: r2(at + b.dur + breath), ...(breath ? { breath } : {}), ...(read !== undefined ? { readS: read } : {}) };
       at = r2(at + b.dur + breath);
       return c;

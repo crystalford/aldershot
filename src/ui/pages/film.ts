@@ -427,6 +427,7 @@ export const WAYS_HEAD = "Other ways to work on this video";
 export const LOOK_WHY = "See what Scout and Sketch brought back, and keep or pass on each.";
 export const FILL_WHY = "Aldershot finds or draws a picture for every shot that has none.";
 export const SCENES_WHY = "One section at a time: the rough cut beside what it’s becoming.";
+export const PLAN_WHY = "What it’s about, what has to happen in it, and what it never does. Claude reads it every time.";
 const wayPress = `flex:none;display:inline-block;font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:7px 14px;border-radius:${RADIUS.button};border:none;background:transparent;color:${C.ink};box-shadow:inset 0 0 0 1px rgba(236,236,241,0.2);text-decoration:none;cursor:pointer`;
 const way = (press: string, says: string): string =>
   `<div class="film-way" style="margin-top:8px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap">${press}${says ? `<span style="flex:1 1 220px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink70}">${says}</span>` : ""}</div>`;
@@ -753,6 +754,7 @@ export function renderFilm(d: FilmPageData): string {
         wait ? way(`<a href="/p/${esc(d.projectId)}/film/look" style="${wayPress}">Check the new pictures</a>`, LOOK_WHY) : "",
         sendable.length ? way(`<a href="/p/${esc(d.projectId)}/film/fill" style="${wayPress}">Find pictures for every shot</a>`, FILL_WHY) : "",
         ((b) => (b ? way(b, d.stage?.running ? "" : DIRECT_WHY) : ""))(directButton(d, film)),
+        way(`<a href="/p/${esc(d.projectId)}/film/treatment" style="${wayPress}">The plan for this video</a>`, PLAN_WHY),
         way(`<a href="/p/${esc(d.projectId)}/film/scenes" style="${wayPress}">Scene by scene</a>`, SCENES_WHY),
       ].join("")}
     </div>`;

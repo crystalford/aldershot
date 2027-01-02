@@ -52,17 +52,17 @@ test("a script puts more clips under the words the one above them is under, in o
   assert.match(bad(`[clip: x | ${url(1)} | crop 70 0 20 90]`), /isn’t a part of the frame/);
   assert.match(bad(`[clip: x | ${url(1)} | crop 0 0 120 90]`), /isn’t a part of the frame/);
   assert.match(bad(`[clip: x | crop 0 0 50 50]`), /no link/);
-  assert.match(bad(`[clip: x | ${url(1)}]${`\n[then: y | ${url(2)}]`.repeat(8)}`), /more than 8 clips/);
+  assert.match(bad(`[clip: x | ${url(1)}]${`\n[then: y | ${url(2)}]`.repeat(60)}`), /more than 60 clips/);
   assert.equal(bad(`[clip: x | ${url(1)}]${`\n[then: y | ${url(2)}]`.repeat(7)}`), "");
   assert.equal(cropSays([0, 0.12, 0.74, 0.88]), "crop 0 12 74 88");
   assert.ok(HANDOFF.includes("[then: "));
 });
 
-test("a link holds only what one may: no more than eight clips, a crop inside the frame, and nothing under the ones that follow", () => {
+test("a link holds only what one may: no more than sixty clips, a crop inside the frame, and nothing under the ones that follow", () => {
   const rule = (link: object) => parseSectionRule({ kind: "link", section: "s1", block: 0, text: "t", link }, "r", true, 3).link;
   const ok = { url: url(1), crop: [0, 0, 0.5, 1], then: [{ url: url(2), atS: 3, crop: [0.5, 0, 1, 1] }] };
   assert.deepEqual(rule(ok), ok);
-  for (const bad of [{ then: [] }, { then: Array.from({ length: 8 }, () => ({ url: url(2) })) }, { then: [{ url: "x" }] }, { then: [{ url: url(2), then: [{ url: url(3) }] }] }, { then: [{ url: url(2), by: "scout" }] }, { crop: [0.5, 0, 0.5, 1] }, { crop: [0, 0, 2, 1] }, { crop: "all" }]) assert.throws(() => rule({ url: url(1), ...bad }), JSON.stringify(bad));
+  for (const bad of [{ then: [] }, { then: Array.from({ length: 60 }, () => ({ url: url(2) })) }, { then: [{ url: "x" }] }, { then: [{ url: url(2), then: [{ url: url(3) }] }] }, { then: [{ url: url(2), by: "scout" }] }, { crop: [0.5, 0, 0.5, 1] }, { crop: [0, 0, 2, 1] }, { crop: "all" }]) assert.throws(() => rule({ url: url(1), ...bad }), JSON.stringify(bad));
 });
 
 test("each clip under a line is fetched for its share of it, once, and the film cuts between the ones that are in, in the script's order", async () => {

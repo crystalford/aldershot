@@ -188,6 +188,19 @@ export function swingFor(dur: number): [Array<[number, number]>, Array<[number, 
   return on;
 }
 
+/**
+ * A CUT LIST (decision 286): when each picture starts where each says how
+ * long it is on, in seconds, to the thirtieth of one. Null where none does.
+ * What doesn't say shares what is left; with nothing left it has two frames,
+ * so a list that is longer than its shot still shows all of it that fits.
+ */
+export function fixedStarts(each: ReadonlyArray<number | null>, whole: number): number[] | null {
+  if (!each.some((x) => x)) return null;
+  const said = each.reduce<number>((a, x) => a + (x ?? 0), 0), open = each.filter((x) => !x).length, rest = open ? Math.max(2 / 30, (whole - said) / open) : 0;
+  let at = 0;
+  return each.map((x) => { const here = Math.round(at * 30) / 30; at += x ?? rest; return Math.round(here * 1000) / 1000; }).filter((t, k) => k === 0 || t < whole - 0.01);
+}
+
 export interface MontageShot extends Omit<Montage, "music" | "does"> {
   /** How one picture gets to the next, where it isn't a cut (decision 205): a line across the screen, or melting into it. */
   join?: "wipe" | "melt";

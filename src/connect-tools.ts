@@ -75,6 +75,8 @@ import { createRun, writeBeats } from "./scout-store.ts";
 import type { JobMessage } from "./queue.ts";
 import { askLifts, liftsWrong } from "./film-lift.ts";
 import { CLIP_KINDS } from "./film-clips.ts";
+import { brokenSays, EMPTY, MEASURES, MOST as TREAT_MOST, nextSteps, readTreatment, saveTreatment, shotsOf, treatmentOf, treatmentShort, treatmentWhole, wouldBreak } from "./film-treatment.ts";
+import { numbersSay } from "./film-numbers.ts";
 import { askDrop, DROP_MADE, shotIs } from "./file-drop.ts";
 import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
 import { getUserById } from "./user.ts";
@@ -130,6 +132,7 @@ export const INSTRUCTIONS = [
   "person_file is everything the person has on somebody, across every project. Read it before you write or change a script about anybody; when you find a fact about them with a source, offer to keep it there with add_to_person_file.",
   "what_they_said lays out everything said about a subject by the day each video went up. Use it when somebody asks what a person has said about something, or how it changed.",
   "manual says everything Aldershot can do and what to write for each: editing moves like freezing somebody or matching faces across cuts, sound, music, rules. Read it when somebody asks what is possible, and before suggesting how a film could be cut better.",
+  "Every film has a treatment: what it is about, the moments that have to happen and the two things that make each, its rules, and what was turned down. get_film starts with it. With none, work one out with the person before you write or cut: ask what has to happen and which two things make it happen, and keep it with write_treatment. Change it when what you find changes the film, and say so.",
   "What you make in your own workspace can go on a film: a score, a designed sequence or a picture you drew in code. send_file gives an address to send it to. Don't ask the person to carry a file across for you.",
   "You can see a film: look_at_film shows twelve shots at a time by number, check_film shows the same shots as they will come out and what is wrong with them, watch_film shows twenty seconds of the finished film with its sound drawn under it, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
@@ -191,6 +194,8 @@ export const TOOLS: readonly ToolDef[] = [
   def("find_by_picture", "Find footage by what is seen", "Finds moments in the person's footage by what is in the picture: somebody laughing, holding up a card, an empty street. It looks at the clips and photos in their projects and at their own videos, not at videos known only by a link. Say what would be seen, in a few plain words, and not who it is: it knows no faces. Each find says how close it is, where it is used, and its link and time where there is one. Look at a find with look_at_shot or look_at_video before it goes in a script. The first time, their footage has to be looked at once; call it again later for the rest.", { what: str("What is in the picture, in a few plain words.") }, ["what"], true),
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
   def("keep_on_shelf", "Keep a shot for other videos", "Puts what is on a shot (its clips and what is done with them: a cut-in, a run of matched faces, a crop) on the person's shelf under a name, to use in any film. Its words stay with the film.", { film_id: FILM_ID, shot: SHOT, name: str("What to call it. Short, and what somebody would ask for it by.") }, ["film_id", "shot", "name"], true),
+  def("read_treatment", "Read the plan for a video", "The treatment: what the film is about, what the viewer should feel, the moments and the two things that make each one, its look, its sound, its set pieces, its rules with which are kept, what is left out, and what the person has turned down already. get_film gives the short of it every time.", { film_id: FILM_ID }, ["film_id"], false),
+  def("write_treatment", "Write or change the plan for a video", "The treatment is the director's plan, worked out with the person before the cutting and changed when what is found changes the film. Give only the parts that change: each part given takes the place of that part, and turned_down is added to. Keep it short, and never as a list of effects. A moment is something that has to happen, and the two things, side by side, that make it happen: a picture and its answer. A rule that can be measured is checked after every change you make: no_section_titles, no_credits_on_screen, no_captions, longest_hold (seconds a picture stays), no_talking (over the shots named), nothing_twice, longest_video (seconds), most_narration (words). Say it back to the person in your own words and ask if it is right; they press the button on its page to agree.", { film_id: FILM_ID, why: str("What changed it, in a sentence: “found the 1895 crowd”."), about: str("What the film is about, in a sentence or two."), feel: str("What the viewer feels, stage by stage."), moments: { type: "array", maxItems: TREAT_MOST.moments, items: { type: "object", properties: { name: str("What to call it."), one: str("The first thing seen or heard."), two: str("What answers it. Leave it empty when it hasn't been found."), words: str("Only the words the pictures can't carry. Empty for none."), shots: { type: "array", items: { type: "integer", minimum: 1 }, description: "Its shots, by number, once it is in the script." } }, required: ["name"], additionalProperties: false } }, look: str("Frame, colour, type and texture, made for this film."), sound: str("Where the music starts, turns and stops."), set_pieces: { type: "array", maxItems: TREAT_MOST.sets, items: { type: "object", properties: { name: str("What to call it."), shows: str("What it shows that footage can't.") }, required: ["name", "shows"], additionalProperties: false } }, rules: { type: "array", maxItems: TREAT_MOST.rules, items: { type: "object", properties: { says: str("The rule, in a sentence."), measure: { type: "string", enum: MEASURES, description: "How it is checked. Leave it out when it can't be." }, most: { type: "number", description: "For longest_hold and longest_video, seconds. For most_narration, words." }, shots: { type: "array", items: { type: "integer", minimum: 1 }, description: "The shots it holds for. Leave it out for all of them." } }, required: ["says"], additionalProperties: false } }, leave_out: str("What this film won't use."), promise: str("What its title and thumbnail say will be in it."), turned_down: { type: "array", items: { type: "object", properties: { what: str("What was tried or suggested."), why: str("The person's reason.") }, required: ["what"], additionalProperties: false } } }, ["film_id", "why"], true),
   def("send_file", "Put a file on your video", "For something you made or have in your own workspace: a score, a designed sequence, a picture. It gives an address to send one file to, good for half an hour and for one file, and says how. Music goes under the whole video, in place of any there is. A clip or a picture goes on one shot, which has to be one of real footage: write its cue as [clip: what is seen], with no link. Music can be 40 MB, a clip 95 MB and a picture 3 MB. Real footage needs who made it and its link. A picture a model made is not for this.", { film_id: FILM_ID, as: { type: "string", enum: ["music", "shot"], description: "music: under the whole film. shot: on one shot." }, shot: { ...SHOT, description: "With shot: its number, from look_at_film." }, name: str("What it is, in a few words, as the person would know it."), seconds: { type: "number", minimum: 0, description: "How long it runs. Leave it out for a picture." }, made: { type: "string", enum: DROP_MADE, description: "Where it came from." }, credit: str("For real footage: who made it."), link: str("For real footage: the page it is from.") }, ["film_id", "as", "name", "made"], true),
   def("change_shot", "Change one shot", "Changes one shot and leaves the rest of the film alone. Give its whole part of the script as it should be: the words said, then what is seen under them, as in script_format. Tell the person what will change first. put_script_back undoes it.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words said on the shot as it is now, or of what is seen when nothing is said, so the right one is changed."), text: str("The shot's whole part of the script as it should be. Several paragraphs make several shots.") }, ["film_id", "shot", "starts", "text"], true),
   def("film_style", "Read how a video is cut", "Everything set for the whole film: each switch and whether it is on, the finish, the room after a line, how generated pictures look. What each one does is said beside it.", { film_id: FILM_ID }, ["film_id"], false),
@@ -380,6 +385,16 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     const jpg = look ? await look(id, tiles).catch((e) => { console.error("[connect] the frames couldn't be read", e); return null; }) : null;
     return jpg ? { content: [{ type: "text", text }, { type: "image", data: base64(jpg), mimeType: "image/jpeg" }] } : say(`${text}\n\nThe pictures couldn't be read just now. Try once more in a minute.`);
   };
+  /* What a change broke in the video's treatment (src/film-treatment.ts). The change is made whether or not this can be worked out. */
+  const against = async (id: string): Promise<string> => {
+    try {
+      const k = await treatmentOf(db, id), plan = k?.t.rules.some((r) => r.measure) ? await getFilmPlan(db, id) : null;
+      return k && plan ? brokenSays(k.t, await filmNow(db, id, plan)) : "";
+    } catch (e) {
+      console.error("[connect] the treatment's rules weren't looked at", e);
+      return "";
+    }
+  };
   const NO_FILM = "There's no film of theirs with that id. Call list_films for the ones there are.";
   const script = (a: Record<string, unknown>): string | ToolResult => {
     const s = typeof a.script === "string" ? a.script : "";
@@ -417,7 +432,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const f = await film(a);
       if (!f) return no(NO_FILM);
       const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now), now.abouts, leftIn(now, (await settledKeys(db, f.project.id)).left)), text = filmScript(now);
-      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), waitingSays(await setNow(db, f.project.id, now)), answeredSays((await answersFor(db, f.project.id)).length), redoSays(redoNow(now, [], await saidOf(db, f.project.id)).items.length), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
+      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `\n${treatmentShort(await treatmentOf(db, f.project.id), now)}\n`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), waitingSays(await setNow(db, f.project.id, now)), answeredSays((await answersFor(db, f.project.id)).length), redoSays(redoNow(now, [], await saidOf(db, f.project.id)).items.length), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), numbersSay(now), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
     },
     async look_at_film(a) {
       const f = await film(a);
@@ -436,7 +451,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const { check: c, is } = got, left = checksSay(await checksLeft(db, userId), filmParts(shotsNow(now)).length);
       if (c.state === "making") return say(`${got.missed ? `The last copy didn't finish: ${got.missed} Another is being tried; if it stops too, tell them that and leave it. ` : ""}A small copy of the film is being made${c.pct ? `, ${c.pct}% done` : ""}${c.of !== is && c.pct ? ". It is of the film before the last change; the next one will have it" : ""}. It takes about ${count(Math.max(2, Math.round(now.film.totalS / 200)), "minute")}, less when little has changed. Call this again then.${left ? ` ${left}` : ""}`);
       const s = checkSeen(now, c, Number(a.from_shot) || 1), wrong = s.heard, none = await liftsWrong(db, f.project.id, now.film), at = numbered(now);
-      return shown([...(left ? [left] : []), `Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, ...(none.length ? [none.map((l) => `Shot ${at.find((x) => x.section === l.ref.section && x.i === l.ref.i)?.n}: ${l.why}`).join("\n")] : []), wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, no clip has somebody else's cuts in it, no picture stops, and none shakes or is too dark to see.", findingsSay(now, standing(now.film, shotsNow(now), now.abouts, leftIn(now, (await settledKeys(db, f.project.id)).left)).findings), s.told.length ? `What the script says is in these frames. Look at each one, and tell them about any that shows something else:\n${s.told.map((t) => `- Shot ${t.n}: ${t.what}`).join("\n")}` : "", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is, when the picture changes or stops, and how much it is thrown about. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
+      return shown([...(left ? [left] : []), numbersSay(now), `Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, ...(none.length ? [none.map((l) => `Shot ${at.find((x) => x.section === l.ref.section && x.i === l.ref.i)?.n}: ${l.why}`).join("\n")] : []), wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, no clip has somebody else's cuts in it, no picture stops, and none shakes or is too dark to see.", findingsSay(now, standing(now.film, shotsNow(now), now.abouts, leftIn(now, (await settledKeys(db, f.project.id)).left)).findings), s.told.length ? `What the script says is in these frames. Look at each one, and tell them about any that shows something else:\n${s.told.map((t) => `- Shot ${t.n}: ${t.what}`).join("\n")}` : "", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is, when the picture changes or stops, and how much it is thrown about. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
     },
     async watch_film(a) {
       const f = await film(a);
@@ -702,6 +717,26 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       await wrote(db, userId, grant, "keep_on_shelf", `Kept “${got.kept.name}” on the shelf`, f.project.id);
       return say(`Shot ${x.n} is on their shelf as “${got.kept.name}”. Use it in any film with [kept: ${got.kept.name}].`);
     },
+    async read_treatment(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      const k = await treatmentOf(db, f.project.id), now = await filmNow(db, f.project.id, f.plan);
+      return say(`${k ? treatmentWhole(k, now) : treatmentShort(null, now)}\n${origin}/p/${f.project.id}/film/treatment`);
+    },
+    async write_treatment(a) {
+      const f = await film(a), why = given(a, "why", 600).trim();
+      if (!f) return no(NO_FILM);
+      if (!why) return no("Say what changed it, in a sentence, so the person can follow how it got here.");
+      const was = await treatmentOf(db, f.project.id), now = await filmNow(db, f.project.id, f.plan), { leave_out, turned_down, ...rest } = a;
+      const got = readTreatment({ ...rest, ...(leave_out !== undefined ? { leave: leave_out } : {}), ...(turned_down !== undefined ? { dropped: turned_down } : {}) }, was?.t ?? EMPTY, shotsOf(now).key);
+      if ("problem" in got) return no(got.problem);
+      const did = await saveTreatment(db, f.project.id, got.t, "claude", why, was?.id ?? null);
+      if (did === "same") return say("That is what it says already, so nothing was changed.");
+      if (did === "moved") return no("Somebody changed the treatment while you were writing. Read it again with read_treatment, then make your change to that.");
+      await wrote(db, userId, grant, "write_treatment", `${was ? "Changed" : "Wrote"} the plan for “${f.project.title}”`, f.project.id);
+      const k = (await treatmentOf(db, f.project.id))!;
+      return say(`${treatmentWhole(k, now)}\n\n${nextSteps(k.t, now).length ? `Worth doing next:\n${nextSteps(k.t, now).map((x) => `- ${x}`).join("\n")}\n` : ""}The person reads it and agrees to it here: ${origin}/p/${f.project.id}/film/treatment`);
+    },
     async send_file(a) {
       const f = await film(a), as = a.as === "music" || a.as === "shot" ? a.as : null, name = given(a, "name", 120).trim(), made = String(a.made ?? ""), credit = given(a, "credit", 120).trim(), url = given(a, "link", 600).trim(), secs = Number(a.seconds);
       if (!f) return no(NO_FILM);
@@ -739,7 +774,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const short = shortSays(filmScript(now), part.script), done = await swapIn(db, f.project.id, part.script, f.project.title || "Untitled", Date.now(), true);
       if (!done) return no(NO_FILM);
       await wrote(db, userId, grant, "change_shot", `Changed shot ${x.n} of “${f.project.title}”`, f.project.id);
-      return say([`Shot ${x.n} of “${f.project.title}” is changed. It was:\n${part.was}`, short, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
+      return say([`Shot ${x.n} of “${f.project.title}” is changed. It was:\n${part.was}`, short, await fetching(f.project.id), await against(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
     },
     async ask_person(a) {
       const f = await film(a), ask = given(a, "question", 400).trim(), read = readOptions(a.options);
@@ -815,7 +850,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const done = await changeSettings(db, f.project.id, ask);
       if (!done.length) return say("It is already that way, so nothing was changed.");
       await wrote(db, userId, grant, "change_film_style", `Changed how “${f.project.title}” is cut`, f.project.id);
-      return say(`Changed on “${f.project.title}”:\n${done.map((x) => `- ${x.what}: was ${x.was}, now ${x.now}`).join("\n")}\nTo put it back, call this again with what each one was.\n${link(f.project.id)}`);
+      return say(`Changed on “${f.project.title}”:\n${done.map((x) => `- ${x.what}: was ${x.was}, now ${x.now}`).join("\n")}\nTo put it back, call this again with what each one was.\n${((b) => (b ? `${b}\n` : ""))(await against(f.project.id))}${link(f.project.id)}`);
     },
     async how_to_draw() {
       return say(HOW_TO_DRAW);
@@ -922,7 +957,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const touched = keptTouched(await filmNow(db, f.project.id, f.plan), s);
       if (touched.length) return no(keptSays(touched));
       const seen = await seeSwap(db, f.project.id, s, f.project.title || "Untitled");
-      return seen ? say(`If this script replaced the one “${f.project.title}” has:\n${[swapSays(seen), shortSays(filmScript(await filmNow(db, f.project.id, f.plan)), s)].filter(Boolean).join("\n")}\nNothing has been changed.`) : no(NO_FILM);
+      return seen ? say(`If this script replaced the one “${f.project.title}” has:\n${[swapSays(seen), shortSays(filmScript(await filmNow(db, f.project.id, f.plan)), s)].filter(Boolean).join("\n")}${((b) => (b.length ? `\nThe treatment says otherwise:\n${b.map((x) => `- “${x.says}”: ${x.what}.`).join("\n")}` : ""))(wouldBreak((await treatmentOf(db, f.project.id))?.t ?? EMPTY, seen.swap.plan.sections.flatMap((x) => x.blocks)))}\nNothing has been changed.`) : no(NO_FILM);
     },
     async change_script(a) {
       const f = await film(a), s = await written(a);
@@ -934,7 +969,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!seen) return no(NO_FILM);
       await wrote(db, userId, grant, "change_script", `Changed the script of “${f.project.title}”`, f.project.id);
       const coming = await fetching(f.project.id);
-      return say(`The script of “${f.project.title}” is changed.\n${swapSays(seen).replace(/(\d+ lines?) would be set aside/, (_m, n: string) => `${n} ${n.startsWith("1 ") ? "was" : "were"} set aside`).replace(/would need/g, "need").replace(/would go back/g, "went back").replace("Nothing would be set aside.", "Nothing was set aside.")}${short ? `\n${short}` : ""}\nThe script before is kept: put_script_back restores it.\n${coming ? `${coming}\n` : ""}${link(f.project.id)}`);
+      return say(`The script of “${f.project.title}” is changed.\n${swapSays(seen).replace(/(\d+ lines?) would be set aside/, (_m, n: string) => `${n} ${n.startsWith("1 ") ? "was" : "were"} set aside`).replace(/would need/g, "need").replace(/would go back/g, "went back").replace("Nothing would be set aside.", "Nothing was set aside.")}${short ? `\n${short}` : ""}\nThe script before is kept: put_script_back restores it.\n${coming ? `${coming}\n` : ""}${((b) => (b ? `${b}\n` : ""))(await against(f.project.id))}${link(f.project.id)}`);
     },
     async put_script_back(a) {
       const f = await film(a);

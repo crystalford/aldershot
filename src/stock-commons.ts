@@ -21,6 +21,8 @@ export const COMMONS_API = "commons.wikimedia.org", COMMONS_FILES = "upload.wiki
 export const FILE_HOSTS: readonly string[] = [COMMONS_FILES, "thumb.wikimedia.org"];
 export const COMMONS_LEAST = 600;
 const WAIT_MS = 12_000;
+/** The longest a search waits before it asks the second time. */
+const LEAVE_MOST_MS = 12_000;
 /** Wikimedia asks every program to say what it is. */
 export const COMMONS_AGENT = "Aldershot/1.0 (https://aldershot.io; a video editor)";
 
@@ -74,12 +76,16 @@ export type CommonsFound = { q: string; list: CommonsPicture[] } | { q: string; 
 /** A search from a shot's page: what it has, or that it didn't answer. Told apart, since "nothing" and "no answer" are different things to do next. */
 export async function commonsFor(get: typeof fetch, q: string, wait: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<CommonsFound> {
   /* Asked twice: it turns away a crowd from one address, which is what this app's are, and lets the same one in a moment later. Why is written in the log, where "didn't answer" alone said nothing. */
+  /* It says how long to leave it, nine seconds as often as not, and asked sooner it turns the next one away as well (2 Jan 2027: it never once answered a connected chat). */
+  let leave = 1200;
   for (let go = 0; go < 2; go++) {
-    if (go) await wait(1200);
+    if (go) await wait(leave);
     const r = await get(commonsUrl(q), { headers: { "user-agent": COMMONS_AGENT, "api-user-agent": COMMONS_AGENT, accept: "application/json" }, signal: AbortSignal.timeout(WAIT_MS) }).catch((e) => { console.error("[commons] no answer", e); return null; });
     /* It says it is too busy with a 200 and an error inside. That is no answer, and never "it has none". */
     const json = r?.ok ? ((await r.json().catch(() => null)) as { error?: unknown } | null) : null;
     if (json && !json.error) return { q, list: readCommons(json) };
+    const said = Number(r?.headers?.get("retry-after"));
+    if (said > 0) leave = Math.min(LEAVE_MOST_MS, said * 1000 + 300);
     if (r) console.error(`[commons] answered ${r.status}`, JSON.stringify(json?.error ?? null).slice(0, 200));
   }
   return { q, problem: "caway" };

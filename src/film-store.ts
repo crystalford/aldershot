@@ -16,6 +16,7 @@ import { namesOut, type NamesOut } from "./film-names-store.ts";
 import { aboutsFor, type Abouts } from "./video-about.ts";
 import { OVER_SAYS } from "./film-over.ts";
 import { BEST_MOST, isVolume, LINGER_S, MUSIC_HERE, type MusicHere, hasWords, type ClipLook, ownLine, type CameraMove, CAMERA_MOVES, HEARS, type Hear, MAX_SHOT_S, MIN_BLOCK_S, aimed, SHAPES, TINS, applyShotRules, toldPlan, heldByStrict, strictShots, computeFilm, parseFilmPlan, parseSectionRule, sectionFromRows, shotEditTimes, type ComputedFilm, type FilmPlan, type PictureKind, type Receipt, type SectionRule, type Shape, type ShotOwn, type StrictWhy, type Tin } from "./film-plan.ts";
+import { clipsOfFind } from "./film-crew.ts";
 import { busyShots, crewFinds, fillRuns, isReal, lastRunFailed, linkFinds, missedShots, newestFinds, withFinds, type Find, type FillRun } from "./film-crew.ts";
 import type { BlockRef } from "./film-needs.ts";
 import { addFilmTake, filmTakes, readsIn, takeRules, type FilmTake } from "./film-takes.ts";
@@ -167,6 +168,15 @@ export async function putSaid(db: D1Database, projectId: string, plan: FilmPlan,
   await db.prepare("INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT json_extract(m.value, '$.id'), ?2, json_extract(m.value, '$.rule'), 1, ?3 FROM json_each(?1) m ORDER BY m.key").bind(JSON.stringify(rows), projectId, now).run();
 }
 /** What a script asks of a clip that changes how long its shot is on for. The newest link on a shot is the one it plays. */
+/** The shots that are a cut list, and how long each comes to (decision 286): every clip on it says how long it is on, and nobody talks. */
+export function listsIn(film: Pick<ComputedFilm, "sections">, finds: readonly Find[]): Map<string, number> {
+  const by = new Map(finds.map((f) => [`${f.ref.section}:${f.ref.i}`, f] as const)), out = new Map<string, number>();
+  for (const s of film.sections) s.blocks.forEach((b, i) => {
+    const f = ["breathe", "silence"].includes(b.sound.mode) ? by.get(`${s.id}:${i}`) : undefined, each = f ? clipsOfFind(f).map((c) => c.look?.for) : [];
+    if (each.length && each.every((x) => x)) out.set(`${s.id}:${i}`, Math.round(each.reduce<number>((a, x) => a + x!, 0) * 1000) / 1000);
+  });
+  return out;
+}
 function marked(finds: Find[], clips: FilmClip[]): { cutIns: Set<string>; agains: Set<string>; lingers: Map<string, number> } {
   const by = new Map([...clips.filter((c) => !c.stock).map((c) => [`${c.ref.section}:${c.ref.i}`, c.look] as const), ...finds.map((f) => [`${f.ref.section}:${f.ref.i}`, f.look] as const)]), of = (k: "cutin" | "again") => new Set([...by].filter(([, l]) => l?.[k]).map(([at]) => at));
   return { cutIns: of("cutin"), agains: of("again"), lingers: new Map([...by].flatMap(([at, l]) => (l?.linger ? [[at, l.linger] as const] : []))) };
@@ -640,7 +650,7 @@ export function filmFrom(base: FilmPlan, parts: { rules?: SectionRule[]; finds?:
     return l && s > 0 && !Number.isInteger(s) && !l.then ? { s, from: l.url } : null;
   };
   /* Last of all, once every shot has its length: the breaths between them (src/film-pace.ts). */
-  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), room: ROOM_OF[parts.wide?.room ?? "usual"], scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, ...marked(p.finds, p.clips), reads: readsIn(takes, setAt), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key, ...(c.look.cutin || c.look.again ? { line: true as const } : {}) } : quietPart(section, i); }) } : {}) });
+  const timed = (film: ComputedFilm): ComputedFilm => breathe(film, { on: Boolean(parts.wide?.pace), room: ROOM_OF[parts.wide?.room ?? "usual"], scenes: new Set(scenes.map((s) => s.section)), rules: p.rules, ...marked(p.finds, p.clips), reads: readsIn(takes, setAt), lists: listsIn(film, p.finds), ...(parts.wide?.joins ? { exact: exactIn(film, (section, i) => { const c = clipOf(p.clips, { section, i }); return c?.ownSound && c.look?.stop ? { s: c.look.stop, from: c.stock?.url ?? c.key, ...(c.look.cutin || c.look.again ? { line: true as const } : {}) } : quietPart(section, i); }) } : {}) });
   const rules = [...drawingRules(plan, p.drawings), ...p.rules, ...pickKeeps(p.rules, p.drawings), ...takeRules(takes, plan, setAt)];
   /* A clip fills the shot it is on, where that shot is still one a clip can fill: worked out on the film as it stands without clips (src/film-clips.ts, `clipRules`). */
   if (!p.clips.length) return timed(scenesMade(computeFilm(plan, withFinds(rules, p.finds)), scenes, p.rules));

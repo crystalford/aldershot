@@ -170,6 +170,8 @@ test("every button goes where its need says: Look through, Fill, Record", () => 
     } else if (label === "Scene by scene") {
       /* The canvas's way to the second view of the same film (src/film-scenes.ts). */
       assert.equal(href, "/p/p1/film/scenes");
+    } else if (label === "The plan for this video") {
+      assert.equal(href, "/p/p1/film/treatment");
     } else if (label === "Watch it") {
       assert.match(href, /^\/p\/p1\/film\?play=\d+(\.\d+)?#now$/, `${label} → ${href}`);
     } else if (/^Find /.test(label)) {

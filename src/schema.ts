@@ -1323,6 +1323,17 @@ const STATEMENTS: string[] = [
      off INTEGER NOT NULL DEFAULT 0
    )`,
   `CREATE INDEX IF NOT EXISTS shelf_by_user ON shelf(user_id, off, created_at)`,
+  /* What a video is: every treatment it has had, newest in force (src/film-treatment.ts). */
+  `CREATE TABLE IF NOT EXISTS film_treatments (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL,
+     body TEXT NOT NULL,
+     why TEXT NOT NULL DEFAULT '',
+     made_by TEXT NOT NULL DEFAULT 'claude',
+     created_at INTEGER NOT NULL,
+     agreed_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_treatments_by_film ON film_treatments(project_id, created_at)`,
   /* An address a connected chat sends one file to (src/file-drop.ts). */
   `CREATE TABLE IF NOT EXISTS file_drops (
      token_hash TEXT PRIMARY KEY,

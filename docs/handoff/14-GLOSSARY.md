@@ -18,6 +18,8 @@ Use these words — in code, in copy, in commit messages. Where a word has a syn
 
 **Canvas** — retired word for the centre column; say *Footage*, *Blocks*, *Words*, *Shorts*, or *the plan*.
 
+**Treatment** — what a video is, kept with it: what it is about, the moments and the two things that make each, its look, sound and rules, and what was turned down (`src/film-treatment.ts`, decision 285). A page calls it "the plan for this video".
+
 **Claim** — the one sentence a video argues; sharpened from the brief; shown as a card.
 
 **Corpus** — how much there is to work with on a subject: huge · moderate · thin.

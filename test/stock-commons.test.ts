@@ -70,3 +70,13 @@ test("too busy, said with a 200 and an error inside, is no answer and never “i
   assert.deepEqual(await commonsFor(busy, "dust"), { q: "dust", problem: "caway" });
   assert.deepEqual(await commonsFetch(busy, NAME, 1000), { problem: "caway" });
 });
+
+test("turned away, it is left for as long as it asks to be, and asked once more", async () => {
+  const waited: number[] = []; let n = 0;
+  const get = (async () => (n++ ? Response.json({ query: { pages: [] } }) : new Response("slow down", { status: 429, headers: { "retry-after": "9" } }))) as unknown as typeof fetch;
+  assert.deepEqual(await commonsFor(get, "x", async (ms) => void waited.push(ms)), { q: "x", list: [] });
+  assert.deepEqual(waited, [9300]);
+  const long: number[] = [];
+  await commonsFor((async () => new Response("", { status: 429, headers: { "retry-after": "600" } })) as unknown as typeof fetch, "x", async (ms) => void long.push(ms));
+  assert.deepEqual(long, [12_000], "nobody is kept longer than that");
+});

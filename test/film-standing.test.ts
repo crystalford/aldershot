@@ -172,7 +172,8 @@ test("the next move is the one solid button; the other ways to work on a film ar
   assert.ok(ways.includes(WAYS_HEAD));
   const rows = ways.split('class="film-way"').slice(1);
   const read = rows.map((r) => [/>([^<]+)<\/(?:a|button)>/.exec(r)![1], /<span style="flex:1 1 220px[^>]*>([^<]*)<\/span>/.exec(r)?.[1] ?? ""]);
-  assert.deepEqual(read, [["Find pictures for every shot", FILL_WHY], ["Direct the video", DIRECT_WHY], ["Scene by scene", SCENES_WHY]]);
+  assert.deepEqual(read, [["Find pictures for every shot", FILL_WHY], ["Direct the video", DIRECT_WHY], ["The plan for this video", "What it’s about, what has to happen in it, and what it never does. Claude reads it every time."],
+    ["Scene by scene", SCENES_WHY]]);
   assert.ok(!/background:#ECECF1|background:rgb\(236/.test(ways.replace(/rgba\([^)]*\)/g, "")) && rows.every((r) => r.includes("background:transparent")), "none of them is solid: the next move is");
   /* They are under the film, after its last section and the box for its next part: the film is what the page opens on. */
   assert.ok(html.indexOf('<div id="ways"') > html.lastIndexOf("</details>") && html.indexOf('<div id="ways"') > html.indexOf('class="sb-card"'));
