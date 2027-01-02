@@ -90,7 +90,7 @@ export async function goBackTo(db: D1Database, projectId: string, id: string, ne
 /** What a film is made of that a copy has too, each with its columns but its id and whose it is. What was only ever about the one film (its talk, its renders, its history, what is being fetched for it) stays with it. */
 export const COPIED: Record<string, string> = {
   film_clips: "section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face, light",
-  film_takes: "section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim",
+  film_takes: "section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim, turned",
   film_drawings: "section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look",
   film_scenes: "section, scene, pictures, about, made_by, off_at, created_at",
   film_music: "r2_key, mime, name, dur_ms, off, created_at, bpm, beat_s, tempo_none, tempo_why, tempo_at",

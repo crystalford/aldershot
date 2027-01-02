@@ -265,6 +265,8 @@ export interface PlayShot {
     under?: string;
     /** The take to play under the shot, as a media path; null when nothing is recorded. */
     take: string | null;
+    /** Turned up or down by the person, in dB, after that (src/film-takes.ts, `turnTake`). */
+    turned?: number;
     /** How much it is turned up or down, in dB, to sit with every other voice in the film (src/film-studio.ts). */
     level?: number;
     /** Where in that file the voice starts and stops, in seconds (src/film-takes.ts, `takeSpan`): it is heard from one to the other. Absent until it is measured, and the file plays from its start. */
@@ -691,6 +693,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
           text: isTitleCard(b) ? "" : cutin && (own.captions ?? wide.captions) ? b.sound.said ?? "" : b.sound.text,
           ...(b.sound.under ? { under: b.sound.under } : {}),
           take: take ? `/media/${take.studio ?? take.r2Key}` : null,
+          ...(take?.turned && !voice ? { turned: take.turned } : {}),
           ...(span ? { from: span.from, to: span.to } : {}),
         },
       });

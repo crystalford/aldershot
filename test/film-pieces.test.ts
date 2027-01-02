@@ -89,6 +89,15 @@ test("a shot with no picture has one once something is made for it, and nobody a
   assert.equal(await has(), false);
 });
 
+test("it goes with its shot into another part of the video", async () => {
+  const w = await world();
+  await addPiece(w.db, w.id, { for: "shot", ref: { section: w.section, i: 2 }, name: "A", code: PLAIN, fonts: [], through: false });
+  const s = filmScript(await w.now()), at = s.indexOf("Nobody came");
+  await swapIn(w.db, w.id, `${s.slice(0, at)}# Two\n\n${s.slice(at)}`, "The door", Date.now(), true);
+  const x = (await w.shots()).find((y) => y.sound.text === "Nobody came to look.")!;
+  assert.ok(x.sceneTitle === "Two" && x.pieces?.[0]?.name === "A", JSON.stringify([x.sceneTitle, x.pieces?.length]));
+});
+
 test("one piece of code is every title, or every word on the screen: it is handed each, and what it stands in for goes once it is here", async () => {
   const w = await world();
   await addPiece(w.db, w.id, { for: "titles", name: "Titles", code: PLAIN, fonts: [], through: true });
@@ -113,6 +122,8 @@ test("the look is code the others share: changed, everything that uses it is dra
   assert.equal(piecesLeft(await w.shots(), (await w.now()).pieces).length, 1);
   await w.run();
   assert.deepEqual([w.drawn[1]!.d.look, w.drawn[1]!.d.fonts], ["export const ink = '#123';", ["Jost"]]);
+  await w.call("put_drawing", { id: (await w.now()).pieces!.list.find((p) => p.for === "look")!.id, edits: [{ was: "#123", now: "#456" }] });
+  assert.equal(piecesLeft(await w.shots(), (await w.now()).pieces).length, 1, "one colour in it is enough");
 });
 
 test("one is changed by saying what to change in it, and taken off with what was there before back", async () => {
@@ -142,7 +153,7 @@ test("what is wrong is said: no draw, a typeface that isn't one, a shot that isn
   await w.call("put_drawing", { shot: 2, name: "A", code: PLAIN });
   assert.deepEqual(await w.run({ ...w.by, make: async () => { throw new TheirCode("x is not defined (line 3 of the code)"); } }), { made: 0, failed: 1 });
   assert.match((await w.call("list_drawings")).text, /It couldn't be drawn: x is not defined \(line 3 of the code\)/);
-  assert.equal((await w.run()).made, 0, "wrong code isn't tried again");
+  assert.equal((await w.run(w.by, () => Date.now() + 9e6)).made, 0, "wrong code isn't tried again, however long it is");
   assert.ok((await w.shots())[1]!.clip, "and the shot is as it was");
 });
 

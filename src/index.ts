@@ -159,7 +159,7 @@ import { askSeen, eyesOn, findSeen, placed as placedSeen, plainAsk, seenGoing, s
 import { renderSeen } from "./ui/pages/seen.ts";
 import { tellAll } from "./film-delivery.ts";
 import { curvesOf } from "./film-studio.ts";
-import { takeSpan, type FilmTake } from "./film-takes.ts";
+import { turnTake, takeSpan, type FilmTake } from "./film-takes.ts";
 import { clock as clockOf } from "./footage-parts.ts";
 import { renderDelivery, type Told } from "./ui/pages/film-delivery.ts";
 import { dropFact, keepFact, personFile, quotesScript } from "./person-file.ts";
@@ -5886,6 +5886,16 @@ app.post("/p/:id/film/shot/clip/volume", async (c) => {
   const ok = Boolean(ref) && await setClipVolume(c.env.DB, project.id, plan, ref!, by);
   if ((c.req.header("accept") ?? "").includes("json")) return ok ? c.json({ ok: true }) : c.json({ error: "That clip has changed since. Here it is as it is now." }, 409);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(ref ? `${ref.section}:${ref.i}` : "")}#clip`, 303);
+});
+
+/** One of his recorded lines turned up or down (decision 275). */
+app.post("/p/:id/film/shot/voice/volume", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined), ok = Boolean(ref) && await turnTake(c.env.DB, project.id, ref!, String(f.take ?? ""), Number(f.by));
+  if ((c.req.header("accept") ?? "").includes("json")) return ok ? c.json({ ok: true }) : c.json({ error: "That line has been recorded again since. Here it is as it is now." }, 409);
+  return c.redirect(`/p/${project.id}/film?at=${encodeURIComponent(String(f.at ?? ""))}`, 303);
 });
 
 /** Where a clip's sound goes quiet, as the browser of whoever opened the film measured it (src/clip-quiet.ts). Written once; a second answer changes nothing. */

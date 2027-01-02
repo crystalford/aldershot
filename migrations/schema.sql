@@ -1843,6 +1843,7 @@ ALTER TABLE sources ADD COLUMN fetched_from TEXT;
 ALTER TABLE sources ADD COLUMN door TEXT;
 ALTER TABLE sources ADD COLUMN recorded TEXT;
 ALTER TABLE sources ADD COLUMN screen TEXT;
+ALTER TABLE film_takes ADD COLUMN turned INTEGER;
 ALTER TABLE sources ADD COLUMN me_id TEXT;
 ALTER TABLE sources ADD COLUMN me_late INTEGER;
 ALTER TABLE home_fetch_jobs ADD COLUMN mission_id TEXT;

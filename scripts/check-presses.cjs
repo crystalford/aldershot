@@ -2797,6 +2797,36 @@ async function main() {
     return off[0].z === null || "asked for the whole screen, it still goes in: " + JSON.stringify(off);
   });
 
+  /* A LINE OF HIS, QUIETER (decision 275): pressed on its block, heard quieter, and put back from the message that says so. */
+  await press("a recorded line is turned down from its block, and the press that says so puts it back", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, a loud line", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    if (!id) return "the video wasn't made: " + made.status();
+    const { DatabaseSync } = require("node:sqlite"), dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+    for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); d.exec("PRAGMA busy_timeout = 5000"); try { const plan = d.prepare("SELECT plan FROM film_plans WHERE project_id = ?").get(id); if (plan) d.prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime) VALUES (?, ?, ?, 0, ?, 3000, ?, 'audio/wav')").run("pressT" + id.slice(6), id, JSON.parse(plan.plan).sections[0].id, "none/loud.wav", Date.now() + 5); } catch (e) { if (!/no such table/.test(String(e))) throw e; } finally { d.close(); } }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().addCookies([{ name: "film_page_checks", value: "", url: BASE, expires: 1 }]);
+    try {
+      await go(BASE + "/p/" + id + "/film");
+      const level = () => page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.find((s) => s.sound.take).sound.level || 0), row = page.locator(".fb").first().locator(".fb-volume");
+      const openIt = async () => { if (!(await row.isVisible().catch(() => false))) await page.locator(".fb").first().locator("[data-open-block]").first().click({ timeout: 8000 }); };
+      if (!(await row.count())) return "the line's block has no volume";
+      if (await page.locator(".fb").nth(1).locator(".fb-volume").count()) return "a line nobody has recorded has one";
+      await openIt();
+      await row.getByRole("button", { name: "Quieter" }).click({ timeout: 8000 });
+      const down = await until(async () => /2 dB quieter/.test(await row.innerText()) || (await row.innerText()), 9000);
+      if (down !== true) return "turned down, its block says: " + down;
+      await go(BASE + "/p/" + id + "/film");
+      if ((await level()) !== -2) return "turned down, it is heard at " + (await level());
+      await openIt();
+      await row.getByRole("button", { name: "Louder" }).click({ timeout: 8000 });
+      const back = await until(async () => /Level with the rest/.test(await row.innerText()) || (await row.innerText()), 9000);
+      return back === true || "turned back up, its block says: " + back;
+    } finally {
+      await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {});
+      await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
+    }
+  });
+
   /* THE SCREEN AND THE PERSON AT ONCE (decision 273): two files from one press, and a shot of it with them in the corner, filling it, and not there. */
   await press("a screen is recorded with me in the corner, and a shot of it is made just me and then just my screen", async () => {
     const { DatabaseSync } = require("node:sqlite"), dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
@@ -2828,7 +2858,8 @@ async function main() {
       d.prepare("INSERT INTO segments (id, source_id, idx, start_ms, end_ms, text, words) VALUES (?, ?, 0, 1000, 9000, 'This is where you type it in.', '[]')").run("presm" + id.slice(5), id);
     });
     await go(BASE + "/footage");
-    if ((await page.locator("text=Presses, me and my screen").count()) !== 1) return "Footage has it " + (await page.locator("text=Presses, me and my screen").count()) + " times";
+    const rows = await page.locator("[data-item-row]", { hasText: "Presses, me and my screen" }).evaluateAll((all) => all.map((x) => x.getAttribute("data-i"))), mine = inDb(id, (d) => d.prepare("SELECT me_id FROM sources WHERE id = ?").get(id)).me_id;
+    if (!rows.includes("s:" + id) || rows.includes("s:" + mine)) return "Footage has " + JSON.stringify(rows);
     await go(BASE + "/sources/" + id);
     await page.locator("button", { hasText: "Make a video of it" }).click();
     if ((await until(async () => /^\/p\/[^/]+\/film$/.test(new URL(page.url()).pathname), 15000)) !== true) return "no video was made of it: " + page.url().replace(BASE, "");

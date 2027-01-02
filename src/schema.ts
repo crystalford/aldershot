@@ -2330,6 +2330,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* Recorded here (decision 217): "camera" or "screen"; and for a screen, the places things happened in and when (src/screen-zoom.ts). */
   { table: "sources", column: "recorded", ddl: "ALTER TABLE sources ADD COLUMN recorded TEXT" },
   { table: "sources", column: "screen", ddl: "ALTER TABLE sources ADD COLUMN screen TEXT" },
+  /* A recorded line turned up or down by the person, in dB, over what Studio sound does (src/film-takes.ts). */
+  { table: "film_takes", column: "turned", ddl: "ALTER TABLE film_takes ADD COLUMN turned INTEGER" },
   /* The person, filmed while they recorded this screen (src/screen-me.ts): which video of theirs that is, and how many milliseconds after the screen it began. */
   { table: "sources", column: "me_id", ddl: "ALTER TABLE sources ADD COLUMN me_id TEXT" },
   { table: "sources", column: "me_late", ddl: "ALTER TABLE sources ADD COLUMN me_late INTEGER" },

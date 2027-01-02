@@ -15,7 +15,7 @@
  * and its shot keeps the planned length.
  */
 
-import { hasWords } from "./film-plan.ts";
+import { hasWords, isVolume } from "./film-plan.ts";
 import { ulid } from "./id.ts";
 import type { ComputedBlock, ComputedFilm, FilmPlan, SectionRule } from "./film-plan.ts";
 import { WORDS_PER_S } from "./film-plan.ts";
@@ -50,6 +50,8 @@ export interface FilmTake {
   trim?: Trim;
   /** The same recording as a studio would have heard it (src/film-studio.ts), which is what is played. */
   studio?: string;
+  /** Turned up or down by the person, in dB, after everything else is done to it. It goes with this recording: another reading of the line starts level. */
+  turned?: number;
 }
 
 /**
@@ -158,15 +160,16 @@ export async function addFilmTake(
 export async function filmTakes(db: D1Database, projectId: string): Promise<FilmTake[]> {
   const { results } = await db
     .prepare(
-      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout, voice, in_ms, out_ms, words, trim FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
+      "SELECT id, section, block, r2_key, dur_ms, created_at, verdict, reason, measured_ms, mime, layout, voice, in_ms, out_ms, words, trim, turned FROM film_takes WHERE project_id = ? ORDER BY created_at, rowid",
     )
     .bind(projectId)
-    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null; voice: string | null; in_ms: number | null; out_ms: number | null; words: string | null; trim: string | null }>();
+    .all<{ id: string; section: string; block: number; r2_key: string; dur_ms: number | null; created_at: number; verdict: string | null; reason: string | null; measured_ms: number | null; mime: string | null; layout: string | null; voice: string | null; in_ms: number | null; out_ms: number | null; words: string | null; trim: string | null; turned: number | null }>();
   return (results ?? []).map((r) => ({
     id: r.id,
     ref: { section: r.section, i: r.block },
     r2Key: r.r2_key,
     durMs: r.dur_ms,
+    ...(r.turned ? { turned: r.turned } : {}),
     at: r.created_at,
     verdict: r.verdict === "matches" || r.verdict === "drifted" || r.verdict === "unclear" ? r.verdict : null,
     reason: r.reason,
@@ -279,4 +282,11 @@ export function readLine(film: ComputedFilm, v: string | null | undefined): Bloc
 export function takeSays(t: Pick<FilmTake, "verdict" | "reason">): string | null {
   if (!t.verdict || t.verdict === "matches" || !t.reason) return null;
   return `Check this one: ${t.reason.replace(/\.$/, "")}.`;
+}
+
+/** The recording in the film on a line, turned up or down. 0 is where Studio sound puts it. `heard` is the file it is heard from, cleaned up or not. False where that isn't a whole number of decibels in reach, or the line's recording is another by now. */
+export async function turnTake(db: D1Database, projectId: string, ref: BlockRef, heard: string, by: number): Promise<boolean> {
+  if (by !== 0 && !isVolume(by)) return false;
+  const key = heard.replace(/^\/media\//, "").replace(/\.studio\d+\.flac$/, "");
+  return Number((await db.prepare("UPDATE film_takes SET turned = ? WHERE project_id = ? AND section = ? AND block = ? AND r2_key = ? AND voice IS NULL").bind(by || null, projectId, ref.section, ref.i, key).run()).meta?.changes ?? 0) > 0;
 }

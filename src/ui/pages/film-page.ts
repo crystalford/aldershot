@@ -121,8 +121,8 @@ function voice(d: PageParts, x: Spot): { dot: string; says: string; row: string 
 /** How loud one clip is, against the rest: where Studio sound put it, or turned from there by the person (decision 252). */
 export const volumeSays = (v: number): string => (v ? `${Math.abs(v)} dB ${v > 0 ? "louder" : "quieter"}` : "Level with the rest");
 const STEP_DB = 2;
-function volumeRow(at: string, v: number): string {
-  const to = (by: number, name: string): string => { const n = Math.max(-QUIETER_MOST, Math.min(LOUDER_MOST, v + by)); return `<button type="button" class="fb-press" data-volume="${n}" data-was="${v}" data-at="${esc(at)}"${n === v ? " disabled" : ""}>${name}</button>`; };
+function volumeRow(at: string, v: number, /** The recording it is, where it is a line of his and not a clip. */ take = ""): string {
+  const to = (by: number, name: string): string => { const n = Math.max(-QUIETER_MOST, Math.min(LOUDER_MOST, v + by)); return `<button type="button" class="fb-press" data-volume="${n}" data-was="${v}" data-at="${esc(at)}"${take ? ` data-take="${esc(take)}"` : ""}${n === v ? " disabled" : ""}>${name}</button>`; };
   return `<div class="fb-row fb-volume"><span>${PAGE_WORDS.volume}</span><b data-content>${volumeSays(v)}</b><span>${to(-STEP_DB, PAGE_WORDS.quieter)}${to(STEP_DB, PAGE_WORDS.louder)}</span></div>`;
 }
 
@@ -145,7 +145,7 @@ function block(d: PageParts, x: Spot, open: boolean): string {
     <div class="fb-more">
       ${row(PAGE_WORDS.picture, none ? (b.sound.mode === "sync" ? PAGE_WORDS.noClip : PAGE_WORDS.noPicture) : kind && kind.toLowerCase() !== name.toLowerCase() ? `${kind}: ${name}` : name, none ? "" : shotHref(d, at))}
       ${row(PAGE_WORDS.voice, v.row, "")}
-      ${p?.clip?.sound ? volumeRow(at, p.clip.volume ?? 0) : ""}
+      ${p?.clip?.sound ? volumeRow(at, p.clip.volume ?? 0) : p?.sound.take && !p.voice ? volumeRow(at, p.sound.turned ?? 0, p.sound.take) : ""}
       ${row(PAGE_WORDS.length, secs(b.dur), shotHref(d, at))}
       ${p?.credit ? row("Credit", p.credit.replace(/^credit:\s*/i, ""), "") : ""}
       ${note ? row("Your note", note, "") : ""}
@@ -238,13 +238,13 @@ const redraw = (why) => document.dispatchEvent(new CustomEvent("film-changed", {
 const post = async (path, body) => { const r = await fetch(base + path, { method: "POST", ...body }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "That didn't save. Try it again."); return j; };
 const sendMove = async (body) => post("/film/move", { headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 /* One clip turned up or down: where it is now and where it goes are on the button. */
-const turnTo = (at, by) => post("/film/shot/clip/volume", { headers: { accept: "application/json" }, body: new URLSearchParams({ at, by: String(by) }) });
+const turnTo = (at, by, take) => post(take ? "/film/shot/voice/volume" : "/film/shot/clip/volume", { headers: { accept: "application/json" }, body: new URLSearchParams({ at, by: String(by), ...(take ? { take } : {}) }) });
 document.addEventListener("click", (e) => {
   const b = e.target.closest ? e.target.closest("[data-volume]") : null;
   if (!b || b.disabled) return;
-  const at = b.getAttribute("data-at"), was = b.getAttribute("data-was");
+  const at = b.getAttribute("data-at"), was = b.getAttribute("data-was"), take = b.getAttribute("data-take");
   for (const x of b.parentElement.querySelectorAll("button")) x.disabled = true;
-  turnTo(at, b.getAttribute("data-volume")).then(() => { redraw("edited"); tell("Turned. Play it to hear it.", () => { turnTo(at, was).then(() => redraw("edited")).catch((x) => tell(x.message)); }); }).catch((x) => { tell(x.message); redraw("edited"); });
+  turnTo(at, b.getAttribute("data-volume"), take).then(() => { redraw("edited"); tell("Turned. Play it to hear it.", () => { turnTo(at, was, take).then(() => redraw("edited")).catch((x) => tell(x.message)); }); }).catch((x) => { tell(x.message); redraw("edited"); });
 });
 let moving = false;
 const moveTo = async (b, to) => {
