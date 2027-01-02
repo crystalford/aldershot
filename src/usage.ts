@@ -220,6 +220,8 @@ export type JobType =
   | "light"
   /* Looking at where a film's clips were filmed (src/film-place.ts): the same machine, a second or two a clip. */
   | "places"
+  /* How somebody in a film's clips is sitting or standing, for match cuts (src/film-same-pose.ts): the same machine, a few seconds a clip. */
+  | "poses"
   /* Sketch drawing a film's shots: one small model call a shot, and none for
      a card. Free to the person, as the canvas prices it. */
   | "draw"

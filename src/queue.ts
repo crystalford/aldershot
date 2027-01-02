@@ -53,6 +53,7 @@ import { runTrims, type TrimWant } from "./film-trim.ts";
 import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runPlaces } from "./film-place.ts";
+import { runPoses } from "./film-same-pose.ts";
 import { runFilmFaces } from "./film-faces.ts";
 import { runFilmNames } from "./film-names-store.ts";
 import { runFilmDraw } from "./film-drawings.ts";
@@ -217,6 +218,7 @@ export type JobMessage =
   | { type: "film-light"; jobId: string; userId: string; projectId: string }
   /* Looking at what place each of a film's clips is (src/film-place.ts). */
   | { type: "film-places"; jobId: string; userId: string; projectId: string }
+  | { type: "film-poses"; jobId: string; userId: string; projectId: string }
   /* A whole script read in one go, sorted onto its lines (src/film-straight-store.ts). */
   | { type: "film-straight"; jobId: string; userId: string; projectId: string; straightId: string }
   | { type: "film-sound"; jobId: string; userId: string; projectId: string }
@@ -707,6 +709,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await finishJob(env.DB, msg.jobId);
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "places", ref_id: msg.projectId });
+        await sendJob(env, { ...msg, jobId: next.id });
+      }
+      return;
+    }
+    case "film-poses": {
+      await startJob(env.DB, msg.jobId, "looking for two clips in the same pose");
+      const got = await runPoses(env, msg.userId, msg.projectId, undefined, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `gone through ${n} of ${of} clips`));
+      await finishJob(env.DB, msg.jobId);
+      if (got.done && got.left > 0 && env.JOBS) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "poses", ref_id: msg.projectId });
         await sendJob(env, { ...msg, jobId: next.id });
       }
       return;

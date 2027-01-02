@@ -2906,6 +2906,42 @@ async function placeOf(body, res) {
   res.end(out);
 }
 
+/**
+ * HOW SOMEBODY IS SITTING OR STANDING through a stretch of a clip, a few times
+ * a second (src/film-same-pose.ts, decision 258): its frames, in their own
+ * shape and small, down the pipe to one run of pose.py.
+ */
+async function posesOf(body, res) {
+  const from = Math.max(0, Number(body.from) || 0), long = Math.max(0.4, Math.min(30, Number(body.for) || 1)), fps = Math.max(1, Math.min(10, Number(body.fps) || 5));
+  if (!body.url) return jsonError(res, 400, { error: "nothing to look at" });
+  const [w0, h0] = await new Promise((resolve) => {
+    const p = spawn("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", body.url]);
+    let so = "";
+    p.stdout.on("data", (d) => (so += d));
+    p.on("error", () => resolve([0, 0]));
+    p.on("close", () => resolve(so.trim().split(/[,\n]/).slice(0, 2).map(Number)));
+  });
+  if (!(w0 > 0 && h0 > 0)) return jsonError(res, 422, { error: "none of it could be read" });
+  const k = 384 / Math.max(w0, h0), w = Math.max(64, Math.round((w0 * k) / 2) * 2), h = Math.max(64, Math.round((h0 * k) / 2) * 2);
+  const said = await new Promise((resolve) => {
+    let out = "";
+    const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", "-ss", from.toFixed(3), "-t", long.toFixed(3), "-i", body.url, "-an", "-vf", `fps=${fps},scale=${w}:${h}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], { stdio: ["ignore", "pipe", "ignore"] });
+    const py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.POSE_SCRIPT || "/app/pose.py", String(w), String(h)], { stdio: ["pipe", "pipe", "ignore"] });
+    const stop = setTimeout(() => { for (const x of [ff, py]) try { x.kill("SIGKILL"); } catch {} }, 180000);
+    ff.on("error", () => { try { py.stdin.end(); } catch {} });
+    ff.stdout.pipe(py.stdin);
+    py.stdin.on("error", () => {});
+    py.stdout.on("data", (d) => (out += d));
+    py.on("error", () => { clearTimeout(stop); resolve(null); });
+    py.on("close", () => { clearTimeout(stop); try { ff.kill("SIGKILL"); } catch {} try { resolve(JSON.parse(out)); } catch { resolve(null); } });
+  });
+  if (!said || !said.ok || !Array.isArray(said.poses)) return jsonError(res, 500, { error: (said && said.error) || "it couldn't be looked at" });
+  if (!said.poses.length) return jsonError(res, 422, { error: "none of it could be read" });
+  const out = JSON.stringify({ ok: true, poses: said.poses, cuts: said.cuts || [], wide: Math.abs(w0 / h0 - 16 / 9) < 0.05 });
+  res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(out)) });
+  res.end(out);
+}
+
 /** How much of a file to read, when what is wanted of it stops before the file does: input options, or none. */
 function stopAt(c) {
   const long = Number(c && c.till) - (Number(c && c.from) || 0);
@@ -3235,6 +3271,7 @@ const server = createServer(async (req, res) => {
   if (path === "/cutout") return cutoutOf(body, res);
   if (path === "/light") return lightOf(body, res);
   if (path === "/place") return placeOf(body, res);
+  if (path === "/poses") return posesOf(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);

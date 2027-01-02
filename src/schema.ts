@@ -1064,6 +1064,17 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS clip_places_by_file ON clip_places(user_id, r2_key, from_s)`,
+  /* The moments somebody in a clip is in a clear pose, by its file and where in it, for cutting between two that match (src/film-same-pose.ts). Where the joints are, and nothing of who it is. */
+  `CREATE TABLE IF NOT EXISTS clip_poses (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES v2_users(id),
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     r2_key TEXT NOT NULL,
+     from_s INTEGER NOT NULL,
+     poses TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS clip_poses_by_file ON clip_poses(user_id, r2_key, from_s)`,
   /* A recording of the whole script read in one go, and what came of sorting it onto the lines (src/film-straight-store.ts). */
   /* What has been said of a recording (src/film-redo.ts): that it should be read again and why, by a chat; or that it has been heard and stays, by the person. By the file, so what was said of one is never said of the next. */
   `CREATE TABLE IF NOT EXISTS film_redos (
