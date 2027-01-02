@@ -94,6 +94,7 @@ import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
 import { BACK_S, cutsOnWords, onScreenS, phraseStarts } from "./film-pace.ts";
 import { fixedStarts, buildStarts, listStarts, wipeStart, lookOver, montageCuts, MONTAGE_LEAST, MONTAGE_MOST, musicEdges, swingFor, tilesFor } from "./film-montage.ts";
 import { framed, type FrameAt } from "./film-frame.ts";
+import { withLayers, type LayerAt, type LayerFile, type LayerPlay } from "./film-layers.ts";
 import { roomMark, screensFor } from "./film-screens.ts";
 import { CHAPTER_S } from "./house.ts";
 import { barsIn, beatsIn, type Beat } from "./film-tempo.ts";
@@ -116,6 +117,9 @@ export interface PlayShot {
   music?: MusicHere;
   /** What is said in its clip, made into the music from here on (src/film-rant.ts). */
   rant?: RantOn;
+  /** What the script says the music’s layers do on it, and the ones that start on it (src/film-layers.ts). */
+  layered?: LayerAt[];
+  layers?: LayerPlay[];
   section: string;
   sceneTitle: string;
   /** The scene's number in the film, and this shot's in the scene, from 1. */
@@ -722,6 +726,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         if (over.stutter && canStutter(shot)) shot.stutter = true;
         /* A word that isn't said any more leaves it as it was: grey for good would be a guess. */
         if (over.tone) { const at = over.tone.on ? when(over.tone.on) : null; if (!over.tone.on || at !== null) shot.tone = toneAt(over.tone, whole, at); }
+        /* A word that isn’t said any more leaves the music as it was. */
+        if (over.layers) { const l = over.layers.flatMap(({ on: word, ...c }): LayerAt[] => { const at = word ? when(word) : 0; return at === null ? [] : [{ ...c, at: Math.round(at * 100) / 100 }]; }); if (l.length) shot.layered = l; }
         if (over.frame) { const at = over.frame.on ? when(over.frame.on) : 0; shot.frame = { as: over.frame.as, ...(over.frame.box ? { box: over.frame.box } : {}), ...(at ? { from: Math.round(at * 100) / 100 } : {}) }; }
         if (over.soft) { const at = over.soft.on ? when(over.soft.on) : null; if (!over.soft.on || at !== null) shot.soft = softAt(over.soft, whole, at); }
         if (over.fade) { const at = over.fade.on ? when(over.fade.on) : null; if (!over.fade.on || at !== null) shot.fade = fadeAt(over.fade, whole, at); }
@@ -834,9 +840,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] }; sounds?: Sounds; rants?: ReadonlyMap<string, string>; pieces?: Pieces }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] }; sounds?: Sounds; rants?: ReadonlyMap<string, string>; pieces?: Pieces; layers?: readonly LayerFile[] }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return withPieces(withRants(withLevels(withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names), now.sounds), now.rants), now.film, now.pieces, now.takes);
+  return withLayers(withPieces(withRants(withLevels(withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names), now.sounds), now.rants), now.film, now.pieces, now.takes), now.layers);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */

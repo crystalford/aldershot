@@ -25,6 +25,7 @@
  *
  * Made here from sine waves and noise: nothing to license and nothing to pay.
  */
+import { hasLayers } from "./film-layers.ts";
 import type { PlayShot } from "./film-player.ts";
 import { filmScores, type Score, type ScoreEvent } from "./scene-score.ts";
 
@@ -100,7 +101,7 @@ export function underscoreOf(shots: PlayShot[], o: { music: boolean; touches: bo
  * the music in all of them.
  */
 export function filmSounds(shots: PlayShot[], o: { score: boolean; track: boolean; touches: boolean }): Record<string, { at: number; score: Score }> {
-  const music = o.score && !o.track, out = music ? filmScores(shots) : {};
+  const music = o.score && !o.track && !hasLayers(shots), out = music ? filmScores(shots) : {};
   const ids = [...new Set(shots.filter((s) => s.section && s.look !== "credits").map((s) => s.section))];
   ids.forEach((id, n) => {
     const mine = shots.filter((s) => s.section === id);

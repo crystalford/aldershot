@@ -47,7 +47,7 @@ export const LOOK_KEPT_MS = 14 * 86_400_000;
 
 /** One shot out of the film's plan, to be seen and not heard. */
 export function lookPlan(plan: FilmRenderPlan, k: number): FilmRenderPlan {
-  const { music: _m, scores: _s, scoreEngine: _e, beeps: _b, steady: _t, loop: _l, carries: _c, house, ...seen } = planOf(plan, k, k + 1);
+  const { music: _m, scores: _s, scoreEngine: _e, layers: _ls, beeps: _b, steady: _t, loop: _l, carries: _c, house, ...seen } = planOf(plan, k, k + 1);
   return {
     ...seen,
     cuts: seen.cuts.map(({ voiceKey: _v, voiceIn: _i, ...c }) => (c.clip ? { ...c, clip: { ...c.clip, sound: false } } : c)),

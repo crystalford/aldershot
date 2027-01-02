@@ -48,6 +48,18 @@ export function musicCurve(music) {
   return curve;
 }
 
+/** How loud a layer is at any moment of its own: a straight line from each point to the next, and the last one held. */
+export function layerCurve(vol) {
+  const p = vol.map(([t, v]) => [Number(t), Math.max(0, Math.min(1, Number(v)))]).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
+  const terms = p.flatMap(([t, v], i) => {
+    const next = p[i + 1];
+    if (!next) return v ? [`gte(t,${t.toFixed(3)})*${v.toFixed(3)}`] : [];
+    if (next[0] <= t || (!v && !next[1])) return [];
+    return [`gte(t,${t.toFixed(3)})*lt(t,${next[0].toFixed(3)})*(${v.toFixed(3)}+(${(next[1] - v).toFixed(3)})*(t-${t.toFixed(3)})/${(next[0] - t).toFixed(3)})`];
+  });
+  return terms.length ? sum(terms) : "0";
+}
+
 /** The three of them, one after another, over `file`, which is replaced by what comes out. `whole` answers the filter that makes a file's sound as long as it is. */
 export async function laySounds({ plan, dir, file, run, threads, whole, say, picture }) {
   const quiet = ["-hide_banner", "-loglevel", "error", "-threads", threads], ext = picture ? "mp4" : "mov";
@@ -117,6 +129,21 @@ export async function laySounds({ plan, dir, file, run, threads, whole, say, pic
     await pass("rants", rants.flatMap((x) => ["-i", x.url]),
       rants.map((x, k) => `[${k + 1}:a]atrim=0:${Number(x.dur).toFixed(3)},${SAME},adelay=${Math.round(Number(x.at) * 1000)}|${Math.round(Number(x.at) * 1000)}[r${k}];`).join("") +
         (await whole(file)) + `[film]${rants.map((_, k) => `[r${k}]`).join("")}amix=inputs=${rants.length + 1}:${UNDER}`, "192k");
+  }
+
+  /*
+   * THE MUSIC'S LAYERS (src/film-layers.ts): each a file, from a place in it,
+   * and how loud it is as straight lines between points, which is how the page
+   * plays it. A few at a time, as the scenes' music is.
+   */
+  const layers = (Array.isArray(plan.layers) ? plan.layers : []).filter((x) => x && x.url && Number(x.at) >= 0 && Number(x.dur) > 0 && Array.isArray(x.vol) && x.vol.length);
+  if (layers.length > SCORES_MOST) throw new Error(`there are ${layers.length} layers of music on it, and ${SCORES_MOST} is as many as can be laid`);
+  for (let a = 0; a < layers.length; a += SCORES_AT_ONCE) {
+    say("laying the music under it");
+    const some = layers.slice(a, a + SCORES_AT_ONCE);
+    await pass("layers", some.flatMap((x) => [...(x.round ? ["-stream_loop", "-1"] : []), "-i", x.url]),
+      some.map((x, k) => `[${k + 1}:a]${SAME},atrim=start=${Math.max(0, Number(x.from) || 0).toFixed(3)}:duration=${Number(x.dur).toFixed(3)},asetpts=PTS-STARTPTS,asetnsamples=n=480:p=0,volume='${layerCurve(x.vol)}':eval=frame,adelay=${Math.round(Number(x.at) * 1000)}|${Math.round(Number(x.at) * 1000)}[l${k}];`).join("") +
+        (await whole(file)) + `[film]${some.map((_, k) => `[l${k}]`).join("")}amix=inputs=${some.length + 1}:${UNDER}`, "192k");
   }
 
   /*

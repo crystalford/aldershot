@@ -19,6 +19,7 @@
  * everything the encoder is told about it, counted from its own start, so
  * moving a section, or changing another one, doesn't make it a different part.
  */
+import { layersFor } from "./film-layers.ts";
 import type { FilmCut, FilmRenderPlan } from "./film-render.ts";
 
 /** Longer than this and a film is made in parts. Under it, one go is about as quick: there is a machine to start for each part, and the joining after. */
@@ -81,9 +82,10 @@ export function planOf(p: FilmRenderPlan, from: number, till: number): FilmRende
   const carries = (p.carries ?? []).filter((c) => inside(c.at)).map((c) => { const key = c.key ?? p.cuts[c.cut]?.clipKey; return { ...c, at: r3(c.at - s0), cut: c.cut - from, ...(key && !(c.cut >= from && c.cut < till) ? { key } : {}) }; });
   const scores = (p.scores ?? []).filter((s) => inside(s.at)).map((s) => ({ ...s, at: r3(s.at - s0) })), beeps = (p.beeps?.times ?? []).filter(inside).map((t) => r3(t - s0)), steady = spans(p.steady ?? []);
   const h = p.house, music = p.music, rants = (p.rants ?? []).filter((x) => inside(x.at)).map((x) => ({ ...x, at: r3(x.at - s0), dur: r3(Math.min(x.dur, s1 - x.at)) }));
+  const layers = layersFor(p.layers ?? [], s0, s1);
   const any = (f: (c: FilmCut) => unknown): boolean => cuts.some((c) => Boolean(f(c))), staged = keys.size > 0;
   /* What draws them goes with the parts that use it: a globe in one section is nothing to do with the others. */
-  const { scenes: _s, scene, sceneFps, sceneFaces, captions: _c, captionStyle, carries: _k, scores: _o, scoreEngine, rants: _n, beeps: _b, steady: _t, house: _h, music: _m, loop, engine, font, fps, push, pushFps, globe, globeFps, deep, deepFps, table, tableFps, reelView, markSvg, markFont, ...rest } = p;
+  const { scenes: _s, scene, sceneFps, sceneFaces, captions: _c, captionStyle, carries: _k, scores: _o, scoreEngine, rants: _n, layers: _ls, beeps: _b, steady: _t, house: _h, music: _m, loop, engine, font, fps, push, pushFps, globe, globeFps, deep, deepFps, table, tableFps, reelView, markSvg, markFont, ...rest } = p;
   return {
     ...rest, cuts, durationS: secs,
     ...(loop && all ? { loop } : {}),
@@ -98,6 +100,7 @@ export function planOf(p: FilmRenderPlan, from: number, till: number): FilmRende
     ...(staged ? { scenes, scene, sceneFps, sceneFaces } : {}),
     ...(scores.length ? { scores, scoreEngine } : {}),
     ...(rants.length ? { rants } : {}),
+    ...(layers.length ? { layers } : {}),
     ...(captions.length ? { captions, captionStyle } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length && p.beeps ? { beeps: { ...p.beeps, times: beeps, end: secs } } : {}),
@@ -110,7 +113,7 @@ export function planOf(p: FilmRenderPlan, from: number, till: number): FilmRende
 /** What one part's file is made from: everything that is seen in it, and its own sound before it is worked on. */
 export type PartPlan = Omit<FilmRenderPlan, "enhance"> & { part: true };
 export function partPlan(p: FilmRenderPlan, part: Pick<FilmPart, "from" | "till">): PartPlan {
-  const { enhance: _e, steady: _s, music: _m, scores: _o, scoreEngine: _i, rants: _r, beeps: _b, loop: _l, house, ...seen } = planOf(p, part.from, part.till);
+  const { enhance: _e, steady: _s, music: _m, scores: _o, scoreEngine: _i, rants: _r, layers: _ls, beeps: _b, loop: _l, house, ...seen } = planOf(p, part.from, part.till);
   return { ...seen, ...(house ? { house: { ...house, bed: null, whooshes: [] } } : {}), part: true };
 }
 /** What the whole of it is joined from, beside the parts' own files: everything that is heard over them. */

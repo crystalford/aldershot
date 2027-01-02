@@ -52,6 +52,7 @@ import { mailsArrivals, setMailArrivals } from "./arrival-mail.ts";
 import { HEARD_FAILED, plainWhy, shownWhy, UPLOAD_FAILED, VOICE_FAILED } from "./plain-why.ts";
 import { dropRecipe, NO_MOMENTS, NO_RULES, NOTHING_KEPT, recipeOf, recipesOf, saveRecipe, useRulesOn } from "./recipe.ts";
 import { clearArrived, fitChoices, meantChoices } from "./film-fits.ts";
+import { addFilmLayer, dropFilmLayer, layerName } from "./film-layers.ts";
 import { musicSrc, addFilmMusic, dropFilmMusic, filmMusic, MUSIC_MAX_BYTES, MUSIC_MIMES } from "./film-music.ts";
 import { addressOf, clearSpam, deleteMail, draftOf, getThread, listMail, MAIL_STATES, mailCounts, mailSettings, messagesOf, moveMail, ownersAddress, saveMailSettings, seenMail, sendMail, sendOn, takeMail, writerOf, type MailState } from "./mail.ts";
 import { afterMail, askDraft, draftsSpent } from "./mail-draft.ts";
@@ -3051,7 +3052,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "rules" ? { drawn: drawnRows(now.pieces, shotsNow(now)), cleaned: studioSays(now, shotsNow(now)), own: { offers: await offers(c.env.DB, user.id), said: ownSaidOf(c.req.query("own")) }, styleFrom: await styleFromData(c.env.DB, user.id, project.id, c.req.query("took"), c.req.query("was")) } : {}), ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, set: turn?.set ?? null, left: turn?.left, turn: turn ? turnCount(turn) : 0, again: turn?.again.items.length ?? 0, setMoved: c.req.query("set") === "moved", gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
+      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "rules" ? { drawn: drawnRows(now.pieces, shotsNow(now)), cleaned: studioSays(now, shotsNow(now)), own: { offers: await offers(c.env.DB, user.id), said: ownSaidOf(c.req.query("own")) }, styleFrom: await styleFromData(c.env.DB, user.id, project.id, c.req.query("took"), c.req.query("was")) } : {}), ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, set: turn?.set ?? null, left: turn?.left, turn: turn ? turnCount(turn) : 0, again: turn?.again.items.length ?? 0, setMoved: c.req.query("set") === "moved", gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), layers: now.layers, watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });
@@ -5676,6 +5677,9 @@ app.post("/api/films/:id/music", async (c) => {
   const key = `u/${user.id}/films/${project.id}/music/${crypto.randomUUID()}.${ext}`;
   await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
   const ms = Number(c.req.header("x-duration-ms"));
+  /* One layer of it, by the name the script calls it (src/film-layers.ts). */
+  const layer = c.req.query("layer") ? layerName(c.req.query("layer")!) : null;
+  if (layer) { await addFilmLayer(c.env.DB, { projectId: project.id, name: layer, key, mime, durMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null }); return c.json({ ok: true }); }
   /* A file's name is the person's words for it: kept as text, shown as text, and never part of a path. */
   let name = "";
   try { name = decodeURIComponent(c.req.header("x-file-name") ?? ""); } catch { name = ""; }
@@ -5701,6 +5705,17 @@ app.post("/p/:id/film/music/tempo", async (c) => {
   if (!project) return c.notFound();
   const music = await filmMusic(c.env.DB, project.id);
   if (music) await sendTempo(c.env, c.executionCtx, user.id, project.id, music.id);
+  return c.redirect(`/p/${project.id}/film?lens=rules#music`, 303);
+});
+
+/** Take one layer of the music off. Kept, as the track is. */
+app.post("/p/:id/film/music/layer/off", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c);
+  const project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const name = layerName(String((await c.req.parseBody()).name ?? ""));
+  if (name) await dropFilmLayer(c.env.DB, project.id, name);
   return c.redirect(`/p/${project.id}/film?lens=rules#music`, 303);
 });
 

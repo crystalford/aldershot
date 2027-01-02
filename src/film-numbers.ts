@@ -8,7 +8,9 @@
  * can be told. These say what is, and never what it should be: how fast a
  * video moves is its treatment's to say (src/film-treatment.ts).
  */
+import { layersSay } from "./film-layers.ts";
 import { montageCuts } from "./film-montage.ts";
+import { shotsNow } from "./film-player.ts";
 import { numbered } from "./film-see.ts";
 import type { FilmNow } from "./film-store.ts";
 import { fmt } from "./rules.ts";
@@ -41,8 +43,9 @@ export function twiceIn(now: FilmNow): Array<{ n: number; of: number }> {
 const r1 = (n: number): number => Math.round(n * 10) / 10, each = (d: number, p: number): string => `${r1(d / p)} seconds`;
 /** A section has to be this long before an average of it says anything. */
 const SECTION_LEAST = 3;
-/** Said to a connected chat. "" for a video with nothing much in it. */
-export function numbersSay(now: FilmNow): string {
+/** Said to a connected chat, with what its music’s layers are waiting for (src/film-layers.ts). "" for a video with nothing much in it. */
+export const numbersSay = (now: FilmNow): string => [cutSay(now), layersSay(shotsNow(now), now.layers ?? [])].filter(Boolean).join("\n");
+function cutSay(now: FilmNow): string {
   const held = holdsIn(now), pictures = held.reduce((a, h) => a + h.pictures, 0), total = held.reduce((a, h) => a + h.dur, 0);
   if (pictures < 4 || !total) return "";
   const by = new Map<string, Hold[]>();

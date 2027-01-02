@@ -4859,7 +4859,7 @@ document.querySelectorAll(".music-file").forEach((input) => {
     });
     say("Uploading…");
     try {
-      const res = await fetch("/api/films/" + input.getAttribute("data-project") + "/music", {
+      const res = await fetch("/api/films/" + input.getAttribute("data-project") + "/music" + (input.getAttribute("data-layer") ? "?layer=" + encodeURIComponent(input.getAttribute("data-layer")) : ""), {
         method: "POST",
         headers: Object.assign({ "content-type": file.type || "audio/mpeg", "x-file-name": encodeURIComponent(file.name || "") }, ms ? { "x-duration-ms": String(ms) } : {}),
         body: file,
