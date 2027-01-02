@@ -164,6 +164,8 @@ import { clock as clockOf } from "./footage-parts.ts";
 import { renderDelivery, type Told } from "./ui/pages/film-delivery.ts";
 import { dropFact, keepFact, personFile, quotesScript } from "./person-file.ts";
 import { dropStory, getStory, keepStory, notIt, storiesOn, storyWords, tellingsOf } from "./story.ts";
+import { channelIn, channelsToWatch, lookAtChannels, markSeen, newWithFits, stopWatching, unseen, uploadsFor, watchChannel, watchedOn } from "./channel-watch.ts";
+import { CHANNEL } from "./ui/pages/channel-watch.ts";
 import { renderStory, STORY } from "./ui/pages/story.ts";
 import { FILE, renderPersonFile } from "./ui/pages/person-file.ts";
 import { ownFootage } from "./own-footage-link.ts";
@@ -1616,8 +1618,10 @@ app.get("/footage/file", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c), db = c.env.DB, f = await personFile(db, user.id, c.req.query("g") ?? "", (await libraryOf(db, user.id)).items), said = c.req.query("says");
   if (!f) return c.redirect("/footage", 302);
+  const [watched, uploads] = await Promise.all([watchedOn(db, user.id, f.group.id), uploadsFor(db, user.id, f.group.id)]), [could, fresh] = await Promise.all([channelsToWatch(db, user.id, f.videos, watched), newWithFits(db, user.id, uploads, f.films, [f.group.name, ...f.group.words])]);
+  if (uploads.some((u) => !u.seen)) await markSeen(db, user.id, f.group.id);
   const has = new Set(f.films.map((x) => x.id)), films = (await listProjects(db, user.id)).filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" })).sort((a, b) => Number(has.has(b.id)) - Number(has.has(a.id)));
-  return c.html(surface("archive", "Footage", `${f.group.name} — Aldershot`, renderPersonFile(f, { films, stories: await storiesOn(db, user.id, f.group.id), says: said === "kept" ? FILE.kept : said === "lost" ? FILE.lost : "" }), user.email));
+  return c.html(surface("archive", "Footage", `${f.group.name} — Aldershot`, renderPersonFile(f, { films, watched, could, fresh, stories: await storiesOn(db, user.id, f.group.id), says: said === "kept" ? FILE.kept : said === "lost" ? FILE.lost : said === "saved" ? CHANNEL.kept : said === "channel" ? CHANNEL.bad : "" }), user.email));
 });
 /** What they said, anywhere in their own videos that have been read. */
 app.get("/footage/file/said", async (c) => {
@@ -1643,6 +1647,23 @@ app.post("/footage/file", async (c) => {
   const have = await materialOf(db, project.id), fresh = some.map((q) => ({ kind: "clip" as const, url: q.url, title: q.what, who: q.who, from_s: q.from, to_s: q.till, note: q.words })).filter((p) => !already(p, have));
   if (fresh.length) await addPieces(db, project.id, user.id, fresh);
   return back("kept");
+});
+/** Their channels, watched or not, and a new video saved to the project it might fit (src/channel-watch.ts, decision 269). */
+app.post("/footage/channel", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), g = text("g"), back = (says = ""): Response => c.redirect(`/footage/file?g=${encodeURIComponent(g)}${says ? `&says=${says}` : ""}`, 303);
+  if (text("do") === "save") {
+    const u = (await uploadsFor(db, user.id, g)).find((x) => x.video === text("v")), project = u ? await getProject(db, text("film"), user.id) : null;
+    if (!u || !project) return back();
+    const piece = { kind: "link" as const, url: watchUrl(u.video), title: u.title };
+    if (!already(piece, await materialOf(db, project.id))) await addPieces(db, project.id, user.id, [piece]);
+    return back("saved");
+  }
+  const channel = channelIn(text("channel"));
+  if (!channel) return back("channel");
+  if (text("do") === "stop") { await stopWatching(db, user.id, g, channel); return back(); }
+  if (await watchChannel(db, user.id, g, channel, text("name"))) await lookAtChannels(db, { only: channel });
+  return back();
 });
 /** One story somebody tells, and every telling of it (src/story.ts, decision 268). */
 app.get("/footage/story", async (c) => {
@@ -1853,7 +1874,7 @@ app.get("/footage", async (c) => {
     if (items.length || also.length) {
       const theirs = (await listProjects(c.env.DB, user.id)).filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" }));
       const says = c.req.query("kept") !== undefined ? [n("kept") ? `${n("kept")} ${n("kept") === 1 ? "video" : "videos"} kept.` : "No links were kept.", n("gone") ? `${n("gone")} ${n("gone") === 1 ? "isn’t" : "aren’t"} there any more.` : "", c.req.query("over") ? `Only ${LINKS_AT_ONCE} go in at once. Paste the rest again.` : ""].filter(Boolean).join(" ") : "";
-      return c.html(surface("archive", "Footage", "Footage — Aldershot", renderLibrary({ items, groups, sources: new Map(cards.map((s) => [s.id, s])), films: theirs, offer: groupToOffer(items, groups), also, says }), user.email));
+      return c.html(surface("archive", "Footage", "Footage — Aldershot", renderLibrary({ items, groups, sources: new Map(cards.map((s) => [s.id, s])), films: theirs, offer: groupToOffer(items, groups), also, says, fresh: await unseen(c.env.DB, user.id) }), user.email));
     }
   }
 
@@ -13653,6 +13674,14 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     await dropLooks(env);
   } catch (err) {
     console.log(`[sweep] looks: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* The channels somebody watches, twice a day each and a few a sweep (src/channel-watch.ts). */
+  try {
+    const found = await lookAtChannels(env.DB);
+    if (found) console.log(`[sweep] ${found} new on watched channels`);
+  } catch (err) {
+    console.log(`[sweep] channels: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   /* THE NIGHT SHIFT (src/scout-night.ts): once a night, each watched cut's search runs again, a few a person. */

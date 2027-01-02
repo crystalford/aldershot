@@ -165,15 +165,24 @@ const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const FIXTURE_DEPTH = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAkCAAAAAAcZ2NOAAAAL0lEQVR42mNkYGNjZ2NjhxD4aAbsgImBQjBqwKgBowaMGjBqwKgBowaMGjD4DAAAWCoBR/wEkVIAAAAASUVORK5CYII=";
 const FIXTURE_PICTURE = "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgYGBwYHCEhISEhISckJygoKCcnJycoKCgrKyszMzMrKysoKCsrMDAzMzc5NzQ0MzQ5OTw8PEhIRUVUVFdnZ3z/xABdAAADAAMBAQEAAAAAAAAAAAAABgUDAQIECAcBAQEAAwEBAAAAAAAAAAAAAAAEBQMCAQYQAQEBAQEAAAAAAAAAAAAAAAACARExEQEBAAAAAAAAAAAAAAAAAAAAAf/AABEIACQAQAMBEgACEgADEgD/2gAMAwEAAhEDEQA/AMFysXLHypJVVbqRblYuWZlSyoK3UjXKxcszKklQ1upaZ6zjIuImdMAdjkAAAAAAAfv9y9r4eVpfQV2UrlYuWUlSyo630i3KzcszKklQVupFuVi5ZmVLKhrdSducULllk8qNsqY2pGoaAAAAPo0PgR9GMVOt8dQeBfvHVrY8ievaXLx1bIR5E1e0t3ju18Imr2l2m7XQiYrzBsHIAAP/2Q==";
 
+/** The server is writing to the same file while this does. When the file is busy the answer is to ask again, a few times. */
+function again(run) {
+  for (let i = 0; ; i++) {
+    try { return run(); } catch (e) {
+      if (i >= 4 || !/SQLITE_BUSY|database is locked|internal error/.test(String(e.stderr) + String(e.stdout) + e.message)) throw e;
+      execFileSync("sleep", ["2"]);
+    }
+  }
+}
 function d1(sql) {
   const file = join(tmpdir(), "aldershot-seed-" + process.pid + ".sql");
   writeFileSync(file, sql);
   /* No --remote, ever: see the header. */
-  return execFileSync("npx", ["wrangler", "d1", "execute", "DB", "--local", "--file=" + file], {
+  return again(() => execFileSync("npx", ["wrangler", "d1", "execute", "DB", "--local", "--file=" + file], {
     cwd: join(__dirname, ".."),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-  });
+  }));
 }
 
 function d1Rows(command) {
@@ -1181,6 +1190,10 @@ async function main() {
     /* Everything on one person (src/person-file.ts): a group, and two facts kept with it. */
     d1(`INSERT OR REPLACE INTO footage_groups (id, user_id, name, words, created_at, off) SELECT 'fixture-group', user_id, 'The harbour', '["harbour"]', 1, 0 FROM v2_projects WHERE id = ${q(sampleId)};`);
     d1(`INSERT OR REPLACE INTO person_facts (id, user_id, group_id, words, day, url, created_at, off) SELECT 'fixture-fact', user_id, 'fixture-group', 'The sea wall was finished.', '1931-04-02', 'https://example.org/wall', 1, 0 FROM v2_projects WHERE id = ${q(sampleId)};`);
+    /* A channel that is watched, one that didn't answer, and something new on the first that fits a film (src/channel-watch.ts). */
+    d1(`INSERT OR REPLACE INTO channel_watch (user_id, group_id, channel, name, created_at, last_at, up_to, why, off) SELECT user_id, 'fixture-group', 'UC${"a".repeat(22)}', 'A harbour channel', 1, ${Date.now()}, 1, NULL, 0 FROM v2_projects WHERE id = ${q(sampleId)};`);
+    d1(`INSERT OR REPLACE INTO channel_watch (user_id, group_id, channel, name, created_at, last_at, up_to, why, off) SELECT user_id, 'fixture-group', 'UC${"b".repeat(22)}', 'The sea wall', 2, ${Date.now()}, 1, 'YouTube didn’t answer.', 0 FROM v2_projects WHERE id = ${q(sampleId)};`);
+    d1(`INSERT OR REPLACE INTO channel_uploads (user_id, group_id, video, channel, title, up_at, found_at, asked, seen_at) SELECT user_id, 'fixture-group', 'fixturetol2', 'UC${"a".repeat(22)}', 'The bread and the storm, years after', ${Date.now() - 864e5}, ${Date.now()}, 1, NULL FROM v2_projects WHERE id = ${q(sampleId)};`);
     /* One story told twice, with a number that changes (src/story.ts). */
     d1(`INSERT OR REPLACE INTO person_stories (id, user_id, group_id, name, words, not_it, created_at, off) SELECT 'fixture-story', user_id, 'fixture-group', 'The night of the storm', '["storm", "boat", "cut off"]', '[]', 1, 0 FROM v2_projects WHERE id = ${q(sampleId)};`);
     d1(`INSERT OR REPLACE INTO said_subjects (id, user_id, project_id, subject, videos, why, asked_at, done_at) SELECT 'fixture-said-no', user_id, id, 'the boats', 2, 'Claude’s answer couldn’t be used, so nothing was kept. Try again.', 1, 2 FROM v2_projects WHERE id = ${q(sampleId)};`);
