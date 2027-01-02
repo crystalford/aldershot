@@ -74,6 +74,8 @@ import { createJob } from "./jobs.ts";
 import { createRun, writeBeats } from "./scout-store.ts";
 import type { JobMessage } from "./queue.ts";
 import { askLifts, liftsWrong } from "./film-lift.ts";
+import { CLIP_KINDS } from "./film-clips.ts";
+import { askDrop, DROP_MADE, shotIs } from "./file-drop.ts";
 import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
 import { getUserById } from "./user.ts";
 import { addToFilm, createFilmFromScript, writeOnto, filmNow, getFilmPlan, listFilms, MUSIC_SAYS, type FilmNow } from "./film-store.ts";
@@ -128,6 +130,7 @@ export const INSTRUCTIONS = [
   "person_file is everything the person has on somebody, across every project. Read it before you write or change a script about anybody; when you find a fact about them with a source, offer to keep it there with add_to_person_file.",
   "what_they_said lays out everything said about a subject by the day each video went up. Use it when somebody asks what a person has said about something, or how it changed.",
   "manual says everything Aldershot can do and what to write for each: editing moves like freezing somebody or matching faces across cuts, sound, music, rules. Read it when somebody asks what is possible, and before suggesting how a film could be cut better.",
+  "What you make in your own workspace can go on a film: a score, a designed sequence or a picture you drew in code. send_file gives an address to send it to. Don't ask the person to carry a file across for you.",
   "You can see a film: look_at_film shows twelve shots at a time by number, check_film shows the same shots as they will come out and what is wrong with them, watch_film shows twenty seconds of the finished film with its sound drawn under it, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
   "A quote is what somebody really said. Never shorten one without telling the person, with the words that would go, before you change it. When a clip is too long, a second clip over the end of it, or the quote in two pieces, keeps all of it.",
@@ -188,6 +191,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("find_by_picture", "Find footage by what is seen", "Finds moments in the person's footage by what is in the picture: somebody laughing, holding up a card, an empty street. It looks at the clips and photos in their projects and at their own videos, not at videos known only by a link. Say what would be seen, in a few plain words, and not who it is: it knows no faces. Each find says how close it is, where it is used, and its link and time where there is one. Look at a find with look_at_shot or look_at_video before it goes in a script. The first time, their footage has to be looked at once; call it again later for the rest.", { what: str("What is in the picture, in a few plain words.") }, ["what"], true),
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
   def("keep_on_shelf", "Keep a shot for other videos", "Puts what is on a shot (its clips and what is done with them: a cut-in, a run of matched faces, a crop) on the person's shelf under a name, to use in any film. Its words stay with the film.", { film_id: FILM_ID, shot: SHOT, name: str("What to call it. Short, and what somebody would ask for it by.") }, ["film_id", "shot", "name"], true),
+  def("send_file", "Put a file on your video", "For something you made or have in your own workspace: a score, a designed sequence, a picture. It gives an address to send one file to, good for half an hour and for one file, and says how. Music goes under the whole video, in place of any there is. A clip or a picture goes on one shot, which has to be one of real footage: write its cue as [clip: what is seen], with no link. Music can be 40 MB, a clip 95 MB and a picture 3 MB. Real footage needs who made it and its link. A picture a model made is not for this.", { film_id: FILM_ID, as: { type: "string", enum: ["music", "shot"], description: "music: under the whole film. shot: on one shot." }, shot: { ...SHOT, description: "With shot: its number, from look_at_film." }, name: str("What it is, in a few words, as the person would know it."), seconds: { type: "number", minimum: 0, description: "How long it runs. Leave it out for a picture." }, made: { type: "string", enum: DROP_MADE, description: "Where it came from." }, credit: str("For real footage: who made it."), link: str("For real footage: the page it is from.") }, ["film_id", "as", "name", "made"], true),
   def("change_shot", "Change one shot", "Changes one shot and leaves the rest of the film alone. Give its whole part of the script as it should be: the words said, then what is seen under them, as in script_format. Tell the person what will change first. put_script_back undoes it.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words said on the shot as it is now, or of what is seen when nothing is said, so the right one is changed."), text: str("The shot's whole part of the script as it should be. Several paragraphs make several shots.") }, ["film_id", "shot", "starts", "text"], true),
   def("film_style", "Read how a video is cut", "Everything set for the whole film: each switch and whether it is on, the finish, the room after a line, how generated pictures look. What each one does is said beside it.", { film_id: FILM_ID }, ["film_id"], false),
   def("change_film_style", "Change how a video is cut", "Changes settings for the whole film. Give only the ones to change. The answer says what each was before, so it can be put back by calling this again. It costs nothing, and pictures already made stay as they are. Read film_style first, and tell the person what will change.", {
@@ -697,6 +701,28 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if ("problem" in got) return no(KEEP_SAYS[got.problem]);
       await wrote(db, userId, grant, "keep_on_shelf", `Kept “${got.kept.name}” on the shelf`, f.project.id);
       return say(`Shot ${x.n} is on their shelf as “${got.kept.name}”. Use it in any film with [kept: ${got.kept.name}].`);
+    },
+    async send_file(a) {
+      const f = await film(a), as = a.as === "music" || a.as === "shot" ? a.as : null, name = given(a, "name", 120).trim(), made = String(a.made ?? ""), credit = given(a, "credit", 120).trim(), url = given(a, "link", 600).trim(), secs = Number(a.seconds);
+      if (!f) return no(NO_FILM);
+      if (!as) return no("Say where it goes: music, or a shot.");
+      if (!name) return no("Say what it is, in a few words, so the person knows it when they see it.");
+      if (!(DROP_MADE as readonly string[]).includes(made)) return no(`Say where it came from: ${DROP_MADE.join(", ")}.`);
+      if (made === DROP_MADE[2] && as === "shot") return no("A picture a model made can't be sent in. Aldershot says on the screen which pictures were made with AI, and makes them itself so that it knows. The person can make one on that shot's page.");
+      const real = made === DROP_MADE[1];
+      if (real && (!credit || !/^https?:\/\/\S+\.\S+$/.test(url))) return no("Real footage and music by somebody else need who made it and the page it is from.");
+      let x: ReturnType<typeof numbered>[number] | undefined, is: string | undefined;
+      if (as === "shot") {
+        const now = await filmNow(db, f.project.id, f.plan);
+        x = numbered(now).find((s) => s.n === Number(a.shot));
+        const b = x && now.film.sections.find((s) => s.id === x!.section)?.blocks[x.i];
+        if (!x || !b) return no(`There is no shot ${Number(a.shot) || 0}. look_at_film has every shot by its number.`);
+        if (!CLIP_KINDS.includes(b.picture.kind)) return no(`Shot ${x.n} isn't one a clip goes on. Change its cue to [clip: what is seen], with no link, using change_shot, and ask again.`);
+        is = shotIs(b);
+      }
+      const word = await askDrop(db, { userId, projectId: f.project.id, grant, as, ...(x ? { ref: { section: x.section, i: x.i }, is } : {}), name, durMs: Number.isFinite(secs) && secs > 0 ? Math.round(secs * 1000) : null, ...(real ? { from: { credit, url } } : {}) });
+      await wrote(db, userId, grant, "send_file", x ? `Asked to put “${name}” on shot ${x.n} of “${f.project.title}”` : `Asked to put “${name}” under “${f.project.title}” as its music`, f.project.id);
+      return say(`Send the file here within half an hour, as it is:\n\ncurl --fail-with-body --data-binary @FILE ${origin}/drop/${word}\n\nPut the file's own path in place of FILE. The answer says whether it is on. The address is for this one file, so don't show it to anybody. If your workspace can't reach ${origin}, the person can upload the file on the video's page.${as === "music" ? " It takes the place of any music there is now." : ""}`);
     },
     async change_shot(a) {
       const f = await film(a), text = await unshelved(given(a, "text", 20_000).trim());

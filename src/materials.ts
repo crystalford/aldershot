@@ -38,12 +38,21 @@ export function screensFrom(json: unknown): CanvasScreen[] {
   });
 }
 
+/** What goes at the top of a channel, in a post and on an app (decision 284): pictures from public domain films, and the logo in its colours. The same files together are the zip. */
+export const KIT: ReadonlyArray<{ head: string; files: ReadonlyArray<[file: string, name: string]> }> = [
+  { head: "Channels", files: [["youtube-banner.jpg", "YouTube banner, 2560 by 1440"], ["youtube-picture.png", "YouTube picture, 800"], ["x-header.jpg", "X header, 1500 by 500"], ["facebook-cover.jpg", "Facebook cover, 1640 by 624"], ["link-preview.jpg", "Shown with a shared link, 1200 by 630"]] },
+  { head: "Posts", files: [["ad-idea-square.jpg", "From an idea, square"], ["ad-cut-square.jpg", "Say how you want it cut, square"], ["ad-footage-square.jpg", "Real footage, square"], ["ad-idea-vertical.jpg", "From an idea, vertical"], ["ad-cut-vertical.jpg", "Say how you want it cut, vertical"], ["ad-footage-vertical.jpg", "Real footage, vertical"], ["ad-wide.jpg", "From an idea, wide"]] },
+  { head: "The name under the bars", files: ["white", "blue", "green", "red", "lemon"].flatMap((h): Array<[string, string]> => [[`name-under-dark-${h}.png`, `${h === "lemon" ? "Yellow" : h[0]!.toUpperCase() + h.slice(1)} on dark`], [`name-under-${h}.png`, `Dark on ${h === "lemon" ? "yellow" : h}`]]) },
+  { head: "App icons", files: ["white", "blue", "green", "red", "lemon"].flatMap((h): Array<[string, string]> => [[`icon-dark-${h}.png`, `${h === "lemon" ? "Yellow" : h[0]!.toUpperCase() + h.slice(1)} on dark`], [`icon-${h}.png`, `Dark on ${h === "lemon" ? "yellow" : h}`]]) },
+];
+export const KIT_ZIP = "aldershot-marketing-kit.zip";
+
 /** Where a file of the house is kept among the app's files, or null when the path is not one of the house's. The canvas's frames are the app's own (public/assets). */
 export function houseFile(path: string): string | null {
   let p: string;
   try { p = decodeURIComponent(path); } catch { return null; }
   if (p.includes("..") || p.includes("\\") || p.includes("//")) return null;
-  const m = /^\/house\/(canvas|sheet|logo|assets)\/([\w .-]+)$/.exec(p);
+  const m = /^\/house\/(canvas|sheet|logo|kit|assets)\/([\w .-]+)$/.exec(p);
   if (!m) return null;
   return m[1] === "assets" ? `/assets/${m[2]}` : `/house/${m[1]}/${m[2]}`;
 }

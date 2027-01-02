@@ -608,6 +608,18 @@ export function renderLanding(d: LandingData): string {
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>Aldershot</title>
 <meta name="description" content="${esc(HERO_SAYS)}"/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+<link rel="apple-touch-icon" href="/assets/brand/touch.png"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="Aldershot"/>
+<meta property="og:url" content="https://aldershot.io/"/>
+<meta property="og:title" content="${esc(HERO_HEAD)}"/>
+<meta property="og:description" content="${esc(HERO_SAYS)}"/>
+<meta property="og:image" content="https://aldershot.io/assets/brand/share.jpg"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="Aldershot: ${esc(HERO_HEAD)}"/>
+<meta name="twitter:card" content="summary_large_image"/>
 <style>${FONT_CSS}</style>
 <style>${PAGE_CSS}</style>
 </head>

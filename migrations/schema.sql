@@ -1204,6 +1204,24 @@ CREATE TABLE IF NOT EXISTS shelf (
 
 CREATE INDEX IF NOT EXISTS shelf_by_user ON shelf(user_id, off, created_at);
 
+CREATE TABLE IF NOT EXISTS file_drops (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    grant_id TEXT NOT NULL,
+    goes TEXT NOT NULL,
+    section TEXT,
+    block INTEGER,
+    shot_is TEXT,
+    name TEXT NOT NULL DEFAULT '',
+    dur_ms INTEGER,
+    credit TEXT,
+    from_url TEXT,
+    until_at INTEGER NOT NULL,
+    used_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
 CREATE TABLE IF NOT EXISTS home_looks (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,

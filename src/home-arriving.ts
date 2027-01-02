@@ -150,6 +150,8 @@ export interface Arriving {
   /** The computer is on, and waiting on purpose: `stalled` says why. */
   resting?: boolean;
   firstFailed: string | null;
+  /** Each that didn't come: its shot, what it was to show, and why (decision 283). */
+  missing: Array<{ key: string; what: string; why: string; n?: number }>;
   shots: Map<string, OnItsWay>;
 }
 
@@ -211,10 +213,11 @@ export async function arriving(db: D1Database, userId: string, projectId: string
   const other = going && going.project_id !== projectId ? 1 : 0, since = going ? going.claimed_at ?? now : null;
   const on = online(seenAt, now) || (since !== null && !going!.beat_at && now - since < WORKING_MS), rest = on && !going ? restShown(row, now) : null, pace = paceNow(row, now), shots = new Map<string, OnItsWay>();
   let doing: Arriving["now"] = null, waiting = 0, here = 0, failed = 0, firstFailed: string | null = null, last = -1, next = -1;
+  const missing: Arriving["missing"] = [];
   for (const w of wanted) {
     const j = jobs.filter((x) => fits(x, w)).at(-1), key = at(w.ref), had = shots.get(key);
     /* Of several under one line, the card says the one coming now, or else the first of them. */
-    if (had && (!j || (j.status !== "claimed" && had.state !== "failed"))) { if (j?.status === "queued") { waiting++; last = Math.max(last, line.indexOf(j.id)); } else if (j?.status === "failed") { failed++; firstFailed ??= key; } continue; }
+    if (had && (!j || (j.status !== "claimed" && had.state !== "failed"))) { if (j?.status === "queued") { waiting++; last = Math.max(last, line.indexOf(j.id)); } else if (j?.status === "failed") { failed++; firstFailed ??= key; missing.push({ key, what: what(w), why: whyOf(j.error) }); } continue; }
     if (!j) continue;
     /* One we bring in ourselves, from an open library: nothing to do with their computer, and it doesn't wait for it. */
     if (j.ours === 1 && (j.status === "queued" || j.status === "claimed")) {
@@ -234,6 +237,7 @@ export async function arriving(db: D1Database, userId: string, projectId: string
       failed++;
       firstFailed ??= key;
       const why = whyOf(j.error), ours = j.ours === 1;
+      missing.push({ key, what: what(w), why });
       shots.set(key, { state: "failed", ahead: 0, says: ours ? `This one couldn’t be brought in: ${why}.` : `Your computer couldn’t get this one: ${why}.`, clip: { head: "This clip didn’t come", under: `${why}.` } });
     } else if (j.status === "queued") {
       waiting++;
@@ -261,6 +265,7 @@ export async function arriving(db: D1Database, userId: string, projectId: string
     stalled: waiting === here ? null : !on ? waitingSays(seenAt, now, Boolean(going)) : rest ? restSays(rest, now) : null,
     ...(rest ? { resting: true } : {}),
     firstFailed,
+    missing,
     shots,
   };
 }
@@ -306,7 +311,11 @@ export async function clipsArriving(db: D1Database, user: { id: string; is_owner
   const f = await fetcherSeen(db, user.id);
   if (!f) return null;
   const words = (w: { ref: { section: string; i: number }; find: { title?: string | null } }) => now.film.sections.find((s) => s.id === w.ref.section)?.blocks[w.ref.i]?.picture.what.trim() || w.find.title || "a clip";
-  return arriving(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips), now.clips, f.seen_at, words, Date.now(), f);
+  const a = await arriving(db, user.id, projectId, wantedOf(now.film, now.finds, now.clips), now.clips, f.seen_at, words, Date.now(), f);
+  /* By the number a shot has on the page and in every tool. */
+  const nth = new Map(now.film.sections.flatMap((s) => s.blocks.map((_, i) => `${s.id}:${i}`)).map((k, i) => [k, i + 1]));
+  for (const m of a?.missing ?? []) m.n = nth.get(m.key);
+  return a;
 }
 
 /** The film changed somewhere other than its page: its clips are asked for now, and where they are is said in a line. "" for a person without the downloader, or a film with nothing to fetch. */
@@ -319,6 +328,8 @@ export async function askForClips(db: D1Database, user: { id: string; is_owner?:
   return clipsSay(await clipsArriving(db, user, projectId, await filmNow(db, projectId, plan)));
 }
 
+/** How many of the clips that didn't come are named. */
+const MISSING_MOST = 12;
 /** Where a film's clips are, in a sentence or two: what a connected chat is told, so it needn't ask the person whether they are in. */
 export function clipsSay(a: Arriving | null): string {
   if (!a) return "";
@@ -326,6 +337,6 @@ export function clipsSay(a: Arriving | null): string {
   return [
     a.resting ? `Tell the person: their computer is on and going slowly on purpose. ${a.in} of ${a.of} clips of this video are here, and the rest come by themselves.` : a.stalled ? `Tell the person: their computer is off, asleep or offline, and ${n(a.of - a.in)} of this video can’t come in until it is back. ${a.in} of ${a.of} are here.` : `Their computer is fetching this video’s clips: ${a.in} of ${a.of} are in${a.left ? `, ${a.left}` : ""}.`,
     a.stalled ?? (a.now ? `Now: ${a.now.what}.` : a.first ? `It has ${n(a.first)} for something else to get first.` : ""),
-    a.failed ? `${n(a.failed)} didn’t come.` : "",
+    a.failed ? `${n(a.failed)} didn’t come:${a.missing.slice(0, MISSING_MOST).map((m) => `\n- ${m.n ? `Shot ${m.n}, ` : ""}${m.what.slice(0, 120)}: ${m.why}.`).join("")}${a.missing.length > MISSING_MOST ? `\n- and ${a.missing.length - MISSING_MOST} more.` : ""}\nA clip that can’t be had needs another in its place: search_archives looks in the free libraries, and change_shot puts one on.` : "",
   ].filter(Boolean).join(" ");
 }
