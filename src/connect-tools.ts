@@ -43,6 +43,7 @@ import { CAPTIONS_MOST, framesAsk, framesOf, seeVideo } from "./see-video.ts";
 import { awayOr, fetchable, fetcherStatus, mayFetch, ownFootage, whyOf } from "./home-fetch.ts";
 import { footageLink, ownVideos, saidInYours } from "./film-own-footage.ts";
 import { filmScript, withPart } from "./film-write.ts";
+import { withoutGaps } from "./film-gaps.ts";
 import { quoteLost } from "./film-watch.ts";
 import { youtubeId } from "./find-embed.ts";
 import { HITS_MOST, saidWhere, videosOf, VIDEOS_MOST, waitSays } from "./film-said-where.ts";
@@ -377,8 +378,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     async look_at_shot(a) {
       const f = await film(a);
       if (!f) return no(NO_FILM);
-      const seen = seeShot(await filmNow(db, f.project.id, f.plan), Number(a.shot) || 0, Number(a.clip) || 0);
-      return seen ? shown(`${seen.lines.join("\n")}\nThe times under the frames are the video's own.`, seen.tiles, f.project.id) : no("There is no video on that shot to look at. look_at_film has every shot by its number.");
+      const now = await filmNow(db, f.project.id, f.plan), seen = seeShot(now, Number(a.shot) || 0, Number(a.clip) || 0), quiet = seen ? withoutGaps(now, seen) : null;
+      return seen ? shown(`${seen.lines.join("\n")}\nThe times under the frames are the video's own.${quiet ? `\nThey stop talking in the middle of it for a while. If the person wants ${quiet.secs} seconds of that out, with every word kept, give change_shot this:\n${quiet.text}` : ""}`, seen.tiles, f.project.id) : no("There is no video on that shot to look at. look_at_film has every shot by its number.");
     },
     async look_at_video(a) {
       const id = youtubeId(given(a, "url", 400)), when = (k: string): number | null | undefined => { const t = given(a, k, 20).trim(); return t ? clockS(t) ?? undefined : null; }, from = when("from"), to = when("to");
@@ -583,10 +584,10 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (isKept(part.was)) return no(keptSays(keptTouched(now, part.script)));
       const loose = looseIn(text);
       if (loose) return no("There is something in it that would be read out as words: a link written into the line, or a row of a table. Put the link in a cue on its own line under the words, like [clip: what is seen | https://link | 1:02-1:20 | who owns it].");
-      const done = await swapIn(db, f.project.id, part.script, f.project.title || "Untitled", Date.now(), true);
+      const short = shortSays(filmScript(now), part.script), done = await swapIn(db, f.project.id, part.script, f.project.title || "Untitled", Date.now(), true);
       if (!done) return no(NO_FILM);
       await wrote(db, userId, grant, "change_shot", `Changed shot ${x.n} of “${f.project.title}”`, f.project.id);
-      return say([`Shot ${x.n} of “${f.project.title}” is changed. It was:\n${part.was}`, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
+      return say([`Shot ${x.n} of “${f.project.title}” is changed. It was:\n${part.was}`, short, await fetching(f.project.id), link(f.project.id)].filter(Boolean).join("\n"));
     },
     async ask_person(a) {
       const f = await film(a), ask = given(a, "question", 400).trim(), read = readOptions(a.options);

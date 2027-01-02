@@ -9,8 +9,10 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { connectServer, shortSays } from "../src/connect-tools.ts";
 import { fakeD1, realSchema } from "./helpers/fake-d1.ts";
-import { listFilms } from "../src/film-store.ts";
-import { lostWords, type FilmClip } from "../src/film-clips.ts";
+import { createFilmFromScript, filmNow, getFilmPlan, listFilms } from "../src/film-store.ts";
+import { cutKey } from "../src/clip-words.ts";
+import { shotsNow } from "../src/film-player.ts";
+import { addFilmClip, lostWords, type FilmClip } from "../src/film-clips.ts";
 import { pictureLints } from "../src/film-picture-lints.ts";
 import { filmChanges, quoteLost, type WatchFilm } from "../src/film-watch.ts";
 
@@ -73,4 +75,14 @@ test("ACCEPTANCE: both tools say it: the one that only looks, and the one that d
   const [film] = await listFilms(db, "u1"), script = `# One\n\nHe drives home.\n\n${q("The top of the car looks beautiful.")}`;
   for (const tool of ["preview_script_change", "change_script"]) assert.match(said(await s.call(tool, { film_id: film!.id, script })), /One quote is cut short by this\. Tell them which.*\n- “We get out.*” loses “We get out and we look at the top of the car\.”/, tool);
   assert.doesNotMatch(said(await s.call("preview_script_change", { film_id: film!.id, script })), /cut short/);
+});
+
+test("the player knows the words a shot doesn't play, so the check and the page can say them", async () => {
+  const raw = new DatabaseSync(":memory:");
+  realSchema(raw);
+  raw.exec("PRAGMA foreign_keys = OFF");
+  const db = fakeD1(raw) as unknown as D1Database, id = await createFilmFromScript(db, "u1", { title: "Car", script: `# One\n\nHe drives home.\n\n${q("Not a single drop")}` });
+  await addFilmClip(db, { projectId: id, ref: { section: "s1", i: 1 }, key: "a.mp4", mime: "video/mp4", durMs: 60_000, startMs: 0, ownSound: true, stock: { credit: "A", url: V, licence: "free" } } as unknown as Parameters<typeof addFilmClip>[1]);
+  raw.prepare("UPDATE film_clips SET own_sound = 1, look = '{\"stop\":2}', word_cut = ?").run(JSON.stringify({ key: cutKey("Not a single drop", 0, 2), from: 0, stop: 2, at: Date.now(), in: 0, out: null, heard: [0.1, 0.5, 1, 2.6] }));
+  assert.equal(shotsNow(await filmNow(db, id, (await getFilmPlan(db, id))!)).find((s) => s.clip?.sound)?.clip?.lost, "drop");
 });

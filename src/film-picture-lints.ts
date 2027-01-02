@@ -61,7 +61,7 @@ export const SAME_RUN = 3;
 /** How many of a finding's shots are named: the first few, and the sentence carries the count. */
 export const PICTURE_SHOWS = 4;
 
-export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same" | "untold" | "order" | "undated" | "back" | "short";
+export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same" | "untold" | "order" | "undated" | "back" | "short" | "gap";
 export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string; /** The other shot it is about, where it is about two. */ was?: string }
 export interface PictureFinding { kind: PictureCheck; name: string; text: string; items: PictureItem[] }
 
@@ -85,6 +85,7 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
   undated: "Clips with no date",
   back: "The same shot again and again",
   short: "A quote that is cut short",
+  gap: "A long quiet in the middle of a clip",
 };
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
@@ -190,6 +191,10 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
   /* What somebody is quoted as saying, and isn't heard to say: the clip was given a length, or a start, that leaves some of it out (decision 256). */
   const lost = shots.filter((s) => s.clip?.sound && s.clip.lost);
   if (lost.length) add("short", `${n(lost.length, "quote is", "quotes are")} cut short: the clip doesn’t play all the words written for it. Give it longer, or take those words out of the script.`, lost.map((s) => item(s, `“${short(s.clip!.lost!)}” isn’t heard`)));
+
+  /* They stop talking for a while in the middle of it (src/film-gaps.ts, decision 257). Offered: a pause can be the best of it. */
+  const quiets = shots.filter((s) => s.clip?.sound && s.clip.gap);
+  if (quiets.length) add("gap", `${n(quiets.length, "clip has", "clips have")} a long quiet in the middle of what they say. It can come out with every word still there.`, quiets.map((s) => item(s, `${s.clip!.gap} seconds of it`)));
 
   /*
    * THE SAME SHOT COMING BACK (decision 255): not the same seconds, which is
