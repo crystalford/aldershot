@@ -238,6 +238,7 @@ import { askFinished, letGoLooks, looksOf } from "./film-looks.ts";
 import { ScriptError, SCRIPT_MAX, scriptToFilm } from "./film-script.ts";
 import { askPile, finished, getPile, makePile, pileFor, pilesOf, putPileAway, saveScript, setDocs, switchDoc } from "./pile-store.ts";
 import { looseIn, type PileDoc } from "./pile.ts";
+import { takeDrop } from "./file-drop.ts";
 import { allow, ASK_MS, askMark, askMarked, backWith, challenge, connections, didLately, disconnect, keyUser, MCP_PATH, nextCookie, nextFrom, OAuthError, protectedResource, readAsk, registerClient, serverMetadata, token } from "./connect-auth.ts";
 import { E as MCP_E, mcpAnswer } from "./connect-mcp.ts";
 import { connectServer, TOOLS } from "./connect-tools.ts";
@@ -7027,6 +7028,23 @@ app.post(MCP_PATH, async (c) => {
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */
 app.on(["GET", "DELETE"], MCP_PATH, (c) => c.body(null, 405, { ...OPEN, allow: "POST" }));
+
+/* One file from a connected chat (src/file-drop.ts). The word in the address is the whole of its leave: no cookie is read, and what it may do was settled when it was made. */
+app.on(["POST", "PUT"], "/drop/:word", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const told = (status: 400 | 404 | 409 | 413 | 415 | 429 | 200, says: string) => c.text(`${says}\n`, status, { "cache-control": "no-store" });
+  const limit = await rateLimit(c.env.DB, `drop:${c.req.header("cf-connecting-ip") ?? "local"}`, { max: 120, windowS: 3600 });
+  if (!limit.ok) return told(429, "Too many files from here. Wait a little.");
+  const word = c.req.param("word") ?? "";
+  if (!/^[\w-]{43}$/.test(word)) return told(404, "That isn't an address to send a file to.");
+  const got = await takeDrop(c.env, word, Number(c.req.header("content-length")) || 0, () => c.req.arrayBuffer());
+  if (!got.ok) return told(got.status, got.says);
+  /* What an upload on the page starts: the beat of a track, and the part of a photo to show. */
+  if (got.musicId) await sendTempo(c.env, c.executionCtx, got.userId, got.projectId, got.musicId).catch((e) => console.error("[drop] the beat wasn't asked for", e));
+  const plan = got.photo ? await getFilmPlan(c.env.DB, got.projectId) : null;
+  if (plan) await askFrames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), got.userId, got.projectId, await filmNow(c.env.DB, got.projectId, plan)).catch(() => false);
+  return told(200, got.says);
+});
 
 /*
  * A FIRST DRAFT FROM A SENTENCE (src/film-draft.ts). It comes back as the

@@ -11,7 +11,7 @@ import { C, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { DESIGNS } from "../../sketch.ts";
 import { LOOKS, LOOK_NAME } from "../../picture-look.ts";
-import { HOUSE_DOCS, type CanvasScreen, type HouseDoc } from "../../materials.ts";
+import { HOUSE_DOCS, KIT, KIT_ZIP, type CanvasScreen, type HouseDoc } from "../../materials.ts";
 
 export const HOUSE = {
   head: "Our own materials",
@@ -21,6 +21,9 @@ export const HOUSE = {
   onLight: "For a light ground",
   sheet: "The print sheet",
   sheetSays: "Every lockup and mark, for capturing at high resolution.",
+  kit: "For your channels and posts",
+  kitSays: "Press a picture to open it at full size. The pictures in them are from public domain films, so they are free to use anywhere.",
+  kitAll: "Download all of it",
   explains: "How it explains itself",
   canvas: "The design canvas",
   canvasSays: "The prototype the app was built from. Each screen opens as it was drawn.",
@@ -61,6 +64,10 @@ export function renderHouse(d: { screens: CanvasScreen[] }): string {
     ${h2(HOUSE.logo)}
     ${grid([logo("aldershot-for-dark", "#101013", HOUSE.onDark), logo("aldershot-for-light", C.ink, HOUSE.onLight)], 320)}
     <div style="margin-top:8px">${row("/house/sheet/Logo%20Print%20Sheet.dc.html", HOUSE.sheet, HOUSE.sheetSays)}</div>
+
+    ${h2(HOUSE.kit, HOUSE.kitSays)}
+    ${file(`/house/kit/${KIT_ZIP}`, HOUSE.kitAll)}
+    <div id="house-kit">${KIT.map((g) => `<div data-content style="margin:20px 0 8px;font-size:${SIZE.secondary};color:${C.ink70}">${g.head}</div>${grid(g.files.map(([f, name]) => `<a href="/house/kit/${f}" target="_blank" rel="noopener" style="display:block;${card};overflow:hidden;color:${C.ink};text-decoration:none"><img src="/house/kit/${f}" alt="" loading="lazy" style="display:block;width:100%;height:150px;object-fit:contain;background:${C.raised}"><span data-content style="display:block;padding:8px 12px;font-size:${SIZE.secondary}">${name}</span></a>`), 200)}`).join("")}</div>
 
     ${h2(HOUSE.explains)}
     ${grid(PUBLIC.map(([href, name, says]) => row(href, name, says)))}
