@@ -39,17 +39,19 @@ test("one that is there already is used as it is, and one that isn't is built on
 });
 
 test("ACCEPTANCE: each kind of machine is put on its image: only the aligner carries the model, and everything that needs it goes there; a config that isn't as expected is left alone", () => {
-  const w = readFileSync("wrangler.jsonc", "utf8"), put = pointedAt(w, "r/light:1", "r/full:1"), of = (name: string): string => new RegExp(`"image": "([^"]+)",[^{}]*"name": "${name}"`).exec(put)![1];
-  assert.deepEqual(["aldershot-ffmpeg", "aldershot-ffmpeg-audio", "aldershot-aligner"].map(of), ["r/light:1", "r/light:1", "r/full:1"]);
+  const w = readFileSync("wrangler.jsonc", "utf8"), put = pointedAt(w, "r/light:1", "r/full:1", "r/draws:1"), of = (name: string): string => new RegExp(`"image": "([^"]+)",[^{}]*"name": "${name}"`).exec(put)![1];
+  assert.deepEqual(["aldershot-ffmpeg", "aldershot-ffmpeg-audio", "aldershot-aligner", "aldershot-drawing"].map(of), ["r/light:1", "r/light:1", "r/full:1", "r/draws:1"]);
   assert.ok(!put.includes("./container/Dockerfile") && !put.includes("image_vars"));
   assert.throws(() => pointedAt(w.replace('"image": "./container/Dockerfile"', '"image": "other"'), "r", "s"), /found 1 and/);
   const docker = readFileSync("container/Dockerfile", "utf8"), light = docker.slice(0, docker.indexOf("FROM base AS aligns")) + docker.slice(docker.indexOf("FROM ${ON} AS app"));
   assert.ok(!/^[^#\n]*(torch|MMS_FA)/m.test(light), "nothing the light one is built with asks for torch");
   /* What listens for given words is asked of a machine named for it, wherever it is asked from. */
   for (const f of readdirSync("src").filter((x) => x.endsWith(".ts"))) { const t = readFileSync(`src/${f}`, "utf8"); if (/http:\/\/container\/(align|names)"/.test(t)) assert.match(t, /encoderFor\(env, `align-/, f); }
+  /* And the one that draws has nothing on it but what it draws with: no model, and nothing of anybody's. */
+  assert.deepEqual(readdirSync("drawing").sort(), ["Dockerfile", "browser.mjs", "draw.mjs", "page.js"]);
   const went: string[] = [], ns = (k: string) => ({ idFromName: (x: string) => x as never, get: () => ({ fetch: async () => { went.push(k); return new Response(""); } }) });
-  for (const name of ["align-takes-u1", "parts-p-0"]) void encoderFor({ RENDER: ns("encoder"), ALIGN: ns("aligner") }, name)!.fetch("http://container/x");
-  assert.deepEqual(went, ["aligner", "encoder"]);
+  for (const name of ["align-takes-u1", "parts-p-0", "draw-u1-0"]) void encoderFor({ RENDER: ns("encoder"), ALIGN: ns("aligner"), DRAW: ns("draws") }, name)!.fetch("http://container/x");
+  assert.deepEqual(went, ["aligner", "encoder", "draws"]);
   /* The deploy goes on without it when it can't be done. */
   assert.match(readFileSync(".github/workflows/deploy.yml", "utf8"), /node scripts\/deploy-image\.mjs \|\| echo/);
 });

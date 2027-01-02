@@ -492,6 +492,15 @@ jobs:
             type=gha
             type=gha,scope=align
           cache-to: type=gha,mode=max,scope=align
+      # What draws code written for a video: it draws a frame as it is built, or it isn't built (drawing/Dockerfile).
+      - name: Build the image that draws
+        uses: docker/build-push-action@v6
+        with:
+          context: drawing/
+          tags: aldershot-drawing
+          load: true
+          cache-from: type=gha,scope=drawing
+          cache-to: type=gha,mode=max,scope=drawing
       - name: It has what it aligns with, and the other one doesn't carry it
         run: |
           docker run --rm --entrypoint /opt/venv/bin/python aldershot-align -c "import torchaudio; torchaudio.pipelines.MMS_FA.get_model(); print('the model is there')"

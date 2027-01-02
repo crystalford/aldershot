@@ -304,6 +304,13 @@ export async function purge(
      turn a stray request into data loss with no undo behind it. */
   if (!row) return { ok: false, freedBytes: 0 };
 
+  /* Whoever was filmed beside this screen goes with it (src/screen-me.ts). */
+  let withIt = 0;
+  if (entity === "source") {
+    const me = await db.prepare("SELECT me_id FROM sources WHERE id = ?").bind(id).first<{ me_id: string | null }>();
+    if (me?.me_id) { await db.prepare("UPDATE sources SET deleted_at = COALESCE(deleted_at, ?) WHERE id = ? AND user_id = ? AND recorded = 'beside'").bind(Date.now(), me.me_id, userId).run(); withIt = (await purge(env, "source", me.me_id, userId)).freedBytes; }
+  }
+
   const keys: string[] = [];
   if (entity === "source") {
     const src = await db
@@ -404,7 +411,7 @@ export async function purge(
   /* The row, and every row under it, or none of them (src/erase.ts). */
   await db.batch(eraseSteps(db, { kind: entity, id }));
 
-  return { ok: true, freedBytes };
+  return { ok: true, freedBytes: freedBytes + withIt };
 }
 
 

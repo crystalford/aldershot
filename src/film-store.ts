@@ -8,6 +8,8 @@
  * film from this every time.
  */
 
+import { picturesMade, piecesOf, type Pieces } from "./film-pieces.ts";
+import type { MeIs } from "./screen-me.ts";
 import { soundsOf, type Sounds } from "./film-studio.ts";
 import { rantsOf } from "./film-rant.ts";
 import { namesOut, type NamesOut } from "./film-names-store.ts";
@@ -492,6 +494,20 @@ export async function addSpace(db: D1Database, projectId: string, section: strin
   return secs;
 }
 
+/** How the person who recorded the screen on a shot is in it: filling it, left out, or, with neither, in its corner (src/screen-me.ts). On the clip, and on the link it came by. */
+export async function setClipMe(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, is: MeIs | null, now = Date.now()): Promise<boolean> {
+  const clip = clipOf(await filmClips(db, projectId), ref);
+  if (!clip?.me || (clip.look?.me ?? null) === is) return false;
+  const turn = (k: ClipLook | null | undefined): ClipLook | null => { const { me: _was, ...rest } = k ?? {}, next: ClipLook = is ? { ...rest, me: is } : rest; return Object.keys(next).length ? next : null; };
+  await db.prepare("UPDATE film_clips SET look = ? WHERE id = ? AND project_id = ?").bind(turn(clip.look) ? JSON.stringify(turn(clip.look)) : null, clip.id, projectId).run();
+  const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
+  if (link && link.url === clip.stock?.url) {
+    const { look, ...rest } = link, next = turn(look);
+    await addFilmRule(db, projectId, linkRule(plan, { ...ref, link: { ...rest, ...(next ? { look: next } : {}) } }), plan.acts.length, now);
+  }
+  return true;
+}
+
 /** Stop the clip on a shot (decision 108), or make one that is heard a line cut in to answer what was just said (decision 116), or neither: on the clip, and on the link it came by, so the script says so too. */
 export async function setClipMark(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, mark: "freeze" | "cutin" | "linger" | "whole" | "rant", on: boolean, now = Date.now()): Promise<boolean> {
   const clip = clipOf(await filmClips(db, projectId), ref);
@@ -567,6 +583,8 @@ export interface FilmNow {
   sounds?: Sounds;
   /** The music made out of somebody's own words, by its mark (src/film-rant.ts). */
   rants?: ReadonlyMap<string, string>;
+  /** What was drawn for it from scratch, in code (src/film-pieces.ts). */
+  pieces?: Pieces;
   /** Which of its recordings are distorted, as far as anybody has looked (src/film-redo.ts). */
   louds?: Sounds["louds"];
   hows?: Sounds["hows"];
@@ -1021,7 +1039,7 @@ export async function shotBack(db: D1Database, projectId: string, ref: BlockRef,
 /** Everything `getFilmPlan` and `filmNow` read, to be asked for at once by a page that is about to want them (src/read-ahead.ts). */
 export const filmReads = (db: D1Database, projectId: string): Array<() => Promise<unknown>> => [() => getPlannedFilm(db, projectId), () => getWide(db, projectId), () => getFilmRules(db, projectId, 1), () => crewFinds(db, projectId), () => fillRuns(db, projectId), () => huntRuns(db, projectId), () => filmTakes(db, projectId), () => filmDrawings(db, projectId), () => linkChecks(db, projectId), () => watchedScenes(db, projectId), () => filmClips(db, projectId), () => filmMusic(db, projectId), () => filmScenes(db, projectId)];
 export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan, /** For a version of it (src/film-versions.ts): its rules as they were, and when it stopped being the film. What came in after that was for another. */ then?: { rules: SectionRule[]; till: number; /** For one that isn't in (src/film-swap-store.ts, asIfIn): what would be carried to which shot, by its id. */ onto?: Record<"clips" | "takes" | "drawings" | "finds", ReadonlyArray<{ from: string; id: string; s: string; i: number }>> }): Promise<FilmNow> {
-  const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0, abouts, names, sounds, rants] = await Promise.all([
+  const [rules, scouted0, runs, takes0, drawings0, wide, checks, watched, clips0, music, scenes0, abouts, names, sounds, rants, pieces] = await Promise.all([
     then?.rules ?? getFilmRules(db, projectId, plan.acts.length),
     crewFinds(db, projectId),
     /* Both ways Scout is sent, newest first: with the person's own computer (src/film-hunt-run.ts) and without. */
@@ -1038,6 +1056,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
     namesOut(db, projectId),
     soundsOf(db, projectId),
     rantsOf(db, projectId),
+    piecesOf(db, projectId),
   ]);
   /* What is on a section this film no longer has, since its script was changed (src/film-swap-store.ts), is kept and is not in the film. */
   const live = new Set([...plan.sections.map((s) => s.id), ...rules.flatMap((r) => (r.on && r.declared ? [r.declared.id] : []))]);
@@ -1057,7 +1076,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings, clips });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
-  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: wide.studio ? now.takes.map((t) => (sounds.voices.has(t.r2Key) ? { ...t, studio: sounds.voices.get(t.r2Key)! } : t)) : now.takes, ...(wide.studio ? { sounds } : {}), louds: sounds.louds, hows: sounds.hows, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes, abouts, ...(names.names.length ? { names } : {}), ...(rants.made.size ? { rants: rants.made } : {}) };
+  return { ...(pieces.list.length ? { pieces: { ...pieces, list: pieces.list.filter((p) => !p.ref || live.has(p.ref.section)) } } : {}), film: picturesMade(film, pieces), rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: wide.studio ? now.takes.map((t) => (sounds.voices.has(t.r2Key) ? { ...t, studio: sounds.voices.get(t.r2Key)! } : t)) : now.takes, ...(wide.studio ? { sounds } : {}), louds: sounds.louds, hows: sounds.hows, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes, abouts, ...(names.names.length ? { names } : {}), ...(rants.made.size ? { rants: rants.made } : {}) };
 }
 
 /**

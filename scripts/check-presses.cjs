@@ -2797,6 +2797,91 @@ async function main() {
     return off[0].z === null || "asked for the whole screen, it still goes in: " + JSON.stringify(off);
   });
 
+  /* A LINE OF HIS, QUIETER (decision 275): pressed on its block, heard quieter, and put back from the message that says so. */
+  await press("a recorded line is turned down from its block, and the press that says so puts it back", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, a loud line", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    if (!id) return "the video wasn't made: " + made.status();
+    const { DatabaseSync } = require("node:sqlite"), dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+    for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); d.exec("PRAGMA busy_timeout = 5000"); try { const plan = d.prepare("SELECT plan FROM film_plans WHERE project_id = ?").get(id); if (plan) d.prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime) VALUES (?, ?, ?, 0, ?, 3000, ?, 'audio/wav')").run("pressT" + id.slice(6), id, JSON.parse(plan.plan).sections[0].id, "none/loud.wav", Date.now() + 5); } catch (e) { if (!/no such table/.test(String(e))) throw e; } finally { d.close(); } }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().addCookies([{ name: "film_page_checks", value: "", url: BASE, expires: 1 }]);
+    try {
+      await go(BASE + "/p/" + id + "/film");
+      const level = () => page.evaluate(() => JSON.parse(document.getElementById("film-play").textContent).shots.find((s) => s.sound.take).sound.level || 0), row = page.locator(".fb").first().locator(".fb-volume");
+      const openIt = async () => { if (!(await row.isVisible().catch(() => false))) await page.locator(".fb").first().locator("[data-open-block]").first().click({ timeout: 8000 }); };
+      if (!(await row.count())) return "the line's block has no volume";
+      if (await page.locator(".fb").nth(1).locator(".fb-volume").count()) return "a line nobody has recorded has one";
+      await openIt();
+      await row.getByRole("button", { name: "Quieter" }).click({ timeout: 8000 });
+      const down = await until(async () => /2 dB quieter/.test(await row.innerText()) || (await row.innerText()), 9000);
+      if (down !== true) return "turned down, its block says: " + down;
+      await go(BASE + "/p/" + id + "/film");
+      if ((await level()) !== -2) return "turned down, it is heard at " + (await level());
+      await openIt();
+      await row.getByRole("button", { name: "Louder" }).click({ timeout: 8000 });
+      const back = await until(async () => /Level with the rest/.test(await row.innerText()) || (await row.innerText()), 9000);
+      return back === true || "turned back up, its block says: " + back;
+    } finally {
+      await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {});
+      await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
+    }
+  });
+
+  /* THE SCREEN AND THE PERSON AT ONCE (decision 273): two files from one press, and a shot of it with them in the corner, filling it, and not there. */
+  await press("a screen is recorded with me in the corner, and a shot of it is made just me and then just my screen", async () => {
+    const { DatabaseSync } = require("node:sqlite"), dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+    const inDb = (id, fn) => { for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); d.exec("PRAGMA busy_timeout = 5000"); try { if (d.prepare("SELECT 1 FROM sources WHERE id = ?").get(id)) return fn(d); } catch (e) { if (!/no such table/.test(String(e))) throw e; } finally { d.close(); } } return null; };
+    await go(BASE + "/footage/record");
+    await page.evaluate(() => {
+      const drawn = (w, h, paint) => { const k = document.createElement("canvas"); k.width = w; k.height = h; const x = k.getContext("2d"); let n = 0; setInterval(() => paint(x, n++), 66); return k.captureStream(15); };
+      navigator.mediaDevices.getDisplayMedia = async () => drawn(1280, 720, (x, n) => { x.fillStyle = "#eee"; x.fillRect(0, 0, 1280, 720); x.fillStyle = "#223"; x.fillRect(80 + n % 90, 100, 200, 30); });
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (c) => { const a = await real({ audio: c.audio || true }); if (c.video) for (const t of drawn(640, 480, (x, n) => { x.fillStyle = "#26a"; x.fillRect(0, 0, 640, 480); x.fillStyle = "#fff"; x.fillRect(n % 500, 200, 60, 60); }).getVideoTracks()) a.addTrack(t); return a; };
+    });
+    await page.locator("[data-what=both]").click();
+    await page.locator(".rp-go").click();
+    if ((await until(async () => page.locator(".rp-time").isVisible(), 8000)) !== true) return "it never started recording: " + (await page.locator(".rp-says").innerText());
+    if (!(await page.locator(".rp-me").isVisible())) return "I'm not in the corner while it records";
+    await new Promise((r) => setTimeout(r, 2500));
+    await page.locator(".rp-go").click();
+    if ((await until(async () => page.locator(".rp-keep").isVisible(), 8000)) !== true) return "it didn't stop: " + (await page.locator(".rp-says").innerText());
+    if (!(await page.locator(".rp-me").isVisible())) return "I'm not in the corner when it is watched back";
+    await page.locator(".rp-kept input").fill("Presses, me and my screen");
+    await page.locator(".rp-keep").click();
+    if ((await until(async () => /\/sources\/[0-9A-Z]{26}$/.test(new URL(page.url()).pathname), 20000)) !== true) return "kept, it didn't go to Footage: " + (await page.locator(".rp-says").innerText());
+    const id = page.url().split("/").pop(), row = inDb(id, (d) => d.prepare("SELECT s.recorded, s.me_late AS late, m.recorded AS kind, m.transcript_state AS read_, m.bytes AS bytes, (SELECT group_concat(type) FROM jobs WHERE ref_id = m.id) AS jobs FROM sources s LEFT JOIN sources m ON m.id = s.me_id WHERE s.id = ?").get(id));
+    if (row.recorded !== "screen" || row.kind !== "beside" || row.read_ !== "unread" || !(row.bytes > 2000) || row.jobs !== "proxy" || Math.abs(row.late) > 500) return "they were kept as " + JSON.stringify(row);
+    inDb(id, (d) => {
+      d.prepare("UPDATE sources SET transcript_state = 'ready', duration_s = 20, proxy_r2_key = r2_key WHERE id = ?").run(id);
+      d.prepare("UPDATE sources SET proxy_r2_key = r2_key WHERE id = (SELECT me_id FROM sources WHERE id = ?)").run(id);
+      d.prepare("DELETE FROM segments WHERE source_id = ?").run(id);
+      d.prepare("INSERT INTO segments (id, source_id, idx, start_ms, end_ms, text, words) VALUES (?, ?, 0, 1000, 9000, 'This is where you type it in.', '[]')").run("presm" + id.slice(5), id);
+    });
+    await go(BASE + "/footage");
+    const rows = await page.locator("[data-item-row]", { hasText: "Presses, me and my screen" }).evaluateAll((all) => all.map((x) => x.getAttribute("data-i"))), mine = inDb(id, (d) => d.prepare("SELECT me_id FROM sources WHERE id = ?").get(id)).me_id;
+    if (!rows.includes("s:" + id) || rows.includes("s:" + mine)) return "Footage has " + JSON.stringify(rows);
+    await go(BASE + "/sources/" + id);
+    await page.locator("button", { hasText: "Make a video of it" }).click();
+    if ((await until(async () => /^\/p\/[^/]+\/film$/.test(new URL(page.url()).pathname), 15000)) !== true) return "no video was made of it: " + page.url().replace(BASE, "");
+    const film = page.url().split("?")[0], first = () => page.evaluate(() => { const s = JSON.parse(document.getElementById("film-play").textContent).shots.find((x) => x.clip); return { at: s.section + ":" + (s.shot - 1), inset: s.inset && s.inset.layout }; });
+    await go(film);
+    const was = await first();
+    if (was.inset !== "corner") return "I'm not in the corner of it: " + JSON.stringify(was);
+    const box = await page.evaluate(async () => { const pl = document.getElementById("now").player; pl.seek(pl.shots()[0].startS + 0.5); await new Promise((r) => setTimeout(r, 900)); const b = document.querySelector("#now .now-inset"), v = b.querySelector("video"), a = b.getBoundingClientRect(), w = document.getElementById("now").getBoundingClientRect(); return { hidden: b.hidden, wide: a.width / w.width, frame: v.readyState }; });
+    if (box.hidden || box.frame < 2 || box.wide < 0.2 || box.wide > 0.35) return "on the page the corner is " + JSON.stringify(box);
+    for (const [says, want] of [["Just me", "full"], ["Just my screen", null], ["Put me in the corner", "corner"]]) {
+      await go(film.replace(/\/film$/, "/film/shot") + "?at=" + encodeURIComponent(was.at));
+      const b = page.getByRole("button", { name: says, exact: true });
+      await page.locator("details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
+      await b.click();
+      await until(async () => (await page.getByRole("button", { name: says, exact: true }).count()) === 0, 8000);
+      await go(film);
+      const now = (await first()).inset || null;
+      if (now !== want) return "pressed " + says + ", it is " + now;
+    }
+    return true;
+  });
+
   /* PICKED UP AND PUT DOWN (decision 218): a block by its handle and by the arrow keys, taken back, and a thing from the library onto the strip. */
   await press("a block is dragged to another part and back again, moved with the arrows, and a quote from the library is dropped on a shot of the strip", async () => {
     const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, moving", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.\n\n# Two\n\nThe wind took it.\n\nPeople left.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];

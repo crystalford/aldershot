@@ -1003,6 +1003,32 @@ CREATE TABLE IF NOT EXISTS film_rants (
    PRIMARY KEY (project_id, mark)
   );
 
+CREATE TABLE IF NOT EXISTS film_pieces (
+   id TEXT PRIMARY KEY,
+   project_id TEXT NOT NULL REFERENCES v2_projects(id),
+   for_ TEXT NOT NULL,
+   section TEXT,
+   block INTEGER,
+   name TEXT NOT NULL,
+   code TEXT NOT NULL,
+   fonts TEXT,
+   through INTEGER NOT NULL DEFAULT 0,
+   off INTEGER NOT NULL DEFAULT 0,
+   created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS film_pieces_by_film ON film_pieces(project_id);
+
+CREATE TABLE IF NOT EXISTS film_drawn (
+   project_id TEXT NOT NULL REFERENCES v2_projects(id),
+   mark TEXT NOT NULL,
+   r2_key TEXT,
+   why TEXT,
+   tries INTEGER NOT NULL,
+   created_at INTEGER NOT NULL,
+   PRIMARY KEY (project_id, mark)
+  );
+
 CREATE TABLE IF NOT EXISTS film_straights (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES v2_users(id),
@@ -1817,6 +1843,9 @@ ALTER TABLE sources ADD COLUMN fetched_from TEXT;
 ALTER TABLE sources ADD COLUMN door TEXT;
 ALTER TABLE sources ADD COLUMN recorded TEXT;
 ALTER TABLE sources ADD COLUMN screen TEXT;
+ALTER TABLE film_takes ADD COLUMN turned INTEGER;
+ALTER TABLE sources ADD COLUMN me_id TEXT;
+ALTER TABLE sources ADD COLUMN me_late INTEGER;
 ALTER TABLE home_fetch_jobs ADD COLUMN mission_id TEXT;
 ALTER TABLE renders ADD COLUMN promised_s INTEGER;
 ALTER TABLE v2_clips ADD COLUMN start_word INTEGER;

@@ -116,8 +116,8 @@ export async function changeWords(db: D1Database, projectId: string, ref: BlockR
   const n = await editShot(db, projectId, plan, ref, { line }, at);
   if (!n) return null;
   const id = ulid(at + n + 1);
-  await db.prepare(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim)
-    SELECT ?1, project_id, section, block, r2_key, dur_ms, ?2, NULL, NULL, NULL, NULL, mime, layout, NULL, in_ms, out_ms, trim FROM film_takes WHERE id = ?3 AND project_id = ?4`).bind(id, at + n + 1, t.id, projectId).run();
+  await db.prepare(`INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim, turned)
+    SELECT ?1, project_id, section, block, r2_key, dur_ms, ?2, NULL, NULL, NULL, NULL, mime, layout, NULL, in_ms, out_ms, trim, turned FROM film_takes WHERE id = ?3 AND project_id = ?4`).bind(id, at + n + 1, t.id, projectId).run();
   await takeOff(db, projectId, key, at);
   return id;
 }

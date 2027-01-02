@@ -23,6 +23,7 @@
  * stale copy of a project the user has since edited.
  */
 
+import { drawerOn, runPieces } from "./film-pieces.ts";
 import { askSoundsOf, runSounds, studioOn } from "./film-studio-run.ts";
 import { runPages } from "./page-words.ts";
 import { runFrames } from "./photo-frame.ts";
@@ -223,6 +224,7 @@ export type JobMessage =
   /* Looking at what place each of a film's clips is (src/film-place.ts). */
   | { type: "film-places"; jobId: string; userId: string; projectId: string }
   | { type: "film-poses"; jobId: string; userId: string; projectId: string }
+  | { type: "film-piece"; jobId: string; userId: string; projectId: string }
   | { type: "film-rant"; jobId: string; userId: string; projectId: string }
   | { type: "seen"; jobId: string; userId: string }
   | { type: "film-backtalk"; jobId: string; userId: string; projectId: string; backId: string }
@@ -737,6 +739,15 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "seen", ref_id: msg.userId });
         await sendJob(env, { type: "seen", jobId: next.id, userId: msg.userId });
       }
+      return;
+    }
+    case "film-piece": {
+      await startJob(env.DB, msg.jobId, "drawing what was made for it");
+      const own = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(msg.projectId, msg.userId).first(), plan = own ? await getFilmPlan(env.DB, msg.projectId) : null, now = plan ? await filmNow(env.DB, msg.projectId, plan) : null, by = drawerOn(env, msg.userId), t0 = Date.now();
+      if (!by) return void (await failJob(env.DB, msg.jobId, "There is no machine to draw on here."));
+      const got = await runPieces(env, msg, now ? { shots: shotsNow(now), ...(now.pieces ? { pieces: now.pieces } : {}) } : null, by, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `drawn ${n} of ${of}`));
+      await meter(env.DB, { user_id: msg.userId, job_id: msg.jobId, job_type: "piece", cpu_ms: Date.now() - t0, outcome: got.made ? "found" : "failed" });
+      await finishJob(env.DB, msg.jobId);
       return;
     }
     case "film-rant": {

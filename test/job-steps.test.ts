@@ -221,6 +221,7 @@ const STEPS: Record<string, { in: string } | { quick: string }> = {
   "film-places": { in: "src/queue.ts" },
   "film-poses": { in: "src/queue.ts" },
   "film-rant": { in: "src/queue.ts" },
+  "film-piece": { in: "src/queue.ts" },
   "film-backtalk": { in: "src/queue.ts" },
   "seen": { in: "src/queue.ts" },
   "film-reel": { in: "src/film-reels.ts" },

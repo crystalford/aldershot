@@ -82,8 +82,8 @@ async function given(db: D1Database, projectId: string, back: Back[], at: number
     if (b.rec && !now.takes.some((t) => t.ref.section === p.section && t.ref.i === p.i))
       out.push(db
         .prepare(
-          `INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim)
-           SELECT ?, project_id, ?, ?, r2_key, dur_ms, ?, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim
+          `INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim, turned)
+           SELECT ?, project_id, ?, ?, r2_key, dur_ms, ?, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim, turned
            FROM film_takes WHERE project_id = ? AND section = ? AND block = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
         )
         .bind(ulid(at), p.section, p.i, at, projectId, was[0], Number(was[1])));

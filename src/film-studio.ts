@@ -85,7 +85,7 @@ export function levelFor(lufs: number | null, of: "clip" | "voice"): number {
 
 /** The film with every voice in it at its level. One that hasn't been measured yet is as it is. And a clip the person has turned is turned from there, Studio sound on or off: what they say comes last. */
 export function withLevels(shots: PlayShot[], sounds: Sounds | undefined): PlayShot[] {
-  const turned = (s: PlayShot): PlayShot => { const v = s.clip?.sound ? s.clip.volume : undefined; if (!v) return s; const { even } = s.clip!, level = Math.round(((s.clip!.level ?? 0) + v) * 10) / 10; return { ...s, clip: { ...s.clip!, ...(even ? { even: { ...even, lift: Math.round((even.lift + v) * 10) / 10 } } : {}), level } }; };
+  const turned = (s: PlayShot): PlayShot => { const v = s.clip?.sound ? s.clip.volume : undefined; if (!v) return !s.clip?.sound && s.sound.take && s.sound.turned ? { ...s, sound: { ...s.sound, level: Math.round(((s.sound.level ?? 0) + s.sound.turned) * 10) / 10 } } : s; const { even } = s.clip!, level = Math.round(((s.clip!.level ?? 0) + v) * 10) / 10; return { ...s, clip: { ...s.clip!, ...(even ? { even: { ...even, lift: Math.round((even.lift + v) * 10) / 10 } } : {}), level } }; };
   if (!sounds) return shots.map(turned);
   const made = new Set(sounds.voices.values());
   return shots.map((s) => {
@@ -93,7 +93,7 @@ export function withLevels(shots: PlayShot[], sounds: Sounds | undefined): PlayS
     /* What came out of the studio is set already. */
     if (!x || made.has(x.key)) return turned(s);
     const h = heardOn(sounds.levels.get(x.key), x.from, x.to), even = x.of === "clip" ? h?.even : null, level = even ? Math.round((even.gain + even.lift - HELD_DB) * 10) / 10 : h ? levelFor(h.lufs, x.of) : 0;
-    return !level && !even ? turned(s) : x.of === "clip" ? turned({ ...s, clip: { ...s.clip!, level, ...(even ? { even } : {}) } }) : { ...s, sound: { ...s.sound, level } };
+    return !level && !even ? turned(s) : x.of === "clip" ? turned({ ...s, clip: { ...s.clip!, level, ...(even ? { even } : {}) } }) : turned({ ...s, sound: { ...s.sound, level } });
   });
 }
 

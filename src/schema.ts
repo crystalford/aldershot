@@ -1132,6 +1132,31 @@ const STATEMENTS: string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (project_id, mark)
   )`,
+  /* What is drawn from scratch for a film, in code (src/film-pieces.ts): for a shot, or for every title, word, name or caption, or the look they share. */
+  `CREATE TABLE IF NOT EXISTS film_pieces (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    for_ TEXT NOT NULL,
+    section TEXT,
+    block INTEGER,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL,
+    fonts TEXT,
+    through INTEGER NOT NULL DEFAULT 0,
+    off INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS film_pieces_by_film ON film_pieces(project_id)`,
+  /* And what each was drawn into, by everything it was drawn from. No file where it couldn't be, and why. */
+  `CREATE TABLE IF NOT EXISTS film_drawn (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    mark TEXT NOT NULL,
+    r2_key TEXT,
+    why TEXT,
+    tries INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, mark)
+  )`,
   `CREATE TABLE IF NOT EXISTS film_straights (
      id TEXT PRIMARY KEY,
      user_id TEXT NOT NULL REFERENCES v2_users(id),
@@ -2305,6 +2330,11 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* Recorded here (decision 217): "camera" or "screen"; and for a screen, the places things happened in and when (src/screen-zoom.ts). */
   { table: "sources", column: "recorded", ddl: "ALTER TABLE sources ADD COLUMN recorded TEXT" },
   { table: "sources", column: "screen", ddl: "ALTER TABLE sources ADD COLUMN screen TEXT" },
+  /* A recorded line turned up or down by the person, in dB, over what Studio sound does (src/film-takes.ts). */
+  { table: "film_takes", column: "turned", ddl: "ALTER TABLE film_takes ADD COLUMN turned INTEGER" },
+  /* The person, filmed while they recorded this screen (src/screen-me.ts): which video of theirs that is, and how many milliseconds after the screen it began. */
+  { table: "sources", column: "me_id", ddl: "ALTER TABLE sources ADD COLUMN me_id TEXT" },
+  { table: "sources", column: "me_late", ddl: "ALTER TABLE sources ADD COLUMN me_late INTEGER" },
   /* And which mission a fetch was for. Added, because the table was live a day before it was needed. */
   { table: "home_fetch_jobs", column: "mission_id", ddl: "ALTER TABLE home_fetch_jobs ADD COLUMN mission_id TEXT" },
   /*

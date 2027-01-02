@@ -169,7 +169,7 @@ export function schema(db: DatabaseSync): void {
     CREATE TABLE sources (id TEXT PRIMARY KEY, user_id TEXT, title TEXT, filename TEXT,
       origin TEXT, r2_key TEXT, proxy_r2_key TEXT, sound_r2_key TEXT, stream_uid TEXT,
       duration_s INTEGER, width INTEGER, height INTEGER,
-      transcript_state TEXT, poster_r2_key TEXT, cut_title TEXT, brief TEXT, door TEXT, recorded TEXT, screen TEXT, bytes INTEGER,
+      transcript_state TEXT, poster_r2_key TEXT, cut_title TEXT, brief TEXT, door TEXT, recorded TEXT, screen TEXT, me_id TEXT, me_late INTEGER, bytes INTEGER,
       timing_source TEXT, aligned_at INTEGER,
       connection_id TEXT, foreign_id TEXT, recorded_at INTEGER, starts_at_s REAL, fetched_from TEXT,
       created_at INTEGER, deleted_at INTEGER);
@@ -316,11 +316,13 @@ export function schema(db: DatabaseSync): void {
       created_at INTEGER NOT NULL, claimed_at INTEGER, done_at INTEGER, mission_id TEXT, ledger_id TEXT, beat_at INTEGER, again_at INTEGER, taken_by TEXT, UNIQUE (project_id, section, block, url, at_s));
     CREATE TABLE material (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, words TEXT NOT NULL DEFAULT '', who TEXT, note TEXT, url TEXT, title TEXT,
       from_s REAL, to_s REAL, part_of TEXT, r2_key TEXT, mime TEXT, created_at INTEGER NOT NULL, off_at INTEGER);
+    CREATE TABLE film_pieces (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, for_ TEXT NOT NULL, section TEXT, block INTEGER, name TEXT NOT NULL, code TEXT NOT NULL, fonts TEXT, through INTEGER NOT NULL DEFAULT 0, off INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+    CREATE TABLE film_drawn (project_id TEXT NOT NULL, mark TEXT NOT NULL, r2_key TEXT, why TEXT, tries INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (project_id, mark));
     CREATE TABLE film_rants (project_id TEXT NOT NULL, mark TEXT NOT NULL, r2_key TEXT, why TEXT, tries INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (project_id, mark));
     CREATE TABLE film_sounds (r2_key TEXT NOT NULL, part TEXT NOT NULL, project_id TEXT NOT NULL, studio_key TEXT, lufs REAL, why TEXT, tries INTEGER NOT NULL, made INTEGER NOT NULL, created_at INTEGER NOT NULL, even TEXT, PRIMARY KEY (r2_key, part));
     CREATE TABLE film_takes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,
       block INTEGER NOT NULL, r2_key TEXT NOT NULL, dur_ms INTEGER, created_at INTEGER NOT NULL,
-      verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER, mime TEXT, layout TEXT, voice TEXT, in_ms INTEGER, out_ms INTEGER, trim TEXT);
+      verdict TEXT, reason TEXT, words TEXT, measured_ms INTEGER, mime TEXT, layout TEXT, voice TEXT, in_ms INTEGER, out_ms INTEGER, turned INTEGER, trim TEXT);
     CREATE TABLE library_off (user_id TEXT NOT NULL, library TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, library));
     CREATE TABLE piles (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT, title TEXT NOT NULL, docs TEXT NOT NULL, sorted TEXT, written TEXT, scripts TEXT NOT NULL DEFAULT '{}', doing TEXT, why TEXT, usd REAL NOT NULL DEFAULT 0, asked_at INTEGER, away_at INTEGER, created_at INTEGER NOT NULL);
     CREATE TABLE film_voices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, item_id TEXT NOT NULL, title TEXT NOT NULL, who TEXT, made TEXT, place TEXT, about TEXT,

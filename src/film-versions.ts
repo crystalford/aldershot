@@ -90,18 +90,20 @@ export async function goBackTo(db: D1Database, projectId: string, id: string, ne
 /** What a film is made of that a copy has too, each with its columns but its id and whose it is. What was only ever about the one film (its talk, its renders, its history, what is being fetched for it) stays with it. */
 export const COPIED: Record<string, string> = {
   film_clips: "section, block, r2_key, mime, dur_ms, off, created_at, source_id, start_ms, note, own_sound, credit, from_url, licence, reel_id, cut, crop, look, quiet, word_cut, face, light",
-  film_takes: "section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim",
+  film_takes: "section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim, turned",
   film_drawings: "section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look",
   film_scenes: "section, scene, pictures, about, made_by, off_at, created_at",
   film_music: "r2_key, mime, name, dur_ms, off, created_at, bpm, beat_s, tempo_none, tempo_why, tempo_at",
   film_wide_rules: "rule, on_, created_at, value",
   film_faces: "section, block, created_at",
+  film_pieces: "for_, section, block, name, code, fonts, through, off, created_at",
   film_link_checks: "url, state, result, created_at",
   /* A name kept out of a film is kept out of its copy. */
   film_name_hits: "name, r2_key, kind, from_s, till_s, unsure, places, tall, text, answer, created_at",
   material: "user_id, kind, words, who, note, url, title, from_s, to_s, part_of, r2_key, mime, created_at, off_at",
 };
 const COPIED_WHOLE: Record<string, string> = {
+  film_drawn: "mark, r2_key, why, tries, created_at",
   film_points: "r2_key, spot, from_s, till_s, track, looked_at",
   film_cutouts: "r2_key, from_s, till_s, out_key, w, h, grid, made_at",
   film_names: "name, ways, created_at, off_at",
@@ -124,7 +126,7 @@ export async function copyFilm(db: D1Database, from: string, to: string, version
         id IN (SELECT value FROM json_each(?3)), created_at FROM film_rules WHERE project_id = ?1 ORDER BY created_at, rowid`).bind(from, to, JSON.stringify([...on])),
     ...(finds.length ? [db.prepare(`INSERT INTO film_rules (id, project_id, rule, active, created_at) SELECT ?2 || m.key, ?3, json_remove(m.value, '$.at'), 1, json_extract(m.value, '$.at') FROM json_each(?1) m`).bind(JSON.stringify(finds), `${ulid(at)}-`, to)] : []),
     /* What was put on a shot after that version was for another. */
-    ...Object.entries(COPIED).map(([t, cols]) => db.prepare(`INSERT INTO ${t} (id, project_id, ${cols}) SELECT ${id}, ?2, ${cols} FROM ${t} WHERE project_id = ?1 AND (?3 IS NULL OR created_at <= ?3) ORDER BY rowid`).bind(from, to, u && ["film_clips", "film_takes", "film_drawings"].includes(t) ? u.till : null)),
+    ...Object.entries(COPIED).map(([t, cols]) => db.prepare(`INSERT INTO ${t} (id, project_id, ${cols}) SELECT ${id}, ?2, ${cols} FROM ${t} WHERE project_id = ?1 AND (?3 IS NULL OR created_at <= ?3) ORDER BY rowid`).bind(from, to, u && ["film_clips", "film_takes", "film_drawings", "film_pieces"].includes(t) ? u.till : null)),
     ...Object.entries(COPIED_WHOLE).map(([t, cols]) => db.prepare(`INSERT INTO ${t} (project_id, ${cols}) SELECT ?2, ${cols} FROM ${t} WHERE project_id = ?1`).bind(from, to)),
   ]);
   return true;

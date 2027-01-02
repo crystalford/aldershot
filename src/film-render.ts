@@ -36,6 +36,7 @@
  * because their sound is theirs and isn't fetched.
  */
 
+import { askPieces, piecesLeft } from "./film-pieces.ts";
 import { sendJob } from "./job-start.ts";
 import { askSounds } from "./film-studio-run.ts";
 import { askRants, rantsIn, rantsLeft, rantsOf } from "./film-rant.ts";
@@ -372,7 +373,9 @@ export interface FilmCut {
    * the right half with the picture's middle beside it. Its `key` is signed
    * into `url`; its sound is already the shot's voice.
    */
-  inset?: { key: string; layout: "corner" | "side"; from?: number; url?: string };
+  inset?: { key: string; layout: "corner" | "side" | "full"; from?: number; url?: string };
+  /** Drawn from scratch, over it in this order; one seen through has how much of it is there in its lower half (src/film-pieces.ts). */
+  pieces?: Array<{ key: string; through?: true; url?: string }>;
 }
 
 export interface FilmRenderPlan {
@@ -543,6 +546,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), ...(s.cutout.them ? { them: { comes: PICKED.comes, ...PICKED[s.cutout.them.as], ...s.cutout.them } } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),
+      ...(s.pieces?.some((p) => p.src) ? { pieces: s.pieces.flatMap((p) => (p.src ? [{ key: p.src.replace(/^\/media\//, ""), ...(p.through ? { through: true as const } : {}) }] : [])) } : {}),
     };
   });
   /* A clip's own sound across its cuts, read from the clip the encoder is sent for that shot. */
@@ -749,6 +753,9 @@ export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRende
   /* A take over its shot's picture, signed as a clip is. */
   const insetUrls = await Promise.all(list.map((c) => (c.inset ? sign(c.inset.key) : null)));
   if (list.some((c, i) => c.inset && !insetUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
+  /* What was drawn for it from scratch. */
+  const pieceUrls = await Promise.all(list.map((c) => Promise.all((c.pieces ?? []).map((p) => sign(p.key)))));
+  if (pieceUrls.some((u) => u.some((x) => !x))) return { problem: "Couldn't give the encoder a way to read what was drawn for a shot." };
   /* The clip a title dissolves out of. */
   const mixUrls = await Promise.all(list.map((c) => (c.mix ? sign(c.mix.key) : null)));
   if (list.some((c, i) => c.mix && !mixUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
@@ -768,6 +775,7 @@ export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRende
     ...(clipUrls[i] ? { url: clipUrls[i] as string } : {}),
     ...(c.montageClips ? { montageClips: { ...c.montageClips, pieces: c.montageClips.pieces.map((p, k) => (p ? { ...p, url: montageUrls[i]?.[k] as string } : null)) } } : {}),
     ...(c.inset ? { inset: { ...c.inset, url: insetUrls[i] as string } } : {}),
+    ...(c.pieces ? { pieces: c.pieces.map((p, k) => ({ ...p, url: pieceUrls[i]![k] as string })) } : {}),
     ...(c.mix ? { mix: { ...c.mix, url: mixUrls[i] as string } } : {}),
     ...(c.cutout ? { cutout: { ...c.cutout, url: cutUrls[i] as string } } : {}),
   }));
@@ -873,6 +881,13 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     if (rants.length) {
       await askRants(env.DB, (m) => sendJob(env, m), opts.userId, opts.projectId, rants);
       await advance(env.DB, jobId, 4, "making music out of what they said");
+      return { sounds: true, since };
+    }
+    /* And whatever is drawn from scratch. What can't be is left out, and its shot is as it was. */
+    const undrawn = (env.DRAW || env.DRAW_URL) && env.JOBS && Date.now() - since < SOUNDS_WAIT_MS ? piecesLeft(shots, now.pieces) : [];
+    if (undrawn.length) {
+      await askPieces(env.DB, (m) => sendJob(env, m), opts.userId, opts.projectId, undrawn);
+      await advance(env.DB, jobId, 5, `drawing what was made for it: ${undrawn.length} left`);
       return { sounds: true, since };
     }
     /* What the film is at this moment, kept on the render: the film moves on, and the list of renders says what each one was (filmRenders). */

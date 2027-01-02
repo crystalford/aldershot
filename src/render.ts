@@ -122,3 +122,8 @@ export class AudioContainer extends Container {
 
 /** The aligner's (wrangler.jsonc, decision 243): a machine of the same size, with the model on it that the others don't carry. */
 export class AlignContainer extends RenderContainer {}
+
+/** What draws code somebody's Claude wrote (decision 274): a browser and nothing else, one machine to a person, with no way out. It is asked several times while a drawing is being got right, so it stays a while. */
+export class DrawContainer extends RenderContainer {
+  override sleepAfter = "90s";
+}

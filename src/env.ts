@@ -1,5 +1,5 @@
 import type { JobGate, JobRunner } from "./job-objects.ts";
-import type { AlignContainer, AudioContainer, RenderContainer } from "./render.ts";
+import type { AlignContainer, DrawContainer, AudioContainer, RenderContainer } from "./render.ts";
 
 /** Shared Cloudflare bindings for the Aldershot Worker. */
 export interface Env {
@@ -34,6 +34,9 @@ export interface Env {
    * takes precedence wherever it exists.
    */
   RENDER_URL?: string;
+  /** What runs code written for a video (drawing/draw.mjs), and where it is on a machine of ours in development. */
+  DRAW?: DurableObjectNamespace<DrawContainer>;
+  DRAW_URL?: string;
 
   // Clip embeddings — meaning search and thread formation (05-INFRA §Stack).
   // Optional: `wrangler deploy` hard-fails on a declared-but-missing Vectorize

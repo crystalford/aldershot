@@ -114,7 +114,7 @@ export function heardFindings(shots: ReadonlyArray<PlayShot>, h: Heard, placed: 
     const was = heard[k - 1], by = was ? x.top - was.top : 0;
     /* Only from one straight into the other: with something between them nobody hears the step. */
     /* One the person has turned is where they want it. */
-    if (was && !x.s.clip?.volume && !was.s.clip?.volume && x.s.startS - (was.s.startS + was.s.dur) < 2 && Math.abs(by) > JUMP_DB) out.push({ ref: ref(x.s), startS: x.s.startS, kind: "jump", text: `${whose(x.s)} at ${fmt(x.s.startS)} is much ${by > 0 ? "louder" : "quieter"} than the one before it.` });
+    if (was && !x.s.clip?.volume && !was.s.clip?.volume && !x.s.sound.turned && !was.s.sound.turned && x.s.startS - (was.s.startS + was.s.dur) < 2 && Math.abs(by) > JUMP_DB) out.push({ ref: ref(x.s), startS: x.s.startS, kind: "jump", text: `${whose(x.s)} at ${fmt(x.s.startS)} is much ${by > 0 ? "louder" : "quieter"} than the one before it.` });
   });
   return out.sort((x, y) => x.startS - y.startS);
 }

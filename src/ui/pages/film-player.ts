@@ -134,6 +134,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-roll" data-content hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;padding:0 10%;text-align:center;font-size:3cqw;line-height:1.4;color:rgba(236,236,241,0.8)"></div>
       <div class="now-credit" data-content${first.credit ? "" : " hidden"} style="position:absolute;right:3%;bottom:4%;max-width:60%;font-size:2.2cqw;color:rgba(236,236,241,0.8);text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none">${esc(first.credit ?? "")}</div>
       <div class="now-who" data-content${first.speaker ? "" : " hidden"} style="position:absolute;left:0;right:0;bottom:0;padding:9% 5.8% ${first.speaker?.up ? "26%" : "15%"};background:linear-gradient(transparent,rgba(0,0,0,0.7));color:#ECECF1;pointer-events:none"><div style="font-size:2.9cqw;font-weight:600;line-height:1.25">${esc(first.speaker?.name ?? "")}</div><div style="font-size:1.7cqw;line-height:1.4;opacity:0.8">${esc(first.speaker?.sub ?? "")}</div></div>
+      ${shots.some((x) => x.pieces?.length) ? `<div class="now-drawn" hidden style="position:absolute;inset:0;pointer-events:none"></div>` : ""}
       <div class="now-caps" data-up="${CAPS_AT[o.caps ?? "usual"].up * 100}%"${first.captions ? "" : " hidden"} style="position:absolute;left:10%;right:10%;bottom:${CAPS_AT[o.caps ?? "usual"].up * 100}%;text-align:center;pointer-events:none"><span data-content style="font-size:${CAPS_AT[o.caps ?? "usual"].size * 100}cqw;line-height:1.3;color:#FFFFFF;${o.caps === "quiet" ? "font-weight:400;opacity:0.88;text-shadow:0 0.1cqw 0.3cqw rgba(0,0,0,0.7)" : "font-weight:600;background:rgba(0,0,0,0.6);padding:0.3cqw 1cqw;box-decoration-break:clone;-webkit-box-decoration-break:clone"}">${esc(shotCues(first)[0]?.text ?? "")}</span></div>
       <div class="now-mark" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
       <div class="now-note" data-content hidden style="position:absolute;inset:0;pointer-events:none"></div>
@@ -753,6 +754,49 @@ function mount(root, dataEl, drive) {
   const INSET_AT = {
     corner: "right:2.2cqw;top:2.2cqw;left:auto;bottom:auto;width:30%;height:auto;aspect-ratio:4/3;border-radius:0.8cqw;box-shadow:0 6px 24px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.12)",
     side: "right:0;top:0;bottom:0;left:auto;width:50%;height:auto;aspect-ratio:auto;border-radius:0;box-shadow:none",
+    full: "inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;box-shadow:none",
+  };
+  /* WHAT WAS DRAWN FOR A SHOT FROM SCRATCH (src/film-pieces.ts): a file each, in order, over whatever is there. One that is seen
+     through has its picture in its top half and how much of it is there in its bottom half, and the two are put together here as
+     the encoder puts them. A file that hasn't loaded leaves the shot as it was. */
+  const drawnBox = q("now-drawn"), drawnOn = [];
+  const SEE = ["attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}", "precision mediump float;varying vec2 u;uniform sampler2D s;void main(){vec3 c=texture2D(s,vec2(u.x,u.y*.5)).rgb;float a=texture2D(s,vec2(u.x,.5+u.y*.5)).r;gl_FragColor=vec4(min(c,vec3(a)),a);}"];
+  const seeThrough = (c) => {
+    const g = c.getContext("webgl", { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true });
+    if (!g) return null;
+    const pr = g.createProgram();
+    SEE.forEach((t, i) => { const h = g.createShader(i ? g.FRAGMENT_SHADER : g.VERTEX_SHADER); g.shaderSource(h, t); g.compileShader(h); g.attachShader(pr, h); });
+    g.linkProgram(pr); g.useProgram(pr);
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+    const at = g.getAttribLocation(pr, "p"); g.enableVertexAttribArray(at); g.vertexAttribPointer(at, 2, g.FLOAT, false, 0, 0);
+    g.bindTexture(g.TEXTURE_2D, g.createTexture());
+    for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+    return (v) => { if (v.readyState < 2) return false; g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, v); g.drawArrays(g.TRIANGLES, 0, 3); return true; };
+  };
+  const drawnAt = (sh, lt) => {
+    if (!drawnBox) return;
+    const all = sh ? (sh.pieces || []).filter((x) => x.src) : [];
+    drawnBox.hidden = !all.length;
+    while (drawnOn.length < all.length) {
+      const v = document.createElement("video"), c = document.createElement("canvas");
+      v.muted = true; v.playsInline = true; v.preload = "auto"; c.width = 1280; c.height = 720;
+      for (const x of [v, c]) { x.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; x.hidden = true; drawnBox.append(x); }
+      /* Standing still, the picture comes a moment after it is asked for. */
+      for (const on of ["seeked", "loadeddata"]) v.addEventListener(on, () => { if (!playing) render(); });
+      drawnOn.push({ v, c, put: null });
+    }
+    drawnOn.forEach((d, i) => {
+      const x = all[i];
+      if (!x) { if (!d.v.paused) d.v.pause(); d.v.hidden = d.c.hidden = true; return; }
+      if (d.v.getAttribute("src") !== x.src) { d.v.setAttribute("src", x.src); d.v.hidden = d.c.hidden = true; }
+      const end = d.v.duration ? d.v.duration - 0.03 : Infinity, want = Math.min(lt, end), off = Math.abs((d.v.currentTime || 0) - want);
+      if (playing && want < end) { if (off > 0.25) { try { d.v.currentTime = want; } catch (e) {} } if (d.v.paused) d.v.play().catch(() => {}); }
+      else { if (!d.v.paused) d.v.pause(); if (off > 0.03) { try { d.v.currentTime = want; } catch (e) {} } }
+      if (!x.through) { d.c.hidden = true; d.v.hidden = d.v.readyState < 2; return; }
+      if (!d.put) d.put = seeThrough(d.c);
+      if (d.put && d.put(d.v)) d.c.hidden = false;
+    });
   };
   const readA = q("now-read-a"), readB = q("now-read-b");
   /* The film's music (src/film-music.ts): one track on the film's clock, coming round again if the film outlasts it,
@@ -916,7 +960,7 @@ function mount(root, dataEl, drive) {
       }
     }
   };
-  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } stopSceneClips(); if (clipEl) clipEl.pause(); if (insetEl) insetEl.pause(); stopEmbed(); stopCarry(); };
+  const stopAudio = () => { if (audio) { audio.pause(); audio = null; } stopSceneClips(); if (clipEl) clipEl.pause(); if (insetEl) insetEl.pause(); for (const d of drawnOn) d.v.pause(); stopEmbed(); stopCarry(); };
   const startAudio = (sh, lt) => {
     stopAudio();
     if (!sh.sound.take) return;
@@ -1081,6 +1125,7 @@ function mount(root, dataEl, drive) {
     /* Paused at a shot's start, it shows the shot as it stands at its end,
        the way the walk-through does; playing, it draws itself in. */
     const at = !playing && lt < 0.05 ? Math.max(sh.dur, 6) - 0.01 : lt;
+    drawnAt(sh, Math.min(at, Math.max(0, sh.dur - 0.05)));
     if (sh.look === "drawing" && sh.drawing && !sh.ramp && g()) g().innerHTML = E.marks(sh.drawing.design, sh.drawing.words, at, sh.dur, FONT);
     /* A section told as one scene: this moment of it, over whatever the shot would have shown. */
     if (sceneEl) {

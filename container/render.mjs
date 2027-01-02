@@ -1566,12 +1566,14 @@ function render(plan, res) {
          * left and the take fills the right. Its sound is already the part's
          * voice, so the sound is copied and the length doesn't change.
          */
-        if (cut.inset && cut.inset.url && (cut.inset.layout === "corner" || cut.inset.layout === "side")) {
+        if (cut.inset && cut.inset.url && (["corner", "side", "full"].includes(cut.inset.layout))) {
           const len = Math.max(0.1, cut.end_s - cut.start_s);
           const ev = (n) => 2 * Math.round(n / 2);
           const bw = ev(w * 0.3), bh = ev((bw * 3) / 4), m = ev(w * 0.022), hw = ev(w / 2);
           const take = `[1:v]fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=600`;
-          const graph = cut.inset.layout === "corner"
+          const graph = cut.inset.layout === "full"
+            ? `${take},scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},format=yuv420p[v]`
+            : cut.inset.layout === "corner"
             ? `${take},scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},pad=${bw + 4}:${bh + 4}:2:2:color=0x3A3A42[p];[0:v][p]overlay=x=${w - bw - 4 - m}:y=${m}:eof_action=repeat:format=auto,format=yuv420p[v]`
             : `[0:v]crop=${hw}:${h}:${ev((w - hw) / 2)}:0[l];${take},scale=${w - hw}:${h}:force_original_aspect_ratio=increase,crop=${w - hw}:${h}[r];[l][r]hstack=inputs=2,format=yuv420p[v]`;
           const laid = out.replace(/\.mp4$/, "-you.mp4");
@@ -1587,6 +1589,26 @@ function render(plan, res) {
             "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", laid,
           ]);
           await rename(laid, out);
+        }
+        /*
+         * WHAT WAS DRAWN FOR IT FROM SCRATCH (src/film-pieces.ts, decision 274),
+         * in order, over whatever is there. One that is seen through has its
+         * picture in the top half of its file, and how much of it is there in
+         * the bottom half; the page puts the two together the same way.
+         */
+        for (const [k, p] of (Array.isArray(cut.pieces) ? cut.pieces : []).filter((x) => x && x.url).entries()) {
+          const len = Math.max(0.1, cut.end_s - cut.start_s), on = out.replace(/\.mp4$/, `-drawn${k}.mp4`), held = "fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=600";
+          await runFfmpeg([
+            "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
+            "-i", out, "-i", at(p.url),
+            "-filter_complex", p.through
+              ? `[1:v]${held},split[a][b];[a]crop=iw:ih/2:0:0,scale=${w}:${h},format=gbrp[c];[b]crop=iw:ih/2:0:ih/2,scale=${w}:${h},format=gray[d];[c][d]alphamerge[e];[0:v][e]overlay=0:0:alpha=premultiplied:format=auto,format=yuv420p[v]`
+              : `[1:v]${held},scale=${w}:${h},format=yuv420p[v]`,
+            "-map", "[v]", "-map", "0:a", "-t", len.toFixed(3),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-c:a", "copy", "-avoid_negative_ts", "make_zero", "-y", on,
+          ]);
+          await rename(on, out);
         }
         /*
          * THE SHOT BEFORE DISSOLVES INTO IT (src/film-title.ts): that shot's

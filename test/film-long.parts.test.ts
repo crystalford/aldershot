@@ -386,7 +386,7 @@ test("the image has what the encoder reads, and the machines there are are enoug
   assert.ok(Number(/"max_concurrency": (\d+),\n        "dead/.exec(w)![1]) >= PARTS_AT_ONCE + 3);
   assert.ok(Number(/"name": "aldershot-ffmpeg",[^{}]*?"max_instances": (\d+)/.exec(w)![1]) >= PARTS_AT_ONCE * 2);
   /* A deploy lets what has begun finish: on every kind of machine, for longer than a job may wait on one. */
-  assert.deepEqual([...w.matchAll(/"rollout_active_grace_period": (\d+)/g)].map((m) => Number(m[1]) >= 900), [true, true, true]);
+  assert.deepEqual([...w.matchAll(/"rollout_active_grace_period": (\d+)/g)].map((m) => Number(m[1]) >= 900), [true, true, true, true]);
   void V;
 });
 

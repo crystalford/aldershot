@@ -159,7 +159,7 @@ import { askSeen, eyesOn, findSeen, placed as placedSeen, plainAsk, seenGoing, s
 import { renderSeen } from "./ui/pages/seen.ts";
 import { tellAll } from "./film-delivery.ts";
 import { curvesOf } from "./film-studio.ts";
-import { takeSpan, type FilmTake } from "./film-takes.ts";
+import { turnTake, takeSpan, type FilmTake } from "./film-takes.ts";
 import { clock as clockOf } from "./footage-parts.ts";
 import { renderDelivery, type Told } from "./ui/pages/film-delivery.ts";
 import { dropFact, keepFact, personFile, quotesScript } from "./person-file.ts";
@@ -290,6 +290,8 @@ import type { FilmNow } from "./film-store.ts";
 import { playerScript } from "./ui/pages/film-player.ts";
 import { waysOf } from "./turn-ways.ts";
 import { askSounds, askSoundsOf } from "./film-studio-run.ts";
+import { drawnRows } from "./ui/pages/drawn.ts";
+import { askPieces, drawerOn, dropPiece, piecesLeft } from "./film-pieces.ts";
 import { askRants, rantsLeft, rantsOf } from "./film-rant.ts";
 import { soundsLeft, studioSays } from "./film-studio.ts";
 import { scoutLeave, setScoutLeave } from "./connect-reach.ts";
@@ -324,6 +326,7 @@ import { PLANS, checkCap, isPaid } from "./plans.ts";
 import { abortMultipart, canPresign, completeMultipart, createMultipart, presignPart } from "./r2sign.ts";
 import { consume, dispatch } from "./queue.ts";
 import { reapUsedAudio } from "./audio.ts";
+import { BESIDE, meOf, tieMe } from "./screen-me.ts";
 import { proxyFirst, backfillProxies } from "./proxy.ts";
 import { backfillClipIndex, reapClipIndex } from "./embeddings.ts";
 import { rethread, staleThreadUsers } from "./threads.ts";
@@ -420,7 +423,7 @@ import { LEGACY_LABELLER, isVerdict, labellerName, setProgress, type Verdict } f
 import { findMaterial } from "./assemble.ts";
 import { claimPassUndo, passLog, recordPass } from "./passes.ts";
 
-export { AlignContainer, AudioContainer, RenderContainer } from "./render.ts";
+export { AlignContainer, DrawContainer, AudioContainer, RenderContainer } from "./render.ts";
 export { JobGate, JobRunner } from "./job-objects.ts";
 
 const app = new Hono<{ Bindings: Env }>();
@@ -2071,6 +2074,9 @@ app.get("/sources/:id", async (c) => {
   const src = await getSource(c.env.DB, c.req.param("id"), user.id);
   if (src) await proxyFirst(c.env, c.executionCtx, src);
   if (!src) return c.notFound();
+  /* And the person filmed beside it, if their copy never came. */
+  const me = await meOf(c.env.DB, user.id, src.id);
+  if (me) await proxyFirst(c.env, c.executionCtx, me);
   /* Came in by the shorts door and read: its shorts, once (src/door-run.ts). */
   const toShorts = await shortsDoorOnce(c.env.DB, src.id);
   if (toShorts) return c.redirect(toShorts, 302);
@@ -2943,6 +2949,8 @@ app.get("/p/:id/film", async (c) => {
   await askSounds(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, soundsLeft(now, shotsNow(now))).catch(() => 0);
   /* And the music out of what somebody says, where the script asks for one. */
   if (shotsNow(now).some((s) => s.rant && !s.rant.src)) await askRants(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, rantsLeft(shotsNow(now), await rantsOf(c.env.DB, project.id))).catch(() => 0);
+  /* And whatever was made for it from scratch that isn't drawn as the shot is now (src/film-pieces.ts). */
+  await askPieces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, piecesLeft(shotsNow(now), now.pieces)).catch(() => 0);
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askFrames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
@@ -3022,7 +3030,7 @@ app.get("/p/:id/film", async (c) => {
   return c.html(
     page(
       { title: project.title, view: "room", screenLabel: "Film", email: user.email },
-      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "rules" ? { cleaned: studioSays(now, shotsNow(now)), own: { offers: await offers(c.env.DB, user.id), said: ownSaidOf(c.req.query("own")) }, styleFrom: await styleFromData(c.env.DB, user.id, project.id, c.req.query("took"), c.req.query("was")) } : {}), ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, set: turn?.set ?? null, left: turn?.left, turn: turn ? turnCount(turn) : 0, again: turn?.again.items.length ?? 0, setMoved: c.req.query("set") === "moved", gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
+      renderFilm({ big: playerBig(c.req.header("cookie")), page: isNew, view, ...lib, rev: filmRev(now), playing: shotsNow(now), projectId: project.id, abouts: now.abouts, ...(lens === "rules" ? { drawn: drawnRows(now.pieces, shotsNow(now)), cleaned: studioSays(now, shotsNow(now)), own: { offers: await offers(c.env.DB, user.id), said: ownSaidOf(c.req.query("own")) }, styleFrom: await styleFromData(c.env.DB, user.id, project.id, c.req.query("took"), c.req.query("was")) } : {}), ...(lens === "timeline" ? { grips: gripsIn(now, shotsNow(now)) } : {}), watch: watchFilm(now, await becauseNow(c.env.DB, project.id)), chatAt, set: turn?.set ?? null, left: turn?.left, turn: turn ? turnCount(turn) : 0, again: turn?.again.items.length ?? 0, setMoved: c.req.query("set") === "moved", gone: c.req.query("gone") === "1", youtube, title: project.title, plan, stage: staging, atWork, arriving, sceneMaking: { can: Boolean(claude && !claude.unreadable), job: making }, at: Date.now(), rules: now.rules, finds: now.finds, busy: now.busy, failed: now.failed, missed: now.missed, takes: now.takes, drawings: now.drawings, clips: now.clips, scenes: now.scenes, drawFailed: now.drawFailed, talk, notes, scope, direction, live, wide: now.wide, look: lens === "rules" ? await getLook(c.env.DB, project.id) : undefined, style: lens === "rules" && (now.scenes.length > 0 || Boolean(claude && !claude.unreadable)) ? await getStyle(c.env.DB, project.id) : null, styleRef: lens === "rules" ? await getRef(c.env.DB, project.id).then((k) => (k ? `/media/${k}` : "")) : "", refWhy: refWhyOf(c.req.query("lookwhy")), takesLook: now.scenes.length > 0 || Boolean(claude && !claude.unreadable), money: lens === "rules" ? await moneyOf(c.env, user, project.id, now) : undefined, lens, sitting, fits, fresh, notClaims: lens === "todo" ? await claimRefusals(c.env.DB, project.id) : undefined, claimReads: lens === "todo" && now.wide.facts ? await claimReads(c.env.DB, project.id) : undefined, claimReadDone: lens === "todo" ? doneFrom(c.req.query("claimsread")) : undefined, searches: lens === "argument" || (lens === "todo" && now.wide.facts) ? await claimSearches(c.env.DB, project.id) : undefined, doubts: lens === "argument" ? await listDoubts(c.env.DB, project.id) : undefined, doubtWhy: doubtProblem(c.req.query("why")), reads: lens === "script" ? await readsOf(c.env.DB, project.id) : undefined, reading: c.req.query("read") === "1", music: await filmMusic(c.env.DB, project.id), watched: now.watched, tint: tintsFor(await projectIds(c.env.DB, user.id)).get(project.id)?.lit }),
     ),
   );
 });
@@ -5790,6 +5798,15 @@ app.post("/p/:id/film/shot/clip/beside", async (c) => {
 });
 
 /** What is over a shot's picture: words on the screen, a jump in on a word, staying on somebody, and running them back (src/film-over.ts, decisions 120 to 123). */
+/** Something made for a film from scratch, taken off it (src/film-pieces.ts). What was there before is back. */
+app.post("/p/:id/film/drawn", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), at = typeof f.at === "string" && shotRef(f.at) ? f.at : "";
+  await dropPiece(c.env.DB, project.id, String(f.id ?? ""));
+  return c.redirect(at ? `/p/${project.id}/film/shot?at=${encodeURIComponent(at)}` : `/p/${project.id}/film?lens=rules#drawn`, 303);
+});
 app.post("/p/:id/film/shot/over", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
@@ -5869,6 +5886,16 @@ app.post("/p/:id/film/shot/clip/volume", async (c) => {
   const ok = Boolean(ref) && await setClipVolume(c.env.DB, project.id, plan, ref!, by);
   if ((c.req.header("accept") ?? "").includes("json")) return ok ? c.json({ ok: true }) : c.json({ error: "That clip has changed since. Here it is as it is now." }, 409);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(ref ? `${ref.section}:${ref.i}` : "")}#clip`, 303);
+});
+
+/** One of his recorded lines turned up or down (decision 275). */
+app.post("/p/:id/film/shot/voice/volume", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined), ok = Boolean(ref) && await turnTake(c.env.DB, project.id, ref!, String(f.take ?? ""), Number(f.by));
+  if ((c.req.header("accept") ?? "").includes("json")) return ok ? c.json({ ok: true }) : c.json({ error: "That line has been recorded again since. Here it is as it is now." }, 409);
+  return c.redirect(`/p/${project.id}/film?at=${encodeURIComponent(String(f.at ?? ""))}`, 303);
 });
 
 /** Where a clip's sound goes quiet, as the browser of whoever opened the film measured it (src/clip-quiet.ts). Written once; a second answer changes nothing. */
@@ -6121,6 +6148,7 @@ app.get("/p/:id/film/shot", async (c) => {
         shelf: { list: await shelfOf(c.env.DB, user.id), ...(c.req.query("shelf") === "kept" ? { kept: true } : keepSays(c.req.query("shelf")) ? { problem: keepSays(c.req.query("shelf")) } : {}) },
         outs: { can: now.film.sections.reduce((n, x) => n + x.blocks.length, 0) > 1, ...(c.req.query("out") ? { why: c.req.query("out") } : {}), ...(c.req.query("gone") ? { was: c.req.query("gone") } : {}) },
         lift: liftOn(section.blocks[ref.i].own?.over?.voice, (await liftsWrong(c.env.DB, project.id, now.film)).find((w) => w.ref.section === ref.section && w.ref.i === ref.i)?.why),
+        drawn: drawnRows(now.pieces, shotsNow(now), ref),
         over: ((all) => { const k = all.findIndex((x) => x.section === ref.section && x.shot === ref.i + 1); return overAt(now, ref, c.req.query("over"), all[k], all[k - 1]); })(shotsNow(now)),
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: cutsOn(now.clips, ref, now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)) ?? piecesOn(now.clips, ref),
@@ -6977,7 +7005,7 @@ app.post(MCP_PATH, async (c) => {
   if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
-  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w), { get: (u, init) => fetch(u, init), pixabay: () => serviceKey(c.env, who.userId, "pixabay"), claude: () => scoutKeyed(c, who.userId), eyes: eyesOn(c.env, who.userId) }));
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w), { get: (u, init) => fetch(u, init), pixabay: () => serviceKey(c.env, who.userId, "pixabay"), claude: () => scoutKeyed(c, who.userId), eyes: eyesOn(c.env, who.userId), draw: drawerOn(c.env, who.userId) }));
   return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */
@@ -12925,7 +12953,7 @@ app.post("/api/sources", async (c) => {
 app.post("/api/uploads", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
-  const b = await body<{ filename: string; contentType: string; bytes: number; brief?: string; durationS?: number; door?: string; recorded?: string }>(c);
+  const b = await body<{ filename: string; contentType: string; bytes: number; brief?: string; durationS?: number; door?: string; recorded?: string; /** The camera that was on beside this screen, and how long after it that began (src/screen-me.ts). */ me?: string; late?: number }>(c);
   const filename = b.filename || "upload.mp4";
 
   /*
@@ -12966,7 +12994,7 @@ app.post("/api/uploads", async (c) => {
     return c.json({ error: "That is not a video. Add a video or an audio file." }, 415);
   }
 
-  const mins = Number(b.durationS) > 0 ? Number(b.durationS) / 60 : 0;
+  const mins = b.recorded !== BESIDE && Number(b.durationS) > 0 ? Number(b.durationS) / 60 : 0;
   if (mins > 0) {
     const cap = await checkCap(c.env.DB, user.id, user.plan, mins);
     if (!cap.ok) return c.json({ error: cap.message }, 413);
@@ -12985,6 +13013,9 @@ app.post("/api/uploads", async (c) => {
   if (b.door === "shorts" && doorOf({ text: b.brief ?? "", video: true }) === "shorts") await markShortsDoor(c.env.DB, src.id);
   /* Recorded on this page (src/ui/pages/record-page.ts): a screen gets its zoom, and either gets a copy as good as it is. */
   if (b.recorded === "screen" || b.recorded === "camera") await c.env.DB.prepare("UPDATE sources SET recorded = ? WHERE id = ?").bind(b.recorded, src.id).run();
+  /* Never read: its words are the screen's. */
+  if (b.recorded === BESIDE) await c.env.DB.prepare("UPDATE sources SET recorded = ?, transcript_state = 'unread', duration_s = ? WHERE id = ?").bind(BESIDE, Number(b.durationS) > 0 ? Number(b.durationS) : null, src.id).run();
+  if (b.recorded === "screen" && b.me) await tieMe(c.env.DB, user.id, src.id, String(b.me), Number(b.late));
   const partSize = partSizeFor(b.bytes);
 
   /*
@@ -13232,6 +13263,12 @@ app.post("/api/uploads/:sourceId/complete", async (c) => {
     c.env.DB.prepare(`UPDATE sources SET bytes=? WHERE id=?`).bind(object?.size ?? null, src.id),
   ]);
 
+  /* Somebody filmed beside their screen: a copy that can be gone into at a time, and nothing else. */
+  if ((await c.env.DB.prepare("SELECT recorded FROM sources WHERE id = ?").bind(src.id).first<{ recorded: string | null }>())?.recorded === BESIDE) {
+    const copy = await createJob(c.env.DB, { user_id: user.id, type: "proxy", ref_id: src.id });
+    await dispatch(c.env, c.executionCtx, { type: "proxy", jobId: copy.id, userId: user.id, sourceId: src.id });
+    return c.json({ source: src, jobId: copy.id });
+  }
   const job = await createJob(c.env.DB, { user_id: user.id, type: "transcribe", ref_id: src.id });
   await dispatch(c.env, c.executionCtx, {
     type: "transcribe",
