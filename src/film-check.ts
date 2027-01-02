@@ -259,7 +259,9 @@ export async function askCheck(d: D1Database, userId: string, projectId: string,
   if (had && ((had.of === is && had.state !== "failed") || had.state === "making")) return { check: had, is };
   if (!(await checksLeft(d, userId, now))) return "many";
   const id = ulid(now);
-  await d.prepare("INSERT INTO film_checks (id, project_id, user_id, of_film, state, created_at, section) VALUES (?, ?, ?, ?, 'making', ?, ?)").bind(id, projectId, userId, is, now, section).run();
+  /* Two who ask at the same moment both find nothing being made. Only the first of them starts one, and the other is given it: a second copy is the same few minutes of a machine for the same film. */
+  const put = await d.prepare("INSERT INTO film_checks (id, project_id, user_id, of_film, state, created_at, section) SELECT ?1, ?2, ?3, ?4, 'making', ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM film_checks WHERE project_id = ?2 AND section IS ?6 AND id <> ?7 AND created_at >= ?8)").bind(id, projectId, userId, is, now, section, had?.id ?? "", had?.at ?? 0).run();
+  if (!put.meta.changes) { const theirs = await latestCheck(d, projectId, now, section); if (theirs) return { check: theirs, is }; }
   const job = await createJob(d, { user_id: userId, type: "film-check", ref_id: id });
   await send({ type: "film-check", jobId: job.id, checkId: id, userId, projectId });
   return { check: { ...(section ? { section } : {}), id, of: is, state: "making", key: null, pct: 0, stage: null, heard: null, error: null, at: now }, is, ...(had?.state === "failed" && had.of === is && had.error ? { missed: had.error } : {}) };

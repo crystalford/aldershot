@@ -162,6 +162,17 @@ async function world(script = `# One\n\n"I never said that."\n[clip: Him | ${V} 
   return { raw, db, id, now, ask, sent, run, files, send, plan: () => plan };
 }
 
+test("two who ask at the same moment are given the same copy, and only one is made; after one that failed, the next that asks still gets another", async () => {
+  const w = await world(), t = Date.now(), now = await w.now();
+  const both = (await Promise.all([1, 2, 3].map(() => askCheck(w.db, "u1", w.id, now, w.send, t)))) as Array<{ check: { id: string } }>;
+  assert.equal(new Set(both.map((x) => x.check.id)).size, 1);
+  assert.deepEqual([w.sent.length, w.raw.prepare("SELECT COUNT(*) AS n FROM film_checks").get()!.n], [1, 1]);
+  w.raw.exec("UPDATE film_checks SET state = 'failed', error = 'it fell over'");
+  const next = (await askCheck(w.db, "u1", w.id, now, w.send, t)) as { check: { id: string }; missed?: string };
+  assert.notEqual(next.check.id, both[0]!.check.id);
+  assert.deepEqual([next.missed, w.sent.length], ["it fell over", 2]);
+});
+
 test("one copy for one film: asked for again it is the one there is, and a change makes another and lets it go", async () => {
   const w = await world(), a = await w.ask();
   assert.ok(a !== "many" && a.check.state === "making");
