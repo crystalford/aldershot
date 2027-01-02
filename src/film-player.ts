@@ -44,6 +44,7 @@
 import { type Even, withLevels, type Sounds } from "./film-studio.ts";
 import type { PageShot } from "./film-page.ts";
 import { pageOn, sayOn } from "./page-words.ts";
+import { aged } from "./film-age.ts";
 import { mapReads } from "./geo-places.ts";
 import { withGeo } from "./geo.ts";
 import type { Tone } from "./film-finish.ts";
@@ -489,6 +490,8 @@ function frozen(shots: PlayShot[]): PlayShot[] {
 }
 
 export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; claimed?: ReadonlySet<string>; /** The beat of the film's music, for a montage that cuts on it. */ beat?: Beat | null; /** Whose each video is and when it was put up (src/video-about.ts). */ abouts?: Abouts } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
+  /* Old clips as small as they were watched, where the film asks for it (src/film-age.ts). */
+  if (wide.age && parts.clips) parts = { ...parts, clips: aged(film, parts.clips, parts.abouts) };
   /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
   /* The links the script names nobody for: what such a clip is credited to is what is on it, which will do until its channel is known (src/video-about.ts). */
