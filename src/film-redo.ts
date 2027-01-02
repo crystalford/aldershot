@@ -20,6 +20,7 @@
  * on the list again only if something is wrong with it. And what he has heard
  * and kept is kept: nobody puts that recording back on.
  */
+import { pcmIn } from "./film-delivery.ts";
 import { editShot, filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import type { FilmTake } from "./film-takes.ts";
 import type { PlayShot } from "./film-player.ts";
@@ -32,21 +33,11 @@ export const TOP = 0.985, LOUD_MOST = 20;
 export const WHY_LETTERS = 300;
 /** How many samples of a recording are at the top. Null for what isn't the plain WAV the recorder sends. */
 export function loudIn(file: ArrayBuffer): number | null {
-  const v = new DataView(file), tag = (o: number): string => (o + 4 <= v.byteLength ? String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3)) : "");
-  if (tag(0) !== "RIFF" || tag(8) !== "WAVE") return null;
-  for (let o = 12, plain = false; o + 8 <= v.byteLength; ) {
-    const size = v.getUint32(o + 4, true);
-    if (tag(o) === "fmt ") plain = v.getUint16(o + 8, true) === 1 && v.getUint16(o + 22, true) === 16;
-    if (tag(o) === "data") {
-      if (!plain) return null;
-      const top = Math.floor(TOP * 32768), all = new Int16Array(file.slice(o + 8, o + 8 + Math.floor(Math.min(size, v.byteLength - o - 8) / 2) * 2));
-      let n = 0;
-      for (const x of all) if (x >= top || x <= -top) n++;
-      return n;
-    }
-    o += 8 + size + (size % 2);
-  }
-  return null;
+  const got = pcmIn(file), top = Math.floor(TOP * 32768);
+  if (!got) return null;
+  let n = 0;
+  for (const x of got.x) if (x >= top || x <= -top) n++;
+  return n;
 }
 
 export type Finder = "aldershot" | "claude";

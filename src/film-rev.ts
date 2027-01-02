@@ -19,8 +19,8 @@
  */
 import type { FilmNow } from "./film-store.ts";
 
-export function filmRev(now: Pick<FilmNow, "film" | "rules" | "finds" | "takes" | "drawings" | "clips" | "wide" | "scenes" | "beat">): string {
-  return markOf(JSON.stringify([now.film, now.rules, now.finds, now.takes, now.drawings, now.clips, now.wide, now.scenes, now.beat ?? null]));
+export function filmRev(now: Pick<FilmNow, "film" | "rules" | "finds" | "takes" | "drawings" | "clips" | "wide" | "scenes" | "beat"> & { rants?: ReadonlyMap<string, string> }): string {
+  return markOf(JSON.stringify([now.film, now.rules, now.finds, now.takes, now.drawings, now.clips, now.wide, now.scenes, now.beat ?? null, ...(now.rants ? [[...now.rants.keys()]] : [])]));
 }
 
 /** The mark of any words. */

@@ -136,7 +136,7 @@ import { askSaid, saidSearch, tidy as tidySaid, SAID_MAX, SAID_PROBLEMS, WHO_MAX
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
-import { aboutsFor, keepAbout, readAbout } from "./video-about.ts";
+import { dayOf, aboutsFor, keepAbout, readAbout } from "./video-about.ts";
 import { youtubeWords } from "./film-youtube.ts";
 import { AGENT_VERSION, urlOfJob, fetchable, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, online, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, stillThere, queueRead, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
@@ -149,6 +149,23 @@ import { filmVideos, type FilmVideo } from "./film-footage.ts";
 import { changeGroup, dropGroup, groupToOffer, groupWords, keepLink, library, LINKS_AT_ONCE, linksIn, makeGroup, pickInto, saidInLibrary } from "./footage-library.ts";
 import { cueOf, keepPics, PIC_MAX_BYTES, PIC_TYPES, PICS_MOST, picSets, playsIn, setPicsOff, stillsOver, whereSaid, type PicSet } from "./cut-pictures.ts";
 import { renderLibrary } from "./ui/pages/footage-library.ts";
+import { allLeft, curveOf, dropLeft, keepLeft, lessons, slowPlaces } from "./film-left.ts";
+import { renderLeft } from "./ui/pages/film-left.ts";
+import { framesOf, LOOKS_FOR, titlesFrom } from "./film-thumb.ts";
+import { renderThumb } from "./ui/pages/film-thumb.ts";
+import { askBack, backGoing, keepBack, latestBack, remarksIn } from "./film-backtalk.ts";
+import { BACK, renderBack } from "./ui/pages/film-backtalk.ts";
+import { askSeen, eyesOn, findSeen, placed as placedSeen, plainAsk, seenGoing, seenLeft } from "./seen.ts";
+import { renderSeen } from "./ui/pages/seen.ts";
+import { tellAll } from "./film-delivery.ts";
+import { curvesOf } from "./film-studio.ts";
+import { takeSpan, type FilmTake } from "./film-takes.ts";
+import { clock as clockOf } from "./footage-parts.ts";
+import { renderDelivery, type Told } from "./ui/pages/film-delivery.ts";
+import { dropFact, keepFact, personFile, quotesScript } from "./person-file.ts";
+import { dropStory, getStory, keepStory, notIt, storiesOn, storyWords, tellingsOf } from "./story.ts";
+import { renderStory, STORY } from "./ui/pages/story.ts";
+import { FILE, renderPersonFile } from "./ui/pages/person-file.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { IN_FILMS, renderUsed, type Words } from "./ui/pages/footage-films.ts";
 import { partPieces, partsOf, partsScript, PICKS_MOST } from "./footage-parts.ts";
@@ -271,6 +288,7 @@ import type { FilmNow } from "./film-store.ts";
 import { playerScript } from "./ui/pages/film-player.ts";
 import { waysOf } from "./turn-ways.ts";
 import { askSounds, askSoundsOf } from "./film-studio-run.ts";
+import { askRants, rantsLeft, rantsOf } from "./film-rant.ts";
 import { soundsLeft, studioSays } from "./film-studio.ts";
 import { scoutLeave, setScoutLeave } from "./connect-reach.ts";
 import { changeWords, keepIt, keepNot, readings, redoNow, saidOf as saidOfReadings } from "./film-redo.ts";
@@ -1593,6 +1611,76 @@ app.get("/footage/said", async (c) => {
   const user = await requireUser(c);
   return c.json(await saidInLibrary(c.env.DB, user.id, (await libraryOf(c.env.DB, user.id)).items, c.req.query("q") ?? ""), 200, { "cache-control": "no-store" });
 });
+/** The file on one person: a group of their footage, and everything there is about them (src/person-file.ts, decision 260). */
+app.get("/footage/file", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, f = await personFile(db, user.id, c.req.query("g") ?? "", (await libraryOf(db, user.id)).items), said = c.req.query("says");
+  if (!f) return c.redirect("/footage", 302);
+  const has = new Set(f.films.map((x) => x.id)), films = (await listProjects(db, user.id)).filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" })).sort((a, b) => Number(has.has(b.id)) - Number(has.has(a.id)));
+  return c.html(surface("archive", "Footage", `${f.group.name} — Aldershot`, renderPersonFile(f, { films, stories: await storiesOn(db, user.id, f.group.id), says: said === "kept" ? FILE.kept : said === "lost" ? FILE.lost : "" }), user.email));
+});
+/** What they said, anywhere in their own videos that have been read. */
+app.get("/footage/file/said", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), items = (await personFile(c.env.DB, user.id, c.req.query("g") ?? "", (await libraryOf(c.env.DB, user.id)).items))?.videos ?? [], by = new Map(items.map((i) => [i.id, i])), got = await saidInLibrary(c.env.DB, user.id, items, c.req.query("q") ?? "");
+  const hits = got.hits.flatMap((h) => { const i = by.get(h.item); return i ? [{ href: i.id.startsWith("s:") ? `/sources/${i.id.slice(2)}?t=${h.atS}` : `/footage/used?v=${encodeURIComponent(i.id)}&t=${h.atS}`, line: h.line, more: h.more, day: i.dated ? i.day ?? "" : "", by: [i.dated ? dayOf(i.day) : "", i.title].filter(Boolean).join(", ") }] : []; }).sort((a, b) => (a.day || "9999").localeCompare(b.day || "9999"));
+  return c.json({ hits }, 200, { "cache-control": "no-store" });
+});
+app.post("/footage/file", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, f = await c.req.parseBody({ all: true }), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), g = text("g"), back = (says = ""): Response => c.redirect(`/footage/file?g=${encodeURIComponent(g)}${says ? `&says=${says}` : ""}`, 303);
+  if (text("do") === "fact") { await keepFact(db, user.id, g, { words: text("words"), day: text("day"), url: text("url") }); return back(); }
+  if (text("do") === "drop") { await dropFact(db, user.id, text("fact")); return back(); }
+  const want = new Set([f.quote ?? []].flat().filter((x): x is string => typeof x === "string").slice(0, 200)), file = await personFile(db, user.id, g, (await libraryOf(db, user.id)).items), some = (file?.quotes ?? []).filter((q) => want.has(q.id) && q.url);
+  if (!file || !some.length) return back(want.size ? "lost" : "");
+  if (text("do") === "start") {
+    const id = await createFilmFromScript(db, user.id, { title: file.group.name, claim: "", script: quotesScript(file.group.name, some) });
+    await setTold(db, id, TOLD_FIRST);
+    return c.redirect(`/p/${id}/film`, 303);
+  }
+  const project = await getProject(db, text("film"), user.id);
+  if (!project) return back();
+  const have = await materialOf(db, project.id), fresh = some.map((q) => ({ kind: "clip" as const, url: q.url, title: q.what, who: q.who, from_s: q.from, to_s: q.till, note: q.words })).filter((p) => !already(p, have));
+  if (fresh.length) await addPieces(db, project.id, user.id, fresh);
+  return back("kept");
+});
+/** One story somebody tells, and every telling of it (src/story.ts, decision 268). */
+app.get("/footage/story", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, story = await getStory(db, user.id, c.req.query("id") ?? ""), file = story ? await personFile(db, user.id, story.groupId, (await libraryOf(db, user.id)).items) : null;
+  if (!story || !file) return c.redirect("/footage", 302);
+  const told = await tellingsOf(db, user.id, story, file.videos);
+  return c.html(surface("archive", "Footage", `${story.name} — Aldershot`, renderStory(story, file.group, told, c.req.query("says") === "lost" ? STORY.lost : ""), user.email));
+});
+app.post("/footage/story", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, f = await c.req.parseBody({ all: true }), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), story = await getStory(db, user.id, text("id")), to = (id: string, says = ""): Response => c.redirect(`/footage/story?id=${encodeURIComponent(id)}${says ? `&says=${says}` : ""}`, 303);
+  if (!story) { const g = text("g"), id = text("do") === "keep" ? await keepStory(db, user.id, g, { name: text("name"), words: storyWords(text("words")) }) : null; return id ? to(id) : c.redirect(g ? `/footage/file?g=${encodeURIComponent(g)}` : "/footage", 303); }
+  if (text("not")) { await notIt(db, user.id, story, text("not").slice(0, 300)); return to(story.id); }
+  if (text("do") === "back") { await notIt(db, user.id, story, null); return to(story.id); }
+  if (text("do") === "drop") { await dropStory(db, user.id, story.id); return c.redirect(`/footage/file?g=${encodeURIComponent(story.groupId)}`, 303); }
+  if (text("do") !== "start") { await keepStory(db, user.id, story.groupId, { id: story.id, name: story.name, words: storyWords(text("words")) }); return to(story.id); }
+  const want = new Set([f.telling ?? []].flat().filter((x): x is string => typeof x === "string").slice(0, 80)), items = (await personFile(db, user.id, story.groupId, (await libraryOf(db, user.id)).items))?.videos ?? [], by = new Map(items.map((i) => [i.id, i]));
+  const script = quotesScript(story.name, (await tellingsOf(db, user.id, story, items)).told.filter((t) => want.has(t.key)).map((t) => ({ words: t.text, what: t.title, who: by.get(t.item)?.who ?? null, url: t.url, from: t.from, till: t.to, terms: null })));
+  if (!script) return to(story.id, want.size ? "lost" : "");
+  const id = await createFilmFromScript(db, user.id, { title: story.name, claim: "", script });
+  await setTold(db, id, TOLD_FIRST);
+  return c.redirect(`/p/${id}/film`, 303);
+});
+/** Find it by what's seen (src/seen.ts, decision 262). The first search is what has everything looked at; after that, only what is new. */
+app.get("/footage/seen", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, q = plainAsk(c.req.query("q") ?? ""), at = await seenLeft(db, user.id);
+  if (q && at.left.length) await askSeen(db, (m) => dispatch(c.env, c.executionCtx, m), user.id);
+  let problem = false;
+  const finds = q.length > 1 && at.done ? await findSeen(db, user.id, q, eyesOn(c.env, user.id)).catch((e) => { console.error("[seen] couldn't be looked for", e); problem = true; return []; }) : [], going = Boolean(await seenGoing(db, user.id));
+  return c.html(surface("archive", "Footage", "Find it by what’s seen — Aldershot", `${liveMarkerAt("/footage/seen/stamp", String(at.done), going)}${renderSeen({ q, finds: finds.length ? await placedSeen(db, user.id, finds, await filmVideos(db, user.id)) : [], done: at.done, of: at.of, going, problem })}`, user.email));
+});
+app.get("/footage/seen/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), at = await seenLeft(c.env.DB, user.id);
+  return c.json({ stamp: String(at.done), waiting: Boolean(await seenGoing(c.env.DB, user.id)) }, 200, { "cache-control": "no-store" });
+});
 /** A group: made, changed, or taken away with everything in it left where it is. */
 app.post("/footage/group", async (c) => {
   await ensureV2Schema(c.env.DB);
@@ -2831,6 +2919,8 @@ app.get("/p/:id/film", async (c) => {
   await askTakes(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, now.takes).catch(() => 0);
   /* And anything recorded or brought in that hasn't been cleaned up or brought to its level (src/film-studio.ts). */
   await askSounds(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, soundsLeft(now, shotsNow(now))).catch(() => 0);
+  /* And the music out of what somebody says, where the script asks for one. */
+  if (shotsNow(now).some((s) => s.rant && !s.rant.src)) await askRants(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, rantsLeft(shotsNow(now), await rantsOf(c.env.DB, project.id))).catch(() => 0);
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askFrames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
@@ -2932,7 +3022,9 @@ async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType
   const apart = [...(await sectionRenders(db, projectId)), ...(await sectionChecks(db, projectId)).map((x) => ({ id: x.id, state: x.state === "making" ? "running" : x.state, pct: x.pct, createdAt: x.at }))];
   const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render, check, apart, said: saidOf(now.film) };
   const atWork = await filmAtWork(db, projectId);
-  return { stamp: `${filmStamp(parts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running || atWork.length > 0 };
+  /* Music being made out of what somebody says (src/film-rant.ts), and which there are. */
+  const rant = now.clips.some((x) => x.look?.rant) || now.finds.some((f) => f.look?.rant) ? await db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE ref_id = ? AND type = 'rant' AND state IN ('queued', 'running') AND created_at > ?").bind(projectId, Date.now() - 600_000).first<{ n: number }>() : null;
+  return { stamp: `${filmStamp(parts)}|${[...(now.rants?.keys() ?? [])].join(",")}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running || atWork.length > 0 || Boolean(rant?.n) };
 }
 
 app.get("/p/:id/film/stamp", async (c) => {
@@ -4455,6 +4547,104 @@ app.post("/p/:id/film/places", async (c) => {
   await askPlaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id);
   return c.redirect(here, 303);
 });
+/** How each of their lines was read, against how they usually read (src/film-delivery.ts, decision 261). */
+async function deliveryFor(db: D1Database, projectId: string, now: FilmNow): Promise<{ told: Told[]; enough: boolean; left: number }> {
+  const all = readings(now), shots = shotsNow(now), at = new Map(shots.map((s, k) => [`${s.section}:${s.shot - 1}`, { n: k + 1, startS: s.startS }]));
+  const lines = now.film.sections.flatMap((s) => s.blocks.flatMap((b, i) => { const takes = all.get(`${s.id}:${i}`); return takes?.length && b.sound.mode === "vo" ? [{ at: `${s.id}:${i}`, line: b.sound.text, takes }] : []; }));
+  const { told, enough } = tellAll(lines, await curvesOf(db, projectId)), play = (t: FilmTake): { src: string; from: number; to: number | null } => { const x = takeSpan(t); return { src: `/media/${t.r2Key}`, from: x?.from ?? 0, to: x?.to ?? null }; };
+  return { enough, left: lines.reduce((n, l) => n + l.takes.slice(-3).filter((t) => !now.hows?.has(t.r2Key) || t.verdict === null).length, 0), told: told.map((t) => ({ at: t.at, line: t.line, notes: t.notes, n: at.get(t.at)?.n ?? 0, where: clockOf(at.get(t.at)?.startS ?? 0), ...play(t.take), takes: t.takes.map((x) => ({ n: x.n, says: x.says, ...play(x.take) })) })) };
+}
+app.get("/p/:id/film/delivery", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), d = await deliveryFor(c.env.DB, project.id, now);
+  if (d.left) await askSounds(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, soundsLeft(now, shotsNow(now))).catch(() => 0);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "How you read it", email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/delivery/stamp`, String(d.left), d.left > 0)}${renderDelivery({ projectId: project.id, ...d })}`));
+});
+app.get("/p/:id/film/delivery/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ stamp: "gone", waiting: false }, 404);
+  const d = await deliveryFor(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan));
+  return c.json({ stamp: String(d.left), waiting: d.left > 0 }, 200, { "cache-control": "no-store" });
+});
+/** Talk back to a clip: it plays, they stop it and say something, and each is a line of theirs in it (src/film-backtalk.ts, decision 266). */
+app.get("/p/:id/film/back", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  const now = plan ? await filmNow(c.env.DB, project.id, plan) : null, job = await backGoing(c.env.DB, user.id, project.id), last = await latestBack(c.env.DB, user.id, project.id), asked = c.req.query("at") ?? "", shots = now ? shotsNow(now) : [];
+  /* Put in, the clip is its first half, in the place it had. */
+  const s = shots.find((x) => `${x.section}:${x.shot - 1}` === asked), b = now?.film.sections.find((x) => x.id === s?.section)?.blocks[(s?.shot ?? 1) - 1];
+  if (!s?.clip?.sound || !b) return c.redirect(asked ? `/p/${project.id}/film/shot?at=${encodeURIComponent(asked)}` : `/p/${project.id}/film`, 303);
+  const words = clipOf(now!.clips, { section: s.section, i: s.shot - 1 })?.words, mine = last?.at === asked;
+  return c.html(page({ title: project.title, view: "room", screenLabel: BACK.head, email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/back/stamp`, String(job?.going ?? false), Boolean(job?.going))}${renderBack({ projectId: project.id, at: asked, clip: { src: s.clip.src.split("#")[0]!, from: s.clip.fromS, to: s.clip.fromS + (s.heard?.to ?? s.dur), box: s.clip.view?.hold ? null : s.clip.view?.box ?? null }, quote: b.sound.mode === "sync" ? b.sound.under ?? b.sound.text : "", found: Boolean(words?.heard && !words.guess), going: Boolean(job?.going), failed: mine && !last?.done ? job?.error ?? null : null, done: mine && c.req.query("done") === "1" ? last?.done ?? null : null })}`));
+});
+app.get("/p/:id/film/back/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.json({ stamp: "gone", waiting: false }, 404);
+  const job = await backGoing(c.env.DB, user.id, project.id);
+  return c.json({ stamp: String(job?.going ?? false), waiting: Boolean(job?.going) }, 200, { "cache-control": "no-store" });
+});
+app.put("/p/:id/film/back", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ error: "That video isn’t here any more." }, 404);
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase(), ext = straightExt(mime, ""), at = c.req.query("at") ?? "";
+  let said: ReturnType<typeof remarksIn> = [];
+  try { said = remarksIn(JSON.parse(c.req.header("x-said") ?? "[]")); } catch { /* nothing that can be read is nothing said */ }
+  if (!ext) return c.json({ error: STRAIGHT_ODD }, 415);
+  if (!said.length || !/^[\w-]+:\d+$/.test(at)) return c.json({ error: BACK.none }, 400);
+  if (Number(c.req.header("content-length")) > STRAIGHT_MOST_BYTES) return c.json({ error: STRAIGHT_BIG }, 413);
+  if ((await backGoing(c.env.DB, user.id, project.id))?.going) return c.json({ error: "One is being put in now. Wait for it, then send this one." }, 409);
+  const bytes = await c.req.arrayBuffer(), id = ulid(), key = `u/${user.id}/films/${project.id}/back-${id.toLowerCase()}.${ext}`;
+  if (!bytes.byteLength) return c.json({ error: BACK.none }, 400);
+  if (bytes.byteLength > STRAIGHT_MOST_BYTES) return c.json({ error: STRAIGHT_BIG }, 413);
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mime } });
+  await keepBack(c.env.DB, { id, userId: user.id, projectId: project.id, at, key, said });
+  await askBack(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, id);
+  return c.json({ go: `/p/${project.id}/film/back?at=${encodeURIComponent(at)}&done=1` });
+});
+/** The thumbnail and the title, out of real frames of it (src/film-thumb.ts, decision 265). */
+app.get("/p/:id/film/thumbnail", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const db = c.env.DB, shots = shotsNow(await filmNow(db, project.id, plan)), at = await seenLeft(db, user.id), here = new Set(shots.flatMap((s) => (s.clip ? [s.clip.src.replace(/^\/media\//, "").split("#")[0]!] : []))), eyes = eyesOn(c.env, user.id);
+  /* Looked for only where there is something looked at: the words are read by the machine once, ever. */
+  const found = at.done && here.size ? await Promise.all(LOOKS_FOR.map(async ([what, why]) => ({ why, finds: await findSeen(db, user.id, what, eyes, Date.now(), here).catch(() => []) }))) : [];
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Thumbnail and title", email: user.email }, renderThumb({ projectId: project.id, title: project.title || "", frames: framesOf(shots, found), titles: titlesFrom(shots), unseen: at.left.some((f) => here.has(f.key)), going: Boolean(await seenGoing(db, user.id)) })));
+});
+app.post("/p/:id/film/thumbnail", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  await askSeen(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id);
+  return c.redirect(`/p/${project.id}/film/thumbnail`, 303);
+});
+/** Where people leave: its slow places before it is posted, and YouTube's own numbers after (src/film-left.ts, decision 264). */
+async function leftPage(c: Ctx, bad = false): Promise<Response> {
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const all = await allLeft(c.env.DB, user.id), shots = shotsNow(await filmNow(c.env.DB, project.id, plan));
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Where people leave", email: user.email }, renderLeft({ projectId: project.id, slow: slowPlaces(shots), left: all.find((l) => l.projectId === project.id) ?? null, lessons: lessons(all), bad })), bad ? 400 : 200);
+}
+app.get("/p/:id/film/left", async (c) => { await ensureV2Schema(c.env.DB); return leftPage(c); });
+app.post("/p/:id/film/left", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  if (!project || !plan) return c.notFound();
+  const f = await c.req.parseBody(), file = f.file instanceof File && f.file.size && f.file.size < 2_000_000 ? await f.file.text() : "", here = `/p/${project.id}/film/left`;
+  if (f.do === "drop") { await dropLeft(c.env.DB, project.id); return c.redirect(here, 303); }
+  const curve = curveOf(file || (typeof f.text === "string" ? f.text.slice(0, 500_000) : ""));
+  if (!curve || !(await keepLeft(c.env.DB, project.id, curve, shotsNow(await filmNow(c.env.DB, project.id, plan))))) return leftPage(c, true);
+  return c.redirect(here, 303);
+});
 app.get("/p/:id/film/match", async (c) => {
   await ensureV2Schema(c.env.DB);
   const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
@@ -5581,7 +5771,7 @@ app.post("/p/:id/film/shot/over", async (c) => {
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string).replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim() : ""), ref = shotRef(text("at")), plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
-  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" ? "lift" : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
+  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" || text("as") === "stretch" ? text("as") : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
   if (text("back") === "film") return c.redirect(`/p/${project.id}/film?at=${encodeURIComponent(text("at"))}`, 303);
   if (!problem) {
     const now = await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id)) ?? plan);
@@ -6762,7 +6952,7 @@ app.post(MCP_PATH, async (c) => {
   if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
-  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w), { get: (u, init) => fetch(u, init), pixabay: () => serviceKey(c.env, who.userId, "pixabay"), claude: () => scoutKeyed(c, who.userId) }));
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w), { get: (u, init) => fetch(u, init), pixabay: () => serviceKey(c.env, who.userId, "pixabay"), claude: () => scoutKeyed(c, who.userId), eyes: eyesOn(c.env, who.userId) }));
   return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */

@@ -5,6 +5,7 @@
  * make the line what I said; and when I record it again it comes off if the
  * new one is good, and not because there is a new one.
  */
+import { curvesOf } from "../src/film-studio.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
@@ -73,6 +74,8 @@ test("a distorted recording is found by itself, once, with Studio sound on or of
     assert.deepEqual(await w.lines(), [["The second line I read.", "aldershot: It is distorted: your voice went over the loudest the microphone can record."]], String(on));
     assert.deepEqual([...await turnsWaiting(w.db, "u1")], [w.id], "and its card says so");
     assert.deepEqual(soundsLeft(await w.now(), []).louds, [], "once each, the one that isn't there too");
+    assert.deepEqual(soundsLeft(await w.now(), []).hows, [], "and how each was read is measured the same once (src/film-delivery.ts)");
+    assert.ok((await curvesOf(w.db, w.id)).size > 0);
     assert.equal((await soundsOf(w.db, w.id)).levels.size, 0, "and it is never taken for how loud a clip is");
   }
   assert.deepEqual([foundIn({ verdict: "matches", reason: null, r2Key: "k" }, LOUD_MOST - 1), foundIn({ verdict: null, reason: null, r2Key: "k" }, null)], [[], []]);

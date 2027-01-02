@@ -21,7 +21,7 @@ const SOURCES = { one: "= ?1", ofUser: "IN (SELECT id FROM sources WHERE user_id
 
 /** Tables whose rows are a project's by `project_id` and nothing else hangs off. */
 const OF_A_PROJECT = [
-  "beats", "rules", "film_plans", "film_rules", "film_clips", "clip_places", "clip_poses", "film_sounds", "film_straights", "film_reels", "film_rhythms", "film_points", "film_names", "film_name_hits", "film_name_looks", "film_cutouts", "film_lifts", "film_checks", "film_looks", "film_parts", "film_voices", "film_voice_searches", "film_said_searches", "said_subjects", "film_own_channels", "film_originals", "film_takes", "film_drawings",
+  "beats", "rules", "film_plans", "film_rules", "film_clips", "clip_places", "clip_poses", "film_sounds", "film_rants", "film_left", "film_backtalk", "film_straights", "film_reels", "film_rhythms", "film_points", "film_names", "film_name_hits", "film_name_looks", "film_cutouts", "film_lifts", "film_checks", "film_looks", "film_parts", "film_voices", "film_voice_searches", "film_said_searches", "said_subjects", "film_own_channels", "film_originals", "film_takes", "film_drawings",
   "film_visits", "film_sets", "film_questions", "film_redos", "cut_talk", "film_talk", "film_directions", "film_wide_rules", "film_sittings", "film_watched", "film_doubts", "film_reads", "cut_confirms",
   "film_fits_seen", "film_fits_meant", "film_scenes", "film_fit_no", "film_scripts", "film_faces", "film_keep", "film_claim_no", "film_claim_reads", "film_music",
   "film_link_checks", "cut_pictures", "photo_frames", "page_words", "film_say", "film_reader", "renders", "short_skips", "passes", "receipt_pages", "scout_watch", "home_fetch_jobs", "film_hunts", "material",
@@ -82,7 +82,7 @@ function sourceSteps(S: string, projects: string): string[] {
 
 /** Tables whose rows are a person's by `user_id` and nothing else hangs off, once their projects and videos are gone. */
 const OF_A_USER = [
-  "v2_threads", "eval_claims", "connections", "library_off", "piles", "recipes", "own_style", "webhooks", "arrival_mail", "agent_keys", "home_fetchers", "home_fetch_jobs", "home_looks", "video_about", "footage_groups", "footage_picks", "footage_links", "shelf", "own_keys", "renders",
+  "v2_threads", "eval_claims", "connections", "library_off", "piles", "recipes", "own_style", "webhooks", "arrival_mail", "agent_keys", "home_fetchers", "home_fetch_jobs", "home_looks", "video_about", "footage_groups", "footage_picks", "footage_links", "person_facts", "person_stories", "seen_files", "seen_words", "shelf", "own_keys", "renders",
   "jobs", "usage_events", "money_in", "trash", "uploads", "scout_watch", "documents", "receipt_pages", "podcast_lines", "podcast_episodes", "podcast_feeds", "scout_lexicon", "film_reels", "film_rhythms", "film_voices", "same_sound", "oauth_codes", "oauth_tokens", "oauth_grants", "connect_log",
 ] as const;
 
@@ -135,7 +135,7 @@ export async function emptyFiles(bucket: Bucket, prefix: string, /** Files in it
 }
 
 /** Where a film's rows name a file, a table and a column at a time. */
-const FILE_COLUMNS: ReadonlyArray<readonly [string, string]> = [["film_clips", "r2_key"], ["film_takes", "r2_key"], ["film_sounds", "studio_key"], ["film_drawings", "picture"], ["film_drawings", "depth"], ["film_music", "r2_key"], ["film_cutouts", "out_key"], ["film_voices", "r2_key"], ["film_lifts", "r2_key"], ["film_reels", "r2_key"], ["material", "r2_key"]];
+const FILE_COLUMNS: ReadonlyArray<readonly [string, string]> = [["film_clips", "r2_key"], ["film_takes", "r2_key"], ["film_rants", "r2_key"], ["film_backtalk", "r2_key"], ["film_sounds", "studio_key"], ["film_drawings", "picture"], ["film_drawings", "depth"], ["film_music", "r2_key"], ["film_cutouts", "out_key"], ["film_voices", "r2_key"], ["film_lifts", "r2_key"], ["film_reels", "r2_key"], ["material", "r2_key"]];
 /**
  * A COPY OF A FILM PLAYS THE FILM'S OWN FILES (src/film-versions.ts), so a film
  * deleted for good leaves the ones another still names, and takes the ones it

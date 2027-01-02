@@ -38,6 +38,7 @@
 
 import { sendJob } from "./job-start.ts";
 import { askSounds } from "./film-studio-run.ts";
+import { askRants, rantsIn, rantsLeft, rantsOf } from "./film-rant.ts";
 import { type Even, nothingLeft, soundsLeft } from "./film-studio.ts";
 import { pageMarks, type PageShot } from "./film-page.ts";
 import { markSvg, MARK_FONT, type DrawnMark } from "./film-mark.ts";
@@ -355,7 +356,7 @@ export interface FilmCut {
   /** Words on the screen over it, each from its moment to another, in seconds into the shot (src/film-over.ts). */
   notes?: Array<{ svg: string; at: number; till: number }>;
   /** Whoever is in the clip, cut out of it (src/film-cutout.ts): the video of it, how far into that the shot starts, the words that go behind them, and whether the rest is grey. */
-  cutout?: { key: string; from: number; w: number; h: number; colour?: true; /** Whoever it is picked out of the picture, and by what numbers (src/film-cutout.ts, PICKED). */ them?: { as: "outline" | "lift"; at: number; comes: number; [how: string]: number | string }; words: Array<{ svg: string; at: number; till: number }> };
+  cutout?: { key: string; from: number; w: number; h: number; colour?: true; /** Whoever it is picked out of the picture, and by what numbers (src/film-cutout.ts, PICKED). */ them?: { as: "outline" | "lift" | "stretch"; at: number; comes: number; [how: string]: number | string }; words: Array<{ svg: string; at: number; till: number }> };
   marks?: DrawnMark[];
   montageClips?: { /** All on at once, each at its size and in its place (decision 119). */ together?: true; starts: number[]; pieces: Array<{ key: string; from: number; till?: number; url?: string; view?: ReelLook; /** Of clips on together: when it is on, and how long it waits to start. */ shown?: Array<[number, number]>; wait?: number } | null> };
   /**
@@ -395,6 +396,8 @@ export interface FilmRenderPlan {
   steady?: Array<[number, number]>;
   /** The scenes' own music: when each starts in the film, what sounds, and the instrument's source (src/scene-score.ts). */
   scores?: Array<{ at: number; score: Score }>;
+  /** What somebody said, as the music after them (src/film-rant.ts): each one's file, when it starts and for how long. */
+  rants?: Array<{ key: string; url?: string; at: number; dur: number }>;
   scoreEngine?: string;
   /** The film's music, when it has one (src/film-music.ts): where the encoder reads it, and how loud it is over each run of the film. */
   music?: { /** Where it is in storage, signed into `url`. */ key?: string; url?: string; spans: Array<{ start: number; end: number; level: number }>; ramp: number; /** Where in the film this starts, for one section of it. */ from?: number; /** Where the film ends, and how many seconds before that the music starts fading out. */ end: number; out: number };
@@ -537,7 +540,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.soft ? { soft: { ...s.soft, wide: SOFT_WIDE } } : {}),
       ...(s.marks ? { marks: s.marks } : {}),
       ...(s.count || s.notes?.some((n) => !n.behind) ? { notes: [...(s.notes ?? []).filter((n) => !n.behind), ...(s.count ?? [])].map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } : {}),
-      ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), ...(s.cutout.them ? { them: { ...s.cutout.them, comes: PICKED.comes, ...PICKED[s.cutout.them.as] } } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
+      ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), ...(s.cutout.them ? { them: { comes: PICKED.comes, ...PICKED[s.cutout.them.as], ...s.cutout.them } } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),
     };
@@ -573,6 +576,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(tables || staged ? { table: tableEngine.toString(), tableFps: PUSH_FPS } : {}),
     ...(staged ? { scenes, scene: sceneEngine.toString(), sceneFps: PUSH_FPS, sceneFaces: { ...SCENE_FACES } } : {}),
     ...(Object.keys(scores).length ? { scores: Object.values(scores), scoreEngine: scoreEngine.toString() } : {}),
+    ...(rantsIn(shots).length ? { rants: rantsIn(shots) } : {}),
     ...(captions.length ? { captions, captionStyle: "Film" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
@@ -733,7 +737,7 @@ export async function originalOf(env: Env, key: string): Promise<string | null> 
 export const signerFor = (env: Env) => async (key: string): Promise<string | null> => (await originalOf(env, key)) ?? (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
 
 /** A plan with every file in it signed, so the encoder can read it. One that can't be is said, and nothing goes out without it. */
-export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRenderPlan["music"]; carries?: FilmRenderPlan["carries"] }>(env: Env, built: P): Promise<{ problem: string } | { plan: P }> {
+export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRenderPlan["music"]; carries?: FilmRenderPlan["carries"]; rants?: FilmRenderPlan["rants"] }>(env: Env, built: P): Promise<{ problem: string } | { plan: P }> {
   const sign = signerFor(env), list = built.cuts ?? [];
   const voiceUrls = await Promise.all(list.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
   if (list.some((c, i) => c.voiceKey && !voiceUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
@@ -756,6 +760,8 @@ export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRende
   if ((built.carries ?? []).some((c, i) => c.key && !carryUrls[i])) return { problem: "Couldn't give the encoder a way to read one of your clips." };
   const musicUrl = built.music?.key ? await sign(built.music.key) : null;
   if (built.music?.key && !musicUrl) return { problem: "Couldn't give the encoder a way to read the video's music." };
+  const rantUrls = await Promise.all((built.rants ?? []).map((x) => sign(x.key)));
+  if (rantUrls.some((u) => !u)) return { problem: "Couldn't give the encoder a way to read the video's music." };
   const cuts = list.map((c, i) => ({
     ...c,
     ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
@@ -770,6 +776,7 @@ export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRende
     ...(built.cuts ? { cuts } : {}),
     ...(built.carries ? { carries: built.carries.map((c, i) => (carryUrls[i] ? { ...c, url: carryUrls[i] as string } : c)) } : {}),
     ...(built.music ? { music: { ...built.music, url: musicUrl as string } } : {}),
+    ...(built.rants ? { rants: built.rants.map((x, i) => ({ ...x, url: rantUrls[i] as string })) } : {}),
   };
   return { plan };
 }
@@ -859,6 +866,13 @@ export async function runFilmRender(env: Env, opts: { userId: string; projectId:
     if (!nothingLeft(todo) && env.ALIGN && env.JOBS && Date.now() - since < SOUNDS_WAIT_MS) {
       const n = await askSounds(env.DB, (m) => sendJob(env, m), opts.userId, opts.projectId, todo);
       await advance(env.DB, jobId, 3, `cleaning up the sound: ${n} left`);
+      return { sounds: true, since };
+    }
+    /* And the music made out of what somebody says, which is seconds. One that can't be made is left out. */
+    const rants = env.JOBS && Date.now() - since < SOUNDS_WAIT_MS ? rantsLeft(shots, await rantsOf(env.DB, opts.projectId)) : [];
+    if (rants.length) {
+      await askRants(env.DB, (m) => sendJob(env, m), opts.userId, opts.projectId, rants);
+      await advance(env.DB, jobId, 4, "making music out of what they said");
       return { sounds: true, since };
     }
     /* What the film is at this moment, kept on the render: the film moves on, and the list of renders says what each one was (filmRenders). */

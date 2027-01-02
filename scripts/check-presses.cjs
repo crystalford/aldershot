@@ -3036,6 +3036,199 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* FIND IT BY WHAT'S SEEN (decision 262): from Footage to the search, and a find plays from its moment when it is pressed. What the machine would have kept is stood in for: one clip on this account is made to be what was asked. SEEN_SHOT to look at it. */
+  await press("Look in the picture finds a clip by what is in it, and a press plays it from there", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, seen", claim: "", script: "# One\n\nHe laughs.\n[clip: Him laughing | https://www.youtube.com/watch?v=pressseen01 | 0:00-0:03 | A | free]", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    const db = (sql, ...x) => { const dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject"), { DatabaseSync } = require("node:sqlite"); for (const f of require("node:fs").readdirSync(dir).filter((n) => n.endsWith(".sqlite") && n !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); try { d.prepare(sql).run(...x); } catch {} finally { d.close(); } } };
+    try {
+      const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:0"), { headers: { "content-type": "video/mp4", "x-duration-ms": "3000", origin: BASE }, data: Buffer.from(CUT_MP4, "base64") });
+      if (!sent.ok()) return "the clip wasn't taken: " + (await sent.text()).slice(0, 200);
+      await go(BASE + "/footage");
+      await page.locator("#lib-q").fill("press laughing");
+      const v = Buffer.alloc(512, 20), b = Buffer.alloc(30); v[0] = 127; for (let k = 0; k < 10; k++) { b[k] = k; b.writeUInt16LE(3000, 10 + k * 2); }
+      db("INSERT OR REPLACE INTO seen_words (user_id, words, v, same, made, created_at) SELECT user_id, 'press laughing', ?, '[]', 1, 1 FROM v2_projects WHERE id = ?", v.toString("base64"), id);
+      db("INSERT OR REPLACE INTO seen_files (user_id, r2_key, frames, v, b, tries, made, created_at) SELECT p.user_id, c.r2_key, '[1]', ?, ?, 1, 1, ? FROM film_clips c JOIN v2_projects p ON p.id = c.project_id WHERE p.id = ?", v.toString("base64"), b.toString("base64"), Date.now(), id);
+      await Promise.all([page.waitForURL(/\/footage\/seen\?q=press/), page.locator("#lib-see").click()]);
+      const card = page.locator(".sn-c", { hasText: "Presses, seen" }).first();
+      if (!(await card.count())) return "it isn't found: " + (await page.locator("main, body").first().innerText()).slice(0, 300);
+      if (!/Strong/.test(await card.innerText())) return "it isn't said how close it is";
+      if (process.env.SEEN_SHOT) { await page.waitForTimeout(800); await page.screenshot({ path: process.env.SEEN_SHOT }); }
+      await card.locator("button").click();
+      return (await until(() => card.locator("video").evaluate((x) => x.currentTime > 1.1), 8000)) === true || "it doesn't play from there";
+    } finally { db("DELETE FROM seen_words WHERE words = 'press laughing'"); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
+  /* TALK BACK TO IT (decision 266): from the shot's page; the clip stops when the button is pressed and goes on when it is pressed again; what was said is listed with where, and sent as one recording. The machine that listens isn't here, so what is sent is read off the request. BACK_SHOT to look at it, BACK_FILE for a real clip. */
+  await press("Talk back to it stops the clip, records, goes on, and sends each thing said with where it was said", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, back", claim: "", script: '# One\n\n"I have never been late. Not once in my life."\n[clip: Him | https://www.youtube.com/watch?v=pressback01 | 0:00-0:05 | A | public domain | own sound]', told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    try {
+      const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:0"), { headers: { "content-type": "video/mp4", "x-duration-ms": "5000", origin: BASE }, data: process.env.BACK_FILE ? require("node:fs").readFileSync(process.env.BACK_FILE) : Buffer.from(CUT_MP4, "base64") });
+      if (!sent.ok()) return "the clip wasn't taken: " + (await sent.text()).slice(0, 200);
+      await go(BASE + "/p/" + id + "/film/shot?at=" + encodeURIComponent("s1:0"));
+      const to = page.locator('a[href*="/film/back"]').first();
+      if (!(await to.count())) return "the shot's page has no way to it";
+      await go(new URL(await to.getAttribute("href"), BASE).href);
+      const main = page.locator("#back [data-main]"), time = () => page.locator("#back video").evaluate((v) => [v.currentTime, v.paused]);
+      await main.click();
+      if ((await until(async () => (await time())[0] > 0.5, 8000)) !== true) return "the clip doesn't play";
+      await page.keyboard.press("Space").catch(() => {});
+      if ((await until(async () => (await main.innerText()) === "Done, go on", 2000)) !== true) await main.click();
+      const [stopped, paused] = await time();
+      if (!paused) return "it talks over me";
+      await page.waitForTimeout(1200);
+      if (Math.abs((await time())[0] - stopped) > 0.05) return "the clip moved while I was talking";
+      if (process.env.BACK_SHOT) await page.screenshot({ path: process.env.BACK_SHOT });
+      await main.click();
+      if (!/At 0:0\d, for 1 second/.test(await page.locator(".bk-list").innerText())) return "what I said isn't listed: " + (await page.locator(".bk-list").innerText());
+      const [req] = await Promise.all([page.waitForRequest((r) => r.method() === "PUT" && /\/film\/back/.test(r.url())), page.locator("[data-finish]").click()]), said = JSON.parse(req.headers()["x-said"]);
+      if (said.length !== 1 || Math.abs(said[0].at - stopped) > 0.1 || said[0].from > 0.05 || Math.abs(said[0].to - said[0].from - 1.3) > 0.7) return "it isn't sent with where and for how long: " + JSON.stringify([said, stopped]);
+      await page.waitForURL(/done=1/, { timeout: 15000 });
+      return true;
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
+  /* WHERE PEOPLE LEAVE (decision 264): a table that isn't one is said to be, and a real one is laid on the shots with the line people left at. LEFT_SHOT to look at it. */
+  await press("YouTube's numbers are laid on the video, and the line people left at is named", async () => {
+    const lines = Array.from({ length: 24 }, (_, k) => "This is the line with the number " + (k + 1) + " in it and a few more words to say."), made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, left", claim: "", script: "# One\n\n" + lines.join("\n\n"), told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    try {
+      await go(BASE + "/p/" + id + "/film/left");
+      await page.locator("textarea[name=text]").fill("Date,Views\n2026-01-01,5");
+      await Promise.all([page.waitForNavigation(), page.locator("button[value=give]").click()]);
+      if (!/doesn’t have how many/.test(await page.locator("[role=alert]").innerText())) return "a table that isn't one isn't said to be";
+      let w = 100; const rows = Array.from({ length: 101 }, (_, i) => { if (i) w *= i > 50 && i <= 54 ? 0.93 : 0.994; return i + "," + w.toFixed(2); });
+      await page.locator("textarea[name=text]").fill("Video position (%),Absolute audience retention (%)\n" + rows.join("\n"));
+      await Promise.all([page.waitForNavigation(), page.locator("button[value=give]").click()]);
+      if (process.env.LEFT_SHOT) await page.screenshot({ path: process.env.LEFT_SHOT, fullPage: true });
+      const said = await page.locator("#left").innerText();
+      if (!/Where they left/.test(said) || !/times as fast as usual/.test(said) || !/number 1[34] in it/.test(said)) return "the line isn't named: " + said.slice(0, 500);
+      await Promise.all([page.waitForNavigation(), page.locator("button[value=drop]").click()]);
+      return !/Where they left/.test(await page.locator("#left").innerText()) || "taken off, it is still there";
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
+  /* THE THUMBNAIL (decision 265): a frame is on it, the words are drawn on it, a long title is said to be cut off, two frames go side by side, and what is saved is a picture of the right size. THUMB_FILES="a.mp4,b.mp4" and THUMB_SHOT to look at it with real footage. */
+  await press("The thumbnail has a frame of the video with the words on it, counts the title, and saves at YouTube's size", async () => {
+    const V = "https://www.youtube.com/watch?v=pressthumb0", made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, thumb", claim: "", script: [0, 1].map((k) => (k ? "" : "# One\n\n") + "Was he ever late for 30 years of work?\n[clip: Him " + k + " | " + V + k + " | 0:00-0:03 | A | free]").join("\n\n"), told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    const files = (process.env.THUMB_FILES || "").split(",").filter(Boolean);
+    try {
+      for (const i of [0, 1]) { const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:" + i), { headers: { "content-type": "video/mp4", "x-duration-ms": "3000", origin: BASE }, data: files[i] ? require("node:fs").readFileSync(files[i]) : Buffer.from(CUT_MP4, "base64") }); if (!sent.ok()) return "a clip wasn't taken: " + (await sent.text()).slice(0, 200); }
+      await go(BASE + "/p/" + id + "/film/thumbnail");
+      const look = () => page.locator("#th-big").evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, 1280, 720).data; let lit = 0, h = 0; for (let i = 0; i < d.length; i += 4004) { if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; } return { lit, h }; });
+      if ((await until(async () => (await look()).lit > 20, 10000)) !== true) return "no frame is on it: " + JSON.stringify(await look());
+      const bare = (await look()).h;
+      await page.locator("#th-words").fill("ALWAYS LATE");
+      if ((await until(async () => (await look()).h !== bare, 5000)) !== true) return "the words aren't drawn on it";
+      await page.locator("#th-title").fill("A title that goes on and on and on for far longer than anybody's phone has room for");
+      if (!/cut off after about 60/.test(await page.locator("#th-notes").innerText())) return "a long title isn't said to be cut off";
+      await page.locator("#th-title").fill("He was always late");
+      if (!/in the title too/.test(await page.locator("#th-notes").innerText())) return "it doesn't say the title repeats the picture";
+      const one = (await look()).h;
+      await page.locator("#th-two").check();
+      if ((await until(async () => (await look()).h !== one, 5000)) !== true) return "two pictures look like one";
+      if (process.env.THUMB_SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.THUMB_SHOT, fullPage: true }); }
+      const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#th-save").click()]), b = require("node:fs").readFileSync(await file.path());
+      if (!(b[0] === 0xff && b[1] === 0xd8) || !/He was always late\.jpg/.test(file.suggestedFilename())) return "what is saved isn't a picture with its title: " + file.suggestedFilename();
+      await go(BASE + "/p/" + id + "/film/thumbnail");
+      return (await page.locator("#th-words").inputValue()) === "ALWAYS LATE" || "come back to it, and it has forgotten";
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
+  /* THE FILE ON ONE PERSON (decision 260): a group's file has what they said across two projects once, a fact is added on it, and a ticked quote starts a video with their clip in it. */
+  await press("The file on a person has what they said in two projects, takes a fact, and a ticked quote starts a video", async () => {
+    const idOf = (r) => (/\/p\/([^/]+)/.exec(r.headers()["location"] || "") || [])[1], made = [];
+    const film = async (title, script) => { const id = idOf(await page.request.post(BASE + "/film/new", { form: { title, claim: "", script, told: "asis", asis: "1" }, maxRedirects: 0 })); made.push(id); return id; };
+    const V = "https://www.youtube.com/watch?v=pressfile0", said = (k, words) => '"' + words + '"\n[clip: Orrin Vale talking | ' + V + k + ' | 0:0' + k + '-0:09 | The Vale Show | free | own sound]';
+    let g = "";
+    try {
+      await film("Presses, file one", "# One\n\nOrrin Vale had a plan.\n\n" + said(1, "I was never late for anything."));
+      await film("Presses, file two", "# One\n\n" + said(1, "I was never late for anything.") + "\n\n" + said(2, "The bus was late, so I was late."));
+      const r = await page.request.post(BASE + "/footage/group", { form: { do: "make", name: "Orrin Vale", words: "Orrin Vale, Vale Show" }, maxRedirects: 0 });
+      g = decodeURIComponent((/g=([^&]+)/.exec(r.headers()["location"] || "") || [])[1] || "");
+      await go(BASE + "/footage?g=" + g);
+      await Promise.all([page.waitForNavigation(), page.locator(".lib-group a[href^='/footage/file']:visible").click()]);
+      if ((await page.locator("#pf-form input[name=quote]").count()) !== 2) return "it has " + (await page.locator("#pf-form input[name=quote]").count()) + " quotes, not two";
+      await page.locator(".pf-add summary").click();
+      await page.locator(".pf-add textarea").fill("He sold the bus.");
+      await page.locator(".pf-add input[name=day]").fill("2022-06-02");
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add button").click()]);
+      if (!/He sold the bus\./.test(await page.locator(".pf").innerText())) return "the fact isn't there";
+      if (process.env.FILE_SHOT) await page.screenshot({ path: process.env.FILE_SHOT, fullPage: true });
+      await page.locator("#pf-form button", { hasText: "Start a video" }).click();
+      if (!/Tick a quote first/.test(await page.locator("#pf-n").innerText())) return "with nothing ticked it doesn't say so";
+      await page.locator("#pf-form .pf-q", { hasText: "The bus was late" }).locator("input").check();
+      await Promise.all([page.waitForNavigation(), page.locator("#pf-form button", { hasText: "Start a video" }).click()]);
+      const id = (/\/p\/([^/]+)\/film/.exec(page.url()) || [])[1];
+      if (!id) return "no video was started: " + page.url();
+      made.push(id);
+      return /The bus was late, so I was late/.test(await page.content()) || "the video doesn't have what was ticked";
+    } finally { for (const id of made) if (id) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); if (g) await page.request.post(BASE + "/footage/group", { form: { do: "drop", id: g } }).catch(() => {}); }
+  });
+
+  /* ONE STORY, EVERY TELLING (decision 268): named on the file of somebody, both tellings by date with the number that changes, one taken out and put back, and a ticked one starts a video with their words in it. */
+  await press("A story named on somebody's file is laid out by date, one telling is taken out and put back, and a ticked one starts a video", async () => {
+    await go(BASE + "/footage/file?g=fixture-group");
+    await page.locator("form[action='/footage/story'] input[name=name]").fill("Presses, the storm");
+    await page.locator("form[action='/footage/story'] input[name=words]").fill("storm, boat, cut off");
+    await Promise.all([page.waitForNavigation(), page.locator("form[action='/footage/story'] button").click()]);
+    const story = page.url(), told = () => page.locator(".st-t").count();
+    let made = "";
+    try {
+      const was = await told();
+      if (was < 2) return "it has " + was + " tellings";
+      if (!/three days/.test(await page.locator(".st-c").first().innerText())) return "what changes isn't the days: " + (await page.locator(".st-c").first().innerText());
+      if (process.env.STORY_SHOT) await page.screenshot({ path: process.env.STORY_SHOT, fullPage: true });
+      await Promise.all([page.waitForNavigation(), page.locator(".st-t button").first().click()]);
+      if ((await told()) !== was - 1) return "one taken out leaves " + (await told());
+      await Promise.all([page.waitForNavigation(), page.locator(".st-end button", { hasText: "Put them back" }).click()]);
+      if ((await told()) !== was) return "put back, there are " + (await told());
+      await page.locator("#st-form button", { hasText: "Start a video" }).click();
+      if (!/Tick a telling first/.test(await page.locator("#st-n").innerText())) return "with nothing ticked it doesn't say so";
+      await page.locator(".st-t", { hasText: "five days" }).locator("input").check();
+      await Promise.all([page.waitForNavigation(), page.locator("#st-form button", { hasText: "Start a video" }).click()]);
+      made = (/\/p\/([^/]+)\/film/.exec(page.url()) || [])[1] || "";
+      if (!made) return "no video was started: " + page.url();
+      if (!/loaf of bread/.test(await page.content())) return "the video doesn't have what was ticked";
+      await go(story);
+      await Promise.all([page.waitForNavigation(), page.locator(".st-end button", { hasText: "Take this story" }).click()]);
+      return !(await page.locator("a[href^='/footage/story']", { hasText: "Presses, the storm" }).count()) || "the story is still on the file";
+    } finally { if (made) await page.request.post(BASE + "/p/" + made + "/delete").catch(() => {}); }
+  });
+
+  /* THE RANT BECOMES THE MUSIC (decision 259): asked for on the shot's page, said to be being made, and once its file is here the film plays it where it starts; off again, and it is gone. The file is stood in for: nothing makes one on this machine. */
+  await press("Make it the music puts a beat under what follows, the player plays it where it starts, and off takes it away", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, rant", claim: "", script: '# One\n\n"They will ruin you and they will laugh."\n[clip: Shouting | https://www.youtube.com/watch?v=pressrant01 | 0:00-0:05 | A | public domain | own sound]\n\nNobody asked him.', told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+      const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:0"), { headers: { "content-type": "video/mp4", "x-duration-ms": "5000", origin: BASE }, data: Buffer.from(CUT_MP4, "base64") });
+      if (!sent.ok()) return "the clip wasn't taken: " + (await sent.text()).slice(0, 200);
+      const shots = () => page.evaluate(() => JSON.parse(document.querySelector("script.film-play").textContent).shots), shot = BASE + "/p/" + id + "/film/shot?at=" + encodeURIComponent("s1:0"), open = () => page.evaluate(() => { for (const d of document.querySelectorAll("details")) if (/the music/.test(d.textContent)) d.open = true; for (const b of document.querySelectorAll("button")) if (/it the music/.test(b.textContent)) b.scrollIntoView({ block: "center" }); });
+      await go(shot);
+      await open();
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: /^Make it the music$/ }).first().click()]);
+      await go(shot);
+      if (!/being made/.test(await page.content())) return "it doesn't say it is being made";
+      if (process.env.RANT_SHOT) { await open(); await page.screenshot({ path: process.env.RANT_SHOT }); }
+      await go(BASE + "/p/" + id + "/film");
+      const was = (await shots())[0], rant = was.rant;
+      if (!rant || rant.src || (await shots())[1].music !== "none") return "the film doesn't have it yet to be made: " + JSON.stringify(rant);
+      const dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject"), { DatabaseSync } = require("node:sqlite");
+      for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) {
+        const d = new DatabaseSync(require("node:path").join(dir, f));
+        try { d.prepare("INSERT OR REPLACE INTO film_rants (project_id, mark, r2_key, why, tries, created_at) VALUES (?, ?, ?, NULL, 1, ?)").run(id, rant.mark, was.clip.src.replace(/^\/media\//, "").split("#")[0], Date.now()); } catch {} finally { d.close(); }
+      }
+      await page.addInitScript(() => { const Was = window.Audio; window.airsMade = []; window.Audio = function (src) { const a = new Was(src); window.airsMade.push(a); return a; }; window.Audio.prototype = Was.prototype; });
+      await go(BASE + "/p/" + id + "/film");
+      if (!(await shots())[0].rant.src) return "made, and the page hasn't got it";
+      await page.locator(".now-play, [data-play]").first().click();
+      if ((await until(() => page.evaluate((src) => window.airsMade.some((a) => a.src.endsWith(src) && a.currentTime > 0.1), rant.src || was.clip.src.split("#")[0]), 8000)) !== true) return "it isn't played";
+      await go(shot);
+      await open();
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "make it the music" }).first().click()]);
+      await go(BASE + "/p/" + id + "/film");
+      return !(await shots())[0].rant || "taken off, it is still there";
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* A MATCH CUT (decision 258): found between two clips, played on its card, cut on by a press, and put back by Undo. MATCH_FILES="a.mp4,b.mp4" and MATCH_SHOT to look at it with real footage. */
   await press("Cut on it makes two clips meet on the pose they share, the cut plays on its card first, and Undo puts the script back", async () => {
     const V = "https://www.youtube.com/watch?v=pressmatch", part = (k) => "[clip: Them | " + V + k + " | 1:00-1:02 | A | free]", made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, match", claim: "", script: "# One\n\nHe waits.\n" + part(1) + "\n\nSo does she.\n" + part(2), told: "asis", asis: "1" }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2], dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");

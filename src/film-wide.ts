@@ -45,12 +45,12 @@ import { FINISH_DEFAULT, isFinish, setFinish, type FilmAsks, type FinishName } f
 import { isRoom, type Room } from "./film-pace.ts";
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "studio", "photos", "facts", "credits", "dates", "dissolve", "captions", "loop", "strict", "read"] as const;
+export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "studio", "photos", "facts", "credits", "dates", "age", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName; /** How much room it leaves after what is said (src/film-pace.ts). Absent is the usual. */ room?: Room; /** What the running count counts (src/film-count.ts). Absent is no count. */ count?: string; /** How the captions look (src/film-captions.ts). Absent is the usual. */ caps?: CapsLook; /** The name in its corner (src/film-sign.ts). Absent is none. */ sign?: string; /** How generated pictures look (src/picture-look.ts). Absent is drawn. */ look?: Look; /** How its scenes should look and move, in the person's words (src/film-style.ts). Absent is nothing said. */ words?: string };
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, dissolve: true, captions: false, strict: false, read: false, loop: false };
+export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: false, strict: false, read: false, loop: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -114,6 +114,11 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
   credits: {
     name: "Credit every found shot on screen",
     line: "A small credit line, bottom right, for anything Scout found. Switch it off and the credits roll at the end instead.",
+  },
+  age: {
+    /* On the owner's list, 1 Jan 2027 (decision 263; src/film-age.ts). */
+    name: "Old clips look their age",
+    line: "A clip from 2008 plays small and nearly square in the middle of the screen, the way it was watched. One from 2013 is wider and bigger, and from 2016 on a clip fills it. It goes by the day each video went up, so a clip whose day isn’t known fills the screen. Off by default.",
   },
   dates: {
     /* Not the canvas's: the owner's ask of 29 Dec (decision 167; src/video-about.ts). */
@@ -249,6 +254,9 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   if (/\b(photos?|pictures?|stills)\b.{0,30}\b(on (a|the) table|like a documentary|documentary)\b/.test(t)) return { rule: "photos", on: !OFF.test(t) };
   /* "Turn the score off", "no soundtrack" — and "put the soundtrack back". */
   if (/\b(score|soundtrack)\b/.test(t) || /\b(no music|without music|(turn|switch|take|drop|lose|remove)\b.{0,16}\bmusic|music (off|back on|made for))\b/.test(t) || /\bmusic\b.{0,12}\bfrom the picture\b/.test(t)) return { rule: "score", on: !OFF.test(t) };
+  /* "Make the old clips look old", "old footage should look its age", "make every clip the same size again". */
+  if (/\b(old(?:er)?|early)\b.{0,20}\b(clips?|footage|videos?|uploads?)\b.{0,30}\b(look|play|seem|be|appear)\b.{0,20}\b(old(?:er)?|their age|its age|small(?:er)?|square|their time|its time|dated)\b/.test(t)) return { rule: "age", on: !/\b(don'?t|stop|no longer|never)\b/.test(t) };
+  if (/\b(every|all)\b.{0,12}\b(clips?|videos?)\b.{0,20}\b(fill the (?:screen|frame)|full screen|the same size)\b/.test(t)) return { rule: "age", on: false };
   /* "Show the upload dates", "put the channel and date on each clip", "hide the dates". */
   if (/\b(upload(?:ed)?|clips?|videos?|channels?)\b.{0,30}\bdates?\b|\bdates?\b.{0,30}\b(clips?|videos?|channels?|uploaded|put up)\b|\bwhen (?:each|every|the) (?:clips?|videos?) (?:was|were) (?:uploaded|put up|posted)\b/.test(t) && /\b(show|put|say|add|give|hide|turn|switch|take|drop|lose|remove|no|with|without|stop)\b/.test(t)) return { rule: "dates", on: !OFF.test(t) && !/\b(hide|without)\b/.test(t) };
   /* "Match the clips", "make the colours match". */
@@ -273,6 +281,7 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   captions: ["Captions are on for every spoken line.", "Captions are off."],
   credits: ["Every found shot is credited on screen.", "Found shots are credited together at the end."],
   dates: ["Each clip’s credit has its channel and the day it was put up.", "Each clip is credited the way the script says it."],
+  age: ["Old clips play as small as they were watched: small and square in 2008, wider in 2013, and the whole screen from 2016.", "Every clip fills the screen, whatever year it is from."],
   dissolve: ["The video dissolves into each new section and cuts within it.", "The video cuts everywhere, with no dissolves."],
   strict: ["The video is Strict: nothing generated goes over a claim.", "A generated picture can sit over a claim, labelled “Depiction”, and the claim keeps its receipt."],
   loop: ["The video ends by running back into its start: the last picture holds, then turns into the first frame.", "The video ends on its last shot."],

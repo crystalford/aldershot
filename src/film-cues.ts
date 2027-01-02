@@ -24,6 +24,7 @@
 import { MAP_HEAD, mapSaid } from "./geo-places.ts";
 import { countIn } from "./film-count.ts";
 import { CARRY, CARRY_SAID } from "./film-carry.ts";
+import { RANT, RANT_SAID } from "./film-rant-cue.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { CROSS_CUE, type CrossKind } from "./film-cross.ts";
 import { postAt } from "./film-post-at.ts";
@@ -60,11 +61,11 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "note", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "stretch", "note", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
-const CUE = /\[\s*(side by side|run it back|words that move|through the eye|black and white|let it land|fade to white|fade to black|comes into focus|goes out of focus|out of focus|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
+const CUE = /\[\s*(side by side|becomes the music|run it back|words that move|through the eye|black and white|let it land|fade to white|fade to black|comes into focus|goes out of focus|out of focus|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
-export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", "black and white", "colour arrives", "color arrives", "let it land", "keep this", "to white", "to black", "into focus", "out of focus"]);
+export const BARE = new Set(["freeze", "face lock", "side by side", "hold", "run it back", "light sweep", ...Object.values(CROSS_CUE), "stutter", "them in colour", "them in color", "swing", "words that move", "montage", "best face", "count up", RANT_SAID, "black and white", "colour arrives", "color arrives", "let it land", "keep this", "to white", "to black", "into focus", "out of focus"]);
 /** A shot with its colour out, or coming in (src/film-tone.ts). */
 const TONES = new Map<string, "grey" | "arrives">([["black and white", "grey"], ["colour arrives", "arrives"], ["color arrives", "arrives"]]);
 /** The picture gone to one colour (src/film-fade.ts), with or without the word it goes on. */
@@ -199,6 +200,8 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       const n = Number(SLOW.exec(p)![1]) / 100;
       if (n < RATE_LEAST || n >= 1) return { problem: `${short} has a speed that can’t be used. Write one from ${RATE_LEAST * 100} to 99, like slow 75.` };
       look.rate = n;
+    } else if (RANT.test(p)) {
+      look.rant = true;
     } else if (VOLUME.test(p)) {
       const [, way, by] = VOLUME.exec(p)!, n = Number(by) * (/^l/i.test(way) ? 1 : -1);
       if (!isVolume(n)) return { problem: `${short} is turned further than it can be. Write louder 1 to louder ${LOUDER_MOST}, or quieter 1 to quieter ${QUIETER_MOST}.` };
@@ -278,6 +281,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (look.follow && !look.cover) return { problem: `${short} has nothing covered for it to follow. Say what to cover first, like cover 40 30 55 50.` };
   if (look.linger && quiet) return { problem: `${short} is on for as long as it says. Write how many seconds, and take the hold out.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
+  if (look.rant && !own) return { problem: `${short} becomes the music, and it isn’t heard. Add own sound, or take that out.` };
   if (look.volume && !own) return { problem: `${short} is turned ${look.volume > 0 ? "up" : "down"}, and it isn’t heard. Add own sound, or take that out.` };
   if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
   if (!what) what = link?.who ?? (url ? hostOf(url) : quiet ? "Quiet" : "");
@@ -295,7 +299,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.rant ? [RANT_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -316,7 +320,7 @@ function markIn(shape: Mark["shape"], text: string): Mark | string {
 /** Whoever is in the clip, picked out of it: "them", and the word it is on if there is one. */
 function themIn(as: Them["as"], text: string): Them | string {
   const [who = "", ...rest] = text.split("|").map((x) => x.trim()), on = rest.map((x) => /^on\s+(\S.*)$/i.exec(x)?.[1]).find(Boolean);
-  if (!/^(?:them|him|her|it|the (?:person|people|man|woman))$/i.test(who)) return `goes on whoever is in the clip: write [${as}: them].`;
+  if (as === "stretch" ? !/^(?:the )?(?:room|background|wall|them|him|her)$/i.test(who) : !/^(?:them|him|her|it|the (?:person|people|man|woman))$/i.test(who)) return as === "stretch" ? "is for the room behind somebody: write [stretch: the room]." : `goes on whoever is in the clip: write [${as}: them].`;
   if (rest.length > 1 || (rest.length && !on)) return `can only say which word it comes up on, like [${as}: them | on "never"].`;
   return { as, ...(on ? { on: bareWords(on) } : {}) };
 }
@@ -399,10 +403,10 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else has.fade = { to: FADES.exec(over)![1] as "white" | "black", on: w };
         continue;
       }
-      if (over === "outline" || over === "lift") {
+      if (over === "outline" || over === "lift" || over === "stretch") {
         const them = themIn(over, m[2]);
         if (typeof them === "string") problems.push(`${short} ${them}`);
-        else if (has.them) problems.push(`One shot has more than one of [outline: them] and [lift: them]. Keep one.`);
+        else if (has.them) problems.push(`One shot has more than one of [outline: them], [lift: them] and [stretch: the room]. Keep one.`);
         else has.them = them;
         continue;
       }
@@ -490,6 +494,14 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       if (bare === "swing" && all.length > 2) { problems.push("[swing] goes between two clips, and there are more above it. Use [side by side], or take the others out."); continue; }
       if (all.some((l) => l.look?.freeze || l.look?.place || l.look?.cover)) { problems.push(`[${bare}] is under a clip that is stopped, in one part of the screen, or covered in part.`); continue; }
       for (const l of all) l.look = { ...l.look, beside: true, ...(bare === "swing" ? { swing: true as const } : {}) };
+      continue;
+    }
+    if (bare === RANT_SAID) {
+      const words = paragraph.slice(at, m.index).trim(), on = words ? undefined : open?.cues.at(-1);
+      if (words) parts.push((open = { words, cues: [], quiet: [] }));
+      at = m.index + m[0].length;
+      if (!on?.link || !on.own) problems.push(`[${RANT_SAID}] needs somebody talking above it: a clip with own sound.`);
+      else on.link.look = { ...on.link.look, rant: true };
       continue;
     }
     if (bare === "hold" && m[2] === undefined) {
@@ -607,6 +619,7 @@ Rules:
 - To point at something in a clip, write [circle: the face | "Eleven years. No comment." | on "never"] or [arrow: 62 40 | "The date"] under it. "the face" goes round the face in the picture and stays with it as they move; otherwise give how far across and down the picture it is in hundredths, at the moment it comes up, and for a ring a third number for how wide: it stays with that too, and goes when that goes out of sight. The words beside it and the word it comes up on can both be left out. Look at the shot first: a ring in the wrong place is worse than none. One or two in a video, and only where a viewer would miss it.
 - To say who or what something is, write [label: the face | "Her neighbour / said she saw nothing" | on "neighbour"] under the clip. A dot goes on them with a thin line out to the name, and it all goes where they go. What comes after the slash is smaller. A place in the picture works in the same way as for a ring.
 - To pick somebody out of a clip, write [outline: them] under it for a line drawn round them that moves as they do, or [lift: them] to have them come forward while everything behind goes dark and soft. Add | on "never" for either to happen on a word. One clip on the line, filling the screen, with one or two people in it. Once or twice in a video.
+- To have the room behind somebody pull away while they stay exactly as big as they were, write [stretch: the room] under the clip, or add | on "never" for it to start on a word. For the moment the ground goes from under somebody. One person, near the camera, for four seconds or more. Once in a video.
 - To jump the picture in on one word, write [closer: "never"] under the words it is in. At most one in half a minute.
 - To come back to one long clip and have it go on from where it last stopped, give the time it starts at where it is first used, and after that write carry on in place of a time: [clip: The call goes on | https://link | carry on | whose it is]. With nothing said over it, say how many seconds: [quiet: The call goes on | https://link | carry on | whose it is | 6 seconds]. Never work the time out yourself.
 - To show a real page and go in to the words on it, use a photo of the page and add read with the words exactly as they are printed: [photo: The Bureau of Soils bulletin, 1909 | https://link | whose it is | public domain | read "can not be used up"]. The page is seen whole, then the picture goes in to those words and they light up. Only words you know are on that page.
@@ -619,6 +632,7 @@ Rules:
 - To have somebody say it again, write [run it back: "the words to hear again"] on its own straight after their clip. The picture runs back and they say it again, closer. No link or time is needed: it is the clip above. The words must be exactly theirs, from what was just heard.
 - To answer what I just said with a line out of a film or a show, the way a commentary video does, write [cut in: the line, word for word | https://link | 0:03-0:04.5 | what it is from] under my words. It lands on my last word with the music out, plays its line with its own sound, and cuts straight back to me. One to three seconds. A joke works once: no more than one or two a minute, and only a line that answers what I said. Never guess the time; find_line finds it. The manual has a page of well-known ones by what they answer (ask it for “lines”), but one that fits exactly beats one everybody knows.
 - If I've said I have something on my Aldershot shelf, write [kept: its name] on its own under the words it goes with, in place of a clip. Only a name I gave you or read_shelf lists.
+- To have what somebody says become the music, write [becomes the music] under their clip. A beat is made out of their own sounds (a hand on the desk, hard Ts, breaths, a held vowel), at the speed they talk, starts while they are still going, carries on low under the lines after it, and stops dead at the end of the section or before a line with [sound out]. For one rant of four seconds or more, once in a video.
 - To say what the music does, write one of these on its own under the words it goes with: [music up], [music down] or [no music] for that line; [sound out] to have everything stop dead just before it, a moment of nothing, and the line said into that; [hold music] for a cheerful telephone tune from that line to the end of the section, and [music back] to end it sooner. To have it from the start of a section, put it straight under the heading. Most lines need none.
 - For a clip that is heard, a time can go to a tenth of a second, and then it starts and stops there: 1:18-1:31.5. If the words above it are found in its sound, it is cut to start on the first of them and stop on the last. To have your times whatever the words are, add exact after own sound.
 - To bleep a word in a clip that is heard, say when it starts and ends in the video, to a tenth of a second: bleep 20:45.2-20:45.7. Put a comma between two of them. Only if you know the times.

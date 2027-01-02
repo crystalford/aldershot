@@ -1,10 +1,11 @@
 /** What does the cleaning and the measuring (src/film-studio.ts), a film's worth at a time. */
+import { curveIn, DELIVERY_MADE } from "./film-delivery.ts";
 import { encoderFor } from "./encode.ts";
 import type { Env } from "./env.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import { shotsNow } from "./film-player.ts";
 import { loudIn } from "./film-redo.ts";
-import { CLIP_LUFS, type Even, keepSound, LOUD, nothingLeft, OLD_MACHINE, soundsLeft, spanKey, studioKey, type ToDo } from "./film-studio.ts";
+import { CLIP_LUFS, type Even, keepSound, LOUD, HOW, nothingLeft, OLD_MACHINE, soundsLeft, spanKey, studioKey, type ToDo } from "./film-studio.ts";
 import { createJob, latestJobFor } from "./jobs.ts";
 import type { JobMessage } from "./queue.ts";
 import { presignGet } from "./r2sign.ts";
@@ -51,7 +52,7 @@ export function studioOn(env: Env, userId: string): Studio {
 
 /** Asked for, where there is something to do and nobody is at it. How many things there are. */
 export async function askSounds(db: D1Database, send: (m: JobMessage) => Promise<unknown>, userId: string, projectId: string, left: ToDo, at = Date.now()): Promise<number> {
-  const n = left.voices.length + left.spans.length + left.louds.length;
+  const n = left.voices.length + left.spans.length + left.louds.length + left.hows.length;
   if (!n) return 0;
   const j = await latestJobFor(db, projectId, userId, ["studio"]);
   if (j && (j.state === "queued" || j.state === "running") && at - Math.max(j.created_at, (j as { beat_at?: number | null }).beat_at ?? 0) < STUCK_MS) return n;
@@ -83,10 +84,11 @@ export async function runSounds(env: Pick<Env, "DB" | "MEDIA">, o: { userId: str
     if (!plan) return { more: false, done, failed };
     const now = await filmNow(env.DB, o.projectId, plan), all = soundsLeft(now, shotsNow(now), ms()), left = { voices: all.voices.filter((k) => !had.has(k)), spans: all.spans.filter((s) => !had.has(spanKey(s))) };
     /* Read here: it is arithmetic on a file this has already. */
-    for (const k of all.louds.filter((x) => !had.has(`${x}#`))) {
+    for (const k of [...new Set([...all.louds, ...all.hows])].filter((x) => !had.has(`${x}#`))) {
       had.add(`${k}#`);
-      const file = await env.MEDIA.get(k);
-      await keepSound(env.DB, o.projectId, { key: k, part: LOUD, lufs: file && file.size <= LOUD_BYTES ? loudIn(await file.arrayBuffer()) : null }, ms());
+      const file = await env.MEDIA.get(k), all_ = file && file.size <= LOUD_BYTES ? await file.arrayBuffer() : null;
+      if (all.louds.includes(k)) await keepSound(env.DB, o.projectId, { key: k, part: LOUD, lufs: all_ ? loudIn(all_) : null }, ms());
+      if (all.hows.includes(k)) await keepSound(env.DB, o.projectId, { key: k, part: HOW, lufs: DELIVERY_MADE, even: all_ ? curveIn(all_) : null }, ms());
     }
     if (nothingLeft(left)) return { more: false, done, failed };
     if (ms() - t0 > WORK_MS) return { more: true, done, failed };

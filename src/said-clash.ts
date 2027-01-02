@@ -42,11 +42,14 @@ const LITTLE = new Set("a an the and or but so if then than that this these thos
 const plain = (w: string): string => w.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9$.,%]/g, "").replace(/[.,]+$/, "");
 
 /** The numbers in some words, each with what it is a number of: the nearest word after it that says anything, or before. */
-export function numbersIn(words: readonly string[]): Array<{ n: number; of: string }> {
-  const out: Array<{ n: number; of: string }> = [], w = words.map(plain);
+export const numbersIn = (words: readonly string[]): Array<{ n: number; of: string }> => numbersAt(words).map(({ n, of }) => ({ n, of }));
+/** And which of the words say each: from the number to what it is a number of. */
+export function numbersAt(words: readonly string[]): Array<{ n: number; of: string; at: number; till: number }> {
+  const out: Array<{ n: number; of: string; at: number; till: number }> = [], w = words.map(plain);
   for (let i = 0; i < w.length; i++) {
     const money = w[i].startsWith("$"), digits = /^\$?\d[\d,]*(\.\d+)?%?(k|m)?$/.exec(w[i]);
     let n: number, j = i + 1;
+    const at = i;
     if (digits) n = Number(w[i].replace(/[$,%km]/g, "")) * (digits[2] === "k" ? 1e3 : digits[2] === "m" ? 1e6 : 1);
     else if (w[i] in ONES) { n = ONES[w[i]]; if (n >= 20 && ONES[w[j]] > 0 && ONES[w[j]] < 10) n += ONES[w[j++]]; }
     else continue;
@@ -54,9 +57,9 @@ export function numbersIn(words: readonly string[]): Array<{ n: number; of: stri
     if (!digits && w[i] === "one" && !(w[j] in TIMES)) continue;
     while (w[j] in TIMES) { n *= TIMES[w[j++]]; while (w[j] === "and") j++; if (w[j] in ONES && !(w[j + 1] in TIMES)) { n += ONES[w[j++]]; } }
     const dollars = money || ["dollars", "bucks", "dollar"].includes(w[j]), year = digits && !money && n >= 1900 && n <= 2099;
-    let of = dollars ? "$" : year ? "in-year" : "";
-    for (let k = j; !of && k < Math.min(w.length, j + 3); k++) if (w[k] && (!LITTLE.has(w[k]) || /^(years?|days?)$/.test(w[k])) && !(w[k] in ONES)) of = root(w[k]);
-    if (Number.isFinite(n)) out.push({ n, of });
+    let of = dollars ? "$" : year ? "in-year" : "", till = dollars && !money ? j : j - 1;
+    for (let k = j; !of && k < Math.min(w.length, j + 3); k++) if (w[k] && (!LITTLE.has(w[k]) || /^(years?|days?)$/.test(w[k])) && !(w[k] in ONES)) { of = root(w[k]); till = k; }
+    if (Number.isFinite(n)) out.push({ n, of, at, till });
     i = j - 1;
   }
   return out;

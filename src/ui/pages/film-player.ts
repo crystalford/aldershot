@@ -29,7 +29,7 @@
  */
 import { pageMarks } from "../../film-page.ts";
 import { whyRough } from "../../film-rough.ts";
-import { PICKED, picked } from "../../film-cutout.ts";
+import { goneBack, PICKED, picked } from "../../film-cutout.ts";
 import { markSvg, MARK_FONT } from "../../film-mark.ts";
 import { MUSIC_OUT_S, MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
 import { C, FONT, SIZE } from "../tokens.ts";
@@ -283,7 +283,7 @@ const bleeping = (on) => {
 const stillMove = ${stillMove.toString()};
 const reelView = ${reelView.toString()};
 const holdAt = ${holdAt.toString()};
-const PICKED = ${JSON.stringify(PICKED)}, picked = ${picked.toString()};
+const PICKED = ${JSON.stringify(PICKED)}, picked = ${picked.toString()}, goneBack = ${goneBack.toString()};
 const markSvg = ${markSvg.toString()}, MARK_FONT = ${JSON.stringify(MARK_FONT)};
 const OVER_OPEN = ${JSON.stringify(OVER_OPEN).replace(/</g, "\\u003c")};
 /* A shot of an old film fills the frame (reelView): the part of the file to show is stretched over the whole stage. Anything else is the file as it is. */
@@ -605,7 +605,7 @@ function mount(root, dataEl, drive) {
     }
     if (cutEl.readyState < 2 || (cutEl.seeking && cutAt < 0)) return off();
     /* Picked out of the picture (src/film-cutout.ts, PICKED): how far that has come, and by which way. */
-    const th = c.them, come = th ? picked(lt - th.at) : 0, line = th && th.as === "outline" ? come : 0;
+    const th = c.them, room = th && th.as === "stretch", come = th ? (room ? 1 : picked(lt - th.at)) : 0, line = th && th.as === "outline" ? come : 0;
     const fine = line ? 2 : 1;
     if (themEl.width !== c.w * fine) { themEl.width = c.w * fine; themEl.height = c.h * fine; cutAt = -1; }
     if ((cutAt !== cutEl.currentTime || lineWas !== line) && !cutEl.seeking) {
@@ -613,14 +613,18 @@ function mount(root, dataEl, drive) {
       if (!g) return off();
       try {
         roundEl.getContext("2d").drawImage(cutEl, 0, 0, cutEl.videoWidth, cutEl.videoHeight / 2, 0, 0, roundEl.width, roundEl.height);
-        cutDraw(line, Boolean(th && th.as === "lift" && come));
+        cutDraw(line, Boolean(th && th.as !== "outline" && come));
       } catch (e) { glBroke = true; return off(); }
       cutAt = cutEl.currentTime; lineWas = line;
     }
     for (const x of [roundEl, themEl]) { x.style.transform = clipEl.style.transform; x.style.transformOrigin = "0 0"; x.style.objectFit = clipEl.style.objectFit || "cover"; x.hidden = false; }
     themEl.style.filter = clipEl.style.filter;
     roundEl.style.filter = (clipEl.style.filter + (c.colour ? " grayscale(1)" : "")).trim();
-    if (come) {
+    if (room) {
+      /* Both closer from the start, and the room goes back to where it was: from the foot of the frame, on the line up the middle of them. */
+      const by = PICKED.stretch.close, at = (th.x * 100).toFixed(2), to = (z) => "translate(" + at + "%,100%) scale(" + z.toFixed(4) + ") translate(-" + at + "%,-100%) " + clipEl.style.transform;
+      roundEl.style.transform = to(by - (by - 1) * goneBack(lt - th.at, th.comes)); themEl.style.transform = to(by);
+    } else if (come) {
       const by = PICKED[th.as], to = (v) => 1 - (1 - v) * come;
       roundEl.style.filter += (th.as === "lift" ? " blur(" + (by.soft * 100 * come).toFixed(3) + "cqw) saturate(" + to(by.colour).toFixed(3) + ")" : "") + " brightness(" + to(by.dim).toFixed(3) + ")";
       if (th.as === "lift") {
@@ -785,7 +789,7 @@ function mount(root, dataEl, drive) {
     return v.buffer;
   };
   const makeAirs = () => {
-    for (const key of Object.keys(airs)) if (!scores || !scores[key]) { if (airs[key].el) airs[key].el.pause(); delete airs[key]; }
+    for (const key of Object.keys(airs)) if (!airs[key].file && (!scores || !scores[key])) { if (airs[key].el) airs[key].el.pause(); delete airs[key]; }
     for (const key of Object.keys(scores || {})) {
       const is = JSON.stringify(scores[key].score);
       if (airs[key] && airs[key].is === is) { airs[key].at = scores[key].at; continue; }
@@ -833,7 +837,19 @@ function mount(root, dataEl, drive) {
     }
   };
   const stopAirs = () => { for (const key of Object.keys(airs)) if (airs[key].el) airs[key].el.pause(); };
+  /* WHAT SOMEBODY SAID, AS THE MUSIC AFTER THEM (src/film-rant.ts): a file, on its own stretch of the film as a section's music is, and already as loud as it should be. */
+  const rantAirs = () => {
+    const want = Object.fromEntries(shots.filter((s) => s.rant && s.rant.src).map((s) => ["rant " + s.rant.mark, s.rant]));
+    for (const key of Object.keys(airs)) if (airs[key].file && !want[key]) { if (airs[key].el) airs[key].el.pause(); delete airs[key]; }
+    for (const key of Object.keys(want)) {
+      if (airs[key]) { airs[key].at = want[key].at; continue; }
+      const el = new Audio(want[key].src);
+      el.preload = "auto";
+      airs[key] = { file: true, at: want[key].at, dur: want[key].dur, el: el, late: false };
+    }
+  };
   if (scores && typeof Worker === "function") makeAirs();
+  rantAirs();
   /* A cleared find, in the platform's own player (src/find-embed.ts): made when its shot comes up while the film plays, and
      taken away when the shot ends or the video stops, so a paused page asks the platform for nothing. Above everything on the
      stage: nothing of ours is drawn in front of somebody else's player. */
@@ -1332,6 +1348,7 @@ function mount(root, dataEl, drive) {
       scores = next.scores;
       loop = next.loop || null;
       if (typeof Worker === "function") makeAirs();
+      rantAirs();
       T = Math.min(T, Math.max(0, totalS - 0.01));
       render();
     } catch (e) {}

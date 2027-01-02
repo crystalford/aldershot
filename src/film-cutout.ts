@@ -24,11 +24,11 @@ import type { SectionRule } from "./film-plan.ts";
 import { FONT } from "./ui/tokens.ts";
 
 /** One as it is kept: the stretch of its file, and where the video of it is; no video is nobody found. */
-export interface KeptCutout { from: number; till: number; made: { key: string; w: number; h: number; /** How much of each square of the picture is people, a digit a square, by rows from the top. */ grid: string } | null }
+export interface KeptCutout { from: number; till: number; made: { key: string; w: number; h: number; /** How much of each square of the picture is people, a digit a square, by rows from the top. */ grid: string; /** The line to pull the room along, and how much of them would be seen twice with the room pulled away. Not known of one made before that was. */ mid?: number; twice?: number } | null }
 /** One to make: the file, and the stretch of it. */
 export interface CutoutAsked { key: string; from: number; len: number }
 /** What a shot has of it: the video, how far into the clip's file it starts, and whether only they are in colour. */
-export interface ShotCutout { src: string; from: number; w: number; h: number; colour?: true; /** And picked out of the picture: how, and when it comes. */ them?: { as: Them["as"]; at: number } }
+export interface ShotCutout { src: string; from: number; w: number; h: number; colour?: true; /** And picked out of the picture: how, and when it comes. */ them?: { as: Them["as"]; at: number; /** For the room pulling away: the line it is pulled along, and how long it takes. */ x?: number; comes?: number } }
 
 /**
  * SOMEBODY PICKED OUT OF THE PICTURE (decision 155). The owner, of the ring
@@ -49,12 +49,23 @@ export const PICKED = {
   comes: 0.7,
   outline: { /** How far the edge is softened to find the line, */ soft: 0.0125, /** where in that it is drawn, from 0 to 1, */ level: 0.17, /** and half as wide as this. */ half: 0.055, dim: 0.62 },
   lift: { /** How much of a pixel has to be them for it to come with them: less, and the old background comes too, as a bright rim. */ edge: 0.5, by: 0.07, dim: 0.46, soft: 0.009, colour: 0.4, shadow: 0.55, shadowSoft: 0.014, down: 0.007 },
+  /**
+   * THE ROOM PULLED AWAY BEHIND THEM (decision 267). Both start this much closer,
+   * and the room goes back to where it was while they don't. So nothing has to
+   * be made up for behind them: where they were in the room is always inside
+   * where they are now. It takes the rest of the shot.
+   */
+  stretch: { edge: 0.5, close: 1.34, least: 1.5 },
 } as const;
 /** How far it has come, quick and then slowing. */
 export const picked = (since: number): number => { const u = Math.max(0, Math.min(1, since / PICKED.comes)); return 1 - (1 - u) * (1 - u) * (1 - u); };
 
-/** Why it isn't as it was asked for: still being made; nobody found; more of the clip than is made in one go; not one clip filling the screen; or nowhere behind them the words could be read. */
-export type CutoutWhy = "waiting" | "none" | "long" | "one" | "room";
+/** The most of somebody that may be seen twice: the parts of them in the room that they, brought closer, aren't in front of (container/cutout.py, `pulled`). Nearly nothing for somebody facing the camera, and a second head for somebody leaning out of their chair. */
+export const TWICE_MOST = 0.015;
+/** How far the room has gone, from 0 to 1: it starts and stops softly. */
+export const goneBack = (since: number, comes: number): number => { const u = Math.max(0, Math.min(1, since / comes)); return u * u * (3 - 2 * u); };
+/** Why it isn't as it was asked for: still being made; nobody found; more of the clip than is made in one go; not one clip filling the screen; nowhere behind them the words could be read; or, for the room pulling away, somebody who would be seen twice. */
+export type CutoutWhy = "waiting" | "none" | "long" | "one" | "room" | "twice";
 
 export const GRID_COLS = 32, GRID_ROWS = 18;
 /** Seconds made either side of what is used, so a small change has nothing to make again; and the most in one go. */
@@ -69,15 +80,15 @@ export const wantsCutout = (o: Over | undefined): boolean => Boolean(o?.colour |
 
 /** The film's clips, each with what has been cut out of its file. */
 export async function withCutouts(db: D1Database, projectId: string, clips: FilmClip[]): Promise<FilmClip[]> {
-  const by = new Map<string, KeptCutout[]>(), { results } = await db.prepare("SELECT r2_key, from_s, till_s, out_key, w, h, grid FROM film_cutouts WHERE project_id = ?").bind(projectId).all<{ r2_key: string; from_s: number; till_s: number; out_key: string | null; w: number | null; h: number | null; grid: string | null }>();
-  for (const r of results ?? []) by.set(r.r2_key, [...(by.get(r.r2_key) ?? []), { from: r.from_s, till: r.till_s, made: r.out_key && r.w && r.h && r.grid?.length === GRID_COLS * GRID_ROWS ? { key: r.out_key, w: r.w, h: r.h, grid: r.grid } : null }]);
+  const by = new Map<string, KeptCutout[]>(), { results } = await db.prepare("SELECT r2_key, from_s, till_s, out_key, w, h, grid, mid, twice FROM film_cutouts WHERE project_id = ?").bind(projectId).all<{ r2_key: string; from_s: number; till_s: number; out_key: string | null; w: number | null; h: number | null; grid: string | null; mid: number | null; twice: number | null }>();
+  for (const r of results ?? []) by.set(r.r2_key, [...(by.get(r.r2_key) ?? []), { from: r.from_s, till: r.till_s, made: r.out_key && r.w && r.h && r.grid?.length === GRID_COLS * GRID_ROWS ? { key: r.out_key, w: r.w, h: r.h, grid: r.grid, ...(r.mid !== null && r.twice !== null ? { mid: r.mid, twice: r.twice } : {}) } : null }]);
   return clips.map((c) => (by.has(c.key) ? { ...c, cutouts: by.get(c.key)! } : c));
 }
 
 /** What is known of a stretch: made; nobody in it; too long to make; or not made yet, with what to ask. */
-export function cutoutFor(kept: readonly KeptCutout[] | undefined, key: string, from: number, len: number): { made: NonNullable<KeptCutout["made"]>; from: number } | "none" | "long" | { ask: CutoutAsked } {
+export function cutoutFor(kept: readonly KeptCutout[] | undefined, key: string, from: number, len: number, /** For the room pulled away, one that says whether it can be. */ pull = false): { made: NonNullable<KeptCutout["made"]>; from: number } | "none" | "long" | { ask: CutoutAsked } {
   if (len > CUTOUT_MOST_S - CUTOUT_BEFORE_S - CUTOUT_AFTER_S) return "long";
-  const k = kept?.find((x) => x.from <= from + 0.01 && x.till >= from + len - 0.05);
+  const k = kept?.find((x) => x.from <= from + 0.01 && x.till >= from + len - 0.05 && !(pull && x.made && x.made.twice === undefined));
   if (k) return k.made ? { made: k.made, from: k.from } : "none";
   const a = r3(Math.max(0, from - CUTOUT_BEFORE_S));
   return { ask: { key, from: a, len: r3(from + len + CUTOUT_AFTER_S - a) } };

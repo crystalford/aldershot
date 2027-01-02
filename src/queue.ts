@@ -54,6 +54,10 @@ import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runPlaces } from "./film-place.ts";
 import { runPoses } from "./film-same-pose.ts";
+import { rantOn, runRants } from "./film-rant.ts";
+import { eyesOn, runSeen } from "./seen.ts";
+import { BackNothing, runBack } from "./film-backtalk.ts";
+import { shotsNow } from "./film-player.ts";
 import { runFilmFaces } from "./film-faces.ts";
 import { runFilmNames } from "./film-names-store.ts";
 import { runFilmDraw } from "./film-drawings.ts";
@@ -219,6 +223,9 @@ export type JobMessage =
   /* Looking at what place each of a film's clips is (src/film-place.ts). */
   | { type: "film-places"; jobId: string; userId: string; projectId: string }
   | { type: "film-poses"; jobId: string; userId: string; projectId: string }
+  | { type: "film-rant"; jobId: string; userId: string; projectId: string }
+  | { type: "seen"; jobId: string; userId: string }
+  | { type: "film-backtalk"; jobId: string; userId: string; projectId: string; backId: string }
   /* A whole script read in one go, sorted onto its lines (src/film-straight-store.ts). */
   | { type: "film-straight"; jobId: string; userId: string; projectId: string; straightId: string }
   | { type: "film-sound"; jobId: string; userId: string; projectId: string }
@@ -694,6 +701,15 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       if (did.more) await askSoundsOf(env.DB, (m) => sendJob(env, m), msg.userId, msg.projectId);
       return;
     }
+    case "film-backtalk": {
+      await startJob(env.DB, msg.jobId, "listening to what you said");
+      try { await runBack(env, msg, earsOn(env, msg.userId, msg.jobId), (m) => sendJob(env, m), (pct, what) => advance(env.DB, msg.jobId, pct, what)); } catch (e) {
+        if (e instanceof BackNothing) return void (await failJob(env.DB, msg.jobId, e.message));
+        throw e;
+      }
+      await finishJob(env.DB, msg.jobId);
+      return;
+    }
     case "film-straight": {
       await startJob(env.DB, msg.jobId, "listening to it");
       try { await runStraight(env, msg.userId, msg.projectId, msg.straightId, earsOn(env, msg.userId, msg.jobId), (m) => sendJob(env, m), (pct, what) => advance(env.DB, msg.jobId, pct, what)); } catch (e) {
@@ -711,6 +727,23 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "places", ref_id: msg.projectId });
         await sendJob(env, { ...msg, jobId: next.id });
       }
+      return;
+    }
+    case "seen": {
+      await startJob(env.DB, msg.jobId, "looking at your footage");
+      const r = await runSeen(env, msg.userId, eyesOn(env, msg.userId), (done, of) => advance(env.DB, msg.jobId, Math.round((99 * done) / Math.max(1, of)), `looked at ${done} of ${of}`));
+      await finishJob(env.DB, msg.jobId);
+      if (r.more) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "seen", ref_id: msg.userId });
+        await sendJob(env, { type: "seen", jobId: next.id, userId: msg.userId });
+      }
+      return;
+    }
+    case "film-rant": {
+      await startJob(env.DB, msg.jobId, "making music out of what they said");
+      const own = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(msg.projectId, msg.userId).first();
+      await runRants(env, msg, async () => { const plan = own ? await getFilmPlan(env.DB, msg.projectId) : null; return plan ? shotsNow(await filmNow(env.DB, msg.projectId, plan)) : null; }, rantOn(env, msg.userId));
+      await finishJob(env.DB, msg.jobId);
       return;
     }
     case "film-poses": {

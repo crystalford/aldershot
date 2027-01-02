@@ -222,6 +222,12 @@ export type JobType =
   | "places"
   /* How somebody in a film's clips is sitting or standing, for match cuts (src/film-same-pose.ts): the same machine, a few seconds a clip. */
   | "poses"
+  /* Music made out of somebody's own words (src/film-rant.ts): the same machine, a few seconds. */
+  | "rant"
+  /* Listening to what somebody said back to a clip and putting it in (src/film-backtalk.ts). */
+  | "backtalk"
+  /* Going through the frames of somebody's footage for what is in them (src/seen.ts): our own machine, and no model is paid for. */
+  | "seen"
   /* Sketch drawing a film's shots: one small model call a shot, and none for
      a card. Free to the person, as the canvas prices it. */
   | "draw"

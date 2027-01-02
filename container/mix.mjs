@@ -108,6 +108,18 @@ export async function laySounds({ plan, dir, file, run, threads, whole, say, pic
   }
 
   /*
+   * WHAT SOMEBODY SAID, AS THE MUSIC (src/film-rant.ts): each a file as long
+   * as it is heard for, already as loud as it should be at every moment of it.
+   */
+  const rants = (Array.isArray(plan.rants) ? plan.rants : []).filter((x) => x && x.url && Number(x.at) >= 0 && Number(x.dur) > 0).slice(0, 12);
+  if (rants.length) {
+    say("laying what they said under it");
+    await pass("rants", rants.flatMap((x) => ["-i", x.url]),
+      rants.map((x, k) => `[${k + 1}:a]atrim=0:${Number(x.dur).toFixed(3)},${SAME},adelay=${Math.round(Number(x.at) * 1000)}|${Math.round(Number(x.at) * 1000)}[r${k}];`).join("") +
+        (await whole(file)) + `[film]${rants.map((_, k) => `[r${k}]`).join("")}amix=inputs=${rants.length + 1}:${UNDER}`, "192k");
+  }
+
+  /*
    * THE TELEMETRY BEEPS of a montage that asks for them (src/film-montage.ts):
    * a short tone at each time the Worker sends, its volume rising and
    * falling over its length as half a sine so it starts and stops without

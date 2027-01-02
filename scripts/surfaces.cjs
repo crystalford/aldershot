@@ -260,6 +260,15 @@ async function expand(opts) {
           : [],
         projectId ? null : "no project in this account",
       );
+    } else if (route === "/footage/seen") {
+      /* Nothing asked. A search has a machine to ask, which there isn't here. */
+      add(route, ["/footage/seen"]);
+    } else if (route === "/footage/file") {
+      /* Everything on one person (src/person-file.ts): the group the fixture makes. */
+      add(route, ["/footage/file?g=fixture-group"]);
+    } else if (route === "/footage/story") {
+      /* One story told more than once (src/story.ts): the one the fixture keeps. */
+      add(route, ["/footage/story?id=fixture-story"]);
     } else if (route === "/oauth/authorize") {
       /* The page that asks, for the fixture's own app (scripts/seed-fixture.cjs, `fix-client`). Looking at it connects nothing: that takes the press. */
       add(route, ["/oauth/authorize?response_type=code&client_id=fix-client&redirect_uri=" + encodeURIComponent("http://localhost:9123/cb") + "&state=fixture&code_challenge=" + "A".repeat(43) + "&code_challenge_method=S256"]);
@@ -350,6 +359,15 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/places") {
       /* The video's clips by place (src/film-place.ts): nothing looked at yet, or what was. Looking at the page asks a machine for nothing. */
       add(route, filmId ? [`/p/${filmId}/film/places`, `/p/${filmId}/film/places?keep=3`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/back") {
+      /* On a clip that is heard. The fixture's own film of other people's clips has one. */
+      add(route, fromOthers ? [`/p/${fromOthers}/film/back?at=s1%3A0`, `/p/${fromOthers}/film/back?at=s1%3A1`] : [], fromOthers ? null : "no film of other people's clips in this account");
+    } else if (route === "/p/:id/film/thumbnail") {
+      add(route, filmId ? [`/p/${filmId}/film/thumbnail`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/left") {
+      add(route, filmId ? [`/p/${filmId}/film/left`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/delivery") {
+      add(route, filmId ? [`/p/${filmId}/film/delivery`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/match") {
       /* Two clips in the same pose, to cut between (src/film-same-pose.ts). Looking at the page asks a machine for nothing. */
       add(route, filmId ? [`/p/${filmId}/film/match`] : [], filmId ? null : "no film in this account");

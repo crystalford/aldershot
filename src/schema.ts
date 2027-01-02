@@ -471,6 +471,19 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS footage_groups_by_user ON footage_groups(user_id, off)`,
   `CREATE TABLE IF NOT EXISTS footage_picks (user_id TEXT NOT NULL, group_id TEXT NOT NULL, item TEXT NOT NULL, is_in INTEGER NOT NULL, PRIMARY KEY (group_id, item))`,
   `CREATE INDEX IF NOT EXISTS footage_picks_by_user ON footage_picks(user_id)`,
+  /* What somebody said back to a clip, and where they stopped it to say each thing (src/film-backtalk.ts, decision 266). */
+  `CREATE TABLE IF NOT EXISTS film_backtalk (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL REFERENCES v2_projects(id), at_ref TEXT NOT NULL, r2_key TEXT NOT NULL, said TEXT NOT NULL, done TEXT, created_at INTEGER NOT NULL)`,
+  /* How many were still watching a video at each point, as YouTube had it, and its shots as they were (src/film-left.ts, decision 264). */
+  `CREATE TABLE IF NOT EXISTS film_left (project_id TEXT PRIMARY KEY REFERENCES v2_projects(id), curve TEXT NOT NULL, total_s REAL NOT NULL, shots TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  /* What is in each frame of their footage, as numbers a sentence can be held against, and the sentences asked (src/seen.ts, decision 262). */
+  `CREATE TABLE IF NOT EXISTS seen_files (user_id TEXT NOT NULL, r2_key TEXT NOT NULL, frames TEXT, v TEXT, b TEXT, why TEXT, tries INTEGER NOT NULL, made INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, r2_key))`,
+  `CREATE TABLE IF NOT EXISTS seen_words (user_id TEXT NOT NULL, words TEXT NOT NULL, v TEXT NOT NULL, same TEXT NOT NULL, made INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, words))`,
+  /* A fact about somebody, kept in their file and in no project (src/person-file.ts, decision 260). */
+  `CREATE TABLE IF NOT EXISTS person_facts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, group_id TEXT NOT NULL, words TEXT NOT NULL, day TEXT, url TEXT, created_at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS person_facts_by_group ON person_facts(user_id, group_id, off)`,
+  /* A story somebody has told more than once (src/story.ts, decision 268): the words it is found by, and the tellings taken out of it. */
+  `CREATE TABLE IF NOT EXISTS person_stories (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, group_id TEXT NOT NULL, name TEXT NOT NULL, words TEXT NOT NULL, not_it TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS person_stories_by_group ON person_stories(user_id, group_id, off)`,
   `CREATE TABLE IF NOT EXISTS footage_links (user_id TEXT NOT NULL, video TEXT NOT NULL, url TEXT NOT NULL, title TEXT, who TEXT, at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, video))`,
   `CREATE TABLE IF NOT EXISTS video_about (
      user_id TEXT NOT NULL REFERENCES v2_users(id),
@@ -1102,6 +1115,16 @@ const STATEMENTS: string[] = [
     PRIMARY KEY (r2_key, part)
   )`,
   `CREATE INDEX IF NOT EXISTS film_sounds_by_film ON film_sounds(project_id)`,
+  /* Music made out of what somebody says in a clip, by what it was made from (src/film-rant.ts). No file where it couldn't be. */
+  `CREATE TABLE IF NOT EXISTS film_rants (
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    mark TEXT NOT NULL,
+    r2_key TEXT,
+    why TEXT,
+    tries INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, mark)
+  )`,
   `CREATE TABLE IF NOT EXISTS film_straights (
      id TEXT PRIMARY KEY,
      user_id TEXT NOT NULL REFERENCES v2_users(id),
@@ -2760,6 +2783,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   /* A clip that is a moment from the library rather than a file uploaded to
      the shot (src/film-clips.ts): the video it is in, where in it the shot
      starts playing, and what to call it on the page. */
+  { table: "film_cutouts", column: "mid", ddl: "ALTER TABLE film_cutouts ADD COLUMN mid REAL" },
+  { table: "film_cutouts", column: "twice", ddl: "ALTER TABLE film_cutouts ADD COLUMN twice REAL" },
   { table: "film_clips", column: "source_id", ddl: "ALTER TABLE film_clips ADD COLUMN source_id TEXT" },
   { table: "film_clips", column: "start_ms", ddl: "ALTER TABLE film_clips ADD COLUMN start_ms INTEGER NOT NULL DEFAULT 0" },
   { table: "film_clips", column: "note", ddl: "ALTER TABLE film_clips ADD COLUMN note TEXT" },

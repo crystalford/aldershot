@@ -163,14 +163,14 @@ test("every call into a container can time out", async () => {
 
   /* The check that keeps the check honest: an empty list must mean "all
      bounded", never "found nothing to look at". */
-  /* The newest: looking at where a clip was filmed (src/film-place.ts). Before it, going through a clip for a name (src/film-names-store.ts). Before it, a section's sound beside its pictures, and everything asked of the machine that joins a long film (src/film-long.ts). Before them, a line cut from a recording (src/film-voices.ts). The first eleven: render start, status poll, collect the file, stop a render; the
+  /* The newest: looking at somebody's footage and reading what they look for (src/seen.ts). Before it, music made out of what somebody says (src/film-rant.ts). Before it, looking at where a clip was filmed (src/film-place.ts). Before it, going through a clip for a name (src/film-names-store.ts). Before it, a section's sound beside its pictures, and everything asked of the machine that joins a long film (src/film-long.ts). Before them, a line cut from a recording (src/film-voices.ts). The first eleven: render start, status poll, collect the file, stop a render; the
      editing copy, and collecting the poster and the sound its pass leaves
      behind; extract-full; align; a picture's depth; a sound measured on its
      own. The count is asserted
      so that a new call site has to be looked at rather than silently inheriting
      an empty result — which is how this check was caught passing vacuously the
      first time it was written. */
-  assert.equal(sites, 33, "expected 33 container call sites; the matcher has drifted");
+  assert.equal(sites, 35, "expected 35 container call sites; the matcher has drifted");
 
   assert.deepEqual(unbounded, [], "a container call with no deadline never lets its instance sleep");
 });

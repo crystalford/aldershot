@@ -35,7 +35,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { leaveWhenAsked } from "./leave.mjs";
 import { createServer } from "node:http";
-import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync, mkdtempSync } from "node:fs";
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
 import { loudnessOf, studioVoice } from "./studio.mjs";
@@ -1127,15 +1127,26 @@ function render(plan, res) {
            * crosses a level, let through from the bottom of the frame up; or
            * they themselves, a little larger, over their own shadow.
            */
-          const th = co && co.them && (co.them.as === "outline" || co.them.as === "lift") ? co.them : null, nz = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
-          const tAt = th ? nz(th.at, 0, 3600, 0) : 0, tIn = th ? nz(th.comes, 0.1, 3, 0.7) : 0.7, came = `(1-pow(1-clip((t-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1),3))`, line = th && th.as === "outline", lifted = th && th.as === "lift";
+          const th = co && co.them && (co.them.as === "outline" || co.them.as === "lift" || co.them.as === "stretch") ? co.them : null, nz = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
+          const tAt = th ? nz(th.at, 0, 3600, 0) : 0, tIn = th ? nz(th.comes, 0.1, th.as === "stretch" ? 120 : 3, 0.7) : 0.7, came = `(1-pow(1-clip((t-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1),3))`, line = th && th.as === "outline", lifted = th && th.as === "lift", room = th && th.as === "stretch";
           const dim = th ? nz(th.dim, 0, 1, 0.6) : 1, grey = lifted ? nz(th.colour, 0, 1, 0.4) : 1;
-          const down = th
+          /*
+           * THE ROOM PULLED AWAY (decision 267): both are brought closer, from
+           * the foot of the frame on the line up the middle of them, and the
+           * room goes back to where it was while they don't.
+           */
+          const mid = room ? nz(th.x, 0, 1, 0.5) : 0.5, near = room ? nz(th.close, 1, 2, 1.34) : 1, closerBy = (s) => `perspective=x0='W*${mid.toFixed(4)}*(1-1/(${s}))':y0='H-H/(${s})':x1='W*${mid.toFixed(4)}*(1-1/(${s}))+W/(${s})':y1='H-H/(${s})':x2='W*${mid.toFixed(4)}*(1-1/(${s}))':y2=H:x3='W*${mid.toFixed(4)}*(1-1/(${s}))+W/(${s})':y3=H:interpolation=cubic:sense=source`;
+          const gone = `clip((on/30-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1)`, back = `${near.toFixed(4)}-${(near - 1).toFixed(4)}*pow(${gone},2)*(3-2*${gone})`;
+          const down = room
+            ? `[g${cwords.length}]${closerBy(back)}:eval=frame[gz];`
+            : th
             ? `[g${cwords.length}]split[b0][b1];[b1]${lifted ? `gblur=sigma=${(w * nz(th.soft, 0, 0.05, 0.009)).toFixed(2)},` : ""}lutyuv=y='16+(val-16)*${dim.toFixed(3)}':u='128+(val-128)*${(dim * grey).toFixed(3)}':v='128+(val-128)*${(dim * grey).toFixed(3)}',format=yuva420p,fade=t=in:st=${tAt.toFixed(3)}:d=${tIn.toFixed(3)}:alpha=1[b2];[b0][b2]overlay=format=auto:eof_action=repeat[gz];`
             : "";
           /* The line's softened edge is worked out where they are a grey picture of themselves; what isn't through yet is under a black sheet going up. And they are brought forward from the foot of the frame, a part of a pixel at a time. */
           const lv = 255 * nz(th && th.level, 0.02, 0.9, 0.17), hv = 255 * nz(th && th.half, 0.01, 0.4, 0.055), z = `(1+${nz(th && th.by, 0, 0.3, 0.07)}*(1-pow(1-clip((on/30-${tAt.toFixed(3)})/${tIn.toFixed(3)},0,1),3)))`;
-          const over = line
+          const over = room
+            ? `[who]${closerBy(near.toFixed(4))}[w1];[gz][w1]overlay=format=auto:eof_action=repeat[p];`
+            : line
             ? `[m2]gblur=sigma=${(w * nz(th.soft, 0.001, 0.05, 0.0125)).toFixed(2)},lut=c0='255*clip((${(hv * 1.35).toFixed(2)}-abs(val-${lv.toFixed(2)}))/${(hv * 0.7).toFixed(2)},0,1)'[ln];color=c=black:s=${w}x${h}:r=30:d=${(holdS + 0.1).toFixed(3)},format=gray[bk];` +
               `[ln][bk]overlay=x=0:y='-${h}*${came}':eval=frame:eof_action=repeat,format=gray[la];color=c=white:s=${w}x${h}:r=30:d=${(holdS + 0.1).toFixed(3)},format=yuv444p[wl];[wl][la]alphamerge[lines];` +
               `[gz][who]overlay=format=auto:eof_action=repeat[p0];[p0][lines]overlay=format=auto:shortest=0:eof_action=repeat[p];`
@@ -1145,7 +1156,7 @@ function render(plan, res) {
               `[gz][sh]overlay=x=0:y=${Math.round(w * nz(th.down, 0, 0.05, 0.007))}:format=auto:eof_action=repeat[p0];[p0][w1]overlay=format=auto:eof_action=repeat[p];`
             : co ? `[g${cwords.length}][who]overlay=format=auto:eof_action=repeat[p];` : "";
           const pic = co
-            ? `${lay("[0:v]", "q", false)};[q]split[q1][q2];[q1]${co.colour ? "hue=s=0," : ""}format=yuv420p[g0];${lay(`[${third}:v]`, "m", true)};[m]format=gray${line ? ",split[m1][m2]" : lifted ? `,lut=c0='255*clip((val/255-${nz(th.edge, 0, 0.9, 0.42)})/${(0.94 - nz(th.edge, 0, 0.9, 0.42)).toFixed(3)},0,1)'[m1]` : "[m1]"};[q2]format=yuva444p[q3];[q3][m1]alphamerge[who];` +
+            ? `${lay("[0:v]", "q", false)};[q]split[q1][q2];[q1]${co.colour ? "hue=s=0," : ""}format=yuv420p[g0];${lay(`[${third}:v]`, "m", true)};[m]format=gray${line ? ",split[m1][m2]" : lifted || room ? `,lut=c0='255*clip((val/255-${nz(th.edge, 0, 0.9, 0.42)})/${(0.94 - nz(th.edge, 0, 0.9, 0.42)).toFixed(3)},0,1)'[m1]` : "[m1]"};[q2]format=yuva444p[q3];[q3][m1]alphamerge[who];` +
               cwords.map((x, k) => `[g${k}][${third + 1 + k}:v]overlay=format=auto:eof_action=repeat:enable='gte(t,${(Number(x.at) - 0.001).toFixed(3)})*lt(t,${(Number(x.till) - 0.001).toFixed(3)})'[g${k + 1}];`).join("") +
               down + over + `[p][1:v]overlay=format=auto,format=yuv420p[v]`
             : "[0:v]" + (filled || vf) + ",fps=30,tpad=stop_mode=clone:stop_duration=" + holdS.toFixed(3) + (filled ? driftFor(cut.clip.view, holdS, cut.url, cut.clip.from) : "") + "[p];[p][1:v]overlay=format=auto,format=yuv420p[v]";
@@ -2833,7 +2844,7 @@ async function cutoutOf(body, res) {
     });
     if (!said || said.ok !== true || !existsSync(out)) return jsonError(res, 500, { error: String((said && said.error) || "nothing was cut out") });
     const st = await stat(out);
-    res.writeHead(200, { "content-type": "video/mp4", "content-length": String(st.size), "x-cutout": JSON.stringify({ w: said.w, h: said.h, there: said.there, grid: said.grid }) });
+    res.writeHead(200, { "content-type": "video/mp4", "content-length": String(st.size), "x-cutout": JSON.stringify({ w: said.w, h: said.h, there: said.there, grid: said.grid, mid: said.mid, twice: said.twice }) });
     await new Promise((done) => { const rs = createReadStream(out); rs.pipe(res); rs.on("close", done); rs.on("error", done); });
   } catch (e) {
     if (!res.headersSent) jsonError(res, 500, { error: "nobody could be cut out: " + (e && e.message) });
@@ -2940,6 +2951,73 @@ async function posesOf(body, res) {
   const out = JSON.stringify({ ok: true, poses: said.poses, cuts: said.cuts || [], wide: Math.abs(w0 / h0 - 16 / 9) < 0.05 });
   res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(out)) });
   res.end(out);
+}
+
+/** What somebody says in a clip, made into the music that carries on from it (src/film-rant.ts, decision 259): the file, and its tempo in a header. */
+/*
+ * WHAT IS IN SOME CLIPS, FRAME BY FRAME (seen.py, src/seen.ts): each file's
+ * frames, so many seconds apart, small and square, to disk; then one program
+ * goes through all of them. One that can't be read has none, and says so.
+ */
+const SEEN_SCRIPT = process.env.SEEN_SCRIPT || "/app/seen.py", SEEN_BYTES = 224 * 224 * 3;
+const seenRun = (args, send) => new Promise((resolve) => {
+  const out = [], py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [SEEN_SCRIPT, ...args], { stdio: ["pipe", "pipe", "ignore"] }), stop = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 420000);
+  py.stdin.on("error", () => {});
+  py.stdout.on("data", (d) => out.push(d));
+  py.on("error", () => { clearTimeout(stop); resolve(null); });
+  py.on("close", () => { clearTimeout(stop); try { resolve(JSON.parse(Buffer.concat(out).toString())); } catch { resolve(null); } });
+  py.stdin.end(send || "");
+});
+const seenSay = (res, said) => { const out = JSON.stringify(said); res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(out)) }); res.end(out); };
+async function seenOf(body, res) {
+  const files = (Array.isArray(body.files) ? body.files : []).slice(0, 12).filter((f) => f && typeof f.url === "string");
+  if (!files.length) return jsonError(res, 400, { error: "nothing to look at" });
+  const dir = mkdtempSync("/tmp/seen-"), read = [];
+  try {
+    for (const [k, f] of files.entries()) {
+      const every = Math.max(0.5, Math.min(60, Number(f.every) || 2)), to = `${dir}/${k}.rgb`;
+      await new Promise((resolve) => {
+        const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", ...(f.still === true ? [] : ["-skip_frame", "noref"]), "-i", f.url, "-an", "-vf", `${f.still === true ? "" : `fps=1/${every}:start_time=0,`}scale=224:224:flags=area`, "-frames:v", f.still === true ? "1" : "1200", "-pix_fmt", "rgb24", "-f", "rawvideo", "-y", to], { stdio: "ignore" });
+        const stop = setTimeout(() => { try { ff.kill("SIGKILL"); } catch {} }, 240000);
+        ff.on("error", () => { clearTimeout(stop); resolve(); });
+        ff.on("close", () => { clearTimeout(stop); resolve(); });
+      });
+      read.push(existsSync(to) && statSync(to).size >= SEEN_BYTES);
+      if (!read[k]) writeFileSync(to, Buffer.alloc(0));
+    }
+    const said = await seenRun(["frames", dir]);
+    if (!said || !said.ok || !Array.isArray(said.files) || said.files.length !== files.length) return jsonError(res, 500, { error: (said && said.error) || "they couldn't be looked at" });
+    return seenSay(res, { ok: true, files: said.files.map((f, k) => (read[k] ? f : null)) });
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+async function seenWords(body, res) {
+  const words = (Array.isArray(body.words) ? body.words : []).slice(0, 8).filter((w) => typeof w === "string" && w.trim()).map((w) => w.slice(0, 120));
+  if (!words.length) return jsonError(res, 400, { error: "nothing to look for" });
+  const said = await seenRun(["words"], JSON.stringify(words));
+  return said && said.ok ? seenSay(res, said) : jsonError(res, 500, { error: (said && said.error) || "the words couldn't be read" });
+}
+async function rantOf(body, res) {
+  const n = (x, lo, hi) => Math.max(lo, Math.min(hi, Number(x) || 0)), long = n(body.long, 1, 120), dir = mkdtempSync("/tmp/rant-");
+  if (!body.url) { await rm(dir, { recursive: true, force: true }); return jsonError(res, 400, { error: "nothing to listen to" }); }
+  const ask = { clip: body.url, from: n(body.from, 0, 1e6), to: n(body.to, 0, 1e6), long, starts: n(body.starts, 0, long), ends: n(body.ends, 0, long), talk: (Array.isArray(body.talk) ? body.talk : []).slice(0, 400).map((t) => [n(t && t[0], 0, long), n(t && t[1], 0, long)]), seed: n(body.seed, 0, 1e9) };
+  const run = (bin, args) => new Promise((resolve) => {
+    let out = "";
+    const p = spawn(bin, args, { stdio: ["ignore", "pipe", "ignore"] }), stop = setTimeout(() => { try { p.kill("SIGKILL"); } catch {} }, 150000);
+    p.stdout.on("data", (d) => (out += d));
+    p.on("error", () => { clearTimeout(stop); resolve({ code: 1, out }); });
+    p.on("close", (code) => { clearTimeout(stop); resolve({ code, out }); });
+  });
+  try {
+    writeFileSync(`${dir}/ask.json`, JSON.stringify(ask));
+    const made = await run(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.RANT_SCRIPT || "/app/rant.py", `${dir}/ask.json`, `${dir}/out.f32`]);
+    let said = null;
+    try { said = JSON.parse(made.out); } catch {}
+    if (!said || !said.ok) return jsonError(res, 422, { error: (said && said.error) || "it couldn't be made" });
+    if ((await run("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", `${dir}/out.f32`, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-y", `${dir}/out.m4a`])).code !== 0) return jsonError(res, 500, { error: "it couldn't be written" });
+    const file = await readFile(`${dir}/out.m4a`);
+    res.writeHead(200, { "content-type": "audio/mp4", "content-length": String(file.length), "x-bpm": String(said.bpm) });
+    res.end(file);
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 
 /** How much of a file to read, when what is wanted of it stops before the file does: input options, or none. */
@@ -3272,6 +3350,9 @@ const server = createServer(async (req, res) => {
   if (path === "/light") return lightOf(body, res);
   if (path === "/place") return placeOf(body, res);
   if (path === "/poses") return posesOf(body, res);
+  if (path === "/rant") return rantOf(body, res);
+  if (path === "/seen") return seenOf(body, res);
+  if (path === "/seen/words") return seenWords(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);

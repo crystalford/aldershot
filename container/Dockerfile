@@ -99,6 +99,22 @@ RUN mkdir -p /opt/pose \
   && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/pose/movenet-thunder.onnx \
      https://huggingface.co/Xenova/movenet-singlepose-thunder/resolve/38296077a99667cdad67af5096ce7eeb9b327453/onnx/model.onnx \
   && echo "3dca9f6e5f8a64dc9935a5be06fd8bf81bf01e696c9c05c6f2a650e0a401b763  /opt/pose/movenet-thunder.onnx" | sha256sum -c -
+# ── What a picture shows ──────────────────────────────────────
+#
+# container/seen.py matches what somebody asks to see ("him laughing") with
+# the frames of their footage (src/seen.ts). CLIP ViT-B/32 (OpenAI), MIT, ONNX,
+# run by the onnxruntime already here. Pinned to one revision and checked by hash.
+RUN mkdir -p /opt/seen \
+  && /opt/venv/bin/pip install --no-cache-dir --no-deps tokenizers==0.22.1 \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/seen/vision.onnx \
+     https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_quantized.onnx \
+  && echo "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299  /opt/seen/vision.onnx" | sha256sum -c - \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/seen/text.onnx \
+     https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/text_model_quantized.onnx \
+  && echo "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a  /opt/seen/text.onnx" | sha256sum -c - \
+  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /opt/seen/tokenizer.json \
+     https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/tokenizer.json \
+  && echo "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd  /opt/seen/tokenizer.json" | sha256sum -c -
 # RNNoise model for the arnndn denoise filter (enhance-audio) — a general-
 # purpose model, not fine-tuned per-user; bundled at build time so no network
 # fetch happens per request. See https://github.com/richardpl/arnndn-models.
@@ -241,6 +257,8 @@ COPY pointmap.py .
 COPY cutout.py .
 COPY place.py .
 COPY pose.py .
+COPY rant.py .
+COPY seen.py .
 COPY models/ models/
 RUN /opt/venv/bin/python -c "import cutout, facemap, place, pointmap; facemap.detector(); facemap.Marks(); cutout.net(); place.net()"
 COPY soft.mjs .

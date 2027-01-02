@@ -44,6 +44,7 @@
 import { type Even, withLevels, type Sounds } from "./film-studio.ts";
 import type { PageShot } from "./film-page.ts";
 import { pageOn, sayOn } from "./page-words.ts";
+import { aged } from "./film-age.ts";
 import { mapReads } from "./geo-places.ts";
 import { withGeo } from "./geo.ts";
 import type { Tone } from "./film-finish.ts";
@@ -56,7 +57,7 @@ import { fadeAt, type FadeAt } from "./film-fade.ts";
 import { softAt, type SoftAt } from "./film-soft.ts";
 import { toneAt, type ToneAt } from "./film-tone.ts";
 import { coverMark, drawnMark, faceKnown, placeFollowed, RING_WIDE, sweepOf, type DrawnMark, type Mark, type MarkedOn } from "./film-mark.ts";
-import { behindAt, behindSvg, cutoutFor, wantsCutout, type CutoutAsked, type CutoutWhy, type ShotCutout } from "./film-cutout.ts";
+import { behindAt, behindSvg, cutoutFor, PICKED, TWICE_MOST, wantsCutout, type CutoutAsked, type CutoutWhy, type ShotCutout } from "./film-cutout.ts";
 import type { PointAsked, PointTrack } from "./film-follow.ts";
 import { jumps, onScreen, OVER_LETTERS, settled, whenSaid, type OnScreen } from "./film-over.ts";
 import { hasWords } from "./film-plan.ts";
@@ -82,6 +83,7 @@ import { DEPICTION_LABEL } from "./pictures.ts";
 import { zoomHold } from "./screen-zoom.ts";
 import { holdAt, lockRun, type FaceHold, type LockCut, type LockWhy } from "./face-lock.ts";
 import { gapSecs, gapsIn } from "./film-gaps.ts";
+import { withRants, type RantOn } from "./film-rant.ts";
 import { allBeside, bestAsked, CLIP_KINDS, CLIP_REAL, clipOf, clipSrc, wholeSrc, cutsOn, faceMarked, isPhoto, lostWords, piecesOn, toldLook, type FilmClip } from "./film-clips.ts";
 import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, MusicHere, SectionRule } from "./film-plan.ts";
@@ -105,6 +107,8 @@ export interface BestOn { cut: number; n: number; of: number | null; src: string
 export interface PlayShot {
   /** What the music does on it, when the script or the person said (src/film-underscore.ts). */
   music?: MusicHere;
+  /** What is said in its clip, made into the music from here on (src/film-rant.ts). */
+  rant?: RantOn;
   section: string;
   sceneTitle: string;
   /** The scene's number in the film, and this shot's in the scene, from 1. */
@@ -139,7 +143,7 @@ export interface PlayShot {
   /** For a generated picture whose camera needs its depth: where the page reads the depth picture from. */
   depth?: string | null;
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
-  clip?: { src: string; durS: number | null; fromS: number; /** Words of its quote that it doesn't play (src/film-clips.ts, `lostWords`). */ lost?: string; /** Seconds of quiet between its words that could go (src/film-gaps.ts). */ gap?: number; /** The same as a voice's: dB (src/film-studio.ts). */ level?: number; /** Evened out in the file, where it mutters and shouts (container/even.mjs); `level` is the nearest a page can play. */ even?: Even; /** Turned by the person, in dB, in `level` already. */ volume?: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; /** That is where the last word of its line ends (src/clip-words.ts): with somebody still talking after it, or with a gap. */ words?: "mid" | "gap"; sound: boolean; /** It is a line cut in to answer what was just said (decision 116). */ cutin?: true; /** It stays on them after their last word, with nothing under it (decision 122). */ linger?: true; /** What was just heard, again (decision 123). */ again?: true; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
+  clip?: { src: string; durS: number | null; fromS: number; /** What they say becomes the music after them. */ rant?: true; /** Words of its quote that it doesn't play (src/film-clips.ts, `lostWords`). */ lost?: string; /** Seconds of quiet between its words that could go (src/film-gaps.ts). */ gap?: number; /** The same as a voice's: dB (src/film-studio.ts). */ level?: number; /** Evened out in the file, where it mutters and shouts (container/even.mjs); `level` is the nearest a page can play. */ even?: Even; /** Turned by the person, in dB, in `level` already. */ volume?: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; /** That is where the last word of its line ends (src/clip-words.ts): with somebody still talking after it, or with a gap. */ words?: "mid" | "gap"; sound: boolean; /** It is a line cut in to answer what was just said (decision 116). */ cutin?: true; /** It stays on them after their last word, with nothing under it (decision 122). */ linger?: true; /** What was just heard, again (decision 123). */ again?: true; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
   /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
   inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full">; /** Where in the file it starts: the voice's own start. */ fromS?: number } | null;
   /** A title card set over a clip (src/film-title.ts): its words as one SVG, laid over the clip. */
@@ -486,6 +490,8 @@ function frozen(shots: PlayShot[]): PlayShot[] {
 }
 
 export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; claimed?: ReadonlySet<string>; /** The beat of the film's music, for a montage that cuts on it. */ beat?: Beat | null; /** Whose each video is and when it was put up (src/video-about.ts). */ abouts?: Abouts } = {}, wide: Wide = WIDE_DEFAULT): PlayShot[] {
+  /* Old clips as small as they were watched, where the film asks for it (src/film-age.ts). */
+  if (wide.age && parts.clips) parts = { ...parts, clips: aged(film, parts.clips, parts.abouts) };
   /* Every credit, and the ones that were on a picture somewhere: what isn't rolls at the end. */
   const credits: string[] = [];
   /* The links the script names nobody for: what such a clip is credited to is what is on it, which will do until its channel is known (src/video-about.ts). */
@@ -649,7 +655,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         ...(carried ? { carried } : {}),
         depth: look === "picture" && !ramp && !isMontage ? depth : null,
         inset,
-        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: span?.from ?? 0, ...(span && filmed.durMs ? { tillS: filmed.durMs / 1000 } : {}), sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(pushed(clip, whole) ? { view: pushed(clip, whole)! } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.quiet ? { quiet: clip.quiet } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.look?.stop ? { stop: clip.look.stop, ...(clip.words ? { words: clip.words.mid ? "mid" as const : "gap" as const } : {}) } : {}), sound: clip.ownSound && mode === "sync", ...(clip.ownSound && mode === "sync" && gapsIn(clip, b.sound.under ?? b.sound.text, b.dur).length ? { gap: gapSecs(gapsIn(clip, b.sound.under ?? b.sound.text, b.dur)) } : {}), ...(clip.ownSound && mode === "sync" && lostWords(clip, b.sound.under ?? b.sound.text, b.dur) ? { lost: lostWords(clip, b.sound.under ?? b.sound.text, b.dur)! } : {}), ...(clip.ownSound && mode === "sync" && toldLook(clip, find0 ?? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1))?.volume ? { volume: toldLook(clip, find0 ?? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1))!.volume } : {}), ...(cutin ? { cutin: true as const } : {}), ...(toldLook(clip, (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1))?.linger && clip.ownSound && mode === "sync" ? { linger: true as const } : {}), ...(clip.look?.again && clip.ownSound && mode === "sync" ? { again: true as const } : {}), ...(clip.look?.bleep && clip.ownSound && mode === "sync" ? { bleep: clip.look.bleep } : {}) } : null,
+        clip: filmed ? { src: `/media/${filmed.r2Key}`, durS: filmed.durMs ? filmed.durMs / 1000 : null, fromS: span?.from ?? 0, ...(span && filmed.durMs ? { tillS: filmed.durMs / 1000 } : {}), sound: false } : clip ? { src: clipSrc(clip), durS: clip.durMs ? clip.durMs / 1000 : null, fromS: clip.fromMs / 1000, ...(clip.tillMs ? { tillS: clip.tillMs / 1000 } : {}), ...(pushed(clip, whole) ? { view: pushed(clip, whole)! } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.quiet ? { quiet: clip.quiet } : {}), ...(clip.ownSound && mode === "sync" && wide.joins && clip.look?.stop ? { stop: clip.look.stop, ...(clip.words ? { words: clip.words.mid ? "mid" as const : "gap" as const } : {}) } : {}), sound: clip.ownSound && mode === "sync", ...(clip.ownSound && mode === "sync" && toldLook(clip, find0 ?? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1))?.rant ? { rant: true as const } : {}), ...(clip.ownSound && mode === "sync" && gapsIn(clip, b.sound.under ?? b.sound.text, b.dur).length ? { gap: gapSecs(gapsIn(clip, b.sound.under ?? b.sound.text, b.dur)) } : {}), ...(clip.ownSound && mode === "sync" && lostWords(clip, b.sound.under ?? b.sound.text, b.dur) ? { lost: lostWords(clip, b.sound.under ?? b.sound.text, b.dur)! } : {}), ...(clip.ownSound && mode === "sync" && toldLook(clip, find0 ?? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1))?.volume ? { volume: toldLook(clip, find0 ?? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1))!.volume } : {}), ...(cutin ? { cutin: true as const } : {}), ...(toldLook(clip, (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1))?.linger && clip.ownSound && mode === "sync" ? { linger: true as const } : {}), ...(clip.look?.again && clip.ownSound && mode === "sync" ? { again: true as const } : {}), ...(clip.look?.bleep && clip.ownSound && mode === "sync" ? { bleep: clip.look.bleep } : {}) } : null,
         ...(clip && lookOver(clip.look) ? { over: lookOver(clip.look) } : {}),
         find: f ? { url: f.url, source: findFrom(f), atS: f.startS } : null,
         /* Cleared, and nothing of the person's to play instead: it plays from where it is. Heard only where the shot's sound is the find's own words. */
@@ -806,9 +812,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
  * is one whether or not the film is checking its facts just now: the label
  * errs toward saying more.
  */
-export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] }; sounds?: Sounds }): PlayShot[] {
+export function shotsNow(now: { film: ComputedFilm; rules: SectionRule[]; drawings?: FilmDrawing[]; finds?: Find[]; takes?: FilmTake[]; clips?: FilmClip[]; wide?: Wide; beat?: Beat | null; scenes?: FilmScene[]; abouts?: Abouts; names?: { names: KeptOut[]; hits: NameHit[] }; sounds?: Sounds; rants?: ReadonlyMap<string, string> }): PlayShot[] {
   const claimed = new Set(claimsOf(now.film, now.rules).map((c) => `${c.ref.section}:${c.ref.i}`));
-  return withLevels(withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names), now.sounds);
+  return withRants(withLevels(withNamesOut(withCount(withScenes(playerShots(now.film, { drawings: now.drawings, finds: now.finds, takes: now.takes, clips: now.clips, claimed, beat: now.beat ?? null, abouts: now.abouts }, now.wide ?? WIDE_DEFAULT), now.scenes ?? []), now.wide?.count), now.names), now.sounds), now.rants);
 }
 
 /** How long the player's film runs: to the end of its last shot, the credits included. */
@@ -956,12 +962,15 @@ function ringed(s: PlayShot, marks: Array<{ m: Mark; at: number }>, clips: FilmC
 function cutFrom(s: PlayShot, colour: boolean, up: boolean, clips: FilmClip[], them?: ShotCutout["them"]): PlayShot {
   const { notes, ...rest } = s, front = (n: OnScreen): OnScreen => { const { behind: _b, ...x } = n; return x; }, plain = (cutWhy: CutoutWhy): PlayShot => ({ ...rest, ...(notes ? { notes: notes.map(front) } : {}), cutWhy }), c = s.clip, v = c?.view;
   if (s.look !== "clip" || !c || v?.place || s.inset?.layout === "side") return plain("one");
-  const key = c.src.replace(/^\/media\//, ""), len = Math.max(0.1, Math.min(s.dur * (v?.rate ?? 1), (c.tillS ?? Infinity) - c.fromS, (c.durS ?? Infinity) - c.fromS)), k = cutoutFor(clips.find((x) => x.key === key && x.cutouts)?.cutouts, key, c.fromS, len);
+  const key = c.src.replace(/^\/media\//, ""), len = Math.max(0.1, Math.min(s.dur * (v?.rate ?? 1), (c.tillS ?? Infinity) - c.fromS, (c.durS ?? Infinity) - c.fromS)), k = cutoutFor(clips.find((x) => x.key === key && x.cutouts)?.cutouts, key, c.fromS, len, them?.as === "stretch");
   if (typeof k === "string") return plain(k);
   if ("ask" in k) return { ...plain("waiting"), cutAsk: k.ask };
   const part = v?.hold ? holdAt(v.hold, c.fromS) : reelView(v?.box ?? [0, 0, 1, 1], k.made.w / k.made.h, 16 / 9, 0, 0, []);
   const placed = notes?.map((n) => { const at = n.behind ? behindAt(n.text, k.made.grid, part, up) : null; return at ? { ...n, svg: behindSvg(at) } : front(n); }), stands = placed?.some((n) => n.behind) ?? false;
-  return { ...rest, ...(placed ? { notes: placed } : {}), ...(stands || colour || them ? { cutout: { src: `/media/${k.made.key}`, from: k.from, w: k.made.w, h: k.made.h, ...(colour ? { colour: true as const } : {}), ...(them ? { them } : {}) } } : {}), ...(notes?.some((n, i) => n.behind && !placed![i].behind) ? { cutWhy: "room" as const } : {}) };
+  const twice = them?.as === "stretch" && (k.made.twice ?? 1) > TWICE_MOST;
+  if (twice) them = undefined;
+  if (them?.as === "stretch") them = { ...them, x: Math.round(Math.max(0, Math.min(1, ((k.made.mid ?? 0.5) - part[0]!) / (part[2]! - part[0]!))) * 1000) / 1000, comes: Math.round(Math.max(PICKED.stretch.least, s.dur - them.at - 0.2) * 100) / 100 };
+  return { ...rest, ...(placed ? { notes: placed } : {}), ...(stands || colour || them ? { cutout: { src: `/media/${k.made.key}`, from: k.from, w: k.made.w, h: k.made.h, ...(colour ? { colour: true as const } : {}), ...(them ? { them } : {}) } } : {}), ...(notes?.some((n, i) => n.behind && !placed![i].behind) ? { cutWhy: "room" as const } : twice ? { cutWhy: "twice" as const } : {}) };
 }
 function runBack(shots: PlayShot[], agains: ReadonlySet<string>): PlayShot[] {
   const r3 = (n: number): number => Math.round(n * 1000) / 1000;
