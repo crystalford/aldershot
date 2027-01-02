@@ -3058,6 +3058,33 @@ async function main() {
     } finally { db("DELETE FROM seen_words WHERE words = 'press laughing'"); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* THE THUMBNAIL (decision 265): a frame is on it, the words are drawn on it, a long title is said to be cut off, two frames go side by side, and what is saved is a picture of the right size. THUMB_FILES="a.mp4,b.mp4" and THUMB_SHOT to look at it with real footage. */
+  await press("The thumbnail has a frame of the video with the words on it, counts the title, and saves at YouTube's size", async () => {
+    const V = "https://www.youtube.com/watch?v=pressthumb0", made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, thumb", claim: "", script: [0, 1].map((k) => (k ? "" : "# One\n\n") + "Was he ever late for 30 years of work?\n[clip: Him " + k + " | " + V + k + " | 0:00-0:03 | A | free]").join("\n\n"), told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    const files = (process.env.THUMB_FILES || "").split(",").filter(Boolean);
+    try {
+      for (const i of [0, 1]) { const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:" + i), { headers: { "content-type": "video/mp4", "x-duration-ms": "3000", origin: BASE }, data: files[i] ? require("node:fs").readFileSync(files[i]) : Buffer.from(CUT_MP4, "base64") }); if (!sent.ok()) return "a clip wasn't taken: " + (await sent.text()).slice(0, 200); }
+      await go(BASE + "/p/" + id + "/film/thumbnail");
+      const look = () => page.locator("#th-big").evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, 1280, 720).data; let lit = 0, h = 0; for (let i = 0; i < d.length; i += 4004) { if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; } return { lit, h }; });
+      if ((await until(async () => (await look()).lit > 20, 10000)) !== true) return "no frame is on it: " + JSON.stringify(await look());
+      const bare = (await look()).h;
+      await page.locator("#th-words").fill("ALWAYS LATE");
+      if ((await until(async () => (await look()).h !== bare, 5000)) !== true) return "the words aren't drawn on it";
+      await page.locator("#th-title").fill("A title that goes on and on and on for far longer than anybody's phone has room for");
+      if (!/cut off after about 60/.test(await page.locator("#th-notes").innerText())) return "a long title isn't said to be cut off";
+      await page.locator("#th-title").fill("He was always late");
+      if (!/in the title too/.test(await page.locator("#th-notes").innerText())) return "it doesn't say the title repeats the picture";
+      const one = (await look()).h;
+      await page.locator("#th-two").check();
+      if ((await until(async () => (await look()).h !== one, 5000)) !== true) return "two pictures look like one";
+      if (process.env.THUMB_SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.THUMB_SHOT, fullPage: true }); }
+      const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#th-save").click()]), b = require("node:fs").readFileSync(await file.path());
+      if (!(b[0] === 0xff && b[1] === 0xd8) || !/He was always late\.jpg/.test(file.suggestedFilename())) return "what is saved isn't a picture with its title: " + file.suggestedFilename();
+      await go(BASE + "/p/" + id + "/film/thumbnail");
+      return (await page.locator("#th-words").inputValue()) === "ALWAYS LATE" || "come back to it, and it has forgotten";
+    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* THE FILE ON ONE PERSON (decision 260): a group's file has what they said across two projects once, a fact is added on it, and a ticked quote starts a video with their clip in it. */
   await press("The file on a person has what they said in two projects, takes a fact, and a ticked quote starts a video", async () => {
     const idOf = (r) => (/\/p\/([^/]+)/.exec(r.headers()["location"] || "") || [])[1], made = [];

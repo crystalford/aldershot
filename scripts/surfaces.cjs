@@ -356,6 +356,8 @@ async function expand(opts) {
     } else if (route === "/p/:id/film/places") {
       /* The video's clips by place (src/film-place.ts): nothing looked at yet, or what was. Looking at the page asks a machine for nothing. */
       add(route, filmId ? [`/p/${filmId}/film/places`, `/p/${filmId}/film/places?keep=3`] : [], filmId ? null : "no film in this account");
+    } else if (route === "/p/:id/film/thumbnail") {
+      add(route, filmId ? [`/p/${filmId}/film/thumbnail`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/left") {
       add(route, filmId ? [`/p/${filmId}/film/left`] : [], filmId ? null : "no film in this account");
     } else if (route === "/p/:id/film/delivery") {

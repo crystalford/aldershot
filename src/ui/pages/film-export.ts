@@ -9,6 +9,8 @@
  *
  * The first thing it says is what it is not: the film as a video.
  */
+import { LEFT } from "./film-left.ts";
+import { THUMB } from "./film-thumb.ts";
 import type { YouTubeWords } from "../../film-youtube.ts";
 import { HELD_SHORT } from "../../film-review.ts";
 import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
@@ -232,6 +234,7 @@ export function renderFilmExport(d: { youtube?: YouTubeWords | null;  projectId:
       )
       .join("")}</div>
 
+    <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap">${([["thumbnail", THUMB.head], ["left", LEFT.head]] as const).map(([to, says]) => `<a href="/p/${esc(d.projectId)}/film/${to}" style="font-size:${SIZE.secondary};font-weight:600;padding:9px 15px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${says}</a>`).join("")}</div>
     ${d.youtube ? youtubeBlock(d.youtube) : ""}
     <div style="margin-top:28px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${SHORTS_LINK_HEAD}</span><a href="${p}/shorts" style="margin-left:auto;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};text-decoration:none">${SHORTS_TO}</a></div>
     <div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${SHORTS_LINK_SAYS}</div>

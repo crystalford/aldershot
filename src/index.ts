@@ -151,6 +151,8 @@ import { cueOf, keepPics, PIC_MAX_BYTES, PIC_TYPES, PICS_MOST, picSets, playsIn,
 import { renderLibrary } from "./ui/pages/footage-library.ts";
 import { allLeft, curveOf, dropLeft, keepLeft, lessons, slowPlaces } from "./film-left.ts";
 import { renderLeft } from "./ui/pages/film-left.ts";
+import { framesOf, LOOKS_FOR, titlesFrom } from "./film-thumb.ts";
+import { renderThumb } from "./ui/pages/film-thumb.ts";
 import { askSeen, eyesOn, findSeen, placed as placedSeen, plainAsk, seenGoing, seenLeft } from "./seen.ts";
 import { renderSeen } from "./ui/pages/seen.ts";
 import { tellAll } from "./film-delivery.ts";
@@ -4540,6 +4542,24 @@ app.get("/p/:id/film/delivery/stamp", async (c) => {
   if (!project || !plan) return c.json({ stamp: "gone", waiting: false }, 404);
   const d = await deliveryFor(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan));
   return c.json({ stamp: String(d.left), waiting: d.left > 0 }, 200, { "cache-control": "no-store" });
+});
+/** The thumbnail and the title, out of real frames of it (src/film-thumb.ts, decision 265). */
+app.get("/p/:id/film/thumbnail", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const db = c.env.DB, shots = shotsNow(await filmNow(db, project.id, plan)), at = await seenLeft(db, user.id), here = new Set(shots.flatMap((s) => (s.clip ? [s.clip.src.replace(/^\/media\//, "").split("#")[0]!] : []))), eyes = eyesOn(c.env, user.id);
+  /* Looked for only where there is something looked at: the words are read by the machine once, ever. */
+  const found = at.done && here.size ? await Promise.all(LOOKS_FOR.map(async ([what, why]) => ({ why, finds: await findSeen(db, user.id, what, eyes, Date.now(), here).catch(() => []) }))) : [];
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Thumbnail and title", email: user.email }, renderThumb({ projectId: project.id, title: project.title || "", frames: framesOf(shots, found), titles: titlesFrom(shots), unseen: at.left.some((f) => here.has(f.key)), going: Boolean(await seenGoing(db, user.id)) })));
+});
+app.post("/p/:id/film/thumbnail", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  await askSeen(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id);
+  return c.redirect(`/p/${project.id}/film/thumbnail`, 303);
 });
 /** Where people leave: its slow places before it is posted, and YouTube's own numbers after (src/film-left.ts, decision 264). */
 async function leftPage(c: Ctx, bad = false): Promise<Response> {

@@ -160,12 +160,12 @@ export async function askSeen(db: D1Database, send: (m: JobMessage) => Promise<u
 export const plainAsk = (t: string): string => t.replace(/\s+/g, " ").trim().toLowerCase().slice(0, ASK_MOST);
 export interface Find { key: string; atS: number; word: Word; near: number }
 /** Where it is seen, the nearest first: one find for each stretch of a file. */
-export async function findSeen(db: D1Database, userId: string, what: string, eyes: Pick<Eyes, "words">, now = Date.now()): Promise<Find[]> {
+export async function findSeen(db: D1Database, userId: string, what: string, eyes: Pick<Eyes, "words">, now = Date.now(), /** Only in these files. */ only?: ReadonlySet<string>): Promise<Find[]> {
   const ask = plainAsk(what);
   if (ask.length < 2) return [];
   const had = await db.prepare("SELECT v, same FROM seen_words WHERE user_id = ? AND words = ? AND made = ?").bind(userId, ask, SEEN_MADE).first<{ v: string; same: string }>(), w = had ? { v: had.v, same: JSON.parse(had.same) as number[] } : await eyes.words(ask);
   if (!had) await db.prepare("INSERT OR REPLACE INTO seen_words (user_id, words, v, same, made, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(userId, ask, w.v, JSON.stringify(w.same), SEEN_MADE, now).run();
-  const want = unitOf(bytes(w.v)), same = new Set(w.same), live = new Set((await filesOf(db, userId)).map((f) => f.key)), out: Find[] = [];
+  const want = unitOf(bytes(w.v)), same = new Set(w.same), live = only ?? new Set((await filesOf(db, userId)).map((f) => f.key)), out: Find[] = [];
   /* A few files at a time: hours of footage are never all held at once. */
   for (let after = ""; ; ) {
     const { results } = await db.prepare("SELECT r2_key, frames, v, b FROM seen_files WHERE user_id = ? AND made = ? AND frames IS NOT NULL AND r2_key > ? ORDER BY r2_key LIMIT 40").bind(userId, SEEN_MADE, after).all<{ r2_key: string; frames: string; v: string; b: string }>();
