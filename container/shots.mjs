@@ -42,6 +42,16 @@ export const CUT = 0.3, CLEAR = 3;
 /** The same for a dissolve, across DISS frames either side. */
 export const DISS = 9, DISS_CUT = 0.55, DISS_FINE = 0.6, DISS_CLEAR = 2.2;
 
+/**
+ * A PICTURE THAT HAS STOPPED (decision 255). Somebody sitting still moves: a
+ * face, a light behind them, the noise of the picture. A held frame doesn't.
+ * Each frame is put against the one half a second before, and it has stopped
+ * when next to none of it is different. Measured on a fourteen-minute video
+ * of one man in one chair: at three times this many, only its title cards
+ * were found, and never him.
+ */
+export const STOOD_S = 1.5, STOOD_BACK = 6, STOOD_BY = 6, STOOD_MOST = 50;
+
 const median = (a) => {
   if (!a.length) return 0;
   const s = [...a].sort((x, y) => x - y);
@@ -164,11 +174,12 @@ function evened(r, p) {
 /**
  * A meter the film is poured through a frame at a time or in whatever pieces
  * it arrives: `push(bytes)` takes grey frames of W × H; `done()` answers
- * `{ seconds, box, shots }`: `box` is where the picture is in the frame, left,
+ * `{ seconds, box, shots, stood }`: `stood` is where the picture stops, from
+ * and to in seconds; `box` is where the picture is in the frame, left,
  * top, right and bottom as parts of it, for a film with black at its sides.
  */
 export function shotMeter() {
-  const size = W * H, frames = [];
+  const size = W * H, frames = [], back = Array.from({ length: STOOD_BACK }, () => new Uint8Array(size)), stood = [];
   let hold = new Uint8Array(size), have = 0;
   return {
     push(buf) {
@@ -179,6 +190,11 @@ export function shotMeter() {
         have += n;
         i += n;
         if (have === size) {
+          const was = back[frames.length % STOOD_BACK];
+          let n = frames.length < STOOD_BACK ? size : 0;
+          for (let k = 0; k < size && n < STOOD_MOST; k++) if (Math.abs(hold[k] - was[k]) > STOOD_BY) n++;
+          stood.push(n < STOOD_MOST);
+          was.set(hold);
           frames.push(look(hold));
           have = 0;
         }
@@ -186,11 +202,25 @@ export function shotMeter() {
     },
     done() {
       const seconds = Math.round((frames.length / FPS) * 10) / 10;
-      if (!frames.length) return { seconds, box: [0, 0, 1, 1], shots: [] };
+      if (!frames.length) return { seconds, box: [0, 0, 1, 1], shots: [], stood: [] };
       const p = pictureIn(frames);
-      return { seconds, box: [p.x0 / GW, p.y0 / GH, p.x1 / GW, p.y1 / GH].map(r3), shots: shotsOf(frames.map((f) => evened(f, p))) };
+      return { seconds, box: [p.x0 / GW, p.y0 / GH, p.x1 / GW, p.y1 / GH].map(r3), shots: shotsOf(frames.map((f) => evened(f, p))), stood: runsOf(stood) };
     },
   };
+}
+
+/** The stretches a picture stands still for, from the first frame that stays to the last. */
+function runsOf(stood) {
+  const out = [];
+  for (let i = 0; i < stood.length; i++) {
+    if (!stood[i]) continue;
+    let e = i;
+    while (e + 1 < stood.length && stood[e + 1]) e++;
+    const from = (i - STOOD_BACK) / FPS, to = (e + 1) / FPS;
+    if (to - from >= STOOD_S) out.push([r2(from), r2(to)]);
+    i = e;
+  }
+  return out;
 }
 
 /** The frames a new shot starts on, each with whether it came in on a cut or a dissolve. */

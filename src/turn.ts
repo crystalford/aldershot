@@ -74,6 +74,8 @@ const ASKS: Record<PictureCheck, { ask: (note: string) => string; tell: string |
   same: { ask: (n) => `One video stays on for ${n.replace(/ from here$/, "")} from here.`, tell: "Cut away to something else" },
   order: { ask: () => "This clip is from earlier than the one before it.", tell: "Move it to where it belongs" },
   undated: { ask: () => "This clip has no year on the screen, and the others do.", tell: "Put the year in the corner" },
+  back: { ask: (n) => `${cap(n)}.`, tell: "Use something else here" },
+  short: { ask: (n) => `This clip is cut short: ${n}.`, tell: "Play all of what they say" },
 };
 /** An effect, by how a check names it, and how it is taken off. */
 const OFFS: Array<[RegExp, string]> = [[/jumps in|soon after/, "closer"], [/^a hold/, "hold"], [/^a freeze/, "freeze"], [/^a stutter/, "stutter"], [/^words behind/, "words_behind"], [/lifted out/, "lift"], [/^a line round/, "outline"], [/whip pan/, "whip_pan"], [/through an eye/, "through_eye"], [/light sweep/, "light_sweep"], [/^a ring/, "ring"], [/^a name/, "label"], [/^an arrow/, "arrow"], [/^one clip/, "montage"], [/^a clip is playing/, "speed_ramp"]];

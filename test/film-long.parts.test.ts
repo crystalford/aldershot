@@ -18,7 +18,7 @@ import { musicCurve } from "../container/mix.mjs";
 import { AGAIN, QUIET_S, SLICE, slices } from "../container/parts.mjs";
 import { askCheck, latestCheck, runFilmCheck, sectionChecks, type CheckAsk } from "../src/film-check.ts";
 import { isLong, letGoParts, LOOK_EVERY_S, PART_KEPT_MS, PART_TRIES, PARTS_AT_ONCE, QUIET_MS, runFilmPart, TURN_MS, type LongAsk, type PartAsk } from "../src/film-long.ts";
-import { filmParts, joinPlan, LONG_S, partName, partPlan, PART_MOST_S, pictureAt, picturesIn, planOf, withPictures } from "../src/film-parts.ts";
+import { filmParts, joinPlan, LONG_S, partName, partPlan, PART_MOST_S, PART_V, pictureAt, picturesIn, planOf, withPictures } from "../src/film-parts.ts";
 import { filmRenderPlan, latestFilmRender, runFilmRender, SECTION_KIND, sectionRenders, type FilmCut, type FilmRenderPlan } from "../src/film-render.ts";
 import { shotsNow } from "../src/film-player.ts";
 import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -96,7 +96,7 @@ test("ACCEPTANCE: a part is the same part wherever in the film it is and whateve
   q.house = { ...q.house!, chapters: q.house!.chapters.map((c) => ({ ...c, start: at(c.start) })) };
   assert.equal(await name(q, 4, 7), b);
   /* Slowed clips come out smooth now (decision 236): one in a part makes it a new one, whoever made the old. */
-  const slow = whole(), was = async (x: FilmRenderPlan): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([1, partPlan(x, { from: 3, till: 6 })]))))].slice(0, 16).map((n) => n.toString(16).padStart(2, "0")).join("");
+  const slow = whole(), was = async (x: FilmRenderPlan): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([PART_V, partPlan(x, { from: 3, till: 6 })]))))].slice(0, 16).map((n) => n.toString(16).padStart(2, "0")).join("");
   assert.equal(await was(p), b, "one with nothing slowed in it keeps the file it has");
   slow.cuts[4] = { ...slow.cuts[4], clip: { over: "", from: 0, sound: false, view: { rate: 0.5 } } } as never;
   assert.notEqual(await was(slow), await name(slow, 3, 6));
@@ -165,7 +165,7 @@ async function film(text = script()) {
       const why = wrong.part(JSON.stringify(at.plan.cuts));
       if (why === "restart") { machines.delete(id); return answer({}, 404); }
       if (why) return answer({ stage: "failed", pct: 0, error: why, ready: false });
-      return answer({ stage: "cutting", pct: at.polls > wrong.partPolls ? 100 : 40, error: null, ready: at.polls > wrong.partPolls, ...(at.polls > wrong.partPolls ? { part: { pictures: at.plan.cuts.length * 600 }, heard: { ends: [{ cut: 0, loud: 1, before: 1, after: 1 }], starts: [{ cut: 1, loud: 1, before: 1, after: 1 }], cuts: [3], filmed: [[0, 3, 0.5, 90, 40]] } } : {}) });
+      return answer({ stage: "cutting", pct: at.polls > wrong.partPolls ? 100 : 40, error: null, ready: at.polls > wrong.partPolls, ...(at.polls > wrong.partPolls ? { part: { pictures: at.plan.cuts.length * 600 }, heard: { ends: [{ cut: 0, loud: 1, before: 1, after: 1 }], starts: [{ cut: 1, loud: 1, before: 1, after: 1 }], cuts: [3], filmed: [[0, 3, 0.5, 90, 40]], stood: [[1, 3]] } } : {}) });
     }
     if (url.pathname === "/render/slice") { const n = Number(url.searchParams.get("n")); if (url.searchParams.get("took")) { at.taken.add(n); if (url.searchParams.get("done")) f.forgot.push(id); return answer({}); } if (wrong.dropSlice > 0) { wrong.dropSlice--; throw new Error("the line dropped"); } return new Response("x".repeat(n === wrong.slicesOf ? 5 : 10), { headers: { "content-length": String(n === wrong.slicesOf ? 5 : 10) } }); }
     return new Response("12345678", { headers: { "content-length": "8" } });
@@ -336,6 +336,7 @@ test("ACCEPTANCE: one section, or a long film, can be checked: a small copy, its
   assert.deepEqual(all.heard!.starts!.map((e) => e.cut), [1, 19, 37, 53]);
   assert.deepEqual(all.heard!.cuts, [3, 90, 93, 180, 183, 260, 263], "and when the picture changes, each part's own start among them");
   assert.deepEqual(all.heard!.filmed!.map((x) => x.slice(0, 3)), [[0, 3, 0.5], [90, 93, 0.5], [180, 183, 0.5], [260, 263, 0.5]], "and how each stretch is filmed, where it is in the film");
+  assert.deepEqual((all.heard as { stood?: number[][] }).stood, [[1, 3], [91, 93], [181, 183], [261, 263]], "and where the picture stops");
   assert.equal((await sectionChecks(f.db, f.id)).length, 1, "a check of all of it leaves the section's");
 });
 

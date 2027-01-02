@@ -61,7 +61,7 @@ export const SAME_RUN = 3;
 /** How many of a finding's shots are named: the first few, and the sentence carries the count. */
 export const PICTURE_SHOWS = 4;
 
-export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same" | "untold" | "order" | "undated";
+export type PictureCheck = "held" | "drawn" | "design" | "read" | "talk" | "uncut" | "again" | "brief" | "closer" | "cutins" | "worn" | "beat" | "busy" | "same" | "untold" | "order" | "undated" | "back" | "short";
 export interface PictureItem { /** The shot, as "section:i". */ ref: string; startS: number; label: string; note: string; /** The other shot it is about, where it is about two. */ was?: string }
 export interface PictureFinding { kind: PictureCheck; name: string; text: string; items: PictureItem[] }
 
@@ -83,6 +83,8 @@ export const PICTURE_CHECKS: Record<PictureCheck, string> = {
   untold: "A move that has nothing to work with",
   order: "Out of order",
   undated: "Clips with no date",
+  back: "The same shot again and again",
+  short: "A quote that is cut short",
 };
 
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
@@ -115,6 +117,8 @@ function runs(shots: ReadonlyArray<PlayShot>, keep: (s: PlayShot) => boolean, sa
 
 /** The fewest times anybody is heard for the film to be one that goes back and forth; how long the narrator talks before that has stopped; how long one clip is looked at while they do; and how much of a moment has to be the same. */
 export const PACE_LEAST = 3, TALK_S = 40, UNCUT_S = 8, AGAIN_S = 1;
+/** The same shot, for somebody watching: this near in its own video, this many shots, inside this long. */
+export const BACK_NEAR_S = 120, BACK_TIMES = 3, BACK_S = 45;
 
 /** A stretch of a video as a shot uses it, in the video's own seconds. */
 interface Use { s: PlayShot; video: string; from: number; to: number }
@@ -182,6 +186,29 @@ export function pictureLints(shots: ReadonlyArray<PlayShot>, cards: ReadonlySet<
     seen.set(u.video, [...had, u]);
   }
   if (twice.length) add("again", `${n(twice.length, "clip uses", "clips use")} a moment of a clip that is in the video already. Use another part of it.`, twice.map(([was, u]) => ({ ...item(u.s, was.s === u.s ? "the same as another clip under this line" : `the same as scene ${was.s.sceneN}, shot ${was.s.shot}`), ...(was.s === u.s ? {} : { was: refOf(was.s) }) })));
+
+  /* What somebody is quoted as saying, and isn't heard to say: the clip was given a length, or a start, that leaves some of it out (decision 256). */
+  const lost = shots.filter((s) => s.clip?.sound && s.clip.lost);
+  if (lost.length) add("short", `${n(lost.length, "quote is", "quotes are")} cut short: the clip doesn’t play all the words written for it. Give it longer, or take those words out of the script.`, lost.map((s) => item(s, `“${short(s.clip!.lost!)}” isn’t heard`)));
+
+  /*
+   * THE SAME SHOT COMING BACK (decision 255): not the same seconds, which is
+   * the check above, but the same minutes of the same video, which look the
+   * same to anybody. One blurred shot came back three times in twenty seconds
+   * and nothing said so. Somebody heard in it is a conversation going on, and
+   * clips shown together are seen together, so neither counts toward it.
+   */
+  const silent = shots.flatMap((s) => (theirs(s) || s.montage?.together ? [] : usesOf(s))), told = new Set<Use>(), again: PictureItem[] = [];
+  for (const u of silent) {
+    if (told.has(u)) continue;
+    const run = [u];
+    for (const x of silent) if (x !== u && x.video === u.video && !told.has(x) && x.s.startS >= u.s.startS && x.s.startS + x.s.dur - u.s.startS <= BACK_S && Math.abs(x.from - u.from) <= BACK_NEAR_S) run.push(x);
+    const on = [...new Set(run.map((x) => x.s))];
+    if (on.length < BACK_TIMES) continue;
+    run.forEach((x) => told.add(x));
+    again.push({ ...item(on[1]!, `the same shot is on ${on.length} times in ${Math.round(on.at(-1)!.startS + on.at(-1)!.dur - on[0]!.startS)} seconds`), was: refOf(on[0]!) });
+  }
+  if (again.length) add("back", `${again.length === 1 ? "One shot keeps" : `${again.length} shots keep`} coming back. Use another video, or a part of this one that looks different.`, again);
 
   /*
    * TASTE (decision 124): the same move too often is what makes an edit look

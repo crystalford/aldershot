@@ -14,7 +14,7 @@
  *
  * No backticks in the script body.
  */
-import { filmChanges, WATCH_MOST, type WatchFilm } from "../../film-watch.ts";
+import { filmChanges, quoteLost, WATCH_MOST, type WatchFilm } from "../../film-watch.ts";
 import type { SetNow } from "../../film-set.ts";
 import { cssTone, FINISH } from "../../film-finish.ts";
 import { reelView } from "../../film-player.ts";
@@ -60,6 +60,7 @@ if (root) {
   /* What each finish does to a picture, by the name a script has it by (src/film-finish.ts). */
   const TONES = ${JSON.stringify(Object.fromEntries(Object.values(FINISH).map((f) => [f.name.toLowerCase(), cssTone(f.tone)])))};
   const toneOf = (f) => { const a = f.film.asks.map((x) => /^\\[finish: (.+)\\]$/.exec(x)).find(Boolean); return (a && TONES[a[1]]) || "none"; };
+  const quoteLost = ${quoteLost.toString()};
   const filmChanges = ${filmChanges.toString()};
   const reelView = ${reelView.toString()};
   const q = (s) => root.querySelector(s), id = root.getAttribute("data-film"), KEPT = "film-watch", AUTO = "film-watch-auto", MOST = ${WATCH_MOST}, SIDE = 6;

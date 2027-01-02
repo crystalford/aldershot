@@ -2171,8 +2171,8 @@ async function changesIn(file, job) {
     ff.stdout.on("data", (d) => meter.push(d)); ff.on("error", () => resolve(false)); ff.on("close", (code) => { job.running.delete(ff); resolve(code === 0); });
   });
   if (!went) return {};
-  const all = meter.done().shots;
-  return { cuts: all.filter((s, k) => k && s.how === "cut").map((s) => s.from), filmed: all.map((s) => [s.from, s.to, s.jolt, s.light, s.contrast]) };
+  const { shots: all, stood } = meter.done();
+  return { stood, cuts: all.filter((s, k) => k && s.how === "cut").map((s) => s.from), filmed: all.map((s) => [s.from, s.to, s.jolt, s.light, s.contrast]) };
 }
 
 /** The last of a render: how loud the file is, how long, and that it is ready. For one made in one go, and for one joined from its sections. */

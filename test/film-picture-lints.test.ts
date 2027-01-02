@@ -257,3 +257,14 @@ test("ACCEPTANCE: a clip with no year on the screen is named when the rest have 
   assert.ok(!lint(f([]), ups).includes("undated"));
   assert.ok(!lint(f([0, 1, 2, 3, 4]), ups).includes("undated"), "a video that doesn't say years isn't missing one");
 });
+
+test("the same shot coming back three times in a little while is said, though no second of it is used twice", () => {
+  const at = (url: string, atS: number, o = {}) => over({ dur: 4, find: { url, source: "", atS } as never, ...o });
+  const f = one(film(at("a", 125), at("b", 10), at("a", 96), at("c", 10), at("a", 160)), "back");
+  assert.deepEqual(f.items.map((i) => [i.ref, i.was, i.note]), [["s1:2", "s1:0", "the same shot is on 3 times in 20 seconds"]]);
+  assert.match(f.text, /^One shot keeps coming back\./);
+  assert.ok(!kinds(film(at("a", 125), at("b", 10), at("a", 96), at("c", 10), at("d", 160))).includes("back"), "twice is a cut back to it");
+  assert.ok(!kinds(film(at("a", 125), at("b", 10), at("a", 900), at("c", 10), at("a", 1800))).includes("back"), "far apart in one video are different shots");
+  assert.ok(!kinds(film(at("a", 125), at("b", 10, { dur: 40 }), at("a", 96), at("c", 10), at("a", 160))).includes("back"), "and far apart in the film, nobody minds");
+  assert.ok(!kinds(film(them({ find: { url: "a", source: "", atS: 10 } as never }), at("a", 96), them({ find: { url: "a", source: "", atS: 30 } as never }), at("b", 1))).includes("back"), "somebody heard is a conversation");
+});

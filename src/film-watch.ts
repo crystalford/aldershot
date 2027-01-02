@@ -59,6 +59,31 @@ export const watchFilm = (now: Pick<FilmNow, "film" | "rules" | "takes"> & { wid
 /** The film's script as it was, from what a page kept of it. */
 export const watchScript = (f: WatchFilm): string => [...f.asks, ...f.shots.flatMap((s) => [s.h ?? "", s.t])].filter(Boolean).join("\n\n");
 
+/**
+ * WHAT A QUOTE HAS LOST (decision 256), in the words as they were written:
+ * the parts of something somebody said that no quote has any more. Said in
+ * two pieces, nothing is lost. Empty where it is all there, and null where
+ * none of it is, which is a quote taken out and not one cut short. A browser
+ * runs it too, so it leans on nothing outside itself.
+ */
+export function quoteLost(was: string, now: string[]): string[] | null {
+  const clean = (t: string) => t.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^\p{L}\p{N}']+/gu, ""), all = was.replace(/^["\u201C\s]+|["\u201D\s]+$/g, "").split(/\s+/).filter((w) => clean(w)), a = all.map(clean), on = a.map(() => false);
+  for (const t of now) {
+    const b = t.split(/\s+/).map(clean).filter(Boolean);
+    /* The longest run of one that is in the other, and then the next, so a word put right in the middle doesn't lose the rest. */
+    for (let go = 0; go < 12; go++) {
+      let best = 0, at = 0, from = 0;
+      for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let n = 0; while (i + n < a.length && j + n < b.length && !on[i + n] && b[j + n] && a[i + n] === b[j + n]) n++; if (n > best) { best = n; at = i; from = j; } }
+      if (!best || (best < 3 && best < b.filter(Boolean).length && go === 0)) break;
+      for (let k = 0; k < best; k++) { on[at + k] = true; b[from + k] = ""; }
+    }
+  }
+  if (!on.some(Boolean)) return null;
+  const out: string[] = [];
+  for (let i = 0; i < a.length; i++) { if (on[i]) continue; let e = i; while (e + 1 < a.length && !on[e + 1]) e++; out.push(all.slice(i, e + 1).join(" ")); i = e; }
+  return out;
+}
+
 /** What was done to get from one to the other, in the film's order, the most telling first where a shot had several. No more than `most`, and the last says how many are left. */
 export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { steps: WatchStep[]; /** For each shot now, which it was, or -1. */ from: number[] } {
   const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -86,6 +111,9 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
   const span = (t: string) => { const c = cues(t).find((x) => /https?:\/\//.test(x)); return c ? (/\|\s*(\d+:[\d:.]+(?:-\d+:[\d:.]+)?)\s*(?:\||\])/.exec(c) || ["", ""])[1] : ""; };
   /* What a shot is called: its words, or what is seen on it. */
   const name = (t: string, n: number) => { const w = words(t); if (w) return quote(w, n); const c = cues(t)[0]; const what = c ? body(c).split("|")[0].trim() : ""; return what && !/^https?:/.test(what) ? quote(what, n) : "a shot"; };
+
+  /* Somebody heard saying it: their own words, which are not the writer's to say another way. */
+  const theirs = (t: string) => /^\s*["\u201C]/.test(t) && /\|\s*own sound\b/i.test(t);
 
   /* WHICH SHOT IS WHICH: the same part, then the same words, then the same clip, then most of the same words, each the nearest in order. */
   const A = was.shots, B = now.shots, toB: number[] = A.map(() => -1), toA: number[] = B.map(() => -1);
@@ -161,7 +189,9 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
   const timeless = (c: string): string => c.replace(/\|\s*[\d.]+ seconds?\s*(?=[|\]])/, ""), starts = (t: string): string => span(t).split(/[-\u2013]/)[0].trim();
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);
-    if (flat(wa) !== flat(wb)) out.push(wa ? (wb ? ["Says it another way", "It was " + quote(wa, 70), "New words"] : ["Takes the words off it", "They were " + quote(wa, 70), "No words"]) : ["Says " + quote(wb, 60) + " over it", "", "New words"]);
+    const lost = wa && wb && theirs(a.t) && theirs(b.t) && flat(wa) !== flat(wb) ? quoteLost(wa, now.shots.filter((s) => theirs(s.t)).map((s) => words(s.t))) : null;
+    if (lost && lost.length) out.push(["Cuts what they say short", "Left out: " + lost.map((t) => quote(t, 160)).join(" and "), "Shorter quote"]);
+    else if (flat(wa) !== flat(wb)) out.push(wa ? (wb ? ["Says it another way", "It was " + quote(wa, 70), "New words"] : ["Takes the words off it", "They were " + quote(wa, 70), "No words"]) : ["Says " + quote(wb, 60) + " over it", "", "New words"]);
     const la = link(a.t), lb = link(b.t), big = (c: string) => SMALL.indexOf(head(c)) < 0 && head(c) !== "note";
     const ga = gone.filter(big), gb = come.filter(big);
     /* A freeze has no clip of its own, so one coming or going isn't a clip taken off or put on. */

@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { connectServer } from "../src/connect-tools.ts";
-import { askCheck, CHECKS_A_DAY, checkSeen, checksLeft, checksSay, editedFindings, filmedFindings, SHAKY, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
+import { askCheck, CHECKS_A_DAY, checkSeen, checksLeft, checksSay, editedFindings, filmedFindings, stoodFindings, SHAKY, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
 import { filmStamp, filmWaiting } from "../src/film-live.ts";
 import type { PlayShot } from "../src/film-player.ts";
 import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -239,6 +239,7 @@ test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot fro
   assert.match(got, /Shot 1: The picture changes once inside the clip under “I never said that\.”, at 0:02/);
   assert.match(got, /Shot 1: “I never said that\.” stops at/);
   assert.match(got, /1 line of the narrator's isn't recorded yet/);
+  assert.match(got, /What the script says is in these frames\. Look at each one, and tell them about any that shows something else:\n- Shot 1: \S/);
   assert.match(got, /\[image\]$/);
   assert.equal(looked.length, 2);
   assert.ok(looked.every((t) => t.key?.includes("/checks/")), "from the copy, and not from the clips");
@@ -308,4 +309,20 @@ test("ACCEPTANCE: a voice that comes in much louder or quieter than the one befo
   assert.deepEqual(kinds(two, film([-20, -26], [-20, -26])), [], "a little is what people sound like");
   const apart = [shot(0, him()), shot(1), shot(2, him({ src: "/media/other.mp4" }))];
   assert.deepEqual(kinds(apart, film([-20, -90, -30], [-20, -25, -30])), [], "with something between them nobody hears the step");
+});
+
+test("a picture that stops under something that should be moving is said, with where and for how long; one stopped on purpose is not", () => {
+  const clip = (view?: object) => ({ clip: { src: "/media/a.mp4", fromS: 0, sound: false, ...(view ? { view } : {}) } }) as Partial<PlayShot>;
+  const shots = [shot(0), { ...shot(1), ...clip() }, { ...shot(2), ...clip({ drain: 0.1 }) }, { ...shot(3), ...clip() }] as PlayShot[], [, one, held, next] = shots as [PlayShot, PlayShot, PlayShot, PlayShot];
+  const of = (...stood: number[][]) => stoodFindings(shots, stood, new Map([["s1:1", "He walked in."]]));
+  const f = of([one.startS + 1, one.startS + 3.5]);
+  assert.equal(f.length, 1);
+  assert.equal(f[0]!.ref, "s1:1");
+  assert.match(f[0]!.text, /^The picture stops for 2\.5 seconds from 0:\d\d, under “He walked in\.”, while the sound goes on\. Use a part of the clip where something moves\.$/);
+  assert.deepEqual(of([held.startS, held.startS + held.dur]), [], "a freeze is meant to stop");
+  assert.deepEqual(of([shots[0]!.startS, shots[0]!.startS + 3]), [], "nothing that moves is on the first");
+  assert.deepEqual(of([one.startS + 1, one.startS + 2]), [], "a second of it is not");
+  assert.match(of([one.startS + 1, next.startS + next.dur])[0]!.text, /and what comes after it/);
+  assert.equal(stoodFindings([{ ...one, clip: undefined, montage: { cuts: [{ image: "/media/a.jpg" }, { image: "/media/b.mp4", video: true }] } } as never], [[one.startS, one.startS + one.dur / 2]]).length, 0, "a photo among clips stands still");
+  assert.deepEqual(heardOf({ hz: 20, said: [-20], all: [-20], ends: [], stood: [[1, 3], [1], "x"] })!.stood, [[1, 3]]);
 });

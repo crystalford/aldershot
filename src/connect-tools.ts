@@ -43,6 +43,7 @@ import { CAPTIONS_MOST, framesAsk, framesOf, seeVideo } from "./see-video.ts";
 import { awayOr, fetchable, fetcherStatus, mayFetch, ownFootage, whyOf } from "./home-fetch.ts";
 import { footageLink, ownVideos, saidInYours } from "./film-own-footage.ts";
 import { filmScript, withPart } from "./film-write.ts";
+import { quoteLost } from "./film-watch.ts";
 import { youtubeId } from "./find-embed.ts";
 import { HITS_MOST, saidWhere, videosOf, VIDEOS_MOST, waitSays } from "./film-said-where.ts";
 import { addOwnChannel, advanceOriginals, askOriginals, channelsIn, clipsIn, isOwn, originalOpen, originalsOf, ownChannels, rowFor } from "./film-original-store.ts";
@@ -113,6 +114,7 @@ export const INSTRUCTIONS = [
   "manual says everything Aldershot can do and what to write for each: editing moves like freezing somebody or matching faces across cuts, sound, music, rules. Read it when somebody asks what is possible, and before suggesting how a film could be cut better.",
   "You can see a film: look_at_film shows twelve shots at a time by number, check_film shows the same shots as they will come out and what is wrong with them, watch_film shows twenty seconds of the finished film with its sound drawn under it, look_at_shot shows one shot's video frame by frame with its times, and change_shot changes one shot. Look before you choose a moment in a video, and look at what you changed. look_at_video shows a video that isn't in any film: look before you put a clip in a script, so nobody finds out afterwards that it had somebody else's captions on it.",
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
+  "A quote is what somebody really said. Never shorten one without telling the person, with the words that would go, before you change it. When a clip is too long, a second clip over the end of it, or the quote in two pieces, keeps all of it.",
   "film_style says how the whole film is cut and looks: captions, credits, the music made for it, how much room is left after a line, the finish over it, how generated pictures look. change_film_style changes any of those. When somebody asks for a feeling (tighter, warmer, calmer), read it and choose the settings yourself: say what you will change in plain words, never the names of the switches.",
   "Some decisions are the person's: which clip is better, how it should end, what to leave out. In a chat, ask them there. When they would rather answer later or on their phone, or you are working while they are away, use ask_person. get_film says when they have answered; read_answers has what they said.",
   "When you go through what somebody has recorded, call read_recordings first: it has what Aldershot's own checks found. Put every line you think should be read again on their list with record_again, with the reason, so it is on their page as something to do and not only in this chat.",
@@ -237,6 +239,13 @@ function pieceSays(p: Piece, here: boolean): string {
 }
 
 /** What a script would do to a film, in sentences. */
+/** The quotes somebody is heard saying in a script, as they are written. */
+const quotesIn = (script: string): string[] => script.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => /^["“]/.test(p) && /\|\s*own sound\b/i.test(p)).map((p) => p.split("\n").filter((l) => !l.trim().startsWith("[")).join(" "));
+/** What people in clips no longer get to say, where a quote is still there and shorter (decision 256). */
+export function shortSays(was: string, now: string): string {
+  const after = quotesIn(now), cut = (t: string): string => (t.length > 200 ? `${t.slice(0, 199)}…` : t), short = quotesIn(was).flatMap((q) => { const lost = quoteLost(q, after); return lost?.length ? [`- “${cut(q.replace(/^["“\s]+|["”\s]+$/g, ""))}” loses ${lost.map((t) => `“${cut(t)}”`).join(" and ")}`] : []; });
+  return short.length ? `${short.length === 1 ? "One quote is" : `${count(short.length, "quote")} are`} cut short by this. Tell them which, and the words that go:\n${short.slice(0, 20).join("\n")}${short.length > 20 ? `\n- and ${short.length - 20} more` : ""}` : "";
+}
 export function swapSays(s: SwapSeen): string {
   const lines = s.sections.flatMap((x) => x.lines), said = lines.filter((l) => l.words), aside = s.aside.filter((l) => l.words || l.has.clip);
   const stay = said.filter((l) => l.how === "same").length, re = said.filter((l) => l.how === "reworded"), fresh = said.filter((l) => l.how === null).length, clips = lines.filter((l) => l.link).length, again = re.filter((l) => l.again).length;
@@ -345,7 +354,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const { check: c, is } = got, left = checksSay(await checksLeft(db, userId), filmParts(shotsNow(now)).length);
       if (c.state === "making") return say(`${got.missed ? `The last copy didn't finish: ${got.missed} Another is being tried; if it stops too, tell them that and leave it. ` : ""}A small copy of the film is being made${c.pct ? `, ${c.pct}% done` : ""}${c.of !== is && c.pct ? ". It is of the film before the last change; the next one will have it" : ""}. It takes about ${count(Math.max(2, Math.round(now.film.totalS / 200)), "minute")}, less when little has changed. Call this again then.${left ? ` ${left}` : ""}`);
       const s = checkSeen(now, c, Number(a.from_shot) || 1), wrong = s.heard, none = await liftsWrong(db, f.project.id, now.film), at = numbered(now);
-      return shown([...(left ? [left] : []), `Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, ...(none.length ? [none.map((l) => `Shot ${at.find((x) => x.section === l.ref.section && x.i === l.ref.i)?.n}: ${l.why}`).join("\n")] : []), wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, no clip has somebody else's cuts in it, and none shakes or is too dark to see.", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is, when the picture changes and how much it is thrown about. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
+      return shown([...(left ? [left] : []), `Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, ...(none.length ? [none.map((l) => `Shot ${at.find((x) => x.section === l.ref.section && x.i === l.ref.i)?.n}: ${l.why}`).join("\n")] : []), wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, no clip has somebody else's cuts in it, no picture stops, and none shakes or is too dark to see.", findingsSay(now, standing(now.film, shotsNow(now), now.abouts, leftIn(now, (await settledKeys(db, f.project.id)).left)).findings), s.told.length ? `What the script says is in these frames. Look at each one, and tell them about any that shows something else:\n${s.told.map((t) => `- Shot ${t.n}: ${t.what}`).join("\n")}` : "", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is, when the picture changes or stops, and how much it is thrown about. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
     },
     async watch_film(a) {
       const f = await film(a);
@@ -697,19 +706,19 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const touched = keptTouched(await filmNow(db, f.project.id, f.plan), s);
       if (touched.length) return no(keptSays(touched));
       const seen = await seeSwap(db, f.project.id, s, f.project.title || "Untitled");
-      return seen ? say(`If this script replaced the one “${f.project.title}” has:\n${swapSays(seen)}\nNothing has been changed.`) : no(NO_FILM);
+      return seen ? say(`If this script replaced the one “${f.project.title}” has:\n${[swapSays(seen), shortSays(filmScript(await filmNow(db, f.project.id, f.plan)), s)].filter(Boolean).join("\n")}\nNothing has been changed.`) : no(NO_FILM);
     },
     async change_script(a) {
       const f = await film(a), s = await written(a);
       if (!f) return no(NO_FILM);
       if (typeof s !== "string") return s;
-      const touched = keptTouched(await filmNow(db, f.project.id, f.plan), s);
+      const had = await filmNow(db, f.project.id, f.plan), touched = keptTouched(had, s), short = shortSays(filmScript(had), s);
       if (touched.length) return no(keptSays(touched));
       const seen = await swapIn(db, f.project.id, s, f.project.title || "Untitled");
       if (!seen) return no(NO_FILM);
       await wrote(db, userId, grant, "change_script", `Changed the script of “${f.project.title}”`, f.project.id);
       const coming = await fetching(f.project.id);
-      return say(`The script of “${f.project.title}” is changed.\n${swapSays(seen).replace(/(\d+ lines?) would be set aside/, (_m, n: string) => `${n} ${n.startsWith("1 ") ? "was" : "were"} set aside`).replace(/would need/g, "need").replace(/would go back/g, "went back").replace("Nothing would be set aside.", "Nothing was set aside.")}\nThe script before is kept: put_script_back restores it.\n${coming ? `${coming}\n` : ""}${link(f.project.id)}`);
+      return say(`The script of “${f.project.title}” is changed.\n${swapSays(seen).replace(/(\d+ lines?) would be set aside/, (_m, n: string) => `${n} ${n.startsWith("1 ") ? "was" : "were"} set aside`).replace(/would need/g, "need").replace(/would go back/g, "went back").replace("Nothing would be set aside.", "Nothing was set aside.")}${short ? `\n${short}` : ""}\nThe script before is kept: put_script_back restores it.\n${coming ? `${coming}\n` : ""}${link(f.project.id)}`);
     },
     async put_script_back(a) {
       const f = await film(a);
