@@ -42,10 +42,10 @@ import { meter } from "./usage.ts";
 // ── what is heard ───────────────────────────────────────────────────────
 
 /** How loud the file is, `hz` times a second, in decibels under full: its words alone, and all of it. */
-export interface Heard { hz: number; said: number[]; all: number[]; /** For each shot somebody in a clip is heard on, by its place in the film: how loud they are, just before it stops, and in the fifth of a second their recording goes on after it. */ ends: Array<{ cut: number; loud: number; before: number; after: number }>; /** The same of each line the person recorded, where it starts: just before it is heard from, and just after. Those lines are in `ends` too. */ starts?: Array<{ cut: number; loud: number; before: number; after: number }>; /** When the picture changes all at once, in seconds, the film's own cuts among them. Absent where it wasn't looked for. */ cuts?: number[]; /** Each stretch between: from, to, how much it is thrown about, how light it is and how much contrast is in it (container/shots.mjs). */ filmed?: number[][] }
+export interface Heard { hz: number; said: number[]; all: number[]; /** For each shot somebody in a clip is heard on, by its place in the film: how loud they are, just before it stops, and in the fifth of a second their recording goes on after it. */ ends: Array<{ cut: number; loud: number; before: number; after: number }>; /** The same of each line the person recorded, where it starts: just before it is heard from, and just after. Those lines are in `ends` too. */ starts?: Array<{ cut: number; loud: number; before: number; after: number }>; /** When the picture changes all at once, in seconds, the film's own cuts among them. Absent where it wasn't looked for. */ cuts?: number[]; /** Each stretch between: from, to, how much it is thrown about, how light it is and how much contrast is in it (container/shots.mjs). */ filmed?: number[][]; /** Where the picture stops: from, to. */ stood?: number[][] }
 export function heardOf(v: unknown): Heard | null {
   const o = v as Heard | null, list = (x: unknown): boolean => Array.isArray(x) && x.length > 0 && x.length <= 400_000 && x.every((n) => typeof n === "number" && Number.isFinite(n) && n <= 6 && n >= -120);
-  return o && typeof o === "object" && Number.isInteger(o.hz) && o.hz >= 5 && o.hz <= 100 && list(o.said) && list(o.all) ? { hz: o.hz, said: o.said, all: o.all, ends: (Array.isArray(o.ends) ? o.ends : []).filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))), ...(Array.isArray(o.starts) ? { starts: o.starts.filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))) } : {}), ...(Array.isArray(o.cuts) ? { cuts: o.cuts.filter((n) => typeof n === "number" && Number.isFinite(n) && n >= 0).slice(0, 5000) } : {}), ...(Array.isArray(o.filmed) ? { filmed: o.filmed.filter((f) => Array.isArray(f) && f.length === 5 && f.every((n) => typeof n === "number" && Number.isFinite(n))).slice(0, 5000) } : {}) } : null;
+  return o && typeof o === "object" && Number.isInteger(o.hz) && o.hz >= 5 && o.hz <= 100 && list(o.said) && list(o.all) ? { hz: o.hz, said: o.said, all: o.all, ends: (Array.isArray(o.ends) ? o.ends : []).filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))), ...(Array.isArray(o.starts) ? { starts: o.starts.filter((e) => e && [e.cut, e.loud, e.before, e.after].every((n) => typeof n === "number" && Number.isFinite(n))) } : {}), ...(Array.isArray(o.cuts) ? { cuts: o.cuts.filter((n) => typeof n === "number" && Number.isFinite(n) && n >= 0).slice(0, 5000) } : {}), ...(Array.isArray(o.filmed) ? { filmed: o.filmed.filter((f) => Array.isArray(f) && f.length === 5 && f.every((n) => typeof n === "number" && Number.isFinite(n))).slice(0, 5000) } : {}), ...(Array.isArray(o.stood) ? { stood: o.stood.filter((f) => Array.isArray(f) && f.length === 2 && f.every((n) => typeof n === "number" && Number.isFinite(n))).slice(0, 5000) } : {}) } : null;
 }
 
 /** Under this there is next to nothing to hear: the hum the house look puts under a film is quieter. */
@@ -59,7 +59,7 @@ export const COVER_DB = 1;
 /** How far apart two people heard one after the other are, before the second makes somebody reach for the volume. */
 export const JUMP_DB = 7;
 
-export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "clipped" | "covered" | "edited" | "jump" | "shaky" | "dark"; text: string }
+export interface HeardFinding { ref: string; startS: number; kind: "quiet" | "cut-off" | "clipped" | "covered" | "edited" | "jump" | "shaky" | "dark" | "stopped"; text: string }
 const db = (l: number[]): number => (l.length ? 10 * Math.log10(l.reduce((k, x) => k + 10 ** (x / 10), 0) / l.length) : -Infinity);
 const loud = (l: number[]): number => [...l].sort((a, b) => b - a)[Math.floor(l.length * 0.3)] ?? -Infinity;
 /** Whoever is heard on it: somebody in its clip, or the person's own recording. */
@@ -166,6 +166,33 @@ export function filmedFindings(shots: ReadonlyArray<PlayShot>, filmed: readonly 
     ];
   });
 }
+
+/**
+ * A PICTURE THAT HAS STOPPED under something that should be moving (decision
+ * 255): a clip of a stream that had frozen, one that ran out, or a file put
+ * together wrong, which is how 88 seconds of one video went by. Somebody
+ * stopped on purpose, a title and a photograph are left alone.
+ */
+export function stoodFindings(shots: ReadonlyArray<PlayShot>, stood: readonly number[][], lines: ReadonlyMap<string, string> = new Map()): HeardFinding[] {
+  const over = (a: number, b: number, c: number, d: number): number => Math.max(0, Math.min(b, d) - Math.max(a, c));
+  /** How much of a stretch a shot's moving pictures are meant to be on for. */
+  const moving = (s: PlayShot, a: number, b: number): number => {
+    if (s.scene || !s.section || s.stutter) return 0;
+    if (s.montage) {
+      const m = s.montage, starts = m.together ? m.cuts.map(() => 0) : montageCuts(s.dur, m.cuts.length, m.edges), on = m.cuts.map((c, k) => (c.video && !c.view?.drain ? over(a, b, s.startS + (starts[k] ?? 0), s.startS + (m.together ? s.dur : starts[k + 1] ?? s.dur)) : 0));
+      return m.together ? Math.max(0, ...on) : on.reduce((x, y) => x + y, 0);
+    }
+    return s.clip && !s.clip.view?.drain ? over(a, b, s.startS, s.startS + s.dur) : 0;
+  };
+  return stood.flatMap(([a, b]) => {
+    const on = shots.map((s) => ({ s, secs: moving(s, a!, b!) })).filter((x) => x.secs > 0.1), secs = on.reduce((k, x) => k + x.secs, 0), s = on[0]?.s;
+    if (!s || secs < STOOD_S) return [];
+    const r = `${s.section}:${s.shot - 1}`, t = (lines.get(r) || s.sound.text || s.what || "").replace(/\s+/g, " ").replace(/^["“\s]+|["”\s]+$/g, "");
+    return [{ ref: r, startS: s.startS, kind: "stopped" as const, text: `The picture stops for ${Math.round(secs * 10) / 10} seconds from ${fmt(Math.max(a!, s.startS))}, under “${t.length > 60 ? `${t.slice(0, 59).trimEnd()}…` : t}”${on.length > 1 ? " and what comes after it" : ""}, while the sound goes on. ${on.length > 1 ? "Make the copy again, and if it still does, say so." : "Use a part of the clip where something moves."}` }];
+  });
+}
+/** For this long, before it is said: the same as the meter's own (container/shots.mjs). */
+export const STOOD_S = 1.5;
 
 // ── what is seen ────────────────────────────────────────────────────────
 
@@ -305,13 +332,22 @@ async function onlyThis(env: Pick<Env, "DB" | "MEDIA">, projectId: string, id: s
 /** The shots whose clip stops on the last word that was found in it. */
 export const placedIn = (now: FilmNow): Set<string> => new Set(now.clips.filter((c) => c.words && !c.unheard).map((c) => `${c.ref.section}:${c.ref.i}`));
 
+/** What the script says is on a shot at a moment of it: of several clips, the one that is on then. Null for one with no video or picture of its own. */
+function toldAt(now: FilmNow, x: ReturnType<typeof numbered>[number], at: number): string | null {
+  const s = x.play, b = now.film.sections.find((y) => y.id === x.section)?.blocks[x.i];
+  if (!s || !b || !(s.clip || s.montage || s.image) || s.drawing) return null;
+  const m = s.montage, k = !m || m.together ? 0 : Math.max(0, (montageCuts(s.dur, m.cuts.length, m.edges)).filter((t) => t <= at - s.startS).length - 1), find = now.finds.filter((f) => f.ref.section === x.section && f.ref.i === x.i).at(-1), what = k ? find?.then?.[k - 1]?.what : b.picture.what;
+  return what ? what.replace(/\s+/g, " ").trim().slice(0, 110) : null;
+}
+
 /** A dozen frames of the copy from this shot on, and everything that is wrong with how all of it sounds. */
-export function checkSeen(now: FilmNow, c: FilmCheck, from: number): { tiles: Tile[]; first: number; last: number; of: number; heard: Array<HeardFinding & { n: number }> | null } {
+export function checkSeen(now: FilmNow, c: FilmCheck, from: number): { tiles: Tile[]; first: number; last: number; of: number; /** What the script says each of them shows, for whoever can see the frames to hold them to. */ told: Array<{ n: number; what: string }>; heard: Array<HeardFinding & { n: number }> | null } {
   const all = numbered(now).filter((x) => !c.section || x.section === c.section), first = Math.max(1, Math.min(all.length, Math.round(from) || 1)), some = all.slice(first - 1, first - 1 + TILES_MOST), n = new Map(all.map((x) => [`${x.section}:${x.i}`, x.n]));
   const plays = c.section ? sectionShots(shotsNow(now), c.section) : shotsNow(now), lines = new Map(now.film.sections.flatMap((s) => s.blocks.map((b, i): [string, string] => [`${s.id}:${i}`, b.sound.under ?? b.sound.text ?? ""])));
   return {
     tiles: some.map((x) => { const at = x.play ? x.play.startS + seenAt(x.play, now.wide.house && x.i === 0) : 0; return { key: x.play ? c.key : null, at, label: `Shot ${x.n}, ${fmt(at)}` }; }),
     first, last: some.at(-1)?.n ?? first, of: all.length,
-    heard: c.heard ? [...heardFindings(plays, c.heard, placedIn(now), lines), ...editedFindings(plays, c.heard.cuts ?? [], lines), ...filmedFindings(plays, c.heard.filmed ?? [], lines)].sort((x, y) => x.startS - y.startS).map((f) => ({ ...f, n: n.get(f.ref) ?? 0 })) : null,
+    told: some.flatMap((x) => { const what = x.play ? toldAt(now, x, x.play.startS + seenAt(x.play, now.wide.house && x.i === 0)) : null; return what ? [{ n: x.n, what }] : []; }),
+    heard: c.heard ? [...heardFindings(plays, c.heard, placedIn(now), lines), ...editedFindings(plays, c.heard.cuts ?? [], lines), ...filmedFindings(plays, c.heard.filmed ?? [], lines), ...stoodFindings(plays, c.heard.stood ?? [], lines)].sort((x, y) => x.startS - y.startS).map((f) => ({ ...f, n: n.get(f.ref) ?? 0 })) : null,
   };
 }

@@ -74,6 +74,9 @@ const ASKS: Record<PictureCheck, { ask: (note: string) => string; tell: string |
   same: { ask: (n) => `One video stays on for ${n.replace(/ from here$/, "")} from here.`, tell: "Cut away to something else" },
   order: { ask: () => "This clip is from earlier than the one before it.", tell: "Move it to where it belongs" },
   undated: { ask: () => "This clip has no year on the screen, and the others do.", tell: "Put the year in the corner" },
+  back: { ask: (n) => `${cap(n)}.`, tell: "Use something else here" },
+  short: { ask: (n) => `This clip is cut short: ${n}.`, tell: "Play all of what they say" },
+  gap: { ask: (n) => `They stop talking in the middle of this, and ${n.replace(/ of it$/, "")} could go.`, tell: null },
 };
 /** An effect, by how a check names it, and how it is taken off. */
 const OFFS: Array<[RegExp, string]> = [[/jumps in|soon after/, "closer"], [/^a hold/, "hold"], [/^a freeze/, "freeze"], [/^a stutter/, "stutter"], [/^words behind/, "words_behind"], [/lifted out/, "lift"], [/^a line round/, "outline"], [/whip pan/, "whip_pan"], [/through an eye/, "through_eye"], [/light sweep/, "light_sweep"], [/^a ring/, "ring"], [/^a name/, "label"], [/^an arrow/, "arrow"], [/^one clip/, "montage"], [/^a clip is playing/, "speed_ramp"]];
@@ -85,7 +88,7 @@ export function fixFor(kind: PictureCheck, note: string): TurnOption | null {
 }
 
 /** What the checks found, as questions: a few of each, and only choices that can be done (`can` tries one). */
-export function checkQuestions(findings: readonly PictureFinding[], key: ReturnType<typeof keyer>, can: (ref: string, edit: NonNullable<TurnOption["edit"]>) => boolean): TurnQuestion[] {
+export function checkQuestions(findings: readonly PictureFinding[], key: ReturnType<typeof keyer>, can: (ref: string, edit: NonNullable<TurnOption["edit"]>) => boolean, /** The shot without the quiet in it, for the one thing found that is a change of its words' own part. */ quiet: (ref: string) => TurnChange | null = () => null): TurnQuestion[] {
   const out: TurnQuestion[] = [];
   for (const f of findings) {
     /* An even beat and a crowd are one thing each, however many shots they run over. */
@@ -93,6 +96,8 @@ export function checkQuestions(findings: readonly PictureFinding[], key: ReturnT
     for (const x of items) {
       const a = ASKS[f.kind], fix = fixFor(f.kind, x.note), options: TurnOption[] = [];
       if (fix && can(x.ref, fix.edit!)) options.push(fix);
+      const without = f.kind === "gap" ? quiet(x.ref) : null;
+      if (without) options.push({ label: "Take the quiet out", says: "Every word stays. It becomes two shots, the second a little closer.", changes: [without] });
       if (a.tell) options.push({ label: a.tell, says: TELL_SAYS, tell: true });
       if (!options.length) continue;
       options[0].best = true;

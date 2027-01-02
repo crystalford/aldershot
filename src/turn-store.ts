@@ -1,4 +1,5 @@
 /** What has been asked and answered about a film, and doing what an answer says (src/turn.ts, decision 214). */
+import { withoutGaps } from "./film-gaps.ts";
 import { applyEdits, SAY_MOST } from "./film-edit.ts";
 import { editSaid } from "./film-edit-run.ts";
 import { ScriptError, scriptToFilm } from "./film-script.ts";
@@ -36,7 +37,7 @@ export async function questionsNow(db: D1Database, projectId: string, now: FilmN
   if (!findings.length) return claude;
   const film = watchFilm(now), n = new Map(film.shots.map((s, i) => [s.k, i + 1]));
   const can = (ref: string, e: NonNullable<TurnOption["edit"]>): boolean => { try { return applyEdits(film, [{ shot: n.get(ref) ?? 0, ...e }]).did.length > 0; } catch { return false; } };
-  return [...claude, ...checkQuestions(findings, keyer(now), can).filter((q) => !asked.has(q.id)).slice(0, QUESTIONS_MOST)];
+  return [...claude, ...checkQuestions(findings, keyer(now), can, (at) => { const [section, i] = at.split(":"), w = withoutGaps(now, { section: section!, i: Number(i) }); return w ? { find: w.find, text: w.text } : null; }).filter((q) => !asked.has(q.id)).slice(0, QUESTIONS_MOST)];
 }
 
 /** A script with some shots' parts put another way, or null where one of them isn't there any more. */

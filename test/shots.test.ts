@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import * as box from "../container/shots.mjs";
 
 type Shot = { from: number; to: number; best: number; how: string; light: number; sharp: number; move: number; panX: number; panY: number; jolt: number };
-const { shotMeter, W, H, FPS } = box as { shotMeter: () => { push(x: Uint8Array): void; done(): { seconds: number; box: number[]; shots: Shot[] } }; W: number; H: number; FPS: number };
+const { shotMeter, W, H, FPS } = box as { shotMeter: () => { push(x: Uint8Array): void; done(): { seconds: number; box: number[]; shots: Shot[]; stood: number[][] } }; W: number; H: number; FPS: number };
 
 const SIDE = 20;
 /** A picture nobody would take for another: waves of its own size and slant, and a dark block somewhere, slid `dx` across. */
@@ -78,7 +78,21 @@ test("a view that moves is one shot, and which way it goes is said by its sign",
 });
 
 test("nothing, black and a film shorter than a shot don't throw", () => {
-  assert.deepEqual(film([]), { seconds: 0, box: [0, 0, 1, 1], shots: [] });
+  assert.deepEqual(film([]), { seconds: 0, box: [0, 0, 1, 1], shots: [], stood: [] });
   assert.equal(film(Array.from({ length: 24 }, () => new Uint8Array(W * H))).shots.every((s) => s.light === 0), true);
   assert.deepEqual(film(hold(1, 0.3)).shots, []);
+});
+
+test("a picture that stops is found, from where it stopped to where it goes on, through the noise a finish puts on it; somebody sitting still isn't", () => {
+  /* One picture with a small thing moving in it, as a face does, and grain over all of it. */
+  let seed = 7;
+  const grain = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 5;
+  const live = (i: number, moves: boolean) => frame((x, y) => scene(1)(x, y) + (moves && x > 70 && x < 84 && y > 30 && y < 44 ? 40 * Math.sin(i * 0.9 + x * 0.4) : 0) + grain());
+  const frames = Array.from({ length: 10 * FPS }, (_, i) => live(i, i < 3 * FPS || i >= 7 * FPS));
+  const { stood } = film(frames);
+  assert.equal(stood.length, 1, JSON.stringify(stood));
+  near(stood[0]![0]!, 3, 0.2, "from");
+  near(stood[0]![1]!, 7, 0.2, "to");
+  assert.deepEqual(film(Array.from({ length: 6 * FPS }, (_, i) => live(i, true))).stood, []);
+  assert.deepEqual(film([...hold(1, 1), ...hold(2, 1), ...hold(3, 1)]).stood, [], "three short stills cut together never stop for long enough");
 });

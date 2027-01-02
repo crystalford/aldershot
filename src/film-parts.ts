@@ -26,7 +26,7 @@ export const LONG_S = 5 * 60;
 /** And the most of a film one part has. The video is as slow as its longest part: at six minutes, one long section held up a quarter of an hour that was otherwise done. At two and a half a small change to one waited three minutes for the rest of it (decision 253). */
 export const PART_MOST_S = 80;
 /** Changed when the encoder makes a part another way, so the ones from before aren't used. */
-export const PART_V = 1;
+export const PART_V = 2;
 
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 

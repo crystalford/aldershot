@@ -43,7 +43,7 @@
 import { readPages, type PageKept } from "./page-words.ts";
 import { readKeptLight, type KeptLight } from "./film-light.ts";
 import { parseQuiet } from "./clip-quiet.ts";
-import { readCut, type KeptCut } from "./clip-words.ts";
+import { ANY, quoteWords, readCut, type KeptCut } from "./clip-words.ts";
 import { clipsOfFind, type Find } from "./film-crew.ts";
 import { lookOf, type ClipLook, type ComputedFilm, type FilmPlan, type SectionRule } from "./film-plan.ts";
 import { pictureNeed, type BlockRef } from "./film-needs.ts";
@@ -178,6 +178,14 @@ export function cutsOn(clips: FilmClip[], ref: BlockRef, find: Find | null | und
   if (!all || !last || last.cut === undefined) return null;
   const here = clips.filter((c) => c.ref.section === ref.section && c.ref.i === ref.i);
   return all.flatMap((f, k) => here.filter((c) => c.cut === k && c.stock?.url === f.url).slice(-1));
+}
+
+/** The words of a clip's quote that it starts after or stops before, by where each was found in its sound; null where it plays them all, or nobody has found them. */
+export function lostWords(c: FilmClip, text: string, durS: number): string | null {
+  const heard = c.words?.heard, all = quoteWords(text);
+  if (!heard || c.words!.guess || heard.length !== all.length) return null;
+  const from = c.fromMs / 1000, till = from + (c.look?.stop ?? durS), out = all.filter((w, k) => w !== ANY && heard[k] !== null && (heard[k]! > till - 0.05 || heard[k]! < from - 0.15));
+  return out.length ? out.join(" ") : null;
 }
 
 /** How the script says a clip is shown now: by the link it came by, or as it was put on where it came by none. */
