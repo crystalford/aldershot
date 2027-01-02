@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { filmNow, getFilmPlan, openSampleFilm } from "../src/film-store.ts";
 import { filmRenders, filmStands, type KeptRender } from "../src/film-render.ts";
 import { hasPicture } from "../src/film-needs.ts";
-import { KEPT_SAYS, keptDay, keptStood, renderFilmExport } from "../src/ui/pages/film-export.ts";
+import { EXPORT, keptDay, renderFilmExport } from "../src/ui/pages/film-export.ts";
 import { fakeD1, schema } from "./helpers/fake-d1.ts";
 
 const open = async () => {
@@ -48,7 +48,6 @@ test("ACCEPTANCE: every finished render of the film, newest first, with what the
   w.add("old", { at: T - 60 * DAY });
   const old = (await filmRenders(w.db, w.id)).find((k) => k.id === "old")!;
   assert.equal(old.stood, null);
-  assert.equal(keptStood(old), "");
   /* No more than asked for, and the newest ones. */
   assert.deepEqual((await filmRenders(w.db, w.id, 2)).map((k) => k.id), ["r3", "r2"]);
 });
@@ -66,31 +65,23 @@ test("what the film is, counted: shots that have their picture, and lines of you
   assert.ok(stood.made > 0 && stood.made < stood.shots && stood.lines > 0 && stood.lines < stood.shots && stood.recorded < stood.lines);
   /* And the render job writes them onto its row before anything can fail it. */
   const job = readFileSync("src/film-render.ts", "utf8");
-  assert.match(job, /const stood = filmStands\(now\.film\);\s+await env\.DB\.prepare\(`UPDATE renders SET made=\?, shots=\?, recorded=\?, lines=\? WHERE id=\?`\)\.bind\(stood\.made, stood\.shots, stood\.recorded, stood\.lines, renderId\)\.run\(\);/);
+  assert.match(job, /const stood = filmStands\(now\.film\);\s+await env\.DB\.prepare\(`UPDATE renders SET made=\?, shots=\?, recorded=\?, lines=\?, of_film=\? WHERE id=\?`\)\.bind\(stood\.made, stood\.shots, stood\.recorded, stood\.lines, await videoIs\(env\.DB, opts\.projectId, now\), renderId\)\.run\(\);/);
   assert.ok(job.indexOf("const stood = filmStands(now.film);") < job.indexOf("const made = await filmForEncoder("));
   /* And what stops a copy being sent is said on the render, in its own words. */
   assert.match(job, /const made = await filmForEncoder\(env, opts\.projectId, now, shots\);\s+if \("problem" in made\) return void \(await fail\(made\.problem\)\);/);
 });
 
-test("the export page: the list once there is more than one, each with its day, length, what it was, and the file", async () => {
-  const k = (id: string, at: number, dur: number, stood: KeptRender["stood"]): KeptRender => ({ id, r2Key: `u/u1/renders/${id}.mp4`, durationS: dur, createdAt: at, stood });
-  const page = (kept: KeptRender[]) => renderFilmExport({ projectId: "p1", title: "t", length: "4:01", checks: [], files: [], zipName: "t.zip", kept });
-  const three = [k("r3", T, 241, { made: 64, shots: 64, recorded: 30, lines: 30 }), k("r2", T - 7 * DAY, 180, { made: 41, shots: 64, recorded: 12, lines: 30 }), k("r1", T - 30 * DAY, 95, null)];
-  /* One render is the card above it: no list of one. */
-  assert.doesNotMatch(page([three[0]]), /The video so far/);
-  assert.doesNotMatch(page([]), /The video so far/);
-  const html = page(three);
-  assert.ok(html.includes("The video so far") && html.includes(KEPT_SAYS));
-  const rows = [...html.matchAll(/<span data-content style="flex:none;min-width:92px[^>]*>([^<]*)<\/span>\s*<span data-content[^>]*>([^<]*)<\/span>\s*<span data-content[^>]*>([^<]*)<\/span>\s*<a href="([^"]*)"[^>]*>Watch<\/a>\s*<a href="([^"]*)"[^>]*>Download<\/a>/g)].map((m) => m.slice(1));
-  assert.deepEqual(rows, [
-    ["9 Dec 2026", "4:01", "64 of 64 shots made, 30 of 30 lines recorded · the newest", "/media/u/u1/renders/r3.mp4", "/media/u/u1/renders/r3.mp4?download=1"],
-    ["2 Dec 2026", "3:00", "41 of 64 shots made, 12 of 30 lines recorded", "/media/u/u1/renders/r2.mp4", "/media/u/u1/renders/r2.mp4?download=1"],
-    ["9 Nov 2026", "1:35", "", "/media/u/u1/renders/r1.mp4", "/media/u/u1/renders/r1.mp4?download=1"],
+test("the export page: every file but the one it offers, each with its day, its length, whether it is still the video, and the file", async () => {
+  const k = (id: string, at: number, dur: number): KeptRender => ({ id, r2Key: `u/u1/renders/${id}.mp4`, durationS: dur, createdAt: at, stood: null });
+  const three = [k("r3", T, 241), k("r2", T - 7 * DAY, 180), k("r1", T - 30 * DAY, 95)], newest = { id: "r3", state: "ready" as const, r2Key: three[0].r2Key, durationS: 241, bytes: 1, error: null, createdAt: T, stage: null, pct: 100, lufs: null, truePeak: null };
+  const page = (kept: KeptRender[], moved: boolean) => renderFilmExport({ projectId: "p1", title: "t", length: "4:01", checks: [], files: [], zipName: "t.zip", kept, render: kept.length ? newest : null, exp: { moved } });
+  const rows = (html: string) => [...html.matchAll(/data-kept="([^"]+)"[\s\S]*?<time[^>]*>([^<]*)<\/time><\/span><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)<\/span>[\s\S]*?<a href="([^"]*)"[^>]*>Watch<\/a>\s*<a href="([^"]*)"[^>]*>Download<\/a>/g)].map((m) => m.slice(1));
+  assert.deepEqual(rows(page(three, false)).map((r) => r[0]), ["r2", "r1"], "the one the big button gives isn't listed twice");
+  assert.deepEqual(rows(page(three, true)), [
+    ["r3", "9 Dec 2026", ", 4:01", EXPORT.oldWas, "/media/u/u1/renders/r3.mp4", "/media/u/u1/renders/r3.mp4?download=1"],
+    ["r2", "2 Dec 2026", ", 3:00", EXPORT.oldWas, "/media/u/u1/renders/r2.mp4", "/media/u/u1/renders/r2.mp4?download=1"],
+    ["r1", "9 Nov 2026", ", 1:35", EXPORT.oldWas, "/media/u/u1/renders/r1.mp4", "/media/u/u1/renders/r1.mp4?download=1"],
   ]);
-  /* One shot, one line, and a film with no lines of yours. */
-  assert.equal(keptStood(k("x", 1, 1, { made: 1, shots: 1, recorded: 0, lines: 1 })), "1 of 1 shot made, 0 of 1 line recorded");
-  assert.equal(keptStood(k("x", 1, 1, { made: 2, shots: 5, recorded: 0, lines: 0 })), "2 of 5 shots made");
+  assert.ok(!page([three[0]], false).includes(EXPORT.old) && !page([], false).includes(EXPORT.old), "no list of nothing");
   assert.equal(keptDay(Date.UTC(2027, 0, 1)), "1 Jan 2027");
-  /* The route gives the page the list. */
-  assert.match(readFileSync("src/index.ts", "utf8"), /render, lastGood, pieces, picked: c\.req\.query\("section"\) \?\? null, kept: await filmRenders\(c\.env\.DB, x\.project\.id\), keeps: await keepsWeekly\(c\.env\.DB, x\.project\.id\), renderLength:/);
 });

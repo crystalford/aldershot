@@ -24,11 +24,11 @@
  */
 import { Cancelled, encode, EncodeError, encoderFor, StillEncoding } from "./encode.ts";
 import type { Env } from "./env.ts";
-import { filmMusic } from "./film-music.ts";
 import { shotsNow, type PlayShot } from "./film-player.ts";
 import { isLong, lookIn, madeIt, type LongAsk, type MakingWho, type PartAsk } from "./film-long.ts";
 import { playTotal } from "./film-player.ts";
 import { fileS, FILM_RENDER_DEADLINE_MS, filmForEncoder, HAND_OFF_MS, sectionShots, startLong } from "./film-render.ts";
+import { videoIs } from "./film-exported.ts";
 import { numbered, TILES_MOST, type Tile } from "./film-see.ts";
 import { filmNow, getFilmPlan, type FilmNow } from "./film-store.ts";
 import { montageCuts } from "./film-montage.ts";
@@ -232,8 +232,7 @@ export function checksSay(left: number, parts: number): string | null {
 export const CHECK_V = 3;
 /** What the film is, as far as the copy goes: everything it is made from. */
 export async function filmIs(db_: D1Database, projectId: string, now: FilmNow): Promise<string> {
-  const track = await filmMusic(db_, projectId), said = JSON.stringify([CHECK_V, shotsNow(now), now.wide, track?.key ?? null]);
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(said)))].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join("");
+  return await videoIs(db_, projectId, now, CHECK_V);
 }
 
 export async function latestCheck(d: D1Database, projectId: string, now = Date.now(), section: string | null = null): Promise<FilmCheck | null> {

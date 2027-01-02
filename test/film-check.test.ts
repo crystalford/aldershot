@@ -188,7 +188,7 @@ test("one copy for one film: asked for again it is the one there is, and a chang
   assert.equal(w.files.size, 1);
   await w.ask();
   assert.equal(w.sent.length, 1, "nothing changed");
-  assert.match(readFileSync("src/film-check.ts", "utf8"), /JSON\.stringify\(\[CHECK_V, shotsNow\(now\)/, "a copy made before the way they are made changed is not this film's");
+  assert.match(readFileSync("src/film-check.ts", "utf8"), /videoIs\(db_, projectId, now, CHECK_V\)/, "a copy made before the way they are made changed is not this film's");
   await addFilmRule(w.db, w.id, { kind: "shot", section: "s1", block: 1, secs: 9, text: "x" }, 1);
   const b = await w.ask();
   if (b === "many") return assert.fail("too many");

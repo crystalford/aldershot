@@ -175,9 +175,9 @@ export function filmChecks(film: ComputedFilm, p: ExportParts): Check[] {
   /* The canvas's Sound line, "measured on the render itself" — so it says so only once there is one. */
   if (p.sound) {
     const v = loudnessVerdict({ ...p.sound, lra: null });
-    out.push({ name: "Sound", state: v.ok ? "ok" : "look", line: `${v.ok ? v.summary : v.problems[0]} Measured on the render itself.`, fix: null });
+    out.push({ name: "Sound", state: v.ok ? "ok" : "look", line: `${v.ok ? v.summary : v.problems[0]} Measured on the exported file.`, fix: null });
   } else {
-    out.push({ name: "Sound", state: "ok", line: "Brought to −14 LUFS with peaks under −1 dB, and measured on the render itself once the video is rendered.", fix: null });
+    out.push({ name: "Sound", state: "ok", line: "Brought to −14 LUFS with peaks under −1 dB, and measured on the file once it is exported.", fix: null });
   }
   /* The canvas's last line, and the page it promises (src/film-receipts.ts), one press from here. */
   const n = p.wide.facts ? p.claims.length : 0;

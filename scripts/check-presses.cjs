@@ -706,12 +706,32 @@ async function main() {
       return await until(async () => /The voice didn’t come back/.test(await page.locator("main, body").first().innerText()) || "it never said why it wasn't read", 90000);
     });
 
+    /* THE EXPORT PAGE (decision 280): one thing to press. This server has no machine to make a video with, so what it comes to is the page saying so, with one way to try again. */
+    await press("Export video is the one thing to press, it says how it is going, and a link to one of the extras opens them", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, exported", script: "# One\n\n[title: The beginning | 3 seconds]\n\nNobody had asked them.\n[draw: A door]\n\n# Two\n\nThen somebody did.\n[draw: A hand]", told: "asis", asis: "1" }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no video was made: " + made.status();
+      try {
+        await go(BASE + "/p/" + id + "/film/export");
+        const big = page.locator("#film button, #film a");
+        if ((await big.count()) !== 1 || !/^Export video$/.test((await big.innerText()).trim())) return "the top of the page offers " + JSON.stringify(await big.allInnerTexts());
+        await Promise.all([page.waitForNavigation(), big.click()]);
+        const top = async () => (await page.locator("#film").innerText()).replace(/\s+/g, " ");
+        const said = await until(async () => { const t = await top(); return (/didn’t finish .{8,} Try again/.test(t) && !/%/.test(t)) || "it says: " + t; }, 60000);
+        if (said !== true) return said;
+        await go(BASE + "/p/" + id + "/film/export?x=1#sections");
+        if ((await until(async () => page.locator("#sections").isVisible(), 4000)) !== true) return "a link to one section leaves it folded away";
+        return /\d of \d shots/.test(await page.locator("body").innerText()) && !/2 of 3 shots/.test(await page.locator("body").innerText()) ? "the title card was counted as a shot with no picture" : true;
+      } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
+    });
+
     /* THE FILM CHECKED BEFORE IT IS EXPORTED (src/film-check.ts, decision 154). This server has no render machine, so what a press comes to is the page saying that, with a way to try again. */
     await press("Check it sets a copy of the film being made, and one that can't be made says why", async () => {
       const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, checked", script: "# One\n\nNobody had asked them.\n[draw: A door]", told: "asis", asis: "1" }, maxRedirects: 0 });
       const id = String(made.headers()["location"] || "").split("/")[2];
       if (!id) return "no film was made: " + made.status();
       await go(BASE + "/p/" + id + "/film/export");
+      if (await page.locator("#sound").isVisible()) return "the extras are open before anybody asked for them";
+      await page.locator("#more > summary").click();
       await Promise.all([page.waitForNavigation(), page.locator("#sound button", { hasText: "Check it" }).click()]);
       const says = async () => (await page.locator("#sound").innerText()).replace(/\s+/g, " ");
       const said = await until(async () => { const t = await says(); return /didn’t finish: .{8,}/.test(t) || "it says: " + t; }, 60000);

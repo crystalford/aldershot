@@ -23,6 +23,7 @@
  * to do and who would do it.
  */
 
+import { isTitleCard } from "./film-title.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "./film-plan.ts";
 
 /** Where a block's picture stands, from the person's side. */
@@ -34,7 +35,9 @@ export type PictureNeed = "empty" | "waiting" | "coming" | "done";
  * person chose themselves, by its link, whose footage isn't here yet; nobody
  * asks them to check what they picked (decision 94). Done: it's in.
  */
-export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
+export function pictureNeed(b: Pick<ComputedBlock, "picture"> & Partial<Pick<ComputedBlock, "sound">>): PictureNeed {
+  /* A title card with the screen to itself is its words. What was linked to the shot before it was one is still on its books as a clip on its way, and nothing is coming (decision 280). One described and never written is still to do. */
+  if (b.picture.status !== "ghost" && b.sound && isTitleCard({ picture: b.picture, sound: b.sound })) return "done";
   const s = b.picture.status;
   if (s === "found" && b.picture.yours) return "coming";
   /* Status first: a "wanted" ghost that Scout has since found is waiting, and
@@ -54,7 +57,7 @@ export function pictureNeed(b: Pick<ComputedBlock, "picture">): PictureNeed {
  * counted by itself. Fill said "Every shot has its picture" of a film the
  * page beside it said had two shots with none.
  */
-export const hasPicture = (b: Pick<ComputedBlock, "picture">): boolean => ["done", "waiting"].includes(pictureNeed(b));
+export const hasPicture = (b: Pick<ComputedBlock, "picture"> & Partial<Pick<ComputedBlock, "sound">>): boolean => ["done", "waiting"].includes(pictureNeed(b));
 
 /** Who would fill an empty picture. */
 export type Filler = "scout" | "sketch" | "mood" | "you" | "gen";

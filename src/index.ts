@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { askTell, canTell, exportSays, movedOn, takesSays, timeLeft, tookOf, videoIs } from "./film-exported.ts";
 import { isHome, LAST_VIDEO, videoOf, withBack } from "./ui/back-bar.ts";
 import { RING_WIDE } from "./film-mark.ts";
 import { FINISH_DEFAULT, isFinish, setFinish } from "./film-finish.ts";
@@ -115,7 +116,7 @@ import { renderBeforePost } from "./ui/pages/beforepost.ts";
 import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
 import { computerNow } from "./home-now.ts";
 import { changedByChat, whereNow } from "./film-moved.ts";
-import { filmPulse } from "./film-touched.ts";
+import { lastWorked, filmPulse } from "./film-touched.ts";
 import { againAll, askForClips, arrivingReads, arrivingStamp, clipsArriving, queueFinds, tidyList } from "./home-arriving.ts";
 import { inBackground } from "./background.ts";
 import { type Piece, addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, already, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
@@ -6369,19 +6370,20 @@ app.get("/p/:id/film/export", async (c) => {
   /* The small copy, and what was heard in it (src/film-check.ts): of the film as it is, or from before its last change. */
   const is = await filmIs(c.env.DB, x.project.id, x.now), copySeen = <T extends NonNullable<Awaited<ReturnType<typeof latestCheck>>>>(copy: T) => ({ ...copy, same: copy.of === is, wrong: copy.state === "ready" ? checkSeen(x.now, copy, 1).heard : null });
   const copy = await latestCheck(c.env.DB, x.project.id), check = copy ? copySeen(copy) : null;
+  /* THE FILE THERE IS, AGAINST THE VIDEO AS IT IS (src/film-exported.ts, decision 280); how long one takes; and how long this one has left. */
+  const good = render?.state === "ready" ? render : lastGood, worked = good && !good.of ? Number((await c.env.DB.prepare(`SELECT ${lastWorked(["film_rules", "film_wide_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_scenes", "film_pieces"], "?1")} AS t`).bind(x.project.id).first<{ t: number | null }>())?.t ?? 0) : 0;
+  const lengthS = playTotal(x.parts.shots), before = tookOf(good), exp = { moved: good ? movedOn({ of: good.of ?? null, createdAt: good.createdAt }, await videoIs(c.env.DB, x.project.id, x.now), worked) : false, takes: takesSays(timeLeft({ elapsedS: 0, pct: 0, lengthS, before })), canTell: canTell(c.env), ...(render && render.state !== "ready" ? exportSays(render, before, render.durationS ?? lengthS) : {}) };
   /* And one section by itself: each there is, and what was last made of it. */
   const made = await sectionRenders(c.env.DB, x.project.id), checked = await sectionChecks(c.env.DB, x.project.id), pieces = x.now.film.sections.filter((s) => x.parts.shots.some((p) => p.section === s.id)).map((s) => {
     const own = checked.find((k) => k.section === s.id), render = made.find((k) => k.section === s.id);
     return { id: s.id, title: s.title, length: fmtSecs(Math.floor(x.parts.shots.filter((p) => p.section === s.id).reduce((n, p) => n + p.dur, 0))), ...(render ? { render } : {}), ...(own ? { check: copySeen(own) } : {}) };
   });
+  const shown = renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, youtube: x.youtube, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, price: user.plan === "balance" ? `about ${creditsSay(exportCredits(playTotal(x.parts.shots)) / CREDITS_PER_USD)}` : null, render, lastGood, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), exp });
   return c.html(
     page(
       { title: x.project.title, view: "room", screenLabel: "Export", email: user.email },
-      livePage(
-        x.project.id,
-        await liveOf(c.env.DB, x.project.id, x.now),
-        renderFilmExport({ projectId: x.project.id, title: x.project.title, length: fmtSecs(Math.floor(x.film.totalS)), checks: filmChecks(x.film, x.parts), held: x.held, files: x.files, youtube: x.youtube, check, checkMany: c.req.query("check") === "many", zipName: `${slug(x.project.title)}.zip`, price: user.plan === "balance" ? `about ${creditsSay(exportCredits(playTotal(x.parts.shots)) / CREDITS_PER_USD)}` : null, render, lastGood, pieces, picked: c.req.query("section") ?? null, kept: await filmRenders(c.env.DB, x.project.id), keeps: await keepsWeekly(c.env.DB, x.project.id), renderLength: fmtSecs(Math.floor(playTotal(x.parts.shots))), now: Date.now() }),
-      ),
+      /* While one is being made the page asks after it by itself, and nothing is loaded again under anybody; it follows the rest as every page of the video does. */
+      render && render.state !== "ready" && render.state !== "failed" && check?.state !== "making" && !pieces.some((y) => y.check?.state === "making" || y.render?.state === "queued" || y.render?.state === "running") ? shown : livePage(x.project.id, await liveOf(c.env.DB, x.project.id, x.now), shown),
     ),
   );
 });
@@ -6498,6 +6500,23 @@ app.post("/p/:id/film/check", async (c) => {
   if (!plan) return c.redirect(`/p/${project.id}`, 303);
   const got = await askCheck(c.env.DB, user.id, project.id, await filmNow(c.env.DB, project.id, plan), (m) => dispatch(c.env, c.executionCtx, m));
   return c.redirect(`/p/${project.id}/film/export${got === "many" ? "?check=many" : ""}#sound`, 303);
+});
+
+/** How far along the one being made is: asked every few seconds by the page, which moves its bar and says what is left (src/ui/pages/film-export.ts). */
+app.get("/p/:id/film/exporting", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  const r = await latestFilmRender(c.env.DB, project.id), before = tookOf(await latestFilmRender(c.env.DB, project.id, { ready: true })), going = Boolean(r && (r.state === "queued" || r.state === "running"));
+  return c.json({ going, state: r?.state ?? "none", pct: Math.max(0, Math.min(100, Math.round(r?.pct ?? 0))), ...(r && going ? exportSays(r, before, r.durationS ?? before?.lengthS ?? 300) : {}) }, 200, { "cache-control": "no-store" });
+});
+/** "Email me when it's done", for the one being made. */
+app.post("/p/:id/film/export/tell", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
+  if (!project) return c.notFound();
+  await askTell(c.env.DB, project.id);
+  return c.redirect(`/p/${project.id}/film/export#film`, 303);
 });
 
 app.get("/p/:id/film/export/:name", async (c) => {
