@@ -32,3 +32,5 @@ jobs:
           name: probe-pictures
           path: probe-pictures/
           if-no-files-found: ignore
+          # A day. Sixty-nine of these were kept ninety days each and came to 7 GB, on an account with half of one (2 Jan 2027).
+          retention-days: 1

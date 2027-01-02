@@ -87,9 +87,11 @@ test("only the words in the clip's own part are looked for, and music and ums ar
 });
 
 test("three hours of talk is gone through in well under a second", () => {
-  const v = spoken(lines(talk(4500, 9))), c = clipOf(talk(40, 9)), t = performance.now();
-  assert.ok(v.words.length > 30_000); sameWords(c.words, c.from, c.till, v);
-  assert.ok(performance.now() - t < 900, `${performance.now() - t} ms`);
+  /* The quickest of three: one go on a machine busy with something else says how busy it was, and stopped a release (2 Jan 2027). */
+  const v = spoken(lines(talk(4500, 9))), c = clipOf(talk(40, 9));
+  assert.ok(v.words.length > 30_000);
+  const took = Math.min(...[0, 1, 2].map(() => { const t = performance.now(); sameWords(c.words, c.from, c.till, v); return performance.now() - t; }));
+  assert.ok(took < 900, `${took} ms`);
 });
 
 test("a channel is known by its address or its name, and nothing else is one", () => {

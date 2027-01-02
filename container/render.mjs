@@ -556,7 +556,8 @@ function render(plan, res) {
       let fetched = 0;
       /* Spent down as each source lands, so ten videos share one disk rather
          than each being measured against the whole of it. */
-      let left = DISK_BUDGET;
+      /* One shot made to be looked at reads the seconds it uses out of a long video where it is, and fetches only what is small (src/film-looks.ts, askShot). */
+      let left = plan.fetchUnderMb > 0 ? Math.min(DISK_BUDGET, Number(plan.fetchUnderMb) * 1e6) : DISK_BUDGET;
       for (const url of wanted) {
         const ext = (String(url).split("?")[0].match(/\.[a-z0-9]{2,4}$/i) || [".mp4"])[0];
         const dest = `${dir}/source-${local.size}${ext}`;

@@ -5,7 +5,7 @@ name: The first run, for real
 # film from a script, filled, a line recorded, and rendered. With a file read
 # back at the end of each half.
 #
-# Runs when a branch named first-run/** is pushed, or by hand. Spends cents.
+# Runs by hand only (decision 290). Spends cents.
 #
 # Reads nothing from production and writes nothing to it. Only `env.AI` is
 # real; the database, storage and the queue are the local emulator's and go
@@ -15,9 +15,11 @@ name: The first run, for real
 # everything it writes, because an artifact isn't masked the way a log is.
 
 on:
-  push:
-    branches: ["first-run/**"]
   workflow_dispatch: {}
+
+env:
+  # Each image built here kept a record of itself as a file: eleven hundred of them by 2 Jan 2027, read by nobody.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
 
 jobs:
   first-run:
@@ -116,3 +118,5 @@ jobs:
           name: first-run
           path: first-run-out/
           if-no-files-found: ignore
+          # A day. Sixty-nine of these were kept ninety days each and came to 7 GB, on an account with half of one (2 Jan 2027).
+          retention-days: 1

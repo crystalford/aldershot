@@ -276,6 +276,29 @@ test("ACCEPTANCE: a chat watches it: told to come back while the copy is made, t
   assert.deepEqual([(await say({ shot: 99 }))[1], (await say({ from: "soon" }))[1], (await box("u2").call("watch_film", { film_id: w.id })).isError], [true, true, true]);
 });
 
+test("ACCEPTANCE: a chat changes a shot and sees that one shot finished, with nothing else made; changed back, it is there at once", async () => {
+  const w = await world(), asked: Array<{ key: string; long: number }> = [], put: string[] = [], media = { put: async (k: string, v: string) => { put.push(k); told = JSON.parse(v); }, get: async () => null, delete: async () => undefined } as never;
+  let told: { format?: string; fetchUnderMb?: number; cuts?: unknown[] } = {};
+  const done = () => { const before = w.sent.length; return async (m: unknown) => { await w.send(m as never); w.raw.prepare("UPDATE film_looks SET state = 'ready' WHERE state = 'making'").run(); void before; }; };
+  const box = (u: string, send: unknown = done()) => connectServer(w.db, u, "g1", "https://x.test", null, media, undefined, send as never, async (_id, key, x) => { asked.push({ key, long: x.long }); return { jpg: new Uint8Array([255, 216]), moves: Array(60).fill(0.1) }; });
+  const say = async (a: object, b = box("u1")) => { const r = await b.call("watch_shot", { film_id: w.id, ...a }); return [r.content.map((c) => ("text" in c ? c.text : `[${c.type}]`)).join("\n"), Boolean(r.isError)] as const; };
+  const n0 = w.sent.length, [got, bad] = await say({ shot: 1 });
+  assert.equal(bad, false, got);
+  assert.match(got, /^Shot 1 of .*as it comes out: [\d.]+ seconds.*The times are into the shot\.\nThe picture is standing still[\s\S]*\[image\]$/);
+  assert.deepEqual([w.sent.length - n0, (w.sent.at(-1) as { type: string }).type, told.cuts?.length, told.format], [1, "film-look", 1, "mp4_360"]);
+  assert.ok(Number(told.fetchUnderMb) > 0, "a long video is read where it is");
+  assert.match(asked[0].key, /\/looks\/[0-9a-f]{32}\.mp4$/);
+  await say({ shot: 1 });
+  assert.equal(w.sent.length - n0, 1, "made once for what it is made from");
+  w.raw.prepare("UPDATE film_looks SET state = 'making'").run();
+  await say({ shot: 2 });
+  assert.equal(w.sent.length - n0, 2, "another shot is another copy, whatever else is being made");
+  w.raw.prepare("UPDATE film_looks SET state = 'failed'").run();
+  const [, failed] = await say({ shot: 1 }, box("u1", async (m: unknown) => { await w.send(m as never); w.raw.prepare("UPDATE film_looks SET state = 'failed' WHERE state = 'making'").run(); }));
+  assert.equal(failed, true, "one that couldn't be made is said, and no picture of something else");
+  assert.deepEqual([(await say({ shot: 99 }))[1], (await say({ shot: 1 }, box("u2")))[1]], [true, true]);
+});
+
 test("the export page: a button, how far it has got, what is wrong by its shot, and that the film has changed since", async () => {
   const page = (check: Partial<CheckSeen> | null, checkMany = false): string => renderFilmExport({ projectId: "p1", title: "T", length: "1:00", checks: [], files: [], zipName: "t.zip", check: check as CheckSeen | null, checkMany });
   assert.match(page(null), /action="\/p\/p1\/film\/check"[\s\S]*>Check it</);

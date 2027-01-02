@@ -396,6 +396,8 @@ export interface FilmRenderPlan {
   /** How a shot of an old film is framed, as its own source (src/film-player.ts, `reelView`): the encoder asks it where each one opens. Absent when no shot is one. */
   /** How wide for its height a clip is before it fills the screen (src/film-frame.ts). */
   fillsFrom?: number;
+  /** Only files under this many megabytes are fetched whole; the seconds used of the rest are read where they are. For one shot made to be looked at. */
+  fetchUnderMb?: number;
   reelView?: string;
   /** What draws a ring or an arrow (src/film-mark.ts), the same way, and the letters its words are in. Absent when nothing has one. */
   markSvg?: string; markFont?: string;
