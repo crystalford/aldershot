@@ -3070,7 +3070,7 @@ async function main() {
       const r = await page.request.post(BASE + "/footage/group", { form: { do: "make", name: "Orrin Vale", words: "Orrin Vale, Vale Show" }, maxRedirects: 0 });
       g = decodeURIComponent((/g=([^&]+)/.exec(r.headers()["location"] || "") || [])[1] || "");
       await go(BASE + "/footage?g=" + g);
-      await Promise.all([page.waitForNavigation(), page.locator(".lib-file:visible").click()]);
+      await Promise.all([page.waitForNavigation(), page.locator(".lib-group a[href^='/footage/file']:visible").click()]);
       if ((await page.locator("#pf-form input[name=quote]").count()) !== 2) return "it has " + (await page.locator("#pf-form input[name=quote]").count()) + " quotes, not two";
       await page.locator(".pf-add summary").click();
       await page.locator(".pf-add textarea").fill("He sold the bus.");

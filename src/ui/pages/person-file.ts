@@ -11,7 +11,6 @@ import { youtubeId } from "../../find-embed.ts";
 import { dayOf } from "../../video-about.ts";
 import { esc } from "../shell.ts";
 import { C, RADIUS, SIZE } from "../tokens.ts";
-import { pageHeading } from "./empty.ts";
 
 export const FILE = {
   open: "Open the file on them", said: "What they’ve said", saidSays: "Every clip of theirs that’s heard in your projects, and every quote you’ve saved, by the day its video went up. Tick some to start a video from them.",
@@ -41,7 +40,7 @@ export function renderPersonFile(f: PersonFile, o: { films: ReadonlyArray<{ id: 
   const sum = [`${n(f.videos.length, "video", "videos")}${dated.length ? (dated[0] === dated.at(-1) ? ` from ${dated[0]}` : ` from ${dated[0]} to ${dated.at(-1)}`) : ""}`, n(f.quotes.length, "quote", "quotes"), f.films.length ? `in ${n(f.films.length, "project", "projects")}` : ""].filter(Boolean).join(", ");
   const facts = [...f.notes].sort((a, b) => (a.day ?? "9999").localeCompare(b.day ?? "9999"));
   return `<a href="/footage?g=${g}" style="font-size:${SIZE.secondary};color:${C.ink70}">‹ <span>Footage</span></a><div style="height:12px"></div>
-  <div data-content>${pageHeading(f.group.name)}</div><p data-content style="margin:6px 0 0;font-size:${SIZE.body};color:${C.ink70}">${esc(sum)}</p>
+  <h1 data-content style="margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em;line-height:1.2;overflow-wrap:anywhere">${esc(f.group.name)}</h1><p data-content style="margin:6px 0 0;font-size:${SIZE.body};color:${C.ink70}">${esc(sum)}</p>
   ${o.says ? `<p role="status" data-content style="margin:14px 0 0;font-size:${SIZE.body}">${esc(o.says)}</p>` : ""}
   <form class="pf-find" id="pf-find"><input type="search" name="q" placeholder="${FILE.find}" aria-label="${FILE.find}" autocomplete="off"><button style="${btn};background:${C.active};color:${C.ink}">${FILE.look}</button></form><div id="pf-hits" role="status" data-content hidden></div>
   <div class="pf">
