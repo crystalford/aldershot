@@ -23,8 +23,7 @@
  * above don't move it onto another one.
  */
 import { shotIs } from "./file-drop.ts";
-import { montageCuts } from "./film-montage.ts";
-import { numbered } from "./film-see.ts";
+import { holdsIn, twiceIn } from "./film-numbers.ts";
 import { hasPicture } from "./film-needs.ts";
 import type { FilmNow } from "./film-store.ts";
 import { ulid } from "./id.ts";
@@ -156,7 +155,7 @@ const some = (ns: number[]): string => `${ns.length === 1 ? "shot" : "shots"} ${
 /** What the video as it stands does that its treatment says it doesn't. Only what was measured. */
 export function broken(t: Treatment, now: FilmNow): Broken[] {
   if (!t.rules.some((r) => r.measure)) return [];
-  const at = shotsOf(now), nums = numbered(now), out: Broken[] = [];
+  const at = shotsOf(now), held = holdsIn(now), out: Broken[] = [];
   const blocks = now.film.sections.flatMap((x) => x.blocks);
   t.rules.forEach((r, rule) => {
     const say = (what: string): void => void out.push({ rule, says: r.says, what });
@@ -174,26 +173,12 @@ export function broken(t: Treatment, now: FilmNow): Broken[] {
       if (over.length) say(`somebody talks over ${some(over)}`);
     }
     if (r.measure === "longest_hold") {
-      const long = nums.flatMap(({ n, play }) => {
-        if (!play || !on(n)) return [];
-        const starts = play.montage && !play.montage.together ? montageCuts(play.dur, play.montage.cuts.length, play.montage.edges) : [0], hold = Math.max(...starts.map((a, k) => (starts[k + 1] ?? play.dur) - a));
-        return hold > r.most! + 0.05 ? [{ n, hold }] : [];
-      });
+      const long = held.filter((h) => on(h.n) && h.hold > r.most! + 0.05);
       const worst = [...long].sort((a, b) => b.hold - a.hold)[0];
       if (worst) say(`${long.length === 1 ? `shot ${worst.n} holds` : `${long.length} shots hold`} longer than ${secs(r.most!)}${long.length === 1 ? ` (${secs(worst.hold)})` : `. The longest is shot ${worst.n}, ${secs(worst.hold)}`}`);
     }
     if (r.measure === "nothing_twice") {
-      /* By where in which video each plays, so the same minute under two links' names is one thing and two halves of a speech are two. */
-      const used: Array<{ n: number; key: string; from: number; to: number }> = [], twice: number[] = [];
-      for (const { n, section, i, play } of nums) {
-        const mine = now.clips.filter((c) => c.ref.section === section && c.ref.i === i);
-        for (const c of play ? mine : []) {
-          const from = c.fromMs / 1000, to = from + play!.dur / (play!.montage && !play!.montage.together ? Math.max(1, play!.montage.cuts.length) : 1), key = c.key;
-          const had = used.find((u) => u.key === key && u.n !== n && Math.min(u.to, to) - Math.max(u.from, from) > 0.5);
-          if (had && on(n)) twice.push(n);
-          used.push({ n, key, from, to });
-        }
-      }
+      const twice = twiceIn(now).filter((x) => on(x.n)).map((x) => x.n);
       if (twice.length) say(`the same footage is on ${some([...new Set(twice)])} and on an earlier shot`);
     }
   });
