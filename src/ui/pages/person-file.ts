@@ -14,7 +14,7 @@ import { C, RADIUS, SIZE } from "../tokens.ts";
 import { pageHeading } from "./empty.ts";
 
 export const FILE = {
-  open: "Open the file on them", said: "What they’ve said", saidSays: "Every clip of theirs that’s heard in your projects, and every quote you’ve saved, by the day its video went up. Tick some to start from.",
+  open: "Open the file on them", said: "What they’ve said", saidSays: "Every clip of theirs that’s heard in your projects, and every quote you’ve saved, by the day its video went up. Tick some to start a video from them.",
   none: "No clip of theirs is heard in a project yet, and no quote of theirs is saved.", find: "Search everything they’ve said", look: "Search", looking: "Looking…", nowhere: "That isn’t said in any of them whose words have been read.",
   start: "Start a video with these", save: "Save to a project", pick: "Tick a quote first.", kept: "They’re saved there.", lost: "Those quotes have no video to play them from.",
   facts: "Facts and notes", add: "Add a fact", what: "What happened, or what’s true", day: "When, like 2014 or 2014-06-02", link: "A link to where it’s from", keep: "Keep it", drop: "Take it out", noFacts: "Nothing yet. A fact you add here is there for every video about them.",

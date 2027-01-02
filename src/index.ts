@@ -149,6 +149,11 @@ import { filmVideos, type FilmVideo } from "./film-footage.ts";
 import { changeGroup, dropGroup, groupToOffer, groupWords, keepLink, library, LINKS_AT_ONCE, linksIn, makeGroup, pickInto, saidInLibrary } from "./footage-library.ts";
 import { cueOf, keepPics, PIC_MAX_BYTES, PIC_TYPES, PICS_MOST, picSets, playsIn, setPicsOff, stillsOver, whereSaid, type PicSet } from "./cut-pictures.ts";
 import { renderLibrary } from "./ui/pages/footage-library.ts";
+import { tellAll } from "./film-delivery.ts";
+import { curvesOf } from "./film-studio.ts";
+import { takeSpan, type FilmTake } from "./film-takes.ts";
+import { clock as clockOf } from "./footage-parts.ts";
+import { renderDelivery, type Told } from "./ui/pages/film-delivery.ts";
 import { dropFact, keepFact, personFile, quotesScript } from "./person-file.ts";
 import { FILE, renderPersonFile } from "./ui/pages/person-file.ts";
 import { ownFootage } from "./own-footage-link.ts";
@@ -4494,6 +4499,29 @@ app.post("/p/:id/film/places", async (c) => {
   }
   await askPlaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id);
   return c.redirect(here, 303);
+});
+/** How each of their lines was read, against how they usually read (src/film-delivery.ts, decision 261). */
+async function deliveryFor(db: D1Database, projectId: string, now: FilmNow): Promise<{ told: Told[]; enough: boolean; left: number }> {
+  const all = readings(now), shots = shotsNow(now), at = new Map(shots.map((s, k) => [`${s.section}:${s.shot - 1}`, { n: k + 1, startS: s.startS }]));
+  const lines = now.film.sections.flatMap((s) => s.blocks.flatMap((b, i) => { const takes = all.get(`${s.id}:${i}`); return takes?.length && b.sound.mode === "vo" ? [{ at: `${s.id}:${i}`, line: b.sound.text, takes }] : []; }));
+  const { told, enough } = tellAll(lines, await curvesOf(db, projectId)), play = (t: FilmTake): { src: string; from: number; to: number | null } => { const x = takeSpan(t); return { src: `/media/${t.r2Key}`, from: x?.from ?? 0, to: x?.to ?? null }; };
+  return { enough, left: lines.reduce((n, l) => n + l.takes.slice(-3).filter((t) => !now.hows?.has(t.r2Key) || t.verdict === null).length, 0), told: told.map((t) => ({ at: t.at, line: t.line, notes: t.notes, n: at.get(t.at)?.n ?? 0, where: clockOf(at.get(t.at)?.startS ?? 0), ...play(t.take), takes: t.takes.map((x) => ({ n: x.n, says: x.says, ...play(x.take) })) })) };
+}
+app.get("/p/:id/film/delivery", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const now = await filmNow(c.env.DB, project.id, plan), d = await deliveryFor(c.env.DB, project.id, now);
+  if (d.left) await askSounds(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, soundsLeft(now, shotsNow(now))).catch(() => 0);
+  return c.html(page({ title: project.title, view: "room", screenLabel: "How you read it", email: user.email }, `${liveMarkerAt(`/p/${project.id}/film/delivery/stamp`, String(d.left), d.left > 0)}${renderDelivery({ projectId: project.id, ...d })}`));
+});
+app.get("/p/:id/film/delivery/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const { project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project || !plan) return c.json({ stamp: "gone", waiting: false }, 404);
+  const d = await deliveryFor(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan));
+  return c.json({ stamp: String(d.left), waiting: d.left > 0 }, 200, { "cache-control": "no-store" });
 });
 app.get("/p/:id/film/match", async (c) => {
   await ensureV2Schema(c.env.DB);

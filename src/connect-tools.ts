@@ -29,6 +29,8 @@
  * What a tool answers is sentences and the film's own link, short, because a
  * chat pays for every word of it.
  */
+import { tellAll } from "./film-delivery.ts";
+import { curvesOf } from "./film-studio.ts";
 import { listSources } from "./sources.ts";
 import { groupsOf, groupWords, library, makeGroup, saidInLibrary } from "./footage-library.ts";
 import { dayIn, fileOn, fileText, keepFact, personFile } from "./person-file.ts";
@@ -182,7 +184,7 @@ export const TOOLS: readonly ToolDef[] = [
     } } },
   }, ["film_id", "question", "options"], true),
   def("read_answers", "Read what they decided", "What the person answered on their Your turn page that you haven't dealt with: what was asked, what they chose or said, and whether it is on the film already. Do what isn't, then call this with those ids in done.", { film_id: FILM_ID, done: { type: "array", maxItems: 40, items: { type: "string" }, description: "The ids of answers you have dealt with. Optional." } }, ["film_id"], true),
-  def("read_recordings", "Read how the recordings came out", "Every line the person has recorded for a film: the words, and what Aldershot's own checks found in the recording (whether the words match, whether part is missing, whether it is distorted), whether it is on their Record again list and who put it there, and whether they have listened and kept it. Read this before saying a line should be recorded again.", { film_id: FILM_ID }, ["film_id"], false),
+  def("read_recordings", "Read how the recordings came out", "Every line the person has recorded for a film: the words, and what Aldershot's own checks found in the recording (whether the words match, whether part is missing, whether it is distorted), how it was read where that stands out from how they usually read (rushed, flat, trailing off; it can be right for the line, so offer it and never call it a mistake), whether it is on their Record again list and who put it there, and whether they have listened and kept it. Read this before saying a line should be recorded again.", { film_id: FILM_ID }, ["film_id"], false),
   def("record_again", "Ask for a line to be recorded again", "Puts a line on the person's Record again list, at the top of the video's page and on Your turn, with your reason beside it. Whenever you tell somebody to read a line again, put it here too: a line you only name in the chat isn't on their page. Say what is wrong in one plain sentence they can listen for. Never for a recording they have listened to and kept.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words of the line, so the right one is put on."), reason: str("What is wrong with the recording, in one plain sentence.") }, ["film_id", "shot", "starts", "reason"], true),
   def("take_off_record_again", "Take a line off Record again", "Takes off what you put on the Record again list for a line. What Aldershot's own checks found stays until the line is recorded again or the person says it's fine.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words of the line, so the right one is taken off.") }, ["film_id", "shot", "starts"], true),
   def("manual", "Read what Aldershot can do", "The manual: everything Aldershot can do, what each thing is for, and what to write in a script to get it. With no topic it lists the names. Read it before saying something can't be done, and before suggesting how a film could be cut.", { topic: str("A thing's name or a part of one, like face lock, music or clips. “all” for the whole manual.") }, [], false),
@@ -211,6 +213,8 @@ export const TOOLS: readonly ToolDef[] = [
 ];
 
 const redoSays = (n: number): string => (n ? `${count(n, "recorded line")} ${n === 1 ? "needs" : "need"} recording again: read_recordings says which and why.` : "");
+/** How a line was read, where it stands out from how they usually read (src/film-delivery.ts). */
+const howSays = (t: { notes: string[]; takes: Array<{ says: string }> } | undefined): string => { const all = t ? [...t.notes, t.takes.at(-1)?.says ?? ""].filter(Boolean) : []; return all.length ? ` How it was read: ${all.join(" ")}` : ""; };
 /** One recorded line by its shot's number, checked against how it starts. A string is why not. */
 function readingAt(now: FilmNow, a: Record<string, unknown>): { n: number; line: string; take: FilmTake } | string {
   const x = numbered(now).find((s) => s.n === Number(a.shot)), b = x ? now.film.sections.find((s) => s.id === x.section)?.blocks[x.i] : undefined, flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), starts = flat(given(a, "starts", 200));
@@ -647,11 +651,12 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const f = await film(a);
       if (!f) return no(NO_FILM);
       const now = await filmNow(db, f.project.id, f.plan), said = await saidOf(db, f.project.id), all = readings(now), items = new Map(redoNow(now, [], said).items.map((x) => [`${x.ref.section}:${x.ref.i}`, x]));
+      const how = new Map(tellAll([...all].map(([at, takes]) => { const [s, i] = at.split(":"), b = now.film.sections.find((x) => x.id === s)?.blocks[Number(i)]; return { at, line: b?.sound.mode === "vo" ? b.sound.text : "", takes }; }), await curvesOf(db, f.project.id)).told.map((t) => [t.at, t]));
       const rows = numbered(now).flatMap((x) => {
         const b = now.film.sections.find((s) => s.id === x.section)?.blocks[x.i], takes = all.get(`${x.section}:${x.i}`), t = takes?.at(-1);
         if (!t || b?.sound.mode !== "vo") return [];
         const loud = now.louds?.get(t.r2Key), on = items.get(`${x.section}:${x.i}`), kept = said.some((s) => s.by === "person" && s.key === t.r2Key), found = foundIn(t, loud);
-        return [`${x.n}. “${b.sound.text}”\n   Words: ${t.verdict === null ? "not checked yet." : t.verdict === "matches" ? "they match." : found[0]}${t.reason && t.verdict !== "matches" ? ` (${t.reason})` : ""} Sound: ${loud === undefined ? "not checked yet" : loud === null ? "couldn't be checked" : loud >= LOUD_MOST ? "distorted" : "not distorted"}.${takes!.length > 1 ? ` Take ${takes!.length}.` : ""}${kept ? " They listened to it and kept it." : ""}${on ? `\n   On the Record again list: ${on.why.map((w) => `${FINDER[w.by]}: ${w.says}`).join(" ")}` : ""}`];
+        return [`${x.n}. “${b.sound.text}”\n   Words: ${t.verdict === null ? "not checked yet." : t.verdict === "matches" ? "they match." : found[0]}${t.reason && t.verdict !== "matches" ? ` (${t.reason})` : ""} Sound: ${loud === undefined ? "not checked yet" : loud === null ? "couldn't be checked" : loud >= LOUD_MOST ? "distorted" : "not distorted"}.${takes!.length > 1 ? ` Take ${takes!.length}.` : ""}${howSays(how.get(`${x.section}:${x.i}`))}${kept ? " They listened to it and kept it." : ""}${on ? `\n   On the Record again list: ${on.why.map((w) => `${FINDER[w.by]}: ${w.says}`).join(" ")}` : ""}`];
       });
       return say(rows.length ? [`${count(rows.length, "recorded line")} in “${f.project.title || "Untitled"}”, ${items.size ? `${items.size} on the Record again list` : "none on the Record again list"}. The list: ${origin}/p/${f.project.id}/turn?on=again`, ...rows].join("\n") : "Nothing has been recorded for it yet.");
     },

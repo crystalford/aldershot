@@ -102,7 +102,7 @@ test("a machine that hasn't the new version yet has tried nothing: the line is s
 });
 
 test("one at a time for a film, asked again when one has stopped; a studio set another way does every line again", async () => {
-  const w = await world(), sent: unknown[] = [], send = async (m: unknown) => void sent.push(m), left = { ...soundsLeft(await w.now(), await w.shots()), louds: [] };
+  const w = await world(), sent: unknown[] = [], send = async (m: unknown) => void sent.push(m), left = { ...soundsLeft(await w.now(), await w.shots()), louds: [], hows: [] };
   assert.equal(await askSounds(w.db, send, "u1", w.id, left), 3);
   await askSounds(w.db, send, "u1", w.id, left);
   assert.equal(sent.length, 1);

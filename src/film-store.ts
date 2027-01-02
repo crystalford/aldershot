@@ -569,6 +569,7 @@ export interface FilmNow {
   rants?: ReadonlyMap<string, string>;
   /** Which of its recordings are distorted, as far as anybody has looked (src/film-redo.ts). */
   louds?: Sounds["louds"];
+  hows?: Sounds["hows"];
   /** The sections told as one scene (src/film-staged.ts). */
   scenes: FilmScene[];
   film: ComputedFilm;
@@ -1056,7 +1057,7 @@ export async function filmNow(db: D1Database, projectId: string, plan: FilmPlan,
      before it was edited (`stillTrue`). The rules are all of them, on and off. */
   const now = stillTrue({ rules, finds, takes, drawings, clips });
   const busy = new Set([...busyShots(runs), ...drawingNow(now.drawings)]);
-  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: wide.studio ? now.takes.map((t) => (sounds.voices.has(t.r2Key) ? { ...t, studio: sounds.voices.get(t.r2Key)! } : t)) : now.takes, ...(wide.studio ? { sounds } : {}), louds: sounds.louds, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes, abouts, ...(names.names.length ? { names } : {}), ...(rants.made.size ? { rants: rants.made } : {}) };
+  return { film, rules, finds: now.finds, runs, busy, failed: lastRunFailed(runs), missed: missedShots(runs, film, now.finds), takes: wide.studio ? now.takes.map((t) => (sounds.voices.has(t.r2Key) ? { ...t, studio: sounds.voices.get(t.r2Key)! } : t)) : now.takes, ...(wide.studio ? { sounds } : {}), louds: sounds.louds, hows: sounds.hows, drawings: now.drawings, clips: now.clips, drawFailed: drawFailures(now.drawings), wide, watched, beat: beatOf(music), scenes, abouts, ...(names.names.length ? { names } : {}), ...(rants.made.size ? { rants: rants.made } : {}) };
 }
 
 /**
