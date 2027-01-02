@@ -785,7 +785,7 @@ function mount(root, dataEl, drive) {
     return v.buffer;
   };
   const makeAirs = () => {
-    for (const key of Object.keys(airs)) if (!scores || !scores[key]) { if (airs[key].el) airs[key].el.pause(); delete airs[key]; }
+    for (const key of Object.keys(airs)) if (!airs[key].file && (!scores || !scores[key])) { if (airs[key].el) airs[key].el.pause(); delete airs[key]; }
     for (const key of Object.keys(scores || {})) {
       const is = JSON.stringify(scores[key].score);
       if (airs[key] && airs[key].is === is) { airs[key].at = scores[key].at; continue; }
@@ -833,7 +833,19 @@ function mount(root, dataEl, drive) {
     }
   };
   const stopAirs = () => { for (const key of Object.keys(airs)) if (airs[key].el) airs[key].el.pause(); };
+  /* WHAT SOMEBODY SAID, AS THE MUSIC AFTER THEM (src/film-rant.ts): a file, on its own stretch of the film as a section's music is, and already as loud as it should be. */
+  const rantAirs = () => {
+    const want = Object.fromEntries(shots.filter((s) => s.rant && s.rant.src).map((s) => ["rant " + s.rant.mark, s.rant]));
+    for (const key of Object.keys(airs)) if (airs[key].file && !want[key]) { if (airs[key].el) airs[key].el.pause(); delete airs[key]; }
+    for (const key of Object.keys(want)) {
+      if (airs[key]) { airs[key].at = want[key].at; continue; }
+      const el = new Audio(want[key].src);
+      el.preload = "auto";
+      airs[key] = { file: true, at: want[key].at, dur: want[key].dur, el: el, late: false };
+    }
+  };
   if (scores && typeof Worker === "function") makeAirs();
+  rantAirs();
   /* A cleared find, in the platform's own player (src/find-embed.ts): made when its shot comes up while the film plays, and
      taken away when the shot ends or the video stops, so a paused page asks the platform for nothing. Above everything on the
      stage: nothing of ours is drawn in front of somebody else's player. */
@@ -1332,6 +1344,7 @@ function mount(root, dataEl, drive) {
       scores = next.scores;
       loop = next.loop || null;
       if (typeof Worker === "function") makeAirs();
+      rantAirs();
       T = Math.min(T, Math.max(0, totalS - 0.01));
       render();
     } catch (e) {}

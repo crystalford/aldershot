@@ -1690,7 +1690,7 @@ export function renderShot(d: ShotPageData): string {
     }
     ${shotNote(d.projectId, at, b.own?.over?.note ?? "", field, button)}
     ${d.lift ? `<div style="margin:14px 0;font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}">${d.lift.why ? `<div data-content role="alert" style="margin-bottom:4px;color:${C.ink}">${esc(d.lift.why)}</div>` : ""}<span>${LIFT_FROM}</span> <a data-content href="${esc(d.lift.href)}" style="color:${C.ink}">${esc(d.lift.says)}</a></div>` : ""}
-    ${d.over ? `<details data-over${d.over.problem || !noOver(d.over.over) || d.over.heard?.linger ? " open" : ""}><summary><span>${OVER_HEAD}</span></summary>${overBlock(d.projectId, at, d.over)}</details>` : ""}
+    ${d.over ? `<details data-over${d.over.problem || !noOver(d.over.over) || d.over.heard?.linger || (d.over.heard?.rant ?? "off") !== "off" ? " open" : ""}><summary><span>${OVER_HEAD}</span></summary>${overBlock(d.projectId, at, d.over)}</details>` : ""}
     ${d.claim && hasWords(b) ? claimForm(d.projectId, at, d.claim, field, button) : ""}
     ${takeOut(d.projectId, at, d.outs)}
     ${made && b.shape === "globe" ? globeStillScript() : made || photoOn ? FOCUS_SCRIPT : ""}

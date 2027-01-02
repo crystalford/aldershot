@@ -35,7 +35,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { leaveWhenAsked } from "./leave.mjs";
 import { createServer } from "node:http";
-import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync, mkdtempSync } from "node:fs";
 import { readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { alignHandler } from "./align.mjs";
 import { loudnessOf, studioVoice } from "./studio.mjs";
@@ -2942,6 +2942,31 @@ async function posesOf(body, res) {
   res.end(out);
 }
 
+/** What somebody says in a clip, made into the music that carries on from it (src/film-rant.ts, decision 259): the file, and its tempo in a header. */
+async function rantOf(body, res) {
+  const n = (x, lo, hi) => Math.max(lo, Math.min(hi, Number(x) || 0)), long = n(body.long, 1, 120), dir = mkdtempSync("/tmp/rant-");
+  if (!body.url) { await rm(dir, { recursive: true, force: true }); return jsonError(res, 400, { error: "nothing to listen to" }); }
+  const ask = { clip: body.url, from: n(body.from, 0, 1e6), to: n(body.to, 0, 1e6), long, starts: n(body.starts, 0, long), ends: n(body.ends, 0, long), talk: (Array.isArray(body.talk) ? body.talk : []).slice(0, 400).map((t) => [n(t && t[0], 0, long), n(t && t[1], 0, long)]), seed: n(body.seed, 0, 1e9) };
+  const run = (bin, args) => new Promise((resolve) => {
+    let out = "";
+    const p = spawn(bin, args, { stdio: ["ignore", "pipe", "ignore"] }), stop = setTimeout(() => { try { p.kill("SIGKILL"); } catch {} }, 150000);
+    p.stdout.on("data", (d) => (out += d));
+    p.on("error", () => { clearTimeout(stop); resolve({ code: 1, out }); });
+    p.on("close", (code) => { clearTimeout(stop); resolve({ code, out }); });
+  });
+  try {
+    writeFileSync(`${dir}/ask.json`, JSON.stringify(ask));
+    const made = await run(process.env.FACES_PYTHON || "/opt/venv/bin/python", [process.env.RANT_SCRIPT || "/app/rant.py", `${dir}/ask.json`, `${dir}/out.f32`]);
+    let said = null;
+    try { said = JSON.parse(made.out); } catch {}
+    if (!said || !said.ok) return jsonError(res, 422, { error: (said && said.error) || "it couldn't be made" });
+    if ((await run("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", `${dir}/out.f32`, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-y", `${dir}/out.m4a`])).code !== 0) return jsonError(res, 500, { error: "it couldn't be written" });
+    const file = await readFile(`${dir}/out.m4a`);
+    res.writeHead(200, { "content-type": "audio/mp4", "content-length": String(file.length), "x-bpm": String(said.bpm) });
+    res.end(file);
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+
 /** How much of a file to read, when what is wanted of it stops before the file does: input options, or none. */
 function stopAt(c) {
   const long = Number(c && c.till) - (Number(c && c.from) || 0);
@@ -3272,6 +3297,7 @@ const server = createServer(async (req, res) => {
   if (path === "/light") return lightOf(body, res);
   if (path === "/place") return placeOf(body, res);
   if (path === "/poses") return posesOf(body, res);
+  if (path === "/rant") return rantOf(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);

@@ -271,6 +271,7 @@ import type { FilmNow } from "./film-store.ts";
 import { playerScript } from "./ui/pages/film-player.ts";
 import { waysOf } from "./turn-ways.ts";
 import { askSounds, askSoundsOf } from "./film-studio-run.ts";
+import { askRants, rantsLeft, rantsOf } from "./film-rant.ts";
 import { soundsLeft, studioSays } from "./film-studio.ts";
 import { scoutLeave, setScoutLeave } from "./connect-reach.ts";
 import { changeWords, keepIt, keepNot, readings, redoNow, saidOf as saidOfReadings } from "./film-redo.ts";
@@ -2831,6 +2832,8 @@ app.get("/p/:id/film", async (c) => {
   await askTakes(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, now.takes).catch(() => 0);
   /* And anything recorded or brought in that hasn't been cleaned up or brought to its level (src/film-studio.ts). */
   await askSounds(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, soundsLeft(now, shotsNow(now))).catch(() => 0);
+  /* And the music out of what somebody says, where the script asks for one. */
+  if (shotsNow(now).some((s) => s.rant && !s.rant.src)) await askRants(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, rantsLeft(shotsNow(now), await rantsOf(c.env.DB, project.id))).catch(() => 0);
   await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askLight(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
   await askFrames(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
@@ -2932,7 +2935,9 @@ async function liveOf(db: D1Database, projectId: string, now: Awaited<ReturnType
   const apart = [...(await sectionRenders(db, projectId)), ...(await sectionChecks(db, projectId)).map((x) => ({ id: x.id, state: x.state === "making" ? "running" : x.state, pct: x.pct, createdAt: x.at }))];
   const parts = { now, talk, directions: directions.map((d) => ({ id: d.id, done: !!d.doneAt, cleared: d.cleared, progress: directionProgress(d, now.runs, now.finds, now.drawings) })), render, check, apart, said: saidOf(now.film) };
   const atWork = await filmAtWork(db, projectId);
-  return { stamp: `${filmStamp(parts)}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running || atWork.length > 0 };
+  /* Music being made out of what somebody says (src/film-rant.ts), and which there are. */
+  const rant = now.clips.some((x) => x.look?.rant) || now.finds.some((f) => f.look?.rant) ? await db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE ref_id = ? AND type = 'rant' AND state IN ('queued', 'running') AND created_at > ?").bind(projectId, Date.now() - 600_000).first<{ n: number }>() : null;
+  return { stamp: `${filmStamp(parts)}|${[...(now.rants?.keys() ?? [])].join(",")}|${atWork.map((w) => stampOf(w.job)).join(",")}`, waiting: filmWaiting(parts) || (await stageJob(db, projectId)).running || atWork.length > 0 || Boolean(rant?.n) };
 }
 
 app.get("/p/:id/film/stamp", async (c) => {

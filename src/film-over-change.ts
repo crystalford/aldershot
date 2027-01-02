@@ -2,6 +2,7 @@
  * WHAT A SHOT'S PAGE DOES TO WHAT IS OVER ITS PICTURE (src/film-over.ts):
  * each press is what the script would say, kept the way the script keeps it.
  */
+import { RANT_LEAST_S } from "./film-rant.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { CLOSER_MOST, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, placeOf, type Over } from "./film-over.ts";
 import { MARK_LETTERS, markOf, MARKS_MOST } from "./film-mark.ts";
@@ -28,7 +29,7 @@ export function overAt(now: FilmNow, ref: Ref, problem?: string, shot?: PlayShot
   if (!b) return undefined;
   const heard = Boolean(clip && !isPhoto(clip) && clip.ownSound && b.sound.mode === "sync");
   const c = shot?.look === "clip" ? shot.clip : null, v = c?.view;
-  return { ...(now.film.sections.find((x) => x.blocks.length)?.id === ref.section && ref.i === 0 ? { first: true as const } : {}), ...(shot?.crossWhy ? { crossWhy: shot.crossWhy } : {}), ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...((k) => (k ? { carry: k } : {}))(mayCarry(now, ref)), ...(now.wide.count ? { counts: { label: now.wide.count, ...(shot?.count?.length ? { n: shot.count.at(-1)!.n } : {}) } } : {}), ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), ...(clip?.screen ? { screen: { whole: Boolean(toldLook(clip, find)?.whole) } } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
+  return { ...(now.film.sections.find((x) => x.blocks.length)?.id === ref.section && ref.i === 0 ? { first: true as const } : {}), ...(shot?.crossWhy ? { crossWhy: shot.crossWhy } : {}), ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...((k) => (k ? { carry: k } : {}))(mayCarry(now, ref)), ...(now.wide.count ? { counts: { label: now.wide.count, ...(shot?.count?.length ? { n: shot.count.at(-1)!.n } : {}) } } : {}), ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), ...(clip?.screen ? { screen: { whole: Boolean(toldLook(clip, find)?.whole) } } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger), ...(shot?.rant || toldLook(clip!, find)?.rant || (shot?.dur ?? 0) >= RANT_LEAST_S ? { rant: toldLook(clip!, find)?.rant ? (shot?.rant ? (shot.rant.src ? "on" as const : "making" as const) : "short" as const) : "off" as const } : {}) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
 }
 
 /** One press. Null when it was done, or which problem it had. */
@@ -84,6 +85,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
     case "mark-off": return put({ ...had, marks: marks.filter((_, k) => k !== ask.k) });
     case "whole": case "whole-off": if (clip && clip.screen) await setClipMark(db, project.id, plan, ref, "whole", ask.does === "whole"); return null;
     case "hold": case "hold-off": await setClipMark(db, project.id, plan, ref, "linger", ask.does === "hold"); return null;
+    case "rant": case "rant-off": await setClipMark(db, project.id, plan, ref, "rant", ask.does === "rant"); return null;
     case "back": case "cold": {
       if (b.sound.mode !== "sync" || !line) return null;
       if (ask.on && placeOf(line, ask.on) === null) return "words";

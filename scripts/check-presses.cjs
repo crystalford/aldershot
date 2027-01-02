@@ -3036,6 +3036,41 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* THE RANT BECOMES THE MUSIC (decision 259): asked for on the shot's page, said to be being made, and once its file is here the film plays it where it starts; off again, and it is gone. The file is stood in for: nothing makes one on this machine. */
+  await press("Make it the music puts a beat under what follows, the player plays it where it starts, and off takes it away", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, rant", claim: "", script: '# One\n\n"They will ruin you and they will laugh."\n[clip: Shouting | https://www.youtube.com/watch?v=pressrant01 | 0:00-0:05 | A | public domain | own sound]\n\nNobody asked him.', told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    await page.context().clearCookies({ name: "film_page_checks" });
+    try {
+      const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:0"), { headers: { "content-type": "video/mp4", "x-duration-ms": "5000", origin: BASE }, data: Buffer.from(CUT_MP4, "base64") });
+      if (!sent.ok()) return "the clip wasn't taken: " + (await sent.text()).slice(0, 200);
+      const shots = () => page.evaluate(() => JSON.parse(document.querySelector("script.film-play").textContent).shots), shot = BASE + "/p/" + id + "/film/shot?at=" + encodeURIComponent("s1:0"), open = () => page.evaluate(() => { for (const d of document.querySelectorAll("details")) if (/the music/.test(d.textContent)) d.open = true; for (const b of document.querySelectorAll("button")) if (/it the music/.test(b.textContent)) b.scrollIntoView({ block: "center" }); });
+      await go(shot);
+      await open();
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: /^Make it the music$/ }).first().click()]);
+      await go(shot);
+      if (!/being made/.test(await page.content())) return "it doesn't say it is being made";
+      if (process.env.RANT_SHOT) { await open(); await page.screenshot({ path: process.env.RANT_SHOT }); }
+      await go(BASE + "/p/" + id + "/film");
+      const was = (await shots())[0], rant = was.rant;
+      if (!rant || rant.src || (await shots())[1].music !== "none") return "the film doesn't have it yet to be made: " + JSON.stringify(rant);
+      const dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject"), { DatabaseSync } = require("node:sqlite");
+      for (const f of require("node:fs").readdirSync(dir).filter((x) => x.endsWith(".sqlite") && x !== "metadata.sqlite")) {
+        const d = new DatabaseSync(require("node:path").join(dir, f));
+        try { d.prepare("INSERT OR REPLACE INTO film_rants (project_id, mark, r2_key, why, tries, created_at) VALUES (?, ?, ?, NULL, 1, ?)").run(id, rant.mark, was.clip.src.replace(/^\/media\//, "").split("#")[0], Date.now()); } catch {} finally { d.close(); }
+      }
+      await page.addInitScript(() => { const Was = window.Audio; window.airsMade = []; window.Audio = function (src) { const a = new Was(src); window.airsMade.push(a); return a; }; window.Audio.prototype = Was.prototype; });
+      await go(BASE + "/p/" + id + "/film");
+      if (!(await shots())[0].rant.src) return "made, and the page hasn't got it";
+      await page.locator(".now-play, [data-play]").first().click();
+      if ((await until(() => page.evaluate((src) => window.airsMade.some((a) => a.src.endsWith(src) && a.currentTime > 0.1), rant.src || was.clip.src.split("#")[0]), 8000)) !== true) return "it isn't played";
+      await go(shot);
+      await open();
+      await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "make it the music" }).first().click()]);
+      await go(BASE + "/p/" + id + "/film");
+      return !(await shots())[0].rant || "taken off, it is still there";
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* A MATCH CUT (decision 258): found between two clips, played on its card, cut on by a press, and put back by Undo. MATCH_FILES="a.mp4,b.mp4" and MATCH_SHOT to look at it with real footage. */
   await press("Cut on it makes two clips meet on the pose they share, the cut plays on its card first, and Undo puts the script back", async () => {
     const V = "https://www.youtube.com/watch?v=pressmatch", part = (k) => "[clip: Them | " + V + k + " | 1:00-1:02 | A | free]", made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, match", claim: "", script: "# One\n\nHe waits.\n" + part(1) + "\n\nSo does she.\n" + part(2), told: "asis", asis: "1" }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2], dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject");

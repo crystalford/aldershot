@@ -241,6 +241,7 @@ COPY pointmap.py .
 COPY cutout.py .
 COPY place.py .
 COPY pose.py .
+COPY rant.py .
 COPY models/ models/
 RUN /opt/venv/bin/python -c "import cutout, facemap, place, pointmap; facemap.detector(); facemap.Marks(); cutout.net(); place.net()"
 COPY soft.mjs .

@@ -88,7 +88,7 @@ export function quoteLost(was: string, now: string[]): string[] | null {
 export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { steps: WatchStep[]; /** For each shot now, which it was, or -1. */ from: number[] } {
   const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
   /* What a clip's own line says of how it plays is each a thing by itself, as when it is written under it: “hold 1.5” there is a hold. */
-  const PLAYS = /^(?:freeze|face lock|side by side|best face(?: \d)?|hold(?: [\d.]+)?|slow \d+)$/i;
+  const PLAYS = /^(?:freeze|face lock|side by side|best face(?: \d)?|hold(?: [\d.]+)?|slow \d+|becomes the music)$/i;
   const cues = (t: string) => {
     const out: string[] = [];
     for (const l of lines(t).filter((x) => x[0] === "[")) {
@@ -174,6 +174,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "montage") return ["Cuts through its clips on a beat", "No longer a montage", "Montage"];
     if (h === "stutter") return ["Catches as it starts", "No longer catches as it starts", "Stutter"];
     if (h === "hold") return ["Stays on them after they finish", "Cuts away when they finish", "Hold"];
+    if (h === "becomes the music") return ["What they say becomes the music", "It no longer becomes the music", "Music"];
     if (h === "slow") return ["Slows the clip down", "Plays the clip at its own speed", "Slower"];
     if (h === "freeze") return ["Stops the picture under your line", "The picture is no longer stopped", "Stopped"];
     if (h === "face lock") return ["Holds the faces in one place", "Lets the faces move again", "Face Lock"];
@@ -185,7 +186,7 @@ export function filmChanges(was: WatchFilm, now: WatchFilm, most: number): { ste
     if (h === "music up" || h === "music down" || h === "music back" || h === "hold music") return [({ "music up": "Turns the music up", "music down": "Turns the music down", "music back": "Brings the video\u2019s music back", "hold music": "Puts hold music on" } as Record<string, string>)[h], "The music is as it was", "Sound"];
     return at || h ? null : null;
   };
-  const SMALL = ["slow", "closer", "on screen", "circle", "arrow", "label", "outline", "lift", "light sweep", "whip pan", "through the eye", "count up", "stutter", "black and white", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus", "let it land", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "best face", "side by side", "swing", "sound out", "no music", "music up", "music down", "music back", "hold music"];
+  const SMALL = ["becomes the music", "slow", "closer", "on screen", "circle", "arrow", "label", "outline", "lift", "light sweep", "whip pan", "through the eye", "count up", "stutter", "black and white", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus", "let it land", "words that move", "speed ramp", "montage", "them in colour", "them in color", "hold", "freeze", "face lock", "best face", "side by side", "swing", "sound out", "no music", "music up", "music down", "music back", "hold music"];
   const timeless = (c: string): string => c.replace(/\|\s*[\d.]+ seconds?\s*(?=[|\]])/, ""), starts = (t: string): string => span(t).split(/[-\u2013]/)[0].trim();
   const change = (a: WatchShot, b: WatchShot): Array<[string, string, string]> => {
     const out: Array<[string, string, string]> = [], ca = cues(a.t), cb = cues(b.t), wa = words(a.t), wb = words(b.t), gone = ca.filter((c) => cb.indexOf(c) < 0), come = cb.filter((c) => ca.indexOf(c) < 0);

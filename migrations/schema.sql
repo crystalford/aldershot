@@ -969,6 +969,16 @@ CREATE TABLE IF NOT EXISTS film_sounds (
 
 CREATE INDEX IF NOT EXISTS film_sounds_by_film ON film_sounds(project_id);
 
+CREATE TABLE IF NOT EXISTS film_rants (
+   project_id TEXT NOT NULL REFERENCES v2_projects(id),
+   mark TEXT NOT NULL,
+   r2_key TEXT,
+   why TEXT,
+   tries INTEGER NOT NULL,
+   created_at INTEGER NOT NULL,
+   PRIMARY KEY (project_id, mark)
+  );
+
 CREATE TABLE IF NOT EXISTS film_straights (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES v2_users(id),

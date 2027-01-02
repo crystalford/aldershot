@@ -64,8 +64,8 @@ const alike = (a: unknown, b: unknown): boolean => {
 /** What one is said to show. A few were kept under the name of the site they are from, which is nothing said. */
 const seenIn = (n: NextClip): string | null => (n.what && n.what !== hostOf(n.url) ? n.what : null);
 const unnamed = ({ what: _, ...n }: NextClip): NextClip => ({ ...n, look: unlocked(n.look) });
-/** How it is shown, but for Face Lock, being on at once with the others, how long it holds on somebody, and which word it is cut to on: those are read from the link, so the clip on the shot is the same clip with it or without. */
-const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, best: _best, beside: _b, swing: _s, linger: _l, on: _o, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
+/** How it is shown, but for Face Lock, being on at once with the others, how long it holds on somebody, how loud it is, whether it becomes the music, and which word it is cut to on: those are read from the link, so the clip on the shot is the same clip with it or without. */
+const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, best: _best, beside: _b, swing: _s, linger: _l, on: _o, rant: _r, volume: _v, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
 const facesOf = (l: CueLink): boolean[] => [l, ...(l.then ?? [])].map((n) => Boolean(n.look?.face));
 const bestOf = (l: CueLink): number[] => [l, ...(l.then ?? [])].map((n) => n.look?.best ?? 0);
 const swingOf = (l: CueLink): boolean => besideOf(l) && [l, ...l.then!].every((n) => n.look?.swing);
@@ -99,12 +99,14 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     const faced = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(facesOf(mine!), facesOf(cue.link!));
     const sided = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (besideOf(mine!) !== besideOf(cue.link!) || swingOf(mine!) !== swingOf(cue.link!));
     const lasts = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && mine!.look?.linger !== cue.link!.look?.linger;
+    /* How loud it is, and whether what they say becomes the music: of the same clip, and said on the link as the others are. */
+    const heardAs = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (mine!.look?.volume !== cue.link!.look?.volume || mine!.look?.rant !== cue.link!.look?.rant);
     const other = !(cue.plain || cue.kind === x.picture.kind || (cue.kind === "wanted" && real)) || cueWords(cue.what) !== cueWords(x.picture.what);
     /* A picture that is here isn't redrawn because its words are put another way; another post is another post (src/film-posts.ts). */
     const again = link || whose, picture = again ? other || Boolean(has.clip) || has.picture || !real : other && !cue.link && !has.clip && (!has.picture || (cue.what !== x.picture.what && Boolean(postAt(cue.what) ?? postAt(x.picture.what))));
     /* A shot nobody talks over is on for as long as the script says, and a line for as long as it takes to say. */
     const secs = cue.secs !== undefined && !["vo", "words", "sync"].includes(x.sound.mode) && cue.secs !== Math.round(x.dur) ? cue.secs : undefined;
-    return again || picture || named || faced || bested || sided || lasts || secs ? [{ at, cue, picture, link: again || named || faced || bested || sided || lasts, ...(bested ? { best: bestOf(cue.link!).some(Boolean) } : {}), ...(lasts ? { stays: Boolean(cue.link!.look?.linger) } : {}), ...(sided ? { beside: besideOf(cue.link!) } : {}), ...(faced ? { faces: facesOf(cue.link!).some(Boolean) } : {}), ...(secs ? { secs } : {}) }] : [];
+    return again || picture || named || faced || bested || sided || lasts || heardAs || secs ? [{ at, cue, picture, link: again || named || faced || bested || sided || lasts || heardAs, ...(bested ? { best: bestOf(cue.link!).some(Boolean) } : {}), ...(lasts ? { stays: Boolean(cue.link!.look?.linger) } : {}), ...(sided ? { beside: besideOf(cue.link!) } : {}), ...(faced ? { faces: facesOf(cue.link!).some(Boolean) } : {}), ...(secs ? { secs } : {}) }] : [];
   });
 }
 

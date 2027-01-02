@@ -316,6 +316,7 @@ export function schema(db: DatabaseSync): void {
       created_at INTEGER NOT NULL, claimed_at INTEGER, done_at INTEGER, mission_id TEXT, ledger_id TEXT, beat_at INTEGER, again_at INTEGER, taken_by TEXT, UNIQUE (project_id, section, block, url, at_s));
     CREATE TABLE material (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, words TEXT NOT NULL DEFAULT '', who TEXT, note TEXT, url TEXT, title TEXT,
       from_s REAL, to_s REAL, part_of TEXT, r2_key TEXT, mime TEXT, created_at INTEGER NOT NULL, off_at INTEGER);
+    CREATE TABLE film_rants (project_id TEXT NOT NULL, mark TEXT NOT NULL, r2_key TEXT, why TEXT, tries INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (project_id, mark));
     CREATE TABLE film_sounds (r2_key TEXT NOT NULL, part TEXT NOT NULL, project_id TEXT NOT NULL, studio_key TEXT, lufs REAL, why TEXT, tries INTEGER NOT NULL, made INTEGER NOT NULL, created_at INTEGER NOT NULL, even TEXT, PRIMARY KEY (r2_key, part));
     CREATE TABLE film_takes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, section TEXT NOT NULL,
       block INTEGER NOT NULL, r2_key TEXT NOT NULL, dur_ms INTEGER, created_at INTEGER NOT NULL,
