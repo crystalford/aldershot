@@ -814,7 +814,7 @@ export async function fetcherStatus(db: D1Database, userId: string, now = Date.n
     .all<{ status: string; n: number }>();
   const n = (s: string) => (counts ?? []).filter((c) => c.status === s).reduce((t, c) => t + c.n, 0);
   const { results: recent } = await db
-    .prepare("SELECT project_id, section, block, url, status, error, created_at, title, channel FROM home_fetch_jobs WHERE user_id = ? AND status != 'dropped' ORDER BY created_at DESC LIMIT 8")
+    .prepare("SELECT project_id, section, block, url, status, error, created_at, title, channel FROM home_fetch_jobs WHERE user_id = ? AND status != 'dropped' AND project_id IN (SELECT id FROM v2_projects WHERE deleted_at IS NULL) ORDER BY created_at DESC LIMIT 8")
     .bind(userId)
     .all<FetcherStatus["recent"][number]>();
   return { on: !!a, tail: a?.tail ?? null, seenAt: a?.seen_at ?? null, version: a?.version ?? null, one: a?.version?.startsWith("one-") ? { alone: Boolean(a.one_alone) } : null, rest: restShown(a, now), pace: a, partway: n("claimed") > 0 && !online(a?.seen_at ?? null, now), waiting: n("queued") + n("claimed"), done: n("done"), failed: n("failed"), recent: recent ?? [] };

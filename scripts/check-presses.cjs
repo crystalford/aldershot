@@ -3147,10 +3147,10 @@ async function main() {
       await go(BASE + "/footage?g=" + g);
       await Promise.all([page.waitForNavigation(), page.locator(".lib-group a[href^='/footage/file']:visible").click()]);
       if ((await page.locator("#pf-form input[name=quote]").count()) !== 2) return "it has " + (await page.locator("#pf-form input[name=quote]").count()) + " quotes, not two";
-      await page.locator(".pf-add summary").click();
-      await page.locator(".pf-add textarea").fill("He sold the bus.");
-      await page.locator(".pf-add input[name=day]").fill("2022-06-02");
-      await Promise.all([page.waitForNavigation(), page.locator(".pf-add button").click()]);
+      await page.locator(".pf-add:has(textarea) summary").click();
+      await page.locator(".pf-add:has(textarea) textarea").fill("He sold the bus.");
+      await page.locator(".pf-add:has(textarea) input[name=day]").fill("2022-06-02");
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(textarea) button").click()]);
       if (!/He sold the bus\./.test(await page.locator(".pf").innerText())) return "the fact isn't there";
       if (process.env.FILE_SHOT) await page.screenshot({ path: process.env.FILE_SHOT, fullPage: true });
       await page.locator("#pf-form button", { hasText: "Start a video" }).click();
@@ -3204,12 +3204,12 @@ async function main() {
       await Promise.all([page.waitForNavigation(), row().first().locator("button").click()]);
       if ((await row().count()) !== was - 1) return "stopped, and " + (await row().count()) + " are watched";
       await page.locator("details", { hasText: "Watch another channel" }).last().locator("summary").click();
-      await page.locator(".pf-add input[name=channel]").fill("https://www.youtube.com/@nobody");
-      await Promise.all([page.waitForNavigation(), page.locator(".pf-add form[action='/footage/channel'] button").click()]);
+      await page.locator(".pf-add:has(textarea) input[name=channel]").fill("https://www.youtube.com/@nobody");
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(textarea) form[action='/footage/channel'] button").click()]);
       if (!/doesn.t say which channel/.test(await page.content())) return "a link with no id in it isn't said to be one";
       await page.locator("details", { hasText: "Watch another channel" }).last().locator("summary").click();
-      await page.locator(".pf-add input[name=channel]").fill(channel);
-      await Promise.all([page.waitForNavigation(), page.locator(".pf-add form[action='/footage/channel'] button").click()]);
+      await page.locator(".pf-add:has(textarea) input[name=channel]").fill(channel);
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(textarea) form[action='/footage/channel'] button").click()]);
       return (await row().count()) === was || "watched again, there are " + (await row().count());
     } finally { if (id) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
