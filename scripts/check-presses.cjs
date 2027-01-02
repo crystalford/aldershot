@@ -3046,7 +3046,7 @@ async function main() {
       await go(BASE + "/footage");
       await page.locator("#lib-q").fill("press laughing");
       const v = Buffer.alloc(512, 20), b = Buffer.alloc(30); v[0] = 127; for (let k = 0; k < 10; k++) { b[k] = k; b.writeUInt16LE(3000, 10 + k * 2); }
-      db("INSERT OR REPLACE INTO seen_words (words, v, same, made, created_at) VALUES ('press laughing', ?, '[]', 1, 1)", v.toString("base64"));
+      db("INSERT OR REPLACE INTO seen_words (user_id, words, v, same, made, created_at) SELECT user_id, 'press laughing', ?, '[]', 1, 1 FROM v2_projects WHERE id = ?", v.toString("base64"), id);
       db("INSERT OR REPLACE INTO seen_files (user_id, r2_key, frames, v, b, tries, made, created_at) SELECT p.user_id, c.r2_key, '[1]', ?, ?, 1, 1, ? FROM film_clips c JOIN v2_projects p ON p.id = c.project_id WHERE p.id = ?", v.toString("base64"), b.toString("base64"), Date.now(), id);
       await Promise.all([page.waitForURL(/\/footage\/seen\?q=press/), page.locator("#lib-see").click()]);
       const card = page.locator(".sn-c", { hasText: "Presses, seen" }).first();
