@@ -42,6 +42,7 @@ import { markSaid } from "./film-mark.ts";
 import { placeOf, type Over } from "./film-over.ts";
 import { fadeSaid } from "./film-fade.ts";
 import { frameSaid, type Frame } from "./film-frame.ts";
+import { layerSaid, type LayerCue } from "./film-layers.ts";
 import { softSaid } from "./film-soft.ts";
 import { toneSaid } from "./film-tone.ts";
 import { BARE_CUE, cuesIn, MUSIC_WORDS, quietShot, withCue, type Cue, type CueLink } from "./film-cues.ts";
@@ -246,7 +247,7 @@ export function frozenLink(l: CueLink | undefined): CueLink | null {
 const OWN_SHOT = /^\[(?:quiet|title)\b[^\]]*\]\s*\[(?!(?:quiet|title|then|clip)\b)/i;
 
 /** What a section has had in it so far: its last clip, and what the music is to do on the next shot. */
-interface Before { /** How the footage is framed, said straight under a heading: it is the next shot's. */ frame?: Frame; link?: CueLink; music?: Map<PlanBlock, MusicHere>; next?: MusicHere; over?: Map<PlanBlock, Over>; told?: Map<PlanBlock, Told>; /** The last clip that was heard, and what was said in it, for it to be run back. */ heard?: { link: CueLink; words: string } }
+interface Before { /** How the footage is framed, said straight under a heading: it is the next shot's. */ frame?: Frame; /** And what its music’s layers do, said there too. */ layers?: LayerCue[]; link?: CueLink; music?: Map<PlanBlock, MusicHere>; next?: MusicHere; over?: Map<PlanBlock, Over>; told?: Map<PlanBlock, Told>; /** The last clip that was heard, and what was said in it, for it to be run back. */ heard?: { link: CueLink; words: string } }
 /** A paragraph as its shots: the words a cue is under are one, seen as it says; words with none are laid out as ever. Two cues under the same words share them out, a sentence at a time, and one left over is a shot with nothing said. */
 function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock, CueLink>, problems: string[], /** The last clip of the section so far, for a freeze to be of. */ before: Before = {}): PlanBlock[] {
   const read = cuesIn(text), out: PlanBlock[] = [];
@@ -284,6 +285,8 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
     /* Straight under a heading there is no shot yet: it is the next one's. */
     if (first && before.next) { mark(first, before.next); delete before.next; }
     if (first && before.frame) { const f = before.frame; delete before.frame; before.over?.set(first, { ...before.over.get(first), frame: f }); guide?.over?.(first, { ...before.over?.get(first), frame: f }); if (over && !over.frame) over.frame = f; }
+    if (first && before.layers) { const l = [...before.layers, ...(over?.layers ?? [])]; delete before.layers; if (over) over.layers = l; else { const o = { ...before.over?.get(first), layers: l }; before.over?.set(first, o); guide?.over?.(first, o); } }
+    if (over?.layers && !first && over.layers.every((l) => !l.on)) { before.layers = [...(before.layers ?? []), ...over.layers]; delete over.layers; }
     if (over?.frame && !first && !over.frame.on) { before.frame = over.frame; delete over.frame; }
     if (over) {
       /* On the shot that says the words they are on; with none named, on the first. */
@@ -307,6 +310,7 @@ function paraShots(text: string, guide: Guide | undefined, links: Map<PlanBlock,
       if (over.fade) { const w = over.fade, b = w.on ? at(w.on) : mine.at(-1); if (b) by.set(b, { ...by.get(b), fade: w }); else problems.push(w.on ? `“${w.on}” isn’t in the words above ${fadeSaid(w)}.` : `${fadeSaid(w)} has nothing above it to go.`); }
       if (over.soft) { const w = over.soft, b = w.on ? at(w.on) : w.way === "in" ? mine[0] : mine.at(-1); if (b) by.set(b, { ...by.get(b), soft: w }); else problems.push(w.on ? `“${w.on}” isn’t in the words above ${softSaid(w)}.` : `${softSaid(w)} has nothing above it to turn on.`); }
       if (over.frame) { const w = over.frame, b = at(w.on); if (b) by.set(b, { ...by.get(b), frame: w }); else problems.push(w.on ? `“${w.on}” isn’t in the words above ${frameSaid(w)}.` : `${frameSaid(w)} has nothing above it to start at.`); }
+      for (const w of over.layers ?? []) { const b = at(w.on); if (b) by.set(b, { ...by.get(b), layers: [...(by.get(b)?.layers ?? []), w] }); else problems.push(w.on ? `“${w.on}” isn’t in the words above ${layerSaid(w)}.` : `${layerSaid(w)} has nothing above it to start at.`); }
       if (over.land) { const b = mine.filter((x) => x.sound.text.trim()).at(-1); if (b) by.set(b, { ...by.get(b), land: true }); else problems.push("[let it land] has no words above it. Put it straight under the line it is for."); }
       if (over.keep && first) by.set(first, { ...by.get(first), keep: true });
       if (over.colour && first) by.set(first, { ...by.get(first), colour: true });

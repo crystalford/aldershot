@@ -22,6 +22,7 @@
  */
 import { sha256 } from "./auth.ts";
 import { addFilmClip, CLIP_KINDS, CLIP_MAX_BYTES, PHOTO_MAX_BYTES } from "./film-clips.ts";
+import { addFilmLayer, layerName } from "./film-layers.ts";
 import { addFilmMusic, MUSIC_MAX_BYTES } from "./film-music.ts";
 import { filmNow, getFilmPlan } from "./film-store.ts";
 import type { Env } from "./env.ts";
@@ -29,7 +30,7 @@ import { getProject } from "./projects.ts";
 
 export const DROP_MS = 30 * 60_000;
 export const DROP_MADE = ["made for this video", "real, by somebody else", "by an image or video model"] as const;
-export type DropAs = "music" | "shot";
+export type DropAs = "music" | "layer" | "shot";
 export interface DropAsk { userId: string; projectId: string; grant: string; as: DropAs; /** The shot, and what is said and seen on it, so it is found again if lines have gone in above it since. */ ref?: { section: string; i: number }; is?: string; name: string; durMs: number | null; /** Real footage: who made it and where it is. Nothing when it was made for the video. */ from?: { credit: string; url: string } }
 
 type Kind = "audio" | "video" | "photo";
@@ -100,6 +101,15 @@ export async function takeDrop(env: Pick<Env, "DB" | "MEDIA">, word: string, sai
     if (!file || (file.kind === "audio") === shot) return not(415, `${file ? `That is ${SAYS[file.kind]}. ` : ""}${shot ? "A shot takes an MP4, a MOV or a WebM, or a JPEG, a PNG or a WebP." : "Music is an MP3, an M4A, a WAV, an OGG or a FLAC."}`);
     if (bytes.byteLength > MOST[file.kind]) return not(413, `That is ${SAYS[file.kind]} of ${mb(bytes.byteLength)}, and the most is ${mb(MOST[file.kind])}.${file.kind === "audio" ? " An M4A or an MP3 of it is about a tenth of a WAV." : ""}`);
     const at = `u/${row.user_id}/films/${row.project_id}`, title = `“${project.title || "Untitled"}”`;
+    if (row.goes === "layer") {
+      const name = layerName(row.name);
+      if (!name) return not(409, "A layer needs a plain name. Ask for another address with send_file.");
+      const key = `${at}/layers/${crypto.randomUUID()}.${file.ext}`;
+      await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: file.mime } });
+      await addFilmLayer(db, { projectId: row.project_id, name, key, mime: file.mime, durMs: row.dur_ms }, now);
+      done = true;
+      return { ok: true, says: `It is “${name}” in the music of ${title} now. It is heard where the script brings it in, with [layer: ${name} | in].`, userId: row.user_id, projectId: row.project_id };
+    }
     if (!shot) {
       const key = `${at}/music/${crypto.randomUUID()}.${file.ext}`;
       await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: file.mime } });

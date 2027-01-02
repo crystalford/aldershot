@@ -31,6 +31,7 @@
  * off, the film is its shots and nothing over them, as before.
  */
 
+import { hasLayers } from "./film-layers.ts";
 import { signText } from "./film-sign.ts";
 import { COLD_OPEN } from "./film-cold-open.ts";
 import { cssTone, eqFor, FINISH, FINISH_DEFAULT, GLOW_LIGHT, type FinishName } from "./film-finish.ts";
@@ -193,7 +194,7 @@ export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; 
     whooshes: o.sounds || o.bare ? [] : firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
     whooshS: WHOOSH_S,
     /* The bed is the film's music when it has none, so it keeps the music's one rule about silence: it stops under a shot planned as silence (src/film-music.ts, musicLevel). */
-    bed: o.music || o.sounds || o.bare || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || s.music === "out" || s.dead !== undefined || (o.scored && s.scene)).map((s): [number, number] => [s.startS + (s.dead ?? 0), s.startS + s.dur]) },
+    bed: o.music || hasLayers(shots) || o.sounds || o.bare || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || s.music === "out" || s.dead !== undefined || (o.scored && s.scene)).map((s): [number, number] => [s.startS + (s.dead ?? 0), s.startS + s.dur]) },
   };
 }
 

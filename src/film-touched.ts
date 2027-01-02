@@ -13,7 +13,7 @@ export const lastWorked = (tables: readonly string[], id: string): string =>
  * "i cant find it in the projects").
  */
 export async function filmsTouched(db: D1Database, userId: string): Promise<Map<string, number>> {
-  const tables = ["film_rules", "film_wide_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_scenes", "film_talk", "film_pieces"];
+  const tables = ["film_rules", "film_wide_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_layers", "film_scenes", "film_talk", "film_pieces"];
   const { results } = await db.prepare(`SELECT p.id AS id, ${lastWorked(tables, "p.id")} AS t FROM v2_projects p WHERE p.user_id = ? AND EXISTS (SELECT 1 FROM film_plans f WHERE f.project_id = p.id)`).bind(userId).all<{ id: string; t: number | null }>();
   return new Map((results ?? []).map((r) => [r.id, Number(r.t ?? 0)]));
 }
@@ -24,7 +24,7 @@ export async function filmsTouched(db: D1Database, userId: string): Promise<Map<
  * no newer row behind. Cheap enough to ask every few seconds.
  */
 export async function filmPulse(db: D1Database, projectId: string): Promise<string> {
-  const tables = ["film_rules", "film_wide_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_scenes", "film_talk", "photo_frames", "page_words"];
+  const tables = ["film_rules", "film_wide_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_layers", "film_scenes", "film_talk", "photo_frames", "page_words"];
   const r = await db
     .prepare(`SELECT ${lastWorked(tables, "?1")} AS t, (SELECT COUNT(*) || '-' || COALESCE(SUM(active), 0) FROM film_rules WHERE project_id = ?1) AS r, (SELECT COUNT(*) || '-' || COALESCE(SUM(off), 0) || '-' || COALESCE(SUM(json_extract(word_cut, '$.at') % 100000007), 0) || '-' || COALESCE(SUM(json_extract(face, '$.at') % 100000007), 0) FROM film_clips WHERE project_id = ?1) AS c, (SELECT COUNT(*) || '-' || COALESCE(SUM(status = 'queued'), 0) FROM home_fetch_jobs WHERE project_id = ?1) AS h`)
     .bind(projectId)

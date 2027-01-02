@@ -41,7 +41,7 @@ export const APART_S = 8;
 // ── what is known of a frame ────────────────────────────────────────
 
 export interface Seen { /** When each kept frame is, in seconds into the file. */ at: number[]; /** Each one's 512, a byte each, one after another. */ v: Uint8Array; /** And the ten ordinary things it is nearest: which, and how near. */ b: Uint8Array }
-const bytes = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export const bytes = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export function base64(u: Uint8Array): string { let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }
 /** What a byte stands for: written by its square root (container/seen.py, `small`). */
 const WORTH_OF = Float32Array.from({ length: 256 }, (_, i) => { const n = i > 127 ? i - 256 : i; return (Math.sign(n) * n * n) / 16129; });

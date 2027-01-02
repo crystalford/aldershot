@@ -33,6 +33,7 @@ import { isToldCue, toldIn, toldSaid, type Told } from "./film-told.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them, VOICE_LONGEST_S, type OverVoice } from "./film-over.ts";
 import { readFrame } from "./film-frame.ts";
+import { LAYERS_A_SHOT, readLayer } from "./film-layers.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { readLink } from "./film-crew.ts";
 import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CLIPS_AT_ONCE, FOR_LEAST_S, FOR_MOST_S, FRAMES_A_S, CORNER_MOST, isVolume, LOUDER_MOST, QUIETER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, READ_MOST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
@@ -63,7 +64,7 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "stretch", "note", "frame", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "stretch", "note", "frame", "layer", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|becomes the music|run it back|words that move|through the (?:eye|frame)|black and white|let it land|fade to white|fade to black|comes into focus|goes out of focus|out of focus|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
@@ -404,6 +405,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else has.tone = { as: "arrives", on: w };
         continue;
       }
+      if (over === "layer") {
+        const l = readLayer(m[2], ON_LETTERS);
+        if ("problem" in l) problems.push(l.problem);
+        else if ((has.layers?.length ?? 0) >= LAYERS_A_SHOT) problems.push(`One paragraph can say ${LAYERS_A_SHOT} things about the music’s layers. Put the rest under the next.`);
+        else has.layers = [...(has.layers ?? []), l];
+        continue;
+      }
       if (over === "frame") {
         const f = readFrame(m[2], ON_LETTERS);
         if ("problem" in f) problems.push(f.problem);
@@ -646,6 +654,7 @@ Rules:
 - To have the picture brighten away to white, or sink to black, write [to white: on "sun"] or [to black: on "gone"] under the line, with the word it starts on. It takes a little over a second and stays gone until the next shot, and words on the screen stay to be read. [to black] with no word is the end of the shot. It closes something: the end of a part, or the one place where it all stops. Once or twice in a video.
 - A shot with [keep this] under it is one I am happy with. Leave its words, its clips and everything under it exactly as they are, [keep this] included, whatever else I ask for. You can move it. Only put [keep this] on a shot if I ask you to.
 - For the one line the whole video was leading to, write [let it land] under it. Everything stops before it, it is said with nothing under it, and the picture stays for two and a half seconds after it with nothing cut to. Once in a video, twice at the most, and never two moves on the same line.
+- To score it in layers, send each one with send_file as a layer with a name, then say where it comes in, under the words it goes with: [layer: strings | in], [layer: synth | in at 40% | on "robots" | over 8], [layer: synth | 90% | on "everywhere" | over 4], [layer: strings | out | on "empty" | over 0]. Each is on a word, so when I record my lines the music moves with them and nothing is mixed again. They play together, drop under a voice and come up where nobody talks by themselves, so send them dry and at full level, with no ducking in them. in step brings one in at the same place as the layer already playing, for parts of one piece. 12.5 lands puts 12.5 seconds into the file on the word, for a hit or a swell that has to fall there; it starts that much sooner. goes round plays it again when it runs out.
 - To have the video end by running back into its first frame, for something that plays over and over, write [loop the video] on a line of its own at the top.
 - To have a line in my own voice out of one video of mine while the picture shows others, write the words exactly as I say them, and under them [voice: me, Aug 19 | https://aldershot.io/sources/… | 3:18-3:24], then the pictures as usual: a clip and [then: …]. It takes the address of a video on my Footage and the times I say it at, to about the second. It is cut on my first and last word, cleaned up and set to one level with my other lines, and none of the footage under it is heard. Add | exact to use the times as they are.
 - To leave me a note about a shot, write [note: The date here is a guess, check it] under it. I see it on the shot's page and in the storyboard, and it is never on the video. Any note already there is mine: keep it, and do what it asks if it asks for something.

@@ -31,6 +31,7 @@ import { pageMarks } from "../../film-page.ts";
 import { whyRough } from "../../film-rough.ts";
 import { goneBack, PICKED, picked } from "../../film-cutout.ts";
 import { markSvg, MARK_FONT } from "../../film-mark.ts";
+import { volAt } from "../../film-layers.ts";
 import { MUSIC_OUT_S, MUSIC_RAMP_S, musicLevel } from "../../film-music.ts";
 import { C, FONT, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
@@ -895,20 +896,28 @@ function mount(root, dataEl, drive) {
       const a = airs[key], t = T - a.at;
       if (!a.el) continue;
       if (t < 0 || t >= a.dur - 0.02) { if (!a.el.paused) a.el.pause(); continue; }
-      if (Math.abs(a.el.currentTime - t) > 0.25) { try { a.el.currentTime = t; } catch (e) {} }
+      if (a.vol) a.el.volume = Math.max(0, Math.min(1, volAt(a.vol, t)));
+      /* A layer starts from a place in its file, goes round if it was told to, and is over when its file is. */
+      const long = a.el.duration, known = long && isFinite(long), to = a.from ? a.from + t : t, spot = a.el.loop && known ? to % long : to;
+      if (a.vol && known && !a.el.loop && spot >= long - 0.05) { if (!a.el.paused) a.el.pause(); continue; }
+      if (Math.abs(a.el.currentTime - spot) > 0.25) { try { a.el.currentTime = spot; } catch (e) {} }
       if (a.el.paused) a.el.play().catch(() => {});
     }
   };
   const stopAirs = () => { for (const key of Object.keys(airs)) if (airs[key].el) airs[key].el.pause(); };
   /* WHAT SOMEBODY SAID, AS THE MUSIC AFTER THEM (src/film-rant.ts): a file, on its own stretch of the film as a section's music is, and already as loud as it should be. */
+  /* And the music's layers (src/film-layers.ts), each with how loud it is at every moment of it. */
+  const volAt = ${volAt.toString()};
   const rantAirs = () => {
     const want = Object.fromEntries(shots.filter((s) => s.rant && s.rant.src).map((s) => ["rant " + s.rant.mark, s.rant]));
+    shots.forEach((s) => (s.layers || []).forEach((l) => { want["layer " + l.src + (want["layer " + l.src] ? " " + s.startS : "")] = Object.assign({}, l, { at: s.startS + l.at }); }));
     for (const key of Object.keys(airs)) if (airs[key].file && !want[key]) { if (airs[key].el) airs[key].el.pause(); delete airs[key]; }
     for (const key of Object.keys(want)) {
-      if (airs[key]) { airs[key].at = want[key].at; continue; }
+      if (airs[key]) { const w = want[key]; Object.assign(airs[key], { at: w.at, dur: w.dur, from: w.from || 0, vol: w.vol || null }); continue; }
       const el = new Audio(want[key].src);
+      if (want[key].vol) { el.volume = 0; el.loop = Boolean(want[key].round); }
       el.preload = "auto";
-      airs[key] = { file: true, at: want[key].at, dur: want[key].dur, el: el, late: false };
+      airs[key] = { file: true, at: want[key].at, dur: want[key].dur, from: want[key].from || 0, vol: want[key].vol || null, el: el, late: false };
     }
   };
   if (scores && typeof Worker === "function") makeAirs();

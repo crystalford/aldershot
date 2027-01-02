@@ -214,11 +214,14 @@ export function nextSteps(t: Treatment, now: FilmNow): string[] {
   else if (!t.moments.length) out.push("It has no moments yet: what has to happen in the video, and the two things that make each one happen.");
   for (const b of broken(t, now)) out.push(`“${b.says}” is broken: ${b.what}.`);
   for (const x of ms) {
-    if (x.m.one && !x.m.two) out.push(`“${x.m.name}” has no second half. Look for what answers “${x.m.one}” with find_by_picture, read_material and search_archives.`);
+    if (x.m.one && !x.m.two) out.push(`“${x.m.name}” has no second half. Look for what answers “${x.m.one}” with ${x.shots.length ? `find_opposite on shot ${x.shots[0]}` : "find_by_picture"}, read_material and search_archives.`);
     else if (x.state === "lost") out.push(`The shots of “${x.m.name}” aren't in the script any more. Say which are its shots now with write_treatment, or take the moment out.`);
     else if (x.state === "waiting") out.push(`“${x.m.name}” is waiting for what is seen on ${some(x.missing)}.`);
     else if (x.state === "none") out.push(`“${x.m.name}” isn't cut yet.`);
   }
+  /* A set piece is there when something drawn for the video goes by its name. */
+  const drawn = (now.pieces?.list ?? []).map((p) => p.name.toLowerCase());
+  for (const x of t.sets) if (!drawn.some((n) => n.includes(x.name.toLowerCase()))) out.push(`The set piece “${x.name}” isn't made yet. how_to_draw says how: one drawing over as many shots as it needs, timed to what is said in them. Call it “${x.name}” when you put it in.`);
   return out.slice(0, 3);
 }
 
@@ -228,7 +231,7 @@ const day = (ms: number): string => new Date(ms).toLocaleDateString("en-US", { d
 
 /** What a chat is given every time it opens a video: short, so it costs next to nothing and is always there. */
 export function treatmentShort(k: Kept | null, now: FilmNow): string {
-  if (!k) return "It has no treatment yet: nothing says what this video is, what has to happen in it, or what it never does. Before writing or changing more of it, work one out with the person and keep it with write_treatment.";
+  if (!k) return "It has no treatment yet: nothing says what this video is, what has to happen in it, or what it never does. Before writing or changing more of it, read what they chose in their other videos with read_treatment, work one out with them, and keep it with write_treatment.";
   const { t } = k, ms = momentsNow(t, now), cut = ms.filter((m) => m.state === "cut").length, next = nextSteps(t, now);
   return [
     `THE TREATMENT (${k.agreedAt ? `agreed ${day(k.agreedAt)}` : "not agreed by the person yet"}; last changed ${day(k.at)} by ${k.by === "person" ? "the person" : "a connected chat"}${k.why ? `: ${k.why.slice(0, 160)}` : ""}). Everything you change serves it.`,

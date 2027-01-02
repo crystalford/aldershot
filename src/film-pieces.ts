@@ -54,7 +54,7 @@ export interface Piece { id: string; for: PieceFor; /** The shot, for one that i
 export const SPAN_MOST = 3, SPAN_USUAL = 0.5, PLACES_MOST = 30;
 /** What is drawn from: everything that decides how it comes out, and nothing else. */
 export interface PieceAsk {
-  film: { dur: number; line: string; words: Array<{ say: string; from: number; to: number }>; items: Array<{ text: string; sub?: string; from: number; till: number }>; title?: string; section?: string; footage: boolean; /** For a way from one shot to the next: when the cut is. */ cut?: number; /** Which of the shots it is on this is, of how many, and how long it was on for before this one. */ step?: number; steps?: number; gone?: number; credit?: string; start?: number; n?: number; of?: number; total?: number; shots?: Array<{ start: number; dur: number; line: string; section: string }> };
+  film: { dur: number; line: string; words: Array<{ say: string; from: number; to: number }>; items: Array<{ text: string; sub?: string; from: number; till: number }>; title?: string; section?: string; footage: boolean; /** For a way from one shot to the next: when the cut is. */ cut?: number; /** Which of the shots it is on this is, of how many, and how long it was on for before this one. */ step?: number; steps?: number; gone?: number; /** All of the shots it is on as one stretch, on the clock `gone` is on: what is said in it, and when. */ run?: { dur: number; words: Array<{ say: string; from: number; to: number }>; shots: Array<{ from: number; dur: number; line: string }> }; credit?: string; start?: number; n?: number; of?: number; total?: number; shots?: Array<{ start: number; dur: number; line: string; section: string }> };
   clips: Array<{ key: string; from: number; secs: number; still?: true; /** Filling the frame as it does in the video: the part of it that is seen. */ full?: { box?: number[]; push?: number; u?: number; exact?: true }; /** It waits on its first frame this long. */ lead?: number }>;
   places?: string[]; world?: true;
   through: boolean;
@@ -99,6 +99,12 @@ function edgeOf(s: PlayShot, end: boolean, secs: number): PieceAsk["clips"][numb
   return s.look === "picture" ? one(s.image, 0, undefined, false, 0) : null;
 }
 
+/** The shots one drawing is on, end to end as if they were one: a designed sequence is timed to what is said anywhere in it. */
+const runOf = (all: ReadonlyArray<{ dur: number; line: string; words: Array<{ say: string; from: number; to: number }> }>): NonNullable<PieceAsk["film"]["run"]> => {
+  let at = 0;
+  const shots = all.map((x) => { const from = at; at += x.dur; return { from: r3(from), dur: r3(x.dur), line: x.line }; });
+  return { dur: r3(at), shots, words: all.flatMap((x, k) => x.words.map((w) => ({ say: w.say, from: r3(shots[k]!.from + w.from), to: r3(shots[k]!.from + w.to) }))) };
+};
 /** The film's shots with what was drawn for each on it, and what that takes the place of gone. */
 export function withPieces(shots: PlayShot[], film: ComputedFilm, pieces: Pieces | undefined, takes: readonly FilmTake[] = []): PlayShot[] {
   if (!pieces?.list.some((p) => p.for !== "look")) return shots;
@@ -106,19 +112,20 @@ export function withPieces(shots: PlayShot[], film: ComputedFilm, pieces: Pieces
   const blocks = new Map<string, ComputedBlock>(film.sections.flatMap((s) => s.blocks.map((b, i) => [`${s.id}:${i}`, b] as const))), take = new Map(takes.map((t) => [`${t.ref.section}:${t.ref.i}`, t])), mine = shots.filter((s) => s.section), total = r3(Math.max(0, ...shots.map((s) => s.startS + s.dur)));
   const titles = newest("titles"), words = newest("words"), names = newest("names"), captions = newest("captions");
   /* What is one thing on several shots: which it has been on so far, and for how long. */
-  const series = new Map<string, Array<{ k: string; dur: number }>>();
-  for (const s of shots) { const k = `${s.section}:${s.shot - 1}`, p = s.section && !s.scene ? newest("shot", k) : undefined; if (p?.series) series.set(p.series, [...(series.get(p.series) ?? []), { k, dur: s.dur }]); }
+  const series = new Map<string, Array<{ k: string; dur: number; line: string; words: Array<{ say: string; from: number; to: number }> }>>();
+  const saidOn = (s: PlayShot, k: string): Array<{ say: string; from: number; to: number }> => { const t = take.get(k); return wordTimes(s.sound.text || "", blocks.get(k)?.readS ?? Math.max(0.1, s.dur - (s.breath ?? 0)), t && s.sound.take ? sayAt(t) : null); };
+  for (const s of shots) { const k = `${s.section}:${s.shot - 1}`, p = s.section && !s.scene ? newest("shot", k) : undefined; if (p?.series) series.set(p.series, [...(series.get(p.series) ?? []), { k, dur: s.dur, line: s.sound.text || "", words: saidOn(s, k) }]); }
   const on = shots.map((s) => {
     if (!s.section || s.scene || s.dur < 0.2) return s;
     const k = `${s.section}:${s.shot - 1}`, b = blocks.get(k), own = newest("shot", k), card = Boolean(b && isTitleCard(b)), notes = (s.notes ?? []).filter((n) => !n.behind), out = { ...s, pieces: [] as PieceOn[] };
-    const line = s.sound.text || "", t = take.get(k), said = wordTimes(line, b?.readS ?? Math.max(0.1, s.dur - (s.breath ?? 0)), t && s.sound.take ? sayAt(t) : null), footage = footageOf(s);
+    const line = s.sound.text || "", said = saidOn(s, k), footage = footageOf(s);
     const put = (p: Piece, items: PieceAsk["film"]["items"], through: boolean): void => {
       const all = `${p.code}\n${look?.code ?? ""}`, uses = (w: string): boolean => new RegExp(`\\b${w}\\b`).test(all), [title, sub] = (s.what || "").split(/\s+\/\s+/), run = p.series ? series.get(p.series) ?? [] : [], step = run.findIndex((x) => x.k === k);
       const ask: PieceAsk = {
         film: {
           dur: Math.round(Math.min(PIECE_MOST_S, s.dur) * 30) / 30, line, words: said, items, footage: footage.length > 0,
           ...(card ? { title: [title, sub].filter(Boolean).join("\n") } : {}), ...(s.sceneTitle ? { section: s.sceneTitle } : {}), ...(s.credit ? { credit: s.credit } : {}),
-          ...(step >= 0 ? { step: step + 1, steps: run.length, ...(uses("gone") ? { gone: r3(run.slice(0, step).reduce((n, x) => n + x.dur, 0)) } : {}) } : {}),
+          ...(step >= 0 ? { step: step + 1, steps: run.length, ...(uses("gone") ? { gone: r3(run.slice(0, step).reduce((n, x) => n + x.dur, 0)) } : {}), ...(/\brun\b/.test(p.code) ? { run: runOf(run) } : {}) } : {}),
           /* Where it is in the video only for code that asks: otherwise moving anything before it would have it all drawn again. */
           ...(uses("start") ? { start: r3(s.startS) } : {}), ...(uses("n") ? { n: mine.indexOf(s) + 1 } : {}), ...(uses("of") ? { of: mine.length } : {}), ...(uses("total") ? { total } : {}), ...(uses("shots") ? { shots: mine.map((x) => ({ start: r3(x.startS), dur: r3(x.dur), line: x.sound.text || "", section: x.sceneTitle })) } : {}),
         },

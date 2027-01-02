@@ -3140,6 +3140,34 @@ async function main() {
     } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
+  /* MUSIC IN LAYERS (src/film-layers.ts, decision 291): the script names two, one is uploaded, and it is heard where it was said and as loud. */
+  await press("one layer of the music is uploaded by its name, comes in on its word as loud as it was told to, and comes off", async () => {
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, layered", claim: "", script: "# One\n\nThe grass held the soil for longer than anybody had been there to see it.\n[layer: strings | in at 50% | on \"longer\" | over 1]\n[layer: synth | in]\n\n[silence: Nothing | 4 seconds]", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    if (!id) return "no video was made";
+    const ctx = await browser.newContext(), other = await ctx.newPage();
+    try {
+      await other.addInitScript(() => { const Was = window.Audio; window.made = []; window.Audio = function (src) { const a = new Was(src); window.made.push(a); return a; }; window.Audio.prototype = Was.prototype; });
+      const wav = Buffer.alloc(44 + 8000 * 2 * 12); wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+      await other.goto(BASE + "/p/" + id + "/film?lens=rules");
+      const row = (name) => other.locator("#layers > div", { hasText: name }).filter({ has: other.locator("label") });
+      if (!(await row("strings").innerText()).includes("there is no file yet")) return "it doesn't say the strings are missing";
+      await Promise.all([other.waitForEvent("load"), row("strings").locator("input[type=file]").setInputFiles({ name: "strings.wav", mimeType: "audio/wav", buffer: wav })]);
+      if (process.env.SHOT) await other.locator("#music").screenshot({ path: process.env.SHOT });
+      const now = await row("strings").innerText();
+      if (!now.includes("0:12") || now.includes("no file yet")) return "after the upload it says: " + now;
+      if (!(await row("synth").innerText()).includes("there is no file yet")) return "the synth isn't asked for any more";
+      const l = await other.evaluate(() => { const d = JSON.parse(document.getElementById("film-play").textContent), s = d.shots.find((x) => x.layers); return s && { at: s.startS + s.layers[0].at, n: d.shots.flatMap((x) => x.layers || []).length, vol: s.layers[0].vol }; });
+      if (!l || l.n !== 1 || !(l.at > 0.5)) return "the player was given: " + JSON.stringify(l);
+      await other.locator(".now-big").first().click().catch(() => {});
+      const heard = await other.waitForFunction(() => { const a = window.made.find((x) => x.src.includes("/media/")); return a && !a.paused && a.volume > 0.05 && { v: a.volume, t: a.currentTime }; }, null, { timeout: 15000 }).then((h) => h.jsonValue()).catch(() => null);
+      if (!heard) return "it was never heard: " + JSON.stringify(l);
+      /* Under words, at half: 0.12 of it, halved, is 0.06. */
+      if (heard.v > 0.07 || heard.t > 3) return "it was heard at " + JSON.stringify(heard);
+      await Promise.all([other.waitForNavigation(), row("strings").getByRole("button", { name: "Take it off" }).click()]);
+      return (await row("strings").innerText()).includes("there is no file yet") || "after taking it off it says: " + (await row("strings").innerText());
+    } finally { await ctx.close(); await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
+  });
+
   /* A NAME IN THE CORNER (src/film-sign.ts): written on the Style page, it is in the picture, and comes off. */
   await press("a name written on the Style page is small in the corner of the picture, and comes off", async () => {
     const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, signed", claim: "", script: "# One\n\nThe grass held the soil.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];

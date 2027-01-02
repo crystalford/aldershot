@@ -62,6 +62,7 @@ import { crossFrames, type CrossFrame } from "./film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
 import type { FadeAt } from "./film-fade.ts";
 import { FILLS_FROM } from "./film-frame.ts";
+import { layersIn, type LayerLaid } from "./film-layers.ts";
 import { SOFT_WIDE, type SoftAt } from "./film-soft.ts";
 import type { ToneAt } from "./film-tone.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
@@ -407,6 +408,8 @@ export interface FilmRenderPlan {
   scores?: Array<{ at: number; score: Score }>;
   /** What somebody said, as the music after them (src/film-rant.ts): each one's file, when it starts and for how long. */
   rants?: Array<{ key: string; url?: string; at: number; dur: number }>;
+  /** The music’s layers (src/film-layers.ts): each one’s file, when it starts, from where in it, and how loud at every moment. */
+  layers?: LayerLaid[];
   scoreEngine?: string;
   /** The film's music, when it has one (src/film-music.ts): where the encoder reads it, and how loud it is over each run of the film. */
   music?: { /** Where it is in storage, signed into `url`. */ key?: string; url?: string; spans: Array<{ start: number; end: number; level: number }>; ramp: number; /** Where in the film this starts, for one section of it. */ from?: number; /** Where the film ends, and how many seconds before that the music starts fading out. */ end: number; out: number };
@@ -587,6 +590,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(tables || staged ? { table: tableEngine.toString(), tableFps: PUSH_FPS } : {}),
     ...(staged ? { scenes, scene: sceneEngine.toString(), sceneFps: PUSH_FPS, sceneFaces: { ...SCENE_FACES } } : {}),
     ...(Object.keys(scores).length ? { scores: Object.values(scores), scoreEngine: scoreEngine.toString() } : {}),
+    ...(layersIn(shots).length ? { layers: layersIn(shots) } : {}),
     ...(rantsIn(shots).length ? { rants: rantsIn(shots) } : {}),
     ...(captions.length ? { captions, captionStyle: "Film" as const } : {}),
     ...(carries.length ? { carries } : {}),
@@ -754,7 +758,7 @@ export async function originalOf(env: Env, key: string): Promise<string | null> 
 export const signerFor = (env: Env) => async (key: string): Promise<string | null> => (await originalOf(env, key)) ?? (await presignGet(env, key, 7200)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null);
 
 /** A plan with every file in it signed, so the encoder can read it. One that can't be is said, and nothing goes out without it. */
-export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRenderPlan["music"]; carries?: FilmRenderPlan["carries"]; rants?: FilmRenderPlan["rants"] }>(env: Env, built: P): Promise<{ problem: string } | { plan: P }> {
+export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRenderPlan["music"]; carries?: FilmRenderPlan["carries"]; rants?: FilmRenderPlan["rants"]; layers?: FilmRenderPlan["layers"] }>(env: Env, built: P): Promise<{ problem: string } | { plan: P }> {
   const sign = signerFor(env), list = built.cuts ?? [];
   const voiceUrls = await Promise.all(list.map((c) => (c.voiceKey ? sign(c.voiceKey) : null)));
   if (list.some((c, i) => c.voiceKey && !voiceUrls[i])) return { problem: "Couldn't give the encoder a way to read your recording." };
@@ -782,6 +786,8 @@ export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRende
   if (built.music?.key && !musicUrl) return { problem: "Couldn't give the encoder a way to read the video's music." };
   const rantUrls = await Promise.all((built.rants ?? []).map((x) => sign(x.key)));
   if (rantUrls.some((u) => !u)) return { problem: "Couldn't give the encoder a way to read the video's music." };
+  const layerUrls = await Promise.all((built.layers ?? []).map((x) => sign(x.key)));
+  if (layerUrls.some((u) => !u)) return { problem: "Couldn't give the encoder a way to read one of the layers of the video's music." };
   const cuts = list.map((c, i) => ({
     ...c,
     ...(voiceUrls[i] ? { voiceUrl: voiceUrls[i] as string } : {}),
@@ -797,6 +803,7 @@ export async function signedPlan<P extends { cuts?: FilmCut[]; music?: FilmRende
     ...(built.cuts ? { cuts } : {}),
     ...(built.carries ? { carries: built.carries.map((c, i) => (carryUrls[i] ? { ...c, url: carryUrls[i] as string } : c)) } : {}),
     ...(built.music ? { music: { ...built.music, url: musicUrl as string } } : {}),
+    ...(built.layers ? { layers: built.layers.map((x, i) => ({ ...x, url: layerUrls[i] as string })) } : {}),
     ...(built.rants ? { rants: built.rants.map((x, i) => ({ ...x, url: rantUrls[i] as string })) } : {}),
   };
   return { plan };
