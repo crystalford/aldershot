@@ -32,7 +32,8 @@
 import { ownBrief } from "./own-style.ts";
 import { OVER_SAYS } from "./film-over.ts";
 import { toldSays } from "./film-told.ts";
-import { askCheck, checkSeen } from "./film-check.ts";
+import { askCheck, checkSeen, checksLeft, checksSay } from "./film-check.ts";
+import { filmParts } from "./film-parts.ts";
 import { askX, postsToRead, readPosts, type AskPost } from "./film-posts.ts";
 import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
@@ -340,11 +341,11 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const now = await filmNow(db, f.project.id, f.plan);
       if (!shotsNow(now).length) return no("There is nothing in that film to look at yet.");
       const got = await askCheck(db, userId, f.project.id, now, make);
-      if (got === "many") return no("That is as many copies as can be made in a day. look_at_film still shows what each shot has on it, and the film's own page plays it.");
-      const { check: c, is } = got;
-      if (c.state === "making") return say(`${got.missed ? `The last copy didn't finish: ${got.missed} Another is being tried; if it stops too, tell them that and leave it. ` : ""}A small copy of the film is being made${c.pct ? `, ${c.pct}% done` : ""}${c.of !== is && c.pct ? ". It is of the film before the last change; the next one will have it" : ""}. It takes about ${count(Math.max(1, Math.round(now.film.totalS / 150)), "minute")}. Call this again then.`);
+      if (got === "many") return no("That is as much as can be made again in a day. More comes back hour by hour, as what was made this time yesterday drops off. look_at_film still shows what each shot has on it, and the film's own page plays it.");
+      const { check: c, is } = got, left = checksSay(await checksLeft(db, userId), filmParts(shotsNow(now)).length);
+      if (c.state === "making") return say(`${got.missed ? `The last copy didn't finish: ${got.missed} Another is being tried; if it stops too, tell them that and leave it. ` : ""}A small copy of the film is being made${c.pct ? `, ${c.pct}% done` : ""}${c.of !== is && c.pct ? ". It is of the film before the last change; the next one will have it" : ""}. It takes about ${count(Math.max(2, Math.round(now.film.totalS / 200)), "minute")}, less when little has changed. Call this again then.${left ? ` ${left}` : ""}`);
       const s = checkSeen(now, c, Number(a.from_shot) || 1), wrong = s.heard, none = await liftsWrong(db, f.project.id, now.film), at = numbered(now);
-      return shown([`Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, ...(none.length ? [none.map((l) => `Shot ${at.find((x) => x.section === l.ref.section && x.i === l.ref.i)?.n}: ${l.why}`).join("\n")] : []), wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, no clip has somebody else's cuts in it, and none shakes or is too dark to see.", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is, when the picture changes and how much it is thrown about. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
+      return shown([...(left ? [left] : []), `Shots ${s.first} to ${s.last} of ${s.of} in “${f.project.title || "Untitled"}”, as they will come out.${s.last < s.of ? ` For the next ones, from_shot ${s.last + 1}.` : ""}`, ...(none.length ? [none.map((l) => `Shot ${at.find((x) => x.section === l.ref.section && x.i === l.ref.i)?.n}: ${l.why}`).join("\n")] : []), wrong === null ? "It couldn't be measured this time." : wrong.length ? `What there is to look at, in all of it:\n${wrong.slice(0, 40).map((w) => `- Shot ${w.n}: ${w.text}`).join("\n")}${wrong.length > 40 ? `\n- and ${wrong.length - 40} more` : ""}` : "In all of it, nobody is cut off, nothing covers a voice, there is no stretch with nothing to hear, no clip has somebody else's cuts in it, and none shakes or is too dark to see.", (() => { const left = standing(now.film, shotsNow(now), now.abouts).counts, k = left.lines - left.recorded; return k > 0 ? `${count(k, "line")} of the narrator's ${k === 1 ? "isn't" : "aren't"} recorded yet. There is no voice on ${k === 1 ? "it" : "them"}, and that isn't counted above.` : ""; })(), "This is measured, from how loud it is, when the picture changes and how much it is thrown about. Whether the words are the right ones is in find_words and the script."].filter(Boolean).join("\n"), s.tiles, f.project.id);
     },
     async watch_film(a) {
       const f = await film(a);
@@ -357,7 +358,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const from = by ? by.startS - 1 : given0 ? clockS(given0) ?? NaN : 0;
       if (Number.isNaN(from)) return no("Give the time like 1:12.");
       const got = await askCheck(db, userId, f.project.id, now, make);
-      if (got === "many") return no("That is as many copies as can be made in a day. look_at_film still shows what each shot has on it, and the film's own page plays it.");
+      if (got === "many") return no("That is as much as can be made again in a day. More comes back hour by hour, as what was made this time yesterday drops off. look_at_film still shows what each shot has on it, and the film's own page plays it.");
       const { check: c } = got;
       if (c.state !== "ready" || !c.key) return say(`A small copy of the film is being made to watch${c.pct ? `, ${c.pct}% done` : ""}. Call this again in a few minutes.`);
       const w = watchOf(shots, c.heard, nOf, from, close), drawn = await watch(f.project.id, c.key, w).catch((e) => { console.error("[connect] it couldn't be watched", e); return null; });

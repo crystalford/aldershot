@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { connectServer } from "../src/connect-tools.ts";
-import { askCheck, CHECKS_A_DAY, checkSeen, editedFindings, filmedFindings, SHAKY, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
+import { askCheck, CHECKS_A_DAY, checkSeen, checksLeft, checksSay, editedFindings, filmedFindings, SHAKY, heardFindings, heardOf, latestCheck, runFilmCheck, seenAt, type CheckAsk, type Heard } from "../src/film-check.ts";
 import { filmStamp, filmWaiting } from "../src/film-live.ts";
 import type { PlayShot } from "../src/film-player.ts";
 import { addFilmRule, createFilmFromScript, filmNow, getFilmPlan } from "../src/film-store.ts";
@@ -212,6 +212,16 @@ test("a day has only so many", async () => {
   assert.notEqual(await w.ask(Date.now() + 90_000_000), "many");
 });
 
+test("what is counted is what was made: a part used again costs nothing, one that failed costs nothing, and it is said before it runs out", async () => {
+  const w = await world(), now = Date.now(), left = () => checksLeft(w.db, "u1", now), part = (n: string, at: number, user = "u1") => void w.raw.prepare("INSERT INTO film_parts (project_id, name, user_id, state, made_at, used_at) VALUES ('p', ?, ?, 'ready', ?, ?)").run(n, user, at, now);
+  for (let k = 0; k < 10; k++) part(`n${k}`, now - 60_000);
+  part("old", now - 90_000_000); part("theirs", now - 60_000, "u2");
+  for (const [id, state] of [["a", "ready"], ["b", "failed"], ["c", "failed"]]) w.raw.prepare("INSERT INTO film_checks (id, project_id, user_id, of_film, state, created_at) VALUES (?, 'p', 'u1', 'x', ?, ?)").run(id, state, now - 60_000);
+  assert.equal(await left(), CHECKS_A_DAY - 11);
+  assert.deepEqual([checksSay(CHECKS_A_DAY, 20), checksSay(60, 20)], [null, "Copies left in this day: about 30 more after a change to one section, or 2 with every section made again. Put several changes together before checking."]);
+  assert.ok(!/every section/.test(checksSay(20, 1)!));
+});
+
 test("the page follows it while it is made", async () => {
   const w = await world(), parts = { now: await w.now(), talk: [], directions: [] } as unknown as Parameters<typeof filmStamp>[0], at = (pct: number, state = "making") => ({ ...parts, check: { id: "c", state, pct } });
   assert.notEqual(filmStamp(at(10)), filmStamp(at(20)));
@@ -221,7 +231,7 @@ test("the page follows it while it is made", async () => {
 test("ACCEPTANCE: a chat asks, is told to come back, and then sees each shot from the copy and what is wrong with the sound", async () => {
   const w = await world(), looked: Array<{ key: string | null; at: number }> = [], s = connectServer(w.db, "u1", "g1", "https://x.test", async (_id, tiles) => { looked.push(...tiles); return new Uint8Array([255, 216]); }, null, undefined, w.send as never);
   const say = async () => { const r = await s.call("check_film", { film_id: w.id }); return r.content.map((c) => ("text" in c ? c.text : `[${c.type}]`)).join("\n"); };
-  assert.match(await say(), /^A small copy of the film is being made\. It takes about 1 minute/);
+  assert.match(await say(), /^A small copy of the film is being made\. It takes about 2 minutes, less when little has changed/);
   w.raw.prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, credit, from_url, licence, look, quiet) VALUES ('c1', ?, 's1', 0, 'u/u1/him.mp4', 'video/mp4', 60000, 0, ?, 10000, 1, 'A', ?, 'free', '{\"stop\":14}', '[]')").run(w.id, Date.now(), V);
   const n = await w.now(), total = Math.round(n.film.totalS * HZ);
   await w.run(w.sent[0], { hz: HZ, said: Array(total).fill(-20), all: Array(total).fill(-20), ends: [{ cut: 0, loud: -20, before: -20, after: -20 }], cuts: [2, 400] });

@@ -60,6 +60,7 @@ import { houseSound, laySounds } from "./mix.mjs";
 import { softAsk, softCommands } from "./soft.mjs";
 import { fpsOf, smoothed } from "./slow.mjs";
 import { joinParts, pictures } from "./parts.mjs";
+import { evenChain } from "./even.mjs";
 
 /**
  * The most a finished film may take a second, at its size. Moving grain is the
@@ -334,7 +335,7 @@ function voiceIn(cut) {
  */
 /** What a shot's sound is turned up or down by, in dB, so every voice in the film sits at one level (src/film-studio.ts). A loud moment in one turned up is held, never cut off. */
 const dbOf = (x) => (Number.isFinite(Number(x)) ? Math.max(-24, Math.min(18, Number(x))) : 0);
-const levelOf = (c) => (c && dbOf(c.level) ? `,volume=${dbOf(c.level)}dB${dbOf(c.level) > 0 ? ",alimiter=limit=0.9:level=false:attack=3:release=120" : ""}` : "");
+const levelOf = (c) => (c && c.even && Number.isFinite(c.even.gain) && Number.isFinite(c.even.lift) ? `,${evenChain({ gain: dbOf(c.even.gain), lift: dbOf(c.even.lift) })}` : c && dbOf(c.level) ? `,volume=${dbOf(c.level)}dB${dbOf(c.level) > 0 ? ",alimiter=limit=0.9:level=false:attack=3:release=120" : ""}` : "");
 async function filmSound(parts, cuts, dir, runFfmpeg) {
   const RATE = 48000, BYTES = 4, raw = `${dir}/sound.raw`;
   writeFileSync(raw, "");
@@ -1858,7 +1859,7 @@ function render(plan, res) {
        * picture is a stream copy, and the list below becomes the one file.
        */
       const carries = (Array.isArray(plan.carries) ? plan.carries : [])
-        .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in", gain: Number(x && x.gain) > 0 && Number(x.gain) < 1 ? Number(x.gain) : 1, level: dbOf(x && x.level) }))
+        .map((x) => ({ cut: Number(x && x.cut), from: Number(x && x.from), at: Number(x && x.at), dur: Number(x && x.dur), fade: x && x.fade === "out" ? "out" : "in", gain: Number(x && x.gain) > 0 && Number(x.gain) < 1 ? Number(x.gain) : 1, level: dbOf(x && x.level), even: x && x.even }))
         /* The clip it is the sound of is on a shot of this film, or, in one section of a long one, on a shot the other side of its edge. */
         .map((x, k) => ({ ...x, url: at((cuts[x.cut] && cuts[x.cut].url) || plan.carries[k].url) }))
         .filter((x) => x.url && x.from >= 0 && x.at >= 0 && x.dur > 0 && x.dur <= 5)
@@ -1872,7 +1873,7 @@ function render(plan, res) {
         carries.forEach((x) => args.push("-ss", x.from.toFixed(3), "-t", x.dur.toFixed(3), "-i", x.url));
         const g = carries.map((x, k) => {
           const ms = Math.round(x.at * 1000);
-          return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)}${x.gain < 1 ? `,volume=${x.gain.toFixed(3)}` : ""}${x.level ? `,volume=${x.level}dB` : ""},adelay=${ms}|${ms}[c${k}]`;
+          return `[${k + 1}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=${x.fade}:st=0:d=${x.dur.toFixed(3)}${x.gain < 1 ? `,volume=${x.gain.toFixed(3)}` : ""}${levelOf(x)},adelay=${ms}|${ms}[c${k}]`;
         });
         if (sound) args.push(...sound.args);
         const main = sound ? `[${carries.length + 1}:a]` : "[0:a]";

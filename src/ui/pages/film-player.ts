@@ -214,26 +214,46 @@ const sayable = ${sayable.toString()}, colourAt = ${colourAt.toString()}, goneAt
 const BEEP = ${JSON.stringify({ hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL })};
 /* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts). Nothing goes through it until it is first asked for. From then whatever is played goes through one place, where it is the speaker or nothing at all. */
 const phoneChain = ${phoneChain.toString()}, PHONE_HZ = ${JSON.stringify(PHONE_HZ)};
-let phoneOn = false, phoneBus = null;
+let phoneOn = false, phoneBus = null, phoneAll = false;
+const wires = new WeakMap();
+/* The one place sound goes through, once anything has to. */
+const soundBus = () => {
+  if (phoneBus) return phoneBus;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(), into = ctx.createGain(), plain = ctx.createGain(), small = ctx.createGain(), phone = phoneChain(ctx, PHONE_HZ);
+  into.connect(plain).connect(ctx.destination);
+  into.connect(phone.in); phone.out.connect(small).connect(ctx.destination);
+  small.gain.value = 0;
+  return phoneBus = { ctx, into, plain, small };
+};
+/* A video or a recording put through it, with a turn of its own. One from another site can't be listened to by a page: it is left to play as it does. */
+const wire = (el) => {
+  const had = wires.get(el), u = el.currentSrc || el.src;
+  if (had || !u || !(/^blob:/.test(u) || new URL(u, location.href).origin === location.origin)) return had || null;
+  const g = phoneBus.ctx.createGain();
+  phoneBus.ctx.createMediaElementSource(el).connect(g).connect(phoneBus.into);
+  wires.set(el, g);
+  return g;
+};
+/* HOW LOUD ONE IS PLAYED, from dB (src/film-studio.ts), by a share of it for a fade. A page turns a sound down by itself. To turn one up it has to go through the place above, which a browser only opens once Play has been pressed: until then it is as loud as it came. */
+const loudly = (el, db, by) => {
+  const up = db > 0 ? Math.pow(10, db / 20) : 1, v = Math.max(0, Math.min(1, by * (db < 0 ? Math.pow(10, db / 20) : 1)));
+  let g = wires.get(el);
+  if (up > 1 && !g && phoneBus && phoneBus.ctx.state === "running") { try { g = wire(el); } catch (e) {} }
+  if (g && g.gain.value !== up) g.gain.value = up;
+  if (el.volume !== v) el.volume = v;
+};
 const phoneTo = (on) => {
-  if (on && !phoneBus) {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)(), into = ctx.createGain(), plain = ctx.createGain(), small = ctx.createGain(), phone = phoneChain(ctx, PHONE_HZ), wired = new WeakSet();
-    into.connect(plain).connect(ctx.destination);
-    into.connect(phone.in); phone.out.connect(small).connect(ctx.destination);
-    phoneBus = { ctx, into, plain, small };
+  soundBus();
+  if (on && !phoneAll) {
+    phoneAll = true;
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
-      try {
-        const u = this.currentSrc || this.src;
-        /* One from another site can't be listened to by a page: it is left to play as it does. */
-        if (u && !wired.has(this) && (/^blob:/.test(u) || new URL(u, location.href).origin === location.origin)) { wired.add(this); ctx.createMediaElementSource(this).connect(into); }
-        if (ctx.state !== "running") ctx.resume();
-      } catch (e) {}
+      try { wire(this); if (phoneBus.ctx.state !== "running") phoneBus.ctx.resume(); } catch (e) {}
       return play.call(this);
     };
   }
   phoneOn = on;
-  if (phoneBus) { phoneBus.plain.gain.value = on ? 0 : 1; phoneBus.small.gain.value = on ? 1 : 0; phoneBus.ctx.resume(); }
+  phoneBus.plain.gain.value = on ? 0 : 1; phoneBus.small.gain.value = on ? 1 : 0; phoneBus.ctx.resume();
 };
 /* The telemetry beeps (src/film-montage.ts): a short tone as each cut of a montage that asks for them lands, while playing. The sound is made only after Play is pressed, as a browser asks. */
 let beepCtx = null, beepWas = "";
@@ -888,11 +908,10 @@ function mount(root, dataEl, drive) {
     /* From the voice's first word, wherever in the recording that is (src/film-takes.ts, takeSpan). */
     try { a.currentTime = Math.max(0, lt) + (sh.sound.from || 0); } catch (e) {}
     if (sh.sound.to && a.currentTime >= sh.sound.to) return;
-    a.volume = turned(sh.sound.level);
+    /* His own recording is one channel, and a browser plays that at full on both speakers, 3 dB over what it is in the file. */
+    loudly(a, sh.sound.level || 0, /\.(?:wav|flac)$/.test(sh.sound.take) ? Math.SQRT1_2 : 1);
     a.play().catch(() => {});
   };
-  /* How loud it is set here, from dB (src/film-studio.ts). A page can only turn a sound down; what is to be turned up is, in the file. */
-  const turned = (db) => (db && db < 0 ? Math.pow(10, db / 20) : 1);
   const show = (k, sh) => {
     el.where.textContent = sh.sceneTitle;
     el.label.textContent = sh.label;
@@ -1110,8 +1129,7 @@ function mount(root, dataEl, drive) {
       const want = (sh.clip.fromS || 0) + Math.min(far, end);
       const again = Boolean(st && st.again >= 0);
       frameClip(clipEl, sh.clip.view, lt / Math.max(0.1, sh.dur));
-      const loud = over ? 0 : sh.clip.sound ? heardAt(sh.heard, lt) * turned(sh.clip.level) : 1;
-      if (clipEl.volume !== loud) clipEl.volume = loud;
+      if (over || !sh.clip.sound) { const loud = over ? 0 : 1; if (clipEl.volume !== loud) clipEl.volume = loud; } else loudly(clipEl, sh.clip.level || 0, heardAt(sh.heard, lt));
       const off = Math.abs((clipEl.currentTime || 0) - want);
       if (playing && far < end && !(st && st.again >= 0)) {
         if (off > 0.35) { try { clipEl.currentTime = want; } catch (e) {} }
@@ -1285,6 +1303,8 @@ function mount(root, dataEl, drive) {
     if (T >= totalS - 0.05) T = 0;
     /* A beep heard on pressing Play belongs to no cut: start counting from the cut the clock is already in. */
     beepWas = ""; tailAt = 0;
+    /* Opened on the press, as a browser asks, where anything has to be turned up. */
+    if (shots.some((s) => (s.clip && s.clip.sound && s.clip.level > 0) || s.sound.level > 0)) { try { soundBus().ctx.resume(); } catch (e) {} }
     playing = true; T0 = T; t0 = performance.now(); last = -1;
     /* Opened on the press itself, so a browser that asks for a press before a video is heard counts this one for both. */
     if (spareEl && spareEl.load && !spareEl.getAttribute("src")) spareEl.load();

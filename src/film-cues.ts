@@ -32,7 +32,7 @@ import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them, VOICE_LONGEST_S, type OverVoice } from "./film-over.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { readLink } from "./film-crew.ts";
-import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, READ_MOST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
+import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, isVolume, LOUDER_MOST, QUIETER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, READ_MOST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
 export type CueLink = NonNullable<SectionRule["link"]>;
 export interface Cue {
@@ -94,6 +94,8 @@ const CROP = /^crop\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
 /** How a quiet clip is shown (decision 101): "on black 80 20 100 65", where on a black screen it is; "slow 75", its speed in hundredths; "corner 2013", words in its corner. */
 const PLACE = /^on black\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
 const SLOW = /^slow\s+(\d{1,3})\s*%?$/i;
+/** "louder 4", "quieter 3": one clip that is heard, turned by the person, in dB (decision 252). */
+const VOLUME = /^(louder|quieter)\s+(\d{1,2})\s*(?:db|decibels?)?$/i;
 const CORNER = /^corner:?\s+(\S.*)$/i;
 /** "cover 0 50 20 100": a part of the screen a grey bar is over, so a name on it can't be read. One for each part. */
 const COVER = /^cover\s+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/i;
@@ -197,6 +199,10 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
       const n = Number(SLOW.exec(p)![1]) / 100;
       if (n < RATE_LEAST || n >= 1) return { problem: `${short} has a speed that can’t be used. Write one from ${RATE_LEAST * 100} to 99, like slow 75.` };
       look.rate = n;
+    } else if (VOLUME.test(p)) {
+      const [, way, by] = VOLUME.exec(p)!, n = Number(by) * (/^l/i.test(way) ? 1 : -1);
+      if (!isVolume(n)) return { problem: `${short} is turned further than it can be. Write louder 1 to louder ${LOUDER_MOST}, or quieter 1 to quieter ${QUIETER_MOST}.` };
+      look.volume = n;
     } else if (BLEEP.test(p)) {
       for (const x of BLEEP.exec(p)![1].split(/\s*,\s*/)) {
         const m = MOMENT.exec(x), a = m ? clock(m[1]) : 0, b = m ? clock(m[2]) : 0;
@@ -272,6 +278,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (look.follow && !look.cover) return { problem: `${short} has nothing covered for it to follow. Say what to cover first, like cover 40 30 55 50.` };
   if (look.linger && quiet) return { problem: `${short} is on for as long as it says. Write how many seconds, and take the hold out.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
+  if (look.volume && !own) return { problem: `${short} is turned ${look.volume > 0 ? "up" : "down"}, and it isn’t heard. Add own sound, or take that out.` };
   if (then && !link) return { problem: `${short} needs a link: it is another clip under the same words.` };
   if (!what) what = link?.who ?? (url ? hostOf(url) : quiet ? "Quiet" : "");
   if (!what) return { problem: `${short} doesn’t say what is seen.` };
@@ -288,7 +295,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -571,6 +578,7 @@ Rules:
 - If a copy has somebody's logo or face round the edge, add the part to keep as left, top, right and bottom in hundredths of the frame: crop 0 10 70 90. Only if you've seen it.
 - A quiet clip can also be slowed (slow 75, in hundredths of its speed), carry a year or a place in its corner (corner 2013), or sit in one part of a black screen (on black 60 20 95 80: left, top, right, bottom). Only when it says something: most clips need none of these.
 - If a chat or a banner in a clip shows people's names and can't be cropped out, cover that part of the screen: cover 0 50 20 100, one for each part. Over something that moves, add follow after it and the bar goes with it.
+- To turn one clip that is heard up or down, write louder 4 or quieter 3 on its line, in decibels: 3 is easily heard, 6 is a lot. Every clip is brought to one level already, so this is for the one that still isn't right.
 - To stop somebody as I start talking, write [freeze] on its own under what I say. The clip just before it stops on its last frame, the colour goes out of it and it moves in slowly on them while I talk. It holds for the whole of what I say, and the next clip of them brings them back. Where I say two paragraphs one after the other, put [freeze] under each and it carries on. Don't cut away from a freeze with [then: …] unless I ask.
 - To have clips on the screen at the same time, write [side by side] on its own under the two or more of them that are under one line. Two or three stand in a row, and up to eight make a wall. It is for a comparison the line is making: then and now, what he said and what he did, the same thing in many places. Put corner 2016 on each to say which is which, and [face lock] under them as well to bring the eyes level.
 - To fill a wall a clip at a time, write [side by side] under them and say which word each comes in on: [then: the second one | https://link | 1:02-1:05 | on "and then"]. The first is there from the start, and each of the others arrives in its place on its word.

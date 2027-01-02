@@ -21,6 +21,7 @@
  * The page before it is one press away and is drawn by the code it always was
  * (src/ui/pages/film.ts). Which one somebody has is kept in their browser.
  */
+import { LOUDER_MOST, QUIETER_MOST } from "../../film-plan.ts";
 import type { ComputedBlock, ComputedFilm, ComputedSection } from "../../film-plan.ts";
 import type { PictureFinding } from "../../film-picture-lints.ts";
 import type { PlayShot } from "../../film-player.ts";
@@ -50,7 +51,7 @@ export const isPageView = (v: unknown): v is PageView => typeof v === "string" &
 export const PAGE_WORDS = {
   turn: "Your turn", library: "Library", style: "Style", export: "Export", fixNone: "Nothing to fix", back: "Back",
   whole: "See it all at once", record: "Record this line", again: "Record again", me: "Film myself here", more: "More",
-  picture: "Picture", voice: "Voice", length: "Length", change: "Change",
+  picture: "Picture", voice: "Voice", length: "Length", change: "Change", volume: "Volume", louder: "Louder", quieter: "Quieter",
   addPicture: "Add a picture", addClip: "Add the clip", find: "Find it for me", noPicture: "No picture yet", noClip: "The clip isn’t here yet",
   fetch: "Try this clip again",
   other: "Use something else",
@@ -117,6 +118,14 @@ function voice(d: PageParts, x: Spot): { dot: string; says: string; row: string 
   return { dot: "", says: "Nobody speaks", row: "Nobody" };
 }
 
+/** How loud one clip is, against the rest: where Studio sound put it, or turned from there by the person (decision 252). */
+export const volumeSays = (v: number): string => (v ? `${Math.abs(v)} dB ${v > 0 ? "louder" : "quieter"}` : "Level with the rest");
+const STEP_DB = 2;
+function volumeRow(at: string, v: number): string {
+  const to = (by: number, name: string): string => { const n = Math.max(-QUIETER_MOST, Math.min(LOUDER_MOST, v + by)); return `<button type="button" class="fb-press" data-volume="${n}" data-was="${v}" data-at="${esc(at)}"${n === v ? " disabled" : ""}>${name}</button>`; };
+  return `<div class="fb-row fb-volume"><span>${PAGE_WORDS.volume}</span><b data-content>${volumeSays(v)}</b><span>${to(-STEP_DB, PAGE_WORDS.quieter)}${to(STEP_DB, PAGE_WORDS.louder)}</span></div>`;
+}
+
 function block(d: PageParts, x: Spot, open: boolean): string {
   const { b, p, at } = x, w = words(d, b), v = voice(d, x), way = d.ways.get(at), none = missing(b), line = b.sound.mode === "vo" && !b.sound.voiced && b.sound.text.trim() !== "";
   const name = blockName(b, p, x.s.title), kind = none ? "" : kindName(b, p), note = b.own?.over?.note;
@@ -136,6 +145,7 @@ function block(d: PageParts, x: Spot, open: boolean): string {
     <div class="fb-more">
       ${row(PAGE_WORDS.picture, none ? (b.sound.mode === "sync" ? PAGE_WORDS.noClip : PAGE_WORDS.noPicture) : kind && kind.toLowerCase() !== name.toLowerCase() ? `${kind}: ${name}` : name, none ? "" : shotHref(d, at))}
       ${row(PAGE_WORDS.voice, v.row, "")}
+      ${p?.clip?.sound ? volumeRow(at, p.clip.volume ?? 0) : ""}
       ${row(PAGE_WORDS.length, secs(b.dur), shotHref(d, at))}
       ${p?.credit ? row("Credit", p.credit.replace(/^credit:\s*/i, ""), "") : ""}
       ${note ? row("Your note", note, "") : ""}
@@ -227,6 +237,15 @@ const tell = (t, undo) => { if (window.toast) window.toast(t, undo); };
 const redraw = (why) => document.dispatchEvent(new CustomEvent("film-changed", { detail: { why, failed: () => location.reload() } }));
 const post = async (path, body) => { const r = await fetch(base + path, { method: "POST", ...body }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "That didn't save. Try it again."); return j; };
 const sendMove = async (body) => post("/film/move", { headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+/* One clip turned up or down: where it is now and where it goes are on the button. */
+const turnTo = (at, by) => post("/film/shot/clip/volume", { headers: { accept: "application/json" }, body: new URLSearchParams({ at, by: String(by) }) });
+document.addEventListener("click", (e) => {
+  const b = e.target.closest ? e.target.closest("[data-volume]") : null;
+  if (!b || b.disabled) return;
+  const at = b.getAttribute("data-at"), was = b.getAttribute("data-was");
+  for (const x of b.parentElement.querySelectorAll("button")) x.disabled = true;
+  turnTo(at, b.getAttribute("data-volume")).then(() => { redraw("edited"); tell("Turned. Play it to hear it.", () => { turnTo(at, was).then(() => redraw("edited")).catch((x) => tell(x.message)); }); }).catch((x) => { tell(x.message); redraw("edited"); });
+});
 let moving = false;
 const moveTo = async (b, to) => {
   if (moving) return;

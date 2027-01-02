@@ -9,9 +9,10 @@
  */
 import { spawn } from "node:child_process";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { evenChain, PAST_MOST, UNEVEN_DB, usualIn } from "./even.mjs";
 import { loudnessIn, whyFailed } from "./voice.mjs";
 
 const PY = process.env.STUDIO_PYTHON || "/opt/venv/bin/python", SCRIPT = process.env.STUDIO_SCRIPT || "/app/studio.py";
@@ -56,13 +57,19 @@ export async function loudnessOf(body, res, json, jsonError) {
   if (!spans.length || spans.some((s) => typeof s?.url !== "string" || !(Number(s.from) >= 0) || !(Number(s.seconds) > 0))) return jsonError(res, 400, { error: "which stretches?" });
   const lufs = [];
   for (const s of spans) {
+    const dir = await mkdtemp(join(tmpdir(), "loud-")), each = join(dir, "each.txt"), on = (chain) => run("ffmpeg", [...FF, "-ss", Number(s.from).toFixed(3), "-t", Math.min(600, Number(s.seconds)).toFixed(3), "-i", s.url, "-vn", "-map", "0:a:0?", "-af", `aformat=channel_layouts=stereo,${chain}loudnorm=print_format=json`, "-f", "null", "-"]);
     try {
-      const { log } = await run("ffmpeg", [...FF, "-ss", Number(s.from).toFixed(3), "-t", Math.min(600, Number(s.seconds)).toFixed(3), "-i", s.url, "-vn", "-map", "0:a:0?", "-af", "loudnorm=print_format=json", "-f", "null", "-"]);
-      lufs.push({ lufs: loudnessIn(log) });
+      const { log } = await on(`ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.M:file=${each},`), is = loudnessIn(log), mid = is === null ? null : usualIn(await readFile(each, "utf8").catch(() => ""), is);
+      const out = { lufs: is, usual: mid?.usual ?? is, top: mid?.top ?? is }, target = Number(body.target);
+      if (mid && Number.isFinite(target) && mid.top - mid.usual > UNEVEN_DB) {
+        const gain = Math.round(Math.max(-18, Math.min(12, target - mid.usual, target - is + PAST_MOST)) * 10) / 10, now = loudnessIn((await on(`${evenChain({ gain, lift: 0 })},`)).log);
+        if (now !== null) out.even = { gain, lift: Math.round(Math.max(0, Math.min(10, 18 - Math.max(0, gain), target - now)) * 10) / 10 };
+      }
+      lufs.push(out);
     } catch (e) {
       const why = String(e?.message ?? e).replace(/https?:\/\/\S+/g, "the clip").slice(-200);
       lufs.push(/does not contain any stream|matches no streams/i.test(why) ? { lufs: null } : { why });
-    }
+    } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
   }
   return json(res, 200, { spans: lufs });
 }

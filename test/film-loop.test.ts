@@ -79,7 +79,7 @@ test("the page's player is told, holds at the end as long as the file does, and 
   assert.match(js, /let \{ shots, totalS, scenes: told, music, house, scores, loop \} = JSON\.parse\(dataEl\.textContent\);/);
   assert.match(js, /if \(T >= totalS && loop && !reel\) \{\n\s+if \(!tailAt\) \{ tailAt = now; stopAudio\(\); stopTune\(\); \}\n\s+if \(now - tailAt >= \(loop\.hold \+ loop\.turn\) \* 1000\) \{ tailAt = 0; T = 0; T0 = 0; t0 = now; last = -1;/);
   assert.match(js, /else T = totalS - 0\.01;\n\s+\}\n\s+else if \(T >= totalS\) \{ T = totalS - 0\.01; playing = false; stopAudio\(\); stopTune\(\); \}/, "with the rule off the video stops at its end, as it did");
-  assert.match(js, /beepWas = ""; tailAt = 0;\n\s+playing = true;/, "pressing play starts the wait over");
+  assert.match(js, /beepWas = ""; tailAt = 0;[\s\S]{0,400}?\n\s+playing = true;/, "pressing play starts the wait over");
   assert.match(js, /last = -1; tailAt = 0;/, "and so does moving in the video");
   assert.match(js, /loop = next\.loop \|\| null;/, "a rule switched in the conversation reaches a player that is open");
 });

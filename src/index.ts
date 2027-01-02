@@ -158,7 +158,7 @@ import { linesOf as reelLines, picksFor, readSeen, seeCents } from "./film-reel-
 import { commonsFetch, commonsFor, commonsRow } from "./stock-commons.ts";
 import { toUse, usePicks } from "./film-reel-use.ts";
 import { namedByStock, nasaFetch, nasaSearch, nasaVideo, nasaVideoSearch, STOCK_KINDS, STOCK_Q_MAX, stockEdit, stockRow } from "./stock-nasa.ts";
-import { setClipBest, setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, filmReads, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, sittingNow, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
+import { setClipBest, setClipVolume, setClipFace, setClipsBeside, setClipMark, writeOnto, depthWaiting, voiceOffShot, voiceOnShot, addFilmRule, generateMoods, generateShots, getFilmRules, getPlannedFilm, strictFor, addToFilm, createFilmFromScript, dropFilmScene, editShot, filmNow, filmReads, getFilmPlan, listFilms, markWatched, recordLinkCheck, switchWide, watchedSince, openSampleFilm, openSampleScene, pasteLink, pick, planNewSitting, sittingNow, setClaim, setFilmRule, shotBack, unbackedNow } from "./film-store.ts";
 import { dayStart, doneSince, sceneView, todayCard, touchedScenes, type SceneGen } from "./film-scenes.ts";
 import { renderScenes } from "./ui/pages/film-scenes.ts";
 import { DESIGNS } from "./sketch.ts";
@@ -336,7 +336,7 @@ import {
 } from "./documents.ts";
 import { buildManifest, manifestJson, type LeftOut, type ManifestSource } from "./manifest.ts";
 import { cutLedger } from "./ledger.ts";
-import { addFilmClip, cutsOn, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, piecesOn, clipStartMs, clipEndSecs, setClipStart, setQuiet, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound, matchMoments, clipStartText, clipEndText } from "./film-clips.ts";
+import { addFilmClip, cutsOn, CLIP_KINDS, CLIP_MAX_BYTES, CLIP_MIMES, CLIP_POOL, PHOTO_MAX_BYTES, PHOTO_MIMES, isPhoto, photoOn, clipOf, clipWhen, dropFilmClip, dropFilmClips, moveStill, piecesOn, clipStartMs, clipEndSecs, setClipStart, setQuiet, fitRefusals, fitsSeenAt, footageChoices, refuseFit, footageSince, markFitsSeen, newFits, setClipSound,  matchMoments, clipStartText, clipEndText } from "./film-clips.ts";
 import { parseQuiet } from "./clip-quiet.ts";
 import { setShortSkip, shortSkips } from "./short-skips.ts";
 import { asCandidateModel, isEffort, isModelId } from "./eval-adversarial.ts";
@@ -5604,6 +5604,17 @@ app.post("/p/:id/film/shot/clip/sound", async (c) => {
   if (!ref) return c.redirect(`/p/${project.id}/film`, 303);
   await setClipSound(c.env.DB, project.id, ref, f.own === "1");
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
+});
+
+/** One clip turned up or down by the person (decision 252), from the video's page or the shot's own. */
+app.post("/p/:id/film/shot/clip/volume", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  if (!project || !plan) return c.notFound();
+  const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined), by = Number(f.by);
+  const ok = Boolean(ref) && await setClipVolume(c.env.DB, project.id, plan, ref!, by);
+  if ((c.req.header("accept") ?? "").includes("json")) return ok ? c.json({ ok: true }) : c.json({ error: "That clip has changed since. Here it is as it is now." }, 409);
+  return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(ref ? `${ref.section}:${ref.i}` : "")}#clip`, 303);
 });
 
 /** Where a clip's sound goes quiet, as the browser of whoever opened the film measured it (src/clip-quiet.ts). Written once; a second answer changes nothing. */

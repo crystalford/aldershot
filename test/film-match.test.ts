@@ -74,6 +74,14 @@ test("never far, never on two, and black and white is given no colour", () => {
   assert.equal(matched([...all, { id: "lost", light: null }]).has("lost"), false, "one that couldn't be measured is left alone");
 });
 
+test("ACCEPTANCE: one clip put in, taken out or changed leaves what is done to the others as it was, so a long film's other parts are used again", () => {
+  /* A hundred clips as a real film's are: no two alike, and the middle of them different with every one put in. */
+  const r = (k: number, n: number) => ((k * 7919 + n * 104729) % 1000) / 1000, clip = (k: number) => ({ id: `c${k}`, light: { mid: 60 + 70 * r(k, 1), low: 10 + 30 * r(k, 2), high: 170 + 70 * r(k, 3), colour: 12 + 30 * r(k, 4) } }), all = Array.from({ length: 110 }, (_, k) => clip(k)), was = JSON.stringify([...matched(all)].filter(([id]) => id !== "c5"));
+  let same = 0;
+  for (let k = 0; k < 40; k++) same += Number(JSON.stringify([...matched([...all.filter((c) => c.id !== "c5"), ...Array.from({ length: k % 4 }, (_, n) => clip(200 + k * 4 + n))])].filter(([id]) => /^c\d{1,2}$|^c1[01]\d$/.test(id) && id !== "c5")) === was);
+  assert.ok(same >= 36, `the same ${same} times in 40`);
+});
+
 test("a clip whose time in its file is moved is measured again, and one failing leaves the others measured", async () => {
   const f = await film();
   await setWide(f.db, f.id, "match", true);

@@ -951,6 +951,7 @@ CREATE TABLE IF NOT EXISTS film_sounds (
    tries INTEGER NOT NULL,
    made INTEGER NOT NULL,
    created_at INTEGER NOT NULL,
+   even TEXT,
    PRIMARY KEY (r2_key, part)
   );
 
@@ -1812,6 +1813,7 @@ ALTER TABLE v2_users ADD COLUMN spend_cap_usd REAL;
 ALTER TABLE v2_users ADD COLUMN gen_limit_usd REAL;
 ALTER TABLE v2_users ADD COLUMN billing_event_at INTEGER;
 ALTER TABLE v2_users ADD COLUMN outside_pref TEXT;
+ALTER TABLE film_sounds ADD COLUMN even TEXT;
 ALTER TABLE v2_users ADD COLUMN chat_scouts INTEGER;
 ALTER TABLE v2_users ADD COLUMN ask_mode TEXT;
 ALTER TABLE scout_sources ADD COLUMN transcript_url TEXT;

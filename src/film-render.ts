@@ -38,7 +38,7 @@
 
 import { sendJob } from "./job-start.ts";
 import { askSounds } from "./film-studio-run.ts";
-import { nothingLeft, soundsLeft } from "./film-studio.ts";
+import { type Even, nothingLeft, soundsLeft } from "./film-studio.ts";
 import { pageMarks, type PageShot } from "./film-page.ts";
 import { markSvg, MARK_FONT, type DrawnMark } from "./film-mark.ts";
 import { soundCarries } from "./film-joins.ts";
@@ -278,6 +278,8 @@ function frameWith(s: PlayShot, pictures: Pictures, over = false): string {
 export interface FilmCut {
   /** What its sound is turned up or down by, in dB (src/film-studio.ts). */
   level?: number;
+  /** What evens out a clip that mutters and shouts (container/even.mjs). */
+  even?: Even;
   /** The frame as a still: the whole shot, or a drawing as it stands at its end. */
   svg: string;
   /** A drawing that moves: the frame's two halves, and what the engine draws between them each moment. */
@@ -415,7 +417,7 @@ export interface FilmRenderPlan {
    * seconds in, laid at `at` in the film for `dur`, rising in or falling
    * out. Absent when nothing crosses a cut.
    */
-  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out"; gain?: number; level?: number; /** The clip's own file, where the cut it is on isn't in this part of the film (src/film-parts.ts). */ key?: string; url?: string }>;
+  carries?: Array<{ cut: number; from: number; at: number; dur: number; fade: "in" | "out"; gain?: number; level?: number; even?: Even; /** The clip's own file, where the cut it is on isn't in this part of the film (src/film-parts.ts). */ key?: string; url?: string }>;
   /**
    * The drawing engine's own source, sent once, as the page is sent it
    * (src/sketch.ts, `drawingMotion`): the encoder draws each moment of a
@@ -470,7 +472,7 @@ const IN: ShotCamera = { move: "in", x: 0.5, y: 0.5 };
 export const PUSH_FPS = 30;
 
 /** What a shot's sound is turned by: its clip's own where that is what is heard, and the voice's where it isn't. */
-const levelOf = (s: PlayShot): { level?: number } => ((n) => (n ? { level: n } : {}))(s.clip?.sound ? s.clip.level : s.sound.level);
+const levelOf = (s: PlayShot): { level?: number; even?: Even } => ({ ...((n) => (n ? { level: n } : {}))(s.clip?.sound ? s.clip.level : s.sound.level), ...(s.clip?.sound && s.clip.even ? { even: s.clip.even } : {}) });
 /** The player's film as the encoder's plan. `pictures` is every generated picture the shots use (`Pictures`). */
 /** How long the file is: the film, and the run back into its start when it has one. */
 export const fileS = (p: Pick<FilmRenderPlan, "durationS" | "loop">): number => p.durationS + (p.loop ? p.loop.hold + p.loop.turn : 0);

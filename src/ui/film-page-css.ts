@@ -96,6 +96,10 @@ ${P}{margin-top:-22px}
 .fb-row{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:14px;align-items:baseline;padding:8px 0;font-size:15px;line-height:1.45}
 .fb-row>span{color:${C.ink45}}
 .fb-row>b{font-weight:400;color:${C.ink};overflow-wrap:anywhere}
+.fb-volume{align-items:center}
+.fb-volume>span:last-child{display:flex;flex-wrap:wrap;gap:8px}
+.fb-volume .fb-press{margin:0;padding:7px 13px}
+.fb-press:disabled{opacity:.45;cursor:default}
 .fb-row>a{font-weight:600;color:${C.ink};text-decoration:none}
 .fb-row>a:hover{text-decoration:underline;text-underline-offset:3px}
 .fb-presses{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
