@@ -149,6 +149,8 @@ import { filmVideos, type FilmVideo } from "./film-footage.ts";
 import { changeGroup, dropGroup, groupToOffer, groupWords, keepLink, library, LINKS_AT_ONCE, linksIn, makeGroup, pickInto, saidInLibrary } from "./footage-library.ts";
 import { cueOf, keepPics, PIC_MAX_BYTES, PIC_TYPES, PICS_MOST, picSets, playsIn, setPicsOff, stillsOver, whereSaid, type PicSet } from "./cut-pictures.ts";
 import { renderLibrary } from "./ui/pages/footage-library.ts";
+import { allLeft, curveOf, dropLeft, keepLeft, lessons, slowPlaces } from "./film-left.ts";
+import { renderLeft } from "./ui/pages/film-left.ts";
 import { askSeen, eyesOn, findSeen, placed as placedSeen, plainAsk, seenGoing, seenLeft } from "./seen.ts";
 import { renderSeen } from "./ui/pages/seen.ts";
 import { tellAll } from "./film-delivery.ts";
@@ -4538,6 +4540,25 @@ app.get("/p/:id/film/delivery/stamp", async (c) => {
   if (!project || !plan) return c.json({ stamp: "gone", waiting: false }, 404);
   const d = await deliveryFor(c.env.DB, project.id, await filmNow(c.env.DB, project.id, plan));
   return c.json({ stamp: String(d.left), waiting: d.left > 0 }, 200, { "cache-control": "no-store" });
+});
+/** Where people leave: its slow places before it is posted, and YouTube's own numbers after (src/film-left.ts, decision 264). */
+async function leftPage(c: Ctx, bad = false): Promise<Response> {
+  const { user, project, plan } = await filmFor(c, c.req.param("id") ?? "");
+  if (!project) return c.notFound();
+  if (!plan) return c.redirect(`/p/${project.id}/film`, 303);
+  const all = await allLeft(c.env.DB, user.id), shots = shotsNow(await filmNow(c.env.DB, project.id, plan));
+  return c.html(page({ title: project.title, view: "room", screenLabel: "Where people leave", email: user.email }, renderLeft({ projectId: project.id, slow: slowPlaces(shots), left: all.find((l) => l.projectId === project.id) ?? null, lessons: lessons(all), bad })), bad ? 400 : 200);
+}
+app.get("/p/:id/film/left", async (c) => { await ensureV2Schema(c.env.DB); return leftPage(c); });
+app.post("/p/:id/film/left", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id), plan = project ? await getFilmPlan(c.env.DB, project.id) : null;
+  if (!project || !plan) return c.notFound();
+  const f = await c.req.parseBody(), file = f.file instanceof File && f.file.size && f.file.size < 2_000_000 ? await f.file.text() : "", here = `/p/${project.id}/film/left`;
+  if (f.do === "drop") { await dropLeft(c.env.DB, project.id); return c.redirect(here, 303); }
+  const curve = curveOf(file || (typeof f.text === "string" ? f.text.slice(0, 500_000) : ""));
+  if (!curve || !(await keepLeft(c.env.DB, project.id, curve, shotsNow(await filmNow(c.env.DB, project.id, plan))))) return leftPage(c, true);
+  return c.redirect(here, 303);
 });
 app.get("/p/:id/film/match", async (c) => {
   await ensureV2Schema(c.env.DB);

@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { LEFT } from "./film-left.ts";
 import { DELIVERY } from "./film-delivery.ts";
 import { CAPS_LOOKS, CAPS_NAME, type CapsLook } from "../../film-captions.ts";
 import { SIGN_LETTERS } from "../../film-sign.ts";
@@ -508,7 +509,8 @@ function roomRow(projectId: string, on: Room | null): string {
     <a href="/p/${esc(projectId)}/film/names" style="display:block;margin-top:10px;padding:13px 14px;border-radius:10px;background:#141418;font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${NAMES_TO}</a>
     <a href="/p/${esc(projectId)}/film/places" style="display:block;margin-top:2px;padding:13px 14px;border-radius:10px;background:${C.surface};font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${PLACES_TO}</a>
     <a href="/p/${esc(projectId)}/film/match" style="display:block;margin-top:2px;padding:13px 14px;border-radius:10px;background:${C.surface};font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${MATCH_TO}</a>
-    <a href="/p/${esc(projectId)}/film/delivery" style="display:block;margin-top:2px;padding:13px 14px;border-radius:10px;background:${C.surface};font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${DELIVERY.head}</a>`;
+    <a href="/p/${esc(projectId)}/film/delivery" style="display:block;margin-top:2px;padding:13px 14px;border-radius:10px;background:${C.surface};font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${DELIVERY.head}</a>
+    <a href="/p/${esc(projectId)}/film/left" style="display:block;margin-top:2px;padding:13px 14px;border-radius:10px;background:${C.surface};font-size:13.5px;font-weight:600;color:${C.ink};text-decoration:none">${LEFT.head}</a>`;
 }
 
 /** How the captions look (src/film-captions.ts, decision 233). */

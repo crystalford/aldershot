@@ -471,6 +471,8 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS footage_groups_by_user ON footage_groups(user_id, off)`,
   `CREATE TABLE IF NOT EXISTS footage_picks (user_id TEXT NOT NULL, group_id TEXT NOT NULL, item TEXT NOT NULL, is_in INTEGER NOT NULL, PRIMARY KEY (group_id, item))`,
   `CREATE INDEX IF NOT EXISTS footage_picks_by_user ON footage_picks(user_id)`,
+  /* How many were still watching a video at each point, as YouTube had it, and its shots as they were (src/film-left.ts, decision 264). */
+  `CREATE TABLE IF NOT EXISTS film_left (project_id TEXT PRIMARY KEY REFERENCES v2_projects(id), curve TEXT NOT NULL, total_s REAL NOT NULL, shots TEXT NOT NULL, created_at INTEGER NOT NULL)`,
   /* What is in each frame of their footage, as numbers a sentence can be held against, and the sentences asked (src/seen.ts, decision 262). */
   `CREATE TABLE IF NOT EXISTS seen_files (user_id TEXT NOT NULL, r2_key TEXT NOT NULL, frames TEXT, v TEXT, b TEXT, why TEXT, tries INTEGER NOT NULL, made INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, r2_key))`,
   `CREATE TABLE IF NOT EXISTS seen_words (words TEXT PRIMARY KEY, v TEXT NOT NULL, same TEXT NOT NULL, made INTEGER NOT NULL, created_at INTEGER NOT NULL)`,
