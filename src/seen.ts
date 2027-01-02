@@ -163,8 +163,8 @@ export interface Find { key: string; atS: number; word: Word; near: number }
 export async function findSeen(db: D1Database, userId: string, what: string, eyes: Pick<Eyes, "words">, now = Date.now()): Promise<Find[]> {
   const ask = plainAsk(what);
   if (ask.length < 2) return [];
-  const had = await db.prepare("SELECT v, same FROM seen_words WHERE words = ? AND made = ?").bind(ask, SEEN_MADE).first<{ v: string; same: string }>(), w = had ? { v: had.v, same: JSON.parse(had.same) as number[] } : await eyes.words(ask);
-  if (!had) await db.prepare("INSERT OR REPLACE INTO seen_words (words, v, same, made, created_at) VALUES (?, ?, ?, ?, ?)").bind(ask, w.v, JSON.stringify(w.same), SEEN_MADE, now).run();
+  const had = await db.prepare("SELECT v, same FROM seen_words WHERE user_id = ? AND words = ? AND made = ?").bind(userId, ask, SEEN_MADE).first<{ v: string; same: string }>(), w = had ? { v: had.v, same: JSON.parse(had.same) as number[] } : await eyes.words(ask);
+  if (!had) await db.prepare("INSERT OR REPLACE INTO seen_words (user_id, words, v, same, made, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(userId, ask, w.v, JSON.stringify(w.same), SEEN_MADE, now).run();
   const want = unitOf(bytes(w.v)), same = new Set(w.same), live = new Set((await filesOf(db, userId)).map((f) => f.key)), out: Find[] = [];
   /* A few files at a time: hours of footage are never all held at once. */
   for (let after = ""; ; ) {
