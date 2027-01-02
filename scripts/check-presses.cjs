@@ -3036,6 +3036,37 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* THE FILE ON ONE PERSON (decision 260): a group's file has what they said across two projects once, a fact is added on it, and a ticked quote starts a video with their clip in it. */
+  await press("The file on a person has what they said in two projects, takes a fact, and a ticked quote starts a video", async () => {
+    const idOf = (r) => (/\/p\/([^/]+)/.exec(r.headers()["location"] || "") || [])[1], made = [];
+    const film = async (title, script) => { const id = idOf(await page.request.post(BASE + "/film/new", { form: { title, claim: "", script, told: "asis", asis: "1" }, maxRedirects: 0 })); made.push(id); return id; };
+    const V = "https://www.youtube.com/watch?v=pressfile0", said = (k, words) => '"' + words + '"\n[clip: Orrin Vale talking | ' + V + k + ' | 0:0' + k + '-0:09 | The Vale Show | free | own sound]';
+    let g = "";
+    try {
+      await film("Presses, file one", "# One\n\nOrrin Vale had a plan.\n\n" + said(1, "I was never late for anything."));
+      await film("Presses, file two", "# One\n\n" + said(1, "I was never late for anything.") + "\n\n" + said(2, "The bus was late, so I was late."));
+      const r = await page.request.post(BASE + "/footage/group", { form: { do: "make", name: "Orrin Vale", words: "Orrin Vale, Vale Show" }, maxRedirects: 0 });
+      g = decodeURIComponent((/g=([^&]+)/.exec(r.headers()["location"] || "") || [])[1] || "");
+      await go(BASE + "/footage?g=" + g);
+      await Promise.all([page.waitForNavigation(), page.locator(".lib-file:visible").click()]);
+      if ((await page.locator("#pf-form input[name=quote]").count()) !== 2) return "it has " + (await page.locator("#pf-form input[name=quote]").count()) + " quotes, not two";
+      await page.locator(".pf-add summary").click();
+      await page.locator(".pf-add textarea").fill("He sold the bus.");
+      await page.locator(".pf-add input[name=day]").fill("2022-06-02");
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add button").click()]);
+      if (!/He sold the bus\./.test(await page.locator(".pf").innerText())) return "the fact isn't there";
+      if (process.env.FILE_SHOT) await page.screenshot({ path: process.env.FILE_SHOT, fullPage: true });
+      await page.locator("#pf-form button", { hasText: "Start a video" }).click();
+      if (!/Tick a quote first/.test(await page.locator("#pf-n").innerText())) return "with nothing ticked it doesn't say so";
+      await page.locator("#pf-form .pf-q", { hasText: "The bus was late" }).locator("input").check();
+      await Promise.all([page.waitForNavigation(), page.locator("#pf-form button", { hasText: "Start a video" }).click()]);
+      const id = (/\/p\/([^/]+)\/film/.exec(page.url()) || [])[1];
+      if (!id) return "no video was started: " + page.url();
+      made.push(id);
+      return /The bus was late, so I was late/.test(await page.content()) || "the video doesn't have what was ticked";
+    } finally { for (const id of made) if (id) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); if (g) await page.request.post(BASE + "/footage/group", { form: { do: "drop", id: g } }).catch(() => {}); }
+  });
+
   /* THE RANT BECOMES THE MUSIC (decision 259): asked for on the shot's page, said to be being made, and once its file is here the film plays it where it starts; off again, and it is gone. The file is stood in for: nothing makes one on this machine. */
   await press("Make it the music puts a beat under what follows, the player plays it where it starts, and off takes it away", async () => {
     const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, rant", claim: "", script: '# One\n\n"They will ruin you and they will laugh."\n[clip: Shouting | https://www.youtube.com/watch?v=pressrant01 | 0:00-0:05 | A | public domain | own sound]\n\nNobody asked him.', told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];

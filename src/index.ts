@@ -136,7 +136,7 @@ import { askSaid, saidSearch, tidy as tidySaid, SAID_MAX, SAID_PROBLEMS, WHO_MAX
 import { spanIn } from "./film-ramp.ts";
 import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
-import { aboutsFor, keepAbout, readAbout } from "./video-about.ts";
+import { dayOf, aboutsFor, keepAbout, readAbout } from "./video-about.ts";
 import { youtubeWords } from "./film-youtube.ts";
 import { AGENT_VERSION, urlOfJob, fetchable, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, online, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, stillThere, queueRead, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
@@ -149,6 +149,8 @@ import { filmVideos, type FilmVideo } from "./film-footage.ts";
 import { changeGroup, dropGroup, groupToOffer, groupWords, keepLink, library, LINKS_AT_ONCE, linksIn, makeGroup, pickInto, saidInLibrary } from "./footage-library.ts";
 import { cueOf, keepPics, PIC_MAX_BYTES, PIC_TYPES, PICS_MOST, picSets, playsIn, setPicsOff, stillsOver, whereSaid, type PicSet } from "./cut-pictures.ts";
 import { renderLibrary } from "./ui/pages/footage-library.ts";
+import { dropFact, keepFact, personFile, quotesScript } from "./person-file.ts";
+import { FILE, renderPersonFile } from "./ui/pages/person-file.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { IN_FILMS, renderUsed, type Words } from "./ui/pages/footage-films.ts";
 import { partPieces, partsOf, partsScript, PICKS_MOST } from "./footage-parts.ts";
@@ -1593,6 +1595,39 @@ app.get("/footage/said", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
   return c.json(await saidInLibrary(c.env.DB, user.id, (await libraryOf(c.env.DB, user.id)).items, c.req.query("q") ?? ""), 200, { "cache-control": "no-store" });
+});
+/** The file on one person: a group of their footage, and everything there is about them (src/person-file.ts, decision 260). */
+app.get("/footage/file", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, f = await personFile(db, user.id, c.req.query("g") ?? "", (await libraryOf(db, user.id)).items), said = c.req.query("says");
+  if (!f) return c.redirect("/footage", 302);
+  const has = new Set(f.films.map((x) => x.id)), films = (await listProjects(db, user.id)).filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" })).sort((a, b) => Number(has.has(b.id)) - Number(has.has(a.id)));
+  return c.html(surface("archive", "Footage", `${f.group.name} — Aldershot`, renderPersonFile(f, { films, says: said === "kept" ? FILE.kept : said === "lost" ? FILE.lost : "" }), user.email));
+});
+/** What they said, anywhere in their own videos that have been read. */
+app.get("/footage/file/said", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), items = (await personFile(c.env.DB, user.id, c.req.query("g") ?? "", (await libraryOf(c.env.DB, user.id)).items))?.videos ?? [], by = new Map(items.map((i) => [i.id, i])), got = await saidInLibrary(c.env.DB, user.id, items, c.req.query("q") ?? "");
+  const hits = got.hits.flatMap((h) => { const i = by.get(h.item); return i ? [{ href: i.id.startsWith("s:") ? `/sources/${i.id.slice(2)}?t=${h.atS}` : `/footage/used?v=${encodeURIComponent(i.id)}&t=${h.atS}`, line: h.line, more: h.more, day: i.dated ? i.day ?? "" : "", by: [i.dated ? dayOf(i.day) : "", i.title].filter(Boolean).join(", ") }] : []; }).sort((a, b) => (a.day || "9999").localeCompare(b.day || "9999"));
+  return c.json({ hits }, 200, { "cache-control": "no-store" });
+});
+app.post("/footage/file", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, f = await c.req.parseBody({ all: true }), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), g = text("g"), back = (says = ""): Response => c.redirect(`/footage/file?g=${encodeURIComponent(g)}${says ? `&says=${says}` : ""}`, 303);
+  if (text("do") === "fact") { await keepFact(db, user.id, g, { words: text("words"), day: text("day"), url: text("url") }); return back(); }
+  if (text("do") === "drop") { await dropFact(db, user.id, text("fact")); return back(); }
+  const want = new Set([f.quote ?? []].flat().filter((x): x is string => typeof x === "string").slice(0, 200)), file = await personFile(db, user.id, g, (await libraryOf(db, user.id)).items), some = (file?.quotes ?? []).filter((q) => want.has(q.id) && q.url);
+  if (!file || !some.length) return back(want.size ? "lost" : "");
+  if (text("do") === "start") {
+    const id = await createFilmFromScript(db, user.id, { title: file.group.name, claim: "", script: quotesScript(file.group.name, some) });
+    await setTold(db, id, TOLD_FIRST);
+    return c.redirect(`/p/${id}/film`, 303);
+  }
+  const project = await getProject(db, text("film"), user.id);
+  if (!project) return back();
+  const have = await materialOf(db, project.id), fresh = some.map((q) => ({ kind: "clip" as const, url: q.url, title: q.what, who: q.who, from_s: q.from, to_s: q.till, note: q.words })).filter((p) => !already(p, have));
+  if (fresh.length) await addPieces(db, project.id, user.id, fresh);
+  return back("kept");
 });
 /** A group: made, changed, or taken away with everything in it left where it is. */
 app.post("/footage/group", async (c) => {

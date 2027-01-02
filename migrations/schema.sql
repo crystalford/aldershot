@@ -385,6 +385,10 @@ CREATE TABLE IF NOT EXISTS footage_picks (user_id TEXT NOT NULL, group_id TEXT N
 
 CREATE INDEX IF NOT EXISTS footage_picks_by_user ON footage_picks(user_id);
 
+CREATE TABLE IF NOT EXISTS person_facts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, group_id TEXT NOT NULL, words TEXT NOT NULL, day TEXT, url TEXT, created_at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0);
+
+CREATE INDEX IF NOT EXISTS person_facts_by_group ON person_facts(user_id, group_id, off);
+
 CREATE TABLE IF NOT EXISTS footage_links (user_id TEXT NOT NULL, video TEXT NOT NULL, url TEXT NOT NULL, title TEXT, who TEXT, at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, video));
 
 CREATE TABLE IF NOT EXISTS video_about (
