@@ -228,7 +228,7 @@ const day = (ms: number): string => new Date(ms).toLocaleDateString("en-US", { d
 
 /** What a chat is given every time it opens a video: short, so it costs next to nothing and is always there. */
 export function treatmentShort(k: Kept | null, now: FilmNow): string {
-  if (!k) return "It has no treatment yet: nothing says what this video is, what has to happen in it, or what it never does. Before writing or changing more of it, work one out with the person and keep it with write_treatment.";
+  if (!k) return "It has no treatment yet: nothing says what this video is, what has to happen in it, or what it never does. Before writing or changing more of it, read what they chose in their other videos with read_treatment, work one out with them, and keep it with write_treatment.";
   const { t } = k, ms = momentsNow(t, now), cut = ms.filter((m) => m.state === "cut").length, next = nextSteps(t, now);
   return [
     `THE TREATMENT (${k.agreedAt ? `agreed ${day(k.agreedAt)}` : "not agreed by the person yet"}; last changed ${day(k.at)} by ${k.by === "person" ? "the person" : "a connected chat"}${k.why ? `: ${k.why.slice(0, 160)}` : ""}). Everything you change serves it.`,
