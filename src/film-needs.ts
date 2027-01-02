@@ -37,7 +37,7 @@ export type PictureNeed = "empty" | "waiting" | "coming" | "done";
  */
 export function pictureNeed(b: Pick<ComputedBlock, "picture"> & Partial<Pick<ComputedBlock, "sound">>): PictureNeed {
   /* A title card with the screen to itself is its words. What was linked to the shot before it was one is still on its books as a clip on its way, and nothing is coming (decision 280). One described and never written is still to do. */
-  if (b.picture.status !== "ghost" && b.sound && isTitleCard({ picture: b.picture, sound: b.sound })) return "done";
+  if ((b.picture.status === "found" || b.picture.status === "wanted") && b.sound && isTitleCard({ picture: b.picture, sound: b.sound })) return "done";
   const s = b.picture.status;
   if (s === "found" && b.picture.yours) return "coming";
   /* Status first: a "wanted" ghost that Scout has since found is waiting, and
