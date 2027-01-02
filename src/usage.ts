@@ -224,6 +224,8 @@ export type JobType =
   | "poses"
   /* Music made out of somebody's own words (src/film-rant.ts): the same machine, a few seconds. */
   | "rant"
+  /* Going through the frames of somebody's footage for what is in them (src/seen.ts): our own machine, and no model is paid for. */
+  | "seen"
   /* Sketch drawing a film's shots: one small model call a shot, and none for
      a card. Free to the person, as the canvas prices it. */
   | "draw"

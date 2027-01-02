@@ -55,6 +55,7 @@ import { runFilmLight } from "./film-light.ts";
 import { runPlaces } from "./film-place.ts";
 import { runPoses } from "./film-same-pose.ts";
 import { rantOn, runRants } from "./film-rant.ts";
+import { eyesOn, runSeen } from "./seen.ts";
 import { shotsNow } from "./film-player.ts";
 import { runFilmFaces } from "./film-faces.ts";
 import { runFilmNames } from "./film-names-store.ts";
@@ -222,6 +223,7 @@ export type JobMessage =
   | { type: "film-places"; jobId: string; userId: string; projectId: string }
   | { type: "film-poses"; jobId: string; userId: string; projectId: string }
   | { type: "film-rant"; jobId: string; userId: string; projectId: string }
+  | { type: "seen"; jobId: string; userId: string }
   /* A whole script read in one go, sorted onto its lines (src/film-straight-store.ts). */
   | { type: "film-straight"; jobId: string; userId: string; projectId: string; straightId: string }
   | { type: "film-sound"; jobId: string; userId: string; projectId: string }
@@ -713,6 +715,16 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       if (got.done && got.left > 0 && env.JOBS) {
         const next = await createJob(env.DB, { user_id: msg.userId, type: "places", ref_id: msg.projectId });
         await sendJob(env, { ...msg, jobId: next.id });
+      }
+      return;
+    }
+    case "seen": {
+      await startJob(env.DB, msg.jobId, "looking at your footage");
+      const r = await runSeen(env, msg.userId, eyesOn(env, msg.userId), (done, of) => advance(env.DB, msg.jobId, Math.round((99 * done) / Math.max(1, of)), `looked at ${done} of ${of}`));
+      await finishJob(env.DB, msg.jobId);
+      if (r.more) {
+        const next = await createJob(env.DB, { user_id: msg.userId, type: "seen", ref_id: msg.userId });
+        await sendJob(env, { type: "seen", jobId: next.id, userId: msg.userId });
       }
       return;
     }

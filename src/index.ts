@@ -149,6 +149,8 @@ import { filmVideos, type FilmVideo } from "./film-footage.ts";
 import { changeGroup, dropGroup, groupToOffer, groupWords, keepLink, library, LINKS_AT_ONCE, linksIn, makeGroup, pickInto, saidInLibrary } from "./footage-library.ts";
 import { cueOf, keepPics, PIC_MAX_BYTES, PIC_TYPES, PICS_MOST, picSets, playsIn, setPicsOff, stillsOver, whereSaid, type PicSet } from "./cut-pictures.ts";
 import { renderLibrary } from "./ui/pages/footage-library.ts";
+import { askSeen, eyesOn, findSeen, placed as placedSeen, plainAsk, seenGoing, seenLeft } from "./seen.ts";
+import { renderSeen } from "./ui/pages/seen.ts";
 import { tellAll } from "./film-delivery.ts";
 import { curvesOf } from "./film-studio.ts";
 import { takeSpan, type FilmTake } from "./film-takes.ts";
@@ -1633,6 +1635,20 @@ app.post("/footage/file", async (c) => {
   const have = await materialOf(db, project.id), fresh = some.map((q) => ({ kind: "clip" as const, url: q.url, title: q.what, who: q.who, from_s: q.from, to_s: q.till, note: q.words })).filter((p) => !already(p, have));
   if (fresh.length) await addPieces(db, project.id, user.id, fresh);
   return back("kept");
+});
+/** Find it by what's seen (src/seen.ts, decision 262). The first search is what has everything looked at; after that, only what is new. */
+app.get("/footage/seen", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, q = plainAsk(c.req.query("q") ?? ""), at = await seenLeft(db, user.id);
+  if (q && at.left.length) await askSeen(db, (m) => dispatch(c.env, c.executionCtx, m), user.id);
+  let problem = false;
+  const finds = q.length > 1 && at.done ? await findSeen(db, user.id, q, eyesOn(c.env, user.id)).catch((e) => { console.error("[seen] couldn't be looked for", e); problem = true; return []; }) : [], going = Boolean(await seenGoing(db, user.id));
+  return c.html(surface("archive", "Footage", "Find it by what’s seen — Aldershot", `${liveMarkerAt("/footage/seen/stamp", String(at.done), going)}${renderSeen({ q, finds: finds.length ? await placedSeen(db, user.id, finds, await filmVideos(db, user.id)) : [], done: at.done, of: at.of, going, problem })}`, user.email));
+});
+app.get("/footage/seen/stamp", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), at = await seenLeft(c.env.DB, user.id);
+  return c.json({ stamp: String(at.done), waiting: Boolean(await seenGoing(c.env.DB, user.id)) }, 200, { "cache-control": "no-store" });
 });
 /** A group: made, changed, or taken away with everything in it left where it is. */
 app.post("/footage/group", async (c) => {
@@ -6830,7 +6846,7 @@ app.post(MCP_PATH, async (c) => {
   if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
-  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w), { get: (u, init) => fetch(u, init), pixabay: () => serviceKey(c.env, who.userId, "pixabay"), claude: () => scoutKeyed(c, who.userId) }));
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w), { get: (u, init) => fetch(u, init), pixabay: () => serviceKey(c.env, who.userId, "pixabay"), claude: () => scoutKeyed(c, who.userId), eyes: eyesOn(c.env, who.userId) }));
   return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */

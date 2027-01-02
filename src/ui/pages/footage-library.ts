@@ -27,7 +27,7 @@ export const LIB = {
   link: "Or paste links to videos", linkSays: "One or many. They’re kept here with their title and channel, ready to use in any project.", keep: "Keep them",
   groups: "Groups", every: "Everything", fresh: "New group", name: "Name", words: "Names to look for", wordsSays: "With commas between them. Any video with one in its title or channel goes in by itself, now and later.", make: "Make the group", save: "Save", drop: "Delete the group", edit: "Edit this group",
   kind: "What it is", state: "Where it stands", films: "Projects", who: "Channels", more: "Also here", clear: "Clear all", none: "Nothing matches that.", noneSays: "Take something off, or look for the words in what’s said.",
-  narrow: "Groups and filters", sort: "Sort", by: "Gather by", grid: "Grid", list: "List", said: "Look in what’s said", offer: "Make a group", hand: "Nothing goes in by itself. Tick videos and put them in.",
+  narrow: "Groups and filters", sort: "Sort", by: "Gather by", grid: "Grid", list: "List", said: "Look in what’s said", seen: "Look in the picture", offer: "Make a group", hand: "Nothing goes in by itself. Tick videos and put them in.",
 } as const;
 export const KIND_SAYS = { mine: "Your own videos", web: "From the web", photo: "Photos" } as const;
 export const STATE_SAYS = { used: "Used in a project", unused: "Not used yet", coming: "On its way" } as const;
@@ -100,7 +100,7 @@ export function renderLibrary(d: LibraryView): string {
     ${d.also.length ? `<section class="lib-f"><h2>${LIB.more}</h2>${d.also.map((a) => `<a class="lib-o" href="${a.href}"><span data-content>${esc(a.name)}</span><span data-content class="lib-k">${a.n}</span></a>`).join("")}</section>` : ""}</div></details>`;
   const pick = (id: string, name: string, xs: Record<string, string>): string => `<label class="lib-sel"><span>${name}</span><select id="${id}">${Object.entries(xs).map(([v, says]) => `<option value="${v}">${says}</option>`).join("")}</select></label>`;
   const offer = d.offer ? `<form method="post" action="/footage/group" class="lib-offer"><input type="hidden" name="name" value="${esc(d.offer.word)}"><input type="hidden" name="words" value="${esc(d.offer.word)}"><span data-content>${esc(`“${d.offer.word}” is in the title of ${d.offer.n} videos from different channels.`)}</span><button name="do" value="make">${LIB.offer}</button></form>` : "";
-  const main = `<div class="lib-main"><div class="lib-top"><input type="search" id="lib-q" placeholder="${LIB.search}" aria-label="${LIB.search}" autocomplete="off"><button type="button" id="lib-hear" hidden>${LIB.said}</button></div>
+  const main = `<div class="lib-main"><div class="lib-top"><input type="search" id="lib-q" placeholder="${LIB.search}" aria-label="${LIB.search}" autocomplete="off"><button type="button" id="lib-hear" hidden>${LIB.said}</button><button type="button" id="lib-see" hidden>${LIB.seen}</button></div>
     ${offer}${groups.map((g) => `<div class="lib-group" data-g="${esc(g.id)}" hidden><a class="lib-file" href="/footage/file?g=${esc(g.id)}">${FILE.open}</a><details><summary><span data-content>${esc(g.words.length ? `Anything with ${g.words.length > 1 ? `${g.words.slice(0, -1).join(", ")} or ${g.words.at(-1)}` : g.words[0]} in its title or channel goes in by itself.` : LIB.hand)}</span> <u>${LIB.edit}</u></summary>${groupForm(g)}</details></div>`).join("")}
     <div class="lib-bar"><span id="lib-n" role="status" data-content></span><span id="lib-on"></span><span style="flex:1"></span>${pick("lib-by", LIB.by, GATHER)}${pick("lib-sort", LIB.sort, SORTS)}<span class="lib-view" role="group" aria-label="View"><button type="button" data-view="grid" aria-pressed="true">${LIB.grid}</button><button type="button" data-view="list" aria-pressed="false">${LIB.list}</button></span></div>
     <div id="footage-grid"><div class="lib-g">${items.map((i) => libCard(i, i.kind === "mine" ? d.sources.get(i.id.slice(2)) : undefined)).join("")}</div></div>
@@ -151,7 +151,7 @@ const LIB_SCRIPT = `<script type="module">
 (() => {
   const $ = (id) => document.getElementById(id), root = document.querySelector(".lib"), rail = root.querySelector(".lib-rail"), area = $("footage-grid"), all = JSON.parse($("lib-data").textContent);
   const cards = new Map([...area.querySelectorAll(".lib-c")].map((c) => [c.dataset.i, c])), KEYS = ["g", "k", "s", "f", "w"], opts = [...rail.querySelectorAll("[data-f]")];
-  const on = Object.fromEntries(KEYS.map((k) => [k, new Set()])), q = $("lib-q"), sort = $("lib-sort"), by = $("lib-by"), hear = $("lib-hear"), picked = new Set(), hrefs = new Map([...cards].map(([i, c]) => [i, c.querySelector(".lib-a").getAttribute("href")]));
+  const on = Object.fromEntries(KEYS.map((k) => [k, new Set()])), q = $("lib-q"), sort = $("lib-sort"), by = $("lib-by"), hear = $("lib-hear"), see = $("lib-see"), picked = new Set(), hrefs = new Map([...cards].map(([i, c]) => [i, c.querySelector(".lib-a").getAttribute("href")]));
   let said = null;
   if (matchMedia("(max-width:860px)").matches) rail.open = false;
   const u = new URLSearchParams(location.search);
@@ -191,7 +191,7 @@ const LIB_SCRIPT = `<script type="module">
     const g = [...on.g][0];
     for (const d of root.querySelectorAll(".lib-group")) d.hidden = d.dataset.g !== g;
     $("lib-out").hidden = !g;
-    hear.hidden = !q.value.trim() || !!said;
+    hear.hidden = !q.value.trim() || !!said; see.hidden = !q.value.trim();
     root.classList.toggle("lib-list", view === "list");
     for (const b of root.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", b.dataset.view === view);
     const p = new URLSearchParams();
@@ -214,6 +214,7 @@ const LIB_SCRIPT = `<script type="module">
   q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !hear.hidden) hear.click(); });
   sort.addEventListener("change", draw); by.addEventListener("change", draw);
   root.addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (!b) return; view = b.dataset.view; try { localStorage.setItem("footage-view", view); } catch (x) {} draw(); });
+  see.addEventListener("click", () => { location.href = "/footage/seen?q=" + encodeURIComponent(q.value.trim()); });
   hear.addEventListener("click", async () => {
     const asked = q.value.trim(), was = hear.textContent; hear.disabled = true; hear.textContent = "Looking…";
     try {

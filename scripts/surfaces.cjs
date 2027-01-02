@@ -260,6 +260,9 @@ async function expand(opts) {
           : [],
         projectId ? null : "no project in this account",
       );
+    } else if (route === "/footage/seen") {
+      /* Nothing asked. A search has a machine to ask, which there isn't here. */
+      add(route, ["/footage/seen"]);
     } else if (route === "/footage/file") {
       /* Everything on one person (src/person-file.ts): the group the fixture makes. */
       add(route, ["/footage/file?g=fixture-group"]);

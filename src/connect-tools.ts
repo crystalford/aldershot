@@ -29,6 +29,8 @@
  * What a tool answers is sentences and the film's own link, short, because a
  * chat pays for every word of it.
  */
+import { askSeen, findSeen, placed, plainAsk, seenLeft, type Eyes } from "./seen.ts";
+import { filmVideos } from "./film-footage.ts";
 import { tellAll } from "./film-delivery.ts";
 import { curvesOf } from "./film-studio.ts";
 import { listSources } from "./sources.ts";
@@ -158,6 +160,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("find_line", "Find a line from a film or a show", "Where a line can be found on YouTube, and when it is said in it: for a cut-in, where somebody else's line answers what was just said. Their own computer does the searching and the reading, so the first call starts it; call again in a minute or two for the answer. Never guess a link or a time instead.", { film_id: str("The project's id, from list_films."), line: str("The line, word for word."), from: str("What it is from, and who says it, like: Community, Chang.") }, ["film_id", "line"], false),
   def("list_footage", "List their own videos", "The person's own videos on Footage: recordings, files they put in, and what came from an archive they connected, each with the link that puts it in a script. Any clip can use one: [clip: what is seen | the link | 4:10.37-4:16.02 | me | free]. Times can be to the hundredth. Use find_in_footage to find a moment by what is said.", { name: str("Only the ones with these words in their name. Optional.") }, [], false),
   def("find_in_footage", "Find words in their own videos", "Every time some words are said in the person's own videos, with the link and the times the first word starts and the last one ends, to the hundredth: ready to put in a script. It costs nothing.", { words: str("The words, as they were said. A few in a row that would only be said there."), video: str("The link of one video from list_footage, to look only in that. Optional.") }, ["words"], false),
+  def("find_by_picture", "Find footage by what is seen", "Finds moments in the person's footage by what is in the picture: somebody laughing, holding up a card, an empty street. It looks at the clips and photos in their projects and at their own videos, not at videos known only by a link. Say what would be seen, in a few plain words, and not who it is: it knows no faces. Each find says how close it is, where it is used, and its link and time where there is one. Look at a find with look_at_shot or look_at_video before it goes in a script. The first time, their footage has to be looked at once; call it again later for the rest.", { what: str("What is in the picture, in a few plain words.") }, ["what"], true),
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
   def("keep_on_shelf", "Keep a shot for other videos", "Puts what is on a shot (its clips and what is done with them: a cut-in, a run of matched faces, a crop) on the person's shelf under a name, to use in any film. Its words stay with the film.", { film_id: FILM_ID, shot: SHOT, name: str("What to call it. Short, and what somebody would ask for it by.") }, ["film_id", "shot", "name"], true),
   def("change_shot", "Change one shot", "Changes one shot and leaves the rest of the film alone. Give its whole part of the script as it should be: the words said, then what is seen under them, as in script_format. Tell the person what will change first. put_script_back undoes it.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words said on the shot as it is now, or of what is seen when nothing is said, so the right one is changed."), text: str("The shot's whole part of the script as it should be. Several paragraphs make several shots.") }, ["film_id", "shot", "starts", "text"], true),
@@ -213,6 +216,8 @@ export const TOOLS: readonly ToolDef[] = [
 ];
 
 const redoSays = (n: number): string => (n ? `${count(n, "recorded line")} ${n === 1 ? "needs" : "need"} recording again: read_recordings says which and why.` : "");
+/** What a find is called (src/seen.ts). */
+const SEEN_SAYS = { strong: "Strong", worth: "Worth a look", long: "Long shot" } as const;
 /** How a line was read, where it stands out from how they usually read (src/film-delivery.ts). */
 const howSays = (t: { notes: string[]; takes: Array<{ says: string }> } | undefined): string => { const all = t ? [...t.notes, t.takes.at(-1)?.says ?? ""].filter(Boolean) : []; return all.length ? ` How it was read: ${all.join(" ")}` : ""; };
 /** One recorded line by its shot's number, checked against how it starts. A string is why not. */
@@ -279,7 +284,7 @@ export function swapSays(s: SwapSeen): string {
 
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: JobMessage) => Promise<void>) | null = null, /** A stretch of that copy as one picture (src/film-eyes.ts). */ watch: ((projectId: string, key: string, w: Watch) => ReturnType<typeof watchSheet>) | null = null, /** The libraries, and the person's own keys for Pixabay and for Scout (src/connect-reach.ts). */ reach: { get: typeof fetch; pixabay: () => Promise<string | null>; claude: () => Promise<boolean> } | null = null): McpServer {
+export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: JobMessage) => Promise<void>) | null = null, /** A stretch of that copy as one picture (src/film-eyes.ts). */ watch: ((projectId: string, key: string, w: Watch) => ReturnType<typeof watchSheet>) | null = null, /** The libraries, and the person's own keys for Pixabay and for Scout (src/connect-reach.ts). */ reach: { get: typeof fetch; pixabay: () => Promise<string | null>; claude: () => Promise<boolean>; /** What matches a sentence with a picture (src/seen.ts). */ eyes?: Pick<Eyes, "words"> } | null = null): McpServer {
   const link = (id: string) => `${origin}/p/${id}/film`;
   const film = async (a: Record<string, unknown>) => {
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
@@ -582,6 +587,19 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const got = await saidInYours(db, userId, words, one);
       if (!got.of) return say(`“${words}” isn't said in any of their videos that have been read${only ? " under that link" : ""}. Try fewer words, or the way it would be said out loud. list_footage says which haven't been read.`);
       return say(`“${words}” is said ${got.of === 1 ? "once" : `${got.of} times`}.${got.hits.length < got.of ? ` The first ${got.hits.length}:` : ""}\n${got.hits.map((h) => `- ${tenths(h.from / 1000)}-${tenths(h.till / 1000)} in ${h.title}\n  … ${h.line} …\n  ${footageLink(origin, h.id)}`).join("\n")}\n\nThose are where the first word starts and the last one ends. With own sound and the words in quotation marks above the clip, Aldershot finds both itself.`);
+    },
+    async find_by_picture(a) {
+      const what = plainAsk(given(a, "what", 200)), at = await seenLeft(db, userId);
+      if (!/[\p{L}\p{N}]/u.test(what)) return no("It needs what to look for, in a few plain words.");
+      if (!reach?.eyes) return no("Footage can't be looked at from here just now.");
+      if (!at.of) return say("There is no footage here to look at yet: no clip in a project, and no video of their own.");
+      if (at.left.length && make) await askSeen(db, make, userId);
+      const so = at.left.length ? ` ${at.done} of ${at.of} files have been looked at so far; the rest are being looked at now, so call this again in a few minutes.` : "";
+      if (!at.done) return say(`Their footage hasn't been looked at yet. It has started, costs nothing, and takes a second or two a clip.${so}`);
+      const finds = await findSeen(db, userId, what, reach.eyes).catch(() => null);
+      if (!finds) return no("That couldn't be looked for just now. Try again in a minute.");
+      const all = (await placed(db, userId, finds.slice(0, 24), await filmVideos(db, userId)));
+      return say(`${all.length ? `${count(all.length, "moment")} that might show “${what}”, the closest first:\n${all.map((f) => `- ${SEEN_SAYS[f.word]}: “${f.title}”${f.wholeS === null ? `, ${tenths(f.atS)} into the file on its shot` : `, at ${tenths(f.wholeS)}`}${f.url ? ` of ${f.url}` : f.source ? ` of ${footageLink(origin, f.source)}` : ""}${f.used.length ? ` (on ${f.used.slice(0, 3).map((u) => `a shot of “${u.film}”`).join(", ")})` : ""}`).join("\n")}` : `Nothing in their footage looks like “${what}”.`}${so}`);
     },
     async read_shelf() {
       const shelf = await shelfOf(db, userId);

@@ -2943,6 +2943,48 @@ async function posesOf(body, res) {
 }
 
 /** What somebody says in a clip, made into the music that carries on from it (src/film-rant.ts, decision 259): the file, and its tempo in a header. */
+/*
+ * WHAT IS IN SOME CLIPS, FRAME BY FRAME (seen.py, src/seen.ts): each file's
+ * frames, so many seconds apart, small and square, to disk; then one program
+ * goes through all of them. One that can't be read has none, and says so.
+ */
+const SEEN_SCRIPT = process.env.SEEN_SCRIPT || "/app/seen.py", SEEN_BYTES = 224 * 224 * 3;
+const seenRun = (args, send) => new Promise((resolve) => {
+  const out = [], py = spawn(process.env.FACES_PYTHON || "/opt/venv/bin/python", [SEEN_SCRIPT, ...args], { stdio: ["pipe", "pipe", "ignore"] }), stop = setTimeout(() => { try { py.kill("SIGKILL"); } catch {} }, 420000);
+  py.stdin.on("error", () => {});
+  py.stdout.on("data", (d) => out.push(d));
+  py.on("error", () => { clearTimeout(stop); resolve(null); });
+  py.on("close", () => { clearTimeout(stop); try { resolve(JSON.parse(Buffer.concat(out).toString())); } catch { resolve(null); } });
+  py.stdin.end(send || "");
+});
+const seenSay = (res, said) => { const out = JSON.stringify(said); res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(out)) }); res.end(out); };
+async function seenOf(body, res) {
+  const files = (Array.isArray(body.files) ? body.files : []).slice(0, 12).filter((f) => f && typeof f.url === "string");
+  if (!files.length) return jsonError(res, 400, { error: "nothing to look at" });
+  const dir = mkdtempSync("/tmp/seen-"), read = [];
+  try {
+    for (const [k, f] of files.entries()) {
+      const every = Math.max(0.5, Math.min(60, Number(f.every) || 2)), to = `${dir}/${k}.rgb`;
+      await new Promise((resolve) => {
+        const ff = spawn("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", ...(f.still === true ? [] : ["-skip_frame", "noref"]), "-i", f.url, "-an", "-vf", `${f.still === true ? "" : `fps=1/${every}:start_time=0,`}scale=224:224:flags=area`, "-frames:v", f.still === true ? "1" : "1200", "-pix_fmt", "rgb24", "-f", "rawvideo", "-y", to], { stdio: "ignore" });
+        const stop = setTimeout(() => { try { ff.kill("SIGKILL"); } catch {} }, 240000);
+        ff.on("error", () => { clearTimeout(stop); resolve(); });
+        ff.on("close", () => { clearTimeout(stop); resolve(); });
+      });
+      read.push(existsSync(to) && statSync(to).size >= SEEN_BYTES);
+      if (!read[k]) writeFileSync(to, Buffer.alloc(0));
+    }
+    const said = await seenRun(["frames", dir]);
+    if (!said || !said.ok || !Array.isArray(said.files) || said.files.length !== files.length) return jsonError(res, 500, { error: (said && said.error) || "they couldn't be looked at" });
+    return seenSay(res, { ok: true, files: said.files.map((f, k) => (read[k] ? f : null)) });
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+async function seenWords(body, res) {
+  const words = (Array.isArray(body.words) ? body.words : []).slice(0, 8).filter((w) => typeof w === "string" && w.trim()).map((w) => w.slice(0, 120));
+  if (!words.length) return jsonError(res, 400, { error: "nothing to look for" });
+  const said = await seenRun(["words"], JSON.stringify(words));
+  return said && said.ok ? seenSay(res, said) : jsonError(res, 500, { error: (said && said.error) || "the words couldn't be read" });
+}
 async function rantOf(body, res) {
   const n = (x, lo, hi) => Math.max(lo, Math.min(hi, Number(x) || 0)), long = n(body.long, 1, 120), dir = mkdtempSync("/tmp/rant-");
   if (!body.url) { await rm(dir, { recursive: true, force: true }); return jsonError(res, 400, { error: "nothing to listen to" }); }
@@ -3298,6 +3340,8 @@ const server = createServer(async (req, res) => {
   if (path === "/place") return placeOf(body, res);
   if (path === "/poses") return posesOf(body, res);
   if (path === "/rant") return rantOf(body, res);
+  if (path === "/seen") return seenOf(body, res);
+  if (path === "/seen/words") return seenWords(body, res);
 
   if (!body.url) return jsonError(res, 400, { error: "missing url" });
   if (path === "/extract-full") return extractFull(body.url, res);

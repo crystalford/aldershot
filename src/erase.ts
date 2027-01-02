@@ -82,7 +82,7 @@ function sourceSteps(S: string, projects: string): string[] {
 
 /** Tables whose rows are a person's by `user_id` and nothing else hangs off, once their projects and videos are gone. */
 const OF_A_USER = [
-  "v2_threads", "eval_claims", "connections", "library_off", "piles", "recipes", "own_style", "webhooks", "arrival_mail", "agent_keys", "home_fetchers", "home_fetch_jobs", "home_looks", "video_about", "footage_groups", "footage_picks", "footage_links", "person_facts", "shelf", "own_keys", "renders",
+  "v2_threads", "eval_claims", "connections", "library_off", "piles", "recipes", "own_style", "webhooks", "arrival_mail", "agent_keys", "home_fetchers", "home_fetch_jobs", "home_looks", "video_about", "footage_groups", "footage_picks", "footage_links", "person_facts", "seen_files", "shelf", "own_keys", "renders",
   "jobs", "usage_events", "money_in", "trash", "uploads", "scout_watch", "documents", "receipt_pages", "podcast_lines", "podcast_episodes", "podcast_feeds", "scout_lexicon", "film_reels", "film_rhythms", "film_voices", "same_sound", "oauth_codes", "oauth_tokens", "oauth_grants", "connect_log",
 ] as const;
 

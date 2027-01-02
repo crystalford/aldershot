@@ -3036,6 +3036,28 @@ async function main() {
     } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
   });
 
+  /* FIND IT BY WHAT'S SEEN (decision 262): from Footage to the search, and a find plays from its moment when it is pressed. What the machine would have kept is stood in for: one clip on this account is made to be what was asked. SEEN_SHOT to look at it. */
+  await press("Look in the picture finds a clip by what is in it, and a press plays it from there", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, seen", claim: "", script: "# One\n\nHe laughs.\n[clip: Him laughing | https://www.youtube.com/watch?v=pressseen01 | 0:00-0:03 | A | free]", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    const db = (sql, ...x) => { const dir = require("node:path").resolve(__dirname, "../.wrangler/state/v3/d1/miniflare-D1DatabaseObject"), { DatabaseSync } = require("node:sqlite"); for (const f of require("node:fs").readdirSync(dir).filter((n) => n.endsWith(".sqlite") && n !== "metadata.sqlite")) { const d = new DatabaseSync(require("node:path").join(dir, f)); try { d.prepare(sql).run(...x); } catch {} finally { d.close(); } } };
+    try {
+      const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:0"), { headers: { "content-type": "video/mp4", "x-duration-ms": "3000", origin: BASE }, data: Buffer.from(CUT_MP4, "base64") });
+      if (!sent.ok()) return "the clip wasn't taken: " + (await sent.text()).slice(0, 200);
+      await go(BASE + "/footage");
+      await page.locator("#lib-q").fill("press laughing");
+      const v = Buffer.alloc(512, 20), b = Buffer.alloc(30); v[0] = 127; for (let k = 0; k < 10; k++) { b[k] = k; b.writeUInt16LE(3000, 10 + k * 2); }
+      db("INSERT OR REPLACE INTO seen_words (words, v, same, made, created_at) VALUES ('press laughing', ?, '[]', 1, 1)", v.toString("base64"));
+      db("INSERT OR REPLACE INTO seen_files (user_id, r2_key, frames, v, b, tries, made, created_at) SELECT p.user_id, c.r2_key, '[1]', ?, ?, 1, 1, ? FROM film_clips c JOIN v2_projects p ON p.id = c.project_id WHERE p.id = ?", v.toString("base64"), b.toString("base64"), Date.now(), id);
+      await Promise.all([page.waitForURL(/\/footage\/seen\?q=press/), page.locator("#lib-see").click()]);
+      const card = page.locator(".sn-c", { hasText: "Presses, seen" }).first();
+      if (!(await card.count())) return "it isn't found: " + (await page.locator("main, body").first().innerText()).slice(0, 300);
+      if (!/Strong/.test(await card.innerText())) return "it isn't said how close it is";
+      if (process.env.SEEN_SHOT) { await page.waitForTimeout(800); await page.screenshot({ path: process.env.SEEN_SHOT }); }
+      await card.locator("button").click();
+      return (await until(() => card.locator("video").evaluate((x) => x.currentTime > 1.1), 8000)) === true || "it doesn't play from there";
+    } finally { db("DELETE FROM seen_words WHERE words = 'press laughing'"); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+  });
+
   /* THE FILE ON ONE PERSON (decision 260): a group's file has what they said across two projects once, a fact is added on it, and a ticked quote starts a video with their clip in it. */
   await press("The file on a person has what they said in two projects, takes a fact, and a ticked quote starts a video", async () => {
     const idOf = (r) => (/\/p\/([^/]+)/.exec(r.headers()["location"] || "") || [])[1], made = [];
