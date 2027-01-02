@@ -89,14 +89,14 @@ test("the script says it back, and what it can't be under is said", async () => 
 
 test("a press turns it on, and taking them apart takes it off whole", async () => {
   const f = await film(TWO), ref = { section: "s1", i: 0 }, plan = (await getFilmPlan(f.db, f.id))!;
-  assert.equal(await setClipsBeside(f.db, f.id, plan, ref, true, Date.now() + 5, true), true);
+  assert.equal(await setClipsBeside(f.db, f.id, plan, ref, true, Date.now() + 5, "swing"), true);
   assert.ok((await f.shot()).montage!.cuts[0].shown);
   assert.equal(await setClipsBeside(f.db, f.id, plan, ref, false, Date.now() + 10), true);
   assert.equal((await f.shot()).montage!.together, undefined);
   assert.ok(!/swing|side by side/.test(filmScript(await f.now())));
-  assert.equal(await setClipsBeside((await film(WALL)).db, "x", plan, ref, true, Date.now(), true), false);
+  assert.equal(await setClipsBeside((await film(WALL)).db, "x", plan, ref, true, Date.now(), "swing"), false);
   const three = await film(WALL);
-  assert.equal(await setClipsBeside(three.db, three.id, (await getFilmPlan(three.db, three.id))!, ref, true, Date.now() + 5, true), false, "not between three");
+  assert.equal(await setClipsBeside(three.db, three.id, (await getFilmPlan(three.db, three.id))!, ref, true, Date.now() + 5, "swing"), false, "not between three");
 });
 
 test("asked for in words, one takes the place of the other", async () => {

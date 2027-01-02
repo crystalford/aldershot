@@ -11,9 +11,9 @@ import { ACCENT, C, RADIUS, SIZE } from "../tokens.ts";
 
 export const OWN_HEAD = "How you like your videos";
 export const OWN_LINE = "Every new video starts this way, and Claude reads these before it writes or changes one for you. The videos you have already made stay as they are.";
-export const OWN_ASK = "Start every new video this way?", OWN_YES = "Yes, every new one", OWN_NO = "No";
+export const OWN_ASK = "Start every new video this way?", OWN_YES = "Yes, every new one", OWN_NO = "No", OWN_ASK_MOVE = "Should Claude go by this from now on?", OWN_YES_MOVE = "Yes, go by it";
 export const OWN_LABEL = "Write a rule in your own words", OWN_HINT = "Never use a whip pan. Keep a clip silent unless somebody is speaking.", OWN_ADD = "Add it", OWN_DROP = "Remove";
-export const OWN_SAID = { yes: "Every new video will start that way. It’s in Settings, where you can switch it off.", no: "All right. It will only be asked again if you do the same in two newer videos.", full: "That is as many as there is room for. Remove one first.", empty: "Write the rule first, then add it." } as const;
+export const OWN_SAID = { move: "Claude will read that before it cuts anything for you. It’s in Settings, where you can switch it off.", yes: "Every new video will start that way. It’s in Settings, where you can switch it off.", no: "All right. It will only be asked again if you do the same in two newer videos.", full: "That is as many as there is room for. Remove one first.", empty: "Write the rule first, then add it." } as const;
 export const isOwnSaid = (v: unknown): v is keyof typeof OWN_SAID => typeof v === "string" && Object.hasOwn(OWN_SAID, v);
 
 const PRESS = `font-family:inherit;font-size:${SIZE.secondary};font-weight:600;padding:9px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer`;
@@ -27,8 +27,8 @@ export const inVideos = (t: string[]): string => {
 export function offerRows(offers: Offer[], back = ""): string {
   return offers.map((o) => `<form method="post" action="/settings/own-style" data-offer style="margin:0 0 10px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface}"><input type="hidden" name="do" value="answer"><input type="hidden" name="key" value="${esc(o.key)}"><input type="hidden" name="value" value="${esc(o.value)}">${back ? `<input type="hidden" name="back" value="${esc(back)}">` : ""}
     <div data-content style="font-size:${SIZE.body};font-weight:600;line-height:1.45;color:${C.ink}">${esc(o.says)}</div>
-    <div data-content style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">You chose this in ${esc(inVideos(o.seen))}.</div>
-    <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 100%;font-size:${SIZE.secondary};color:${C.ink}">${OWN_ASK}</span><button type="submit" name="yes" value="1" style="${PRESS};background:${C.ink};color:${C.canvas}">${OWN_YES}</button><button type="submit" name="yes" value="0" style="${PRESS};background:${C.pill};color:${C.ink}">${OWN_NO}</button></div></form>`).join("");
+    <div data-content style="margin-top:3px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}">${o.why ? `${esc(o.why)} In ${esc(inVideos(o.seen))}.` : `You chose this in ${esc(inVideos(o.seen))}.`}</div>
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 100%;font-size:${SIZE.secondary};color:${C.ink}">${o.why ? OWN_ASK_MOVE : OWN_ASK}</span><button type="submit" name="yes" value="1" style="${PRESS};background:${C.ink};color:${C.canvas}">${o.why ? OWN_YES_MOVE : OWN_YES}</button><button type="submit" name="yes" value="0" style="${PRESS};background:${C.pill};color:${C.ink}">${OWN_NO}</button></div></form>`).join("");
 }
 export const ownSaid = (said: keyof typeof OWN_SAID | undefined): string => (said ? `<div role="status" style="margin:0 0 12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${OWN_SAID[said]}</div>` : "");
 

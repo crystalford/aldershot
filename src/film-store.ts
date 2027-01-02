@@ -514,7 +514,7 @@ export async function setClipBest(db: D1Database, projectId: string, plan: FilmP
   if (!c || c.ownSound) return false;
   if (!one) return setAllClips(db, projectId, plan, ref, "best", on, now);
   const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link, n = Math.max(1, Math.min(BEST_MOST, Math.round(one.n)));
-  if (!link || !c.stock) return setAllClips(db, projectId, plan, ref, "best", on, now, false, n);
+  if (!link || !c.stock) return setAllClips(db, projectId, plan, ref, "best", on, now, null, n);
   const say = <T extends { look?: ClipLook }>(l: T, k: number): T => (k === one.cut ? { ...l, look: { ...l.look, best: n } } : l);
   await addFilmRule(db, projectId, linkRule(plan, { ...ref, link: { ...say(link, 0), ...(link.then ? { then: link.then.map((l, k) => say(l, k + 1)) } : {}) } }), plan.acts.length, now);
   return true;
@@ -531,14 +531,14 @@ export async function setClipVolume(db: D1Database, projectId: string, plan: Fil
   return true;
 }
 /** All of a line's clips on at once, or one after another (decision 119). Only a line with several, all by link, has a script to say it in. */
-export async function setClipsBeside(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now(), /** From side to side, where there are two (decision 156). */ swing = false): Promise<boolean> {
+export async function setClipsBeside(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, on: boolean, now = Date.now(), /** From side to side, where there are two (decision 156). */ /** Or on old screens. */ way: "swing" | "old" | null = null): Promise<boolean> {
   const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
-  return link?.then?.length && ![link, ...link.then].some((l) => l.look?.freeze || l.look?.place || l.look?.cover) ? (!swing || link.then.length === 1) ? setAllClips(db, projectId, plan, ref, "beside", on, now, swing) : false : false;
+  return link?.then?.length && ![link, ...link.then].some((l) => l.look?.freeze || l.look?.place || l.look?.cover) ? (way !== "swing" || link.then.length === 1) ? setAllClips(db, projectId, plan, ref, "beside", on, now, way) : false : false;
 }
-async function setAllClips(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, key: "face" | "beside" | "best", on: boolean, now: number, swing = false, best = 1): Promise<boolean> {
+async function setAllClips(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, key: "face" | "beside" | "best", on: boolean, now: number, way: "swing" | "old" | null = null, best = 1): Promise<boolean> {
   const clips = await filmClips(db, projectId), clip = clipOf(clips, ref);
   if (!clip || isPhoto(clip)) return false;
-  const turn = (k: ClipLook | null | undefined): ClipLook | undefined => { const { [key]: _was, ...kept } = k ?? {}, { swing: _s, ...flat } = kept as ClipLook, rest: ClipLook = key === "beside" ? flat : kept, next: ClipLook = on && !k?.freeze && !k?.place ? { ...rest, [key]: key === "best" ? best : true, ...(swing ? { swing: true as const } : {}) } : rest; return Object.keys(next).length ? next : undefined; };
+  const turn = (k: ClipLook | null | undefined): ClipLook | undefined => { const { [key]: _was, ...kept } = k ?? {}, { swing: _s, old: _o, ...flat } = kept as ClipLook, rest: ClipLook = key === "beside" ? flat : kept, next: ClipLook = on && !k?.freeze && !k?.place ? { ...rest, [key]: key === "best" ? best : true, ...(way ? { [way]: true as const } : {}) } : rest; return Object.keys(next).length ? next : undefined; };
   const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
   if (link && clip.stock && [link.url, ...(link.then ?? []).map((n) => n.url)].includes(clip.stock.url)) {
     const say = <T extends { look?: ClipLook }>({ look, ...rest }: T) => { const next = turn(look); return { ...rest, ...(next ? { look: next } : {}) } as T; };

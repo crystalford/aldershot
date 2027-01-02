@@ -51,7 +51,7 @@ import type { Tone } from "./film-finish.ts";
 import { matched } from "./film-light.ts";
 import { postAt } from "./film-post-at.ts";
 import { stopsDead } from "./film-music.ts";
-import { CROSS_NEEDS_S, CROSS_S, eyePath, type CrossKind, type CrossWhy, type Entering, type Leaving } from "./film-cross.ts";
+import { CROSS_NEEDS_S, CROSS_S, eyePath, type CrossKind, type CrossWhy, type Entering, type Into, type Leaving } from "./film-cross.ts";
 import { STUTTER_NEEDS_S } from "./film-stutter.ts";
 import { fadeAt, type FadeAt } from "./film-fade.ts";
 import { softAt, type SoftAt } from "./film-soft.ts";
@@ -90,6 +90,7 @@ import type { Camera, CameraMove, MusicHere, SectionRule } from "./film-plan.ts"
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
 import { BACK_S, cutsOnWords, onScreenS, phraseStarts } from "./film-pace.ts";
 import { buildStarts, listStarts, wipeStart, lookOver, montageCuts, MONTAGE_LEAST, MONTAGE_MOST, musicEdges, swingFor, tilesFor } from "./film-montage.ts";
+import { roomMark, screensFor } from "./film-screens.ts";
 import { CHAPTER_S } from "./house.ts";
 import { barsIn, beatsIn, type Beat } from "./film-tempo.ts";
 
@@ -159,7 +160,8 @@ export interface PlayShot {
   /** Light goes across the cut into it (src/film-mark.ts, sweepOf). */
   sweep?: true;
   /** The picture gets here from the shot before by moving (src/film-cross.ts): how, or why it is a plain cut. On the shot before, how it goes. */
-  cross?: CrossKind; crossWhy?: CrossWhy; enter?: Entering; leave?: Leaving;
+  /** Its clips are on old screens in a dark room (src/film-screens.ts). */ room?: true;
+  cross?: CrossKind; /** What is gone into, where that is a frame in it. */ into?: Into; crossWhy?: CrossWhy; enter?: Entering; leave?: Leaving;
   /** It is grey, or grey until then (src/film-tone.ts). */
   tone?: ToneAt;
   /** The picture goes to white or to black (src/film-fade.ts): from when, and by when it is gone. */
@@ -600,7 +602,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const pushed = (c: FilmClip, s: number): ReelLook | null => (c.look?.freeze ? { box: c.box ?? [0, 0, 1, 1], push: FREEZE_PUSH, drain: Math.min(1, Math.round((DRAIN_S / Math.max(0.1, s)) * 1000) / 1000) } : c.look?.place || c.look?.cover || (c.look?.rate && !(c.ownSound && mode === "sync")) ? { box: c.box ?? [0, 0, 1, 1], push: 0, ...(c.look.place ? { place: c.look.place } : {}), ...(c.look.rate && !(c.ownSound && mode === "sync") ? { rate: c.look.rate } : {}) } : plainly(c, s));
       const plainly = (c: FilmClip, s: number): ReelLook | null => (cutin && !c.box ? { box: [0, 0, 1, 1], push: 0 } : wide.touches && c.stock && !c.tillMs && !(c.ownSound && mode === "sync") && s >= PUSH_LEAST_S ? { box: c.box ?? [0, 0, 1, 1], push: CLIP_PUSH } : c.box ? { box: c.box, push: c.tillMs ? REEL_PUSH : 0 } : null);
       /* Side by side, a clip somebody put on a word isn't there until it: a wall that fills a clip at a time. Two that swing take turns (decision 156). */
-      const tiles = under && isMontage && allBeside(under, find0) ? tilesFor(stills.length) : null;
+      const tiles = under && isMontage && allBeside(under, find0) ? (stills.every((c) => toldLook(c, find0)?.old) ? screensFor(stills.length) : tilesFor(stills.length)) : null, room = Boolean(tiles) && stills.every((c) => toldLook(c, find0)?.old);
       const onScreenCuts = edges && !tiles ? stills.slice(0, edges.length) : stills;
       /* All on at once, their credits are one line, and only where it is short enough to be read. A longer one is at the end. */
       const theirs = tiles ? `Credit: ${[...new Set(cutCredits.flatMap((c) => (c ? [c.replace(/^Credit: /, "")] : [])))].join(", ")}` : "", saidAll = creditOn && theirs.length > 8 && theirs.length <= CREDITS_MOST ? theirs : "";
@@ -665,7 +667,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         /* A montage's credits are its cuts', drawn with them; the shot is credited to all of them wherever credits are listed. */
         credit: montage ? null : creditOn ? dated(credit, file?.stock?.url ?? f?.url) : null,
         by: montage ? (montageBy.length ? `Credit: ${montageBy.join(", ")}` : null) : credit,
-        ...(montage ? { montage } : {}),
+        ...(montage ? { montage } : {}), ...(montage && room ? { room: true as const } : {}),
         ...(b.device === "montage" && !isMontage && (clip || photo) && !filmed ? { untold: "montage" as const } : b.device === "ramp" && !ramp && look === "clip" ? { untold: "ramp" as const } : {}),
         ...(voice ? { voice: { who: voice.who, credit: voice.credit, url: voice.url, licence: voice.licence } } : {}),
         ...(meet ? { speaker: { name: meet.who, sub: meet.sub, ...(b.startS < s.startS + CHAPTER_S ? { up: true as const } : {}) } } : {}),
@@ -699,7 +701,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         if (notes.length) shot.notes = notes;
         if (wantsCutout(over)) cutting.push({ shot, colour: Boolean(over.colour), up: Boolean(shot.captions), ...(over.them && when(over.them.on) !== null ? { them: { as: over.them.as, at: Math.round(Math.max(0, Math.min(when(over.them.on)!, whole - 0.5)) * 100) / 100 } } : {}) });
         if (over.count) shot.up = { by: over.count.by ?? 1, at: Math.round((when(over.count.on) ?? 0) * 100) / 100 };
-        if (over.cross) shot.cross = over.cross;
+        if (over.cross) { shot.cross = over.cross; if (over.into) shot.into = over.into; }
         if (over.sweep && !over.cross) shot.sweep = true;
         if (over.stutter && canStutter(shot)) shot.stutter = true;
         /* A word that isn't said any more leaves it as it was: grey for good would be a guess. */
@@ -799,7 +801,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   /* Rings and arrows go on last, where each clip has ended up being framed and stopped. */
   for (const r of rings) { const k = out.indexOf(r.shot); if (k >= 0) stood[k] = ringed(stood[k], r.marks, r.clips); }
   const titled = withTitles(runBack(stood, agains), cards, wide.joins);
-  const done = crossed(swept(stopsDead(wide.joins ? withJoins(titled) : titled)), parts.clips ?? []);
+  const done = crossed(swept(roomed(stopsDead(wide.joins ? withJoins(titled) : titled))), parts.clips ?? []);
   /* And whoever is cut out of a clip last of all, from the stretch of it that ends up playing. */
   for (const r of cutting) { const k = out.indexOf(r.shot); if (k >= 0) done[k] = cutFrom(done[k], r.colour, r.up, parts.clips ?? [], r.them); }
   return done;
@@ -899,8 +901,19 @@ function crossed(shots: PlayShot[], clips: FilmClip[]): PlayShot[] {
     if (!was) return plain("first");
     if (was.dur < CROSS_NEEDS_S.before || s.dur < CROSS_NEEDS_S.after) return plain("short");
     const going: Leaving = { as, s: t.out };
+    const next = s.scene ? null : s.look === "clip" && s.clip ? { src: s.clip.src, from: s.clip.fromS, ...(s.clip.view ? { view: s.clip.view } : {}) } : s.look === "picture" && s.image ? { src: s.image, still: true as const, from: 0 } : null;
+    if (as === "frame") {
+      /* A rectangle in the picture, or one of the clips that are on at once there. */
+      const into = s.into ?? [], tile = into.length === 1 ? (was.montage?.together ? was.montage.cuts[into[0]! - 1]?.view?.place : undefined) : into.map((n) => n / 100);
+      if (was.scene) return plain("drawn");
+      if (tile?.length !== 4) return plain("noframe");
+      if (!next) return plain("into");
+      going.box = [tile[0]!, tile[1]!, tile[2]!, tile[3]!];
+      if (into.length === 1 && was.room) going.round = true;
+      going.next = next;
+    }
     if (as === "eye") {
-      const c = was.look === "clip" && !was.scene && was.inset?.layout !== "side" ? was.clip : null, v = c?.view, next = s.scene ? null : s.look === "clip" && s.clip ? { src: s.clip.src, from: s.clip.fromS, ...(s.clip.view ? { view: s.clip.view } : {}) } : s.look === "picture" && s.image ? { src: s.image, still: true as const, from: 0 } : null;
+      const c = was.look === "clip" && !was.scene && was.inset?.layout !== "side" ? was.clip : null, v = c?.view;
       if (!c || v?.place) return plain("apart");
       if (!next) return plain("inside");
       const kept = clips.filter((x) => `/media/${x.key}` === c.src && x.face?.eye), rate = v?.drain ? 0 : v?.rate ?? 1, from = c.fromS + (was.dur - t.out) * rate, f = kept.find((x) => x.face!.from <= from + 0.05 && x.face!.till >= from + t.out * rate - 0.05)?.face;
@@ -923,6 +936,8 @@ export function shownAt(v: ReelLook | undefined, file: number, s: number, u: num
   const r = holdAt(v.hold, s), n = (v.closer ?? []).filter((c) => u / dur >= c).length, k = 0.5 / Math.pow(1.18, n), cx = (r[0] + r[2]) / 2, rw = r[2] - r[0], rh = r[3] - r[1], top = r[1] + rh * (1 - 2 * k) * 0.25;
   return n ? [cx - rw * k, top, cx + rw * k, top + rh * 2 * k] : r;
 }
+/** The room drawn round the clips that are on old screens, under anything else that is drawn on the shot. */
+const roomed = (shots: PlayShot[]): PlayShot[] => shots.map((s) => (s.room && s.montage?.together ? { ...s, marks: [roomMark(s.montage.cuts.flatMap((c) => (c.view?.place ? [c.view.place] : [])), s.dur), ...(s.marks ?? [])] } : s));
 /** Light across the cuts that ask for it: the end of one shot and the start of the next. */
 const swept = (shots: PlayShot[]): PlayShot[] =>
   shots.map((s, k) => { const out = shots[k + 1]?.sweep && s.section, into = s.sweep && k > 0; return out || into ? { ...s, marks: [...(s.marks ?? []), ...(into ? [sweepOf(s.dur, true)] : []), ...(out ? [sweepOf(s.dur, false)] : [])] } : s; });

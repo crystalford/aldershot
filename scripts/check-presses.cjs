@@ -2893,7 +2893,7 @@ async function main() {
       await until(async () => Boolean(sent), 5000);
       await page.unroute("**/film/trim");
       return sent === "do=line&at=s1%3A0&out=2%2C3&air=" || "what was sent: " + sent;
-    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* TWO VERSIONS SIDE BY SIDE (src/ui/pages/film-beside.ts): each plays by itself, one stopping the other, and a difference takes both to where it is. */
@@ -2918,7 +2918,7 @@ async function main() {
       const s = await at();
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
       return (!s[0][1] && !s[1][1] && s[0][0] > 2 && Math.abs(s[0][0] - s[1][0]) < 1) || "after a difference: " + JSON.stringify(s);
-    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* A SHORTER ONE (src/film-shorter.ts): a length picked, a line unticked, and what is made is a video of its own with the lines left in. */
@@ -2940,7 +2940,7 @@ async function main() {
       const lines = async (p) => (await (await page.request.get(BASE + "/p/" + p + "/film/hear")).text()).split("things the plow did").length - 1;
       const [a, b] = [await lines(copy), await lines(id)], each = b / 8;
       return (b % 8 === 0 && a === (n - 1) * each) || "lines: " + a + " in the short one, " + b + " in the long one";
-    } finally { for (const p of [id, copy]) if (p) await page.request.post(BASE + "/p/" + p + "/delete").catch(() => {}); }
+    } finally { for (const p of [id, copy]) if (p) await page.request.post(BASE + "/api/projects/" + p + "/delete").catch(() => {}); }
   });
 
   /* A NAME IN THE CORNER (src/film-sign.ts): written on the Style page, it is in the picture, and comes off. */
@@ -2957,7 +2957,7 @@ async function main() {
       if (!at || at.said !== "The Crystal Ford" || at.right < 0 || at.right > 0.05 || at.low < 0 || at.low > 0.05 || at.tall > 0.05) return "where it is: " + JSON.stringify(at);
       await Promise.all([page.waitForNavigation(), page.locator("#sign button", { hasText: "Take it off" }).click()]);
       return (await page.locator("[data-sign]").count()) === 0 || "taken off, it is still there";
-    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* HOW YOU LIKE YOUR VIDEOS (src/own-style.ts): the same change in two videos is asked about on the Style page, yes starts the next one that way, and the rule is in Settings with its switch. */
@@ -2989,7 +2989,7 @@ async function main() {
       return (await caps()) === "false" || "switched off, a new one still starts that way";
     } finally {
       await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
-      for (const id of made) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {});
+      for (const id of made) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {});
       await go(BASE + "/settings#own-style");
       for (const id of await page.evaluate(() => [...document.querySelectorAll(".own-rule")].filter((x) => /Presses/.test(x.textContent)).map((x) => x.dataset.own))) await page.request.post(BASE + "/settings/own-style", { form: { do: "set", id, to: "no" }, maxRedirects: 0 });
     }
@@ -3013,7 +3013,7 @@ async function main() {
       if ((await caps()) !== "true") return "the captions aren't on";
       await Promise.all([page.waitForNavigation(), page.locator("#style-from button", { hasText: "Put it back" }).click()]);
       return (await caps()) === "false" || "put back, the captions are still on";
-    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); for (const id of [a, b]) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); for (const id of [a, b]) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* ONE CLIP TURNED BY HAND (decision 252): Louder on its block, said there, in the script, played louder than it came, and put back by Undo. */
@@ -3033,7 +3033,7 @@ async function main() {
       await page.locator("#toasts [role=button]", { hasText: "Undo" }).last().click();
       await page.waitForFunction(() => /Level with the rest/.test((document.querySelector(".fb-volume b") || {}).textContent || ""), null, { timeout: 10000 });
       return (await plays()) === 0 || "put back, it is still turned";
-    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* FIND IT BY WHAT'S SEEN (decision 262): from Footage to the search, and a find plays from its moment when it is pressed. What the machine would have kept is stood in for: one clip on this account is made to be what was asked. SEEN_SHOT to look at it. */
@@ -3055,7 +3055,7 @@ async function main() {
       if (process.env.SEEN_SHOT) { await page.waitForTimeout(800); await page.screenshot({ path: process.env.SEEN_SHOT }); }
       await card.locator("button").click();
       return (await until(() => card.locator("video").evaluate((x) => x.currentTime > 1.1), 8000)) === true || "it doesn't play from there";
-    } finally { db("DELETE FROM seen_words WHERE words = 'press laughing'"); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { db("DELETE FROM seen_words WHERE words = 'press laughing'"); await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* TALK BACK TO IT (decision 266): from the shot's page; the clip stops when the button is pressed and goes on when it is pressed again; what was said is listed with where, and sent as one recording. The machine that listens isn't here, so what is sent is read off the request. BACK_SHOT to look at it, BACK_FILE for a real clip. */
@@ -3084,7 +3084,7 @@ async function main() {
       if (said.length !== 1 || Math.abs(said[0].at - stopped) > 0.1 || said[0].from > 0.05 || Math.abs(said[0].to - said[0].from - 1.3) > 0.7) return "it isn't sent with where and for how long: " + JSON.stringify([said, stopped]);
       await page.waitForURL(/done=1/, { timeout: 15000 });
       return true;
-    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* WHERE PEOPLE LEAVE (decision 264): a table that isn't one is said to be, and a real one is laid on the shots with the line people left at. LEFT_SHOT to look at it. */
@@ -3103,7 +3103,7 @@ async function main() {
       if (!/Where they left/.test(said) || !/times as fast as usual/.test(said) || !/number 1[34] in it/.test(said)) return "the line isn't named: " + said.slice(0, 500);
       await Promise.all([page.waitForNavigation(), page.locator("button[value=drop]").click()]);
       return !/Where they left/.test(await page.locator("#left").innerText()) || "taken off, it is still there";
-    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* THE THUMBNAIL (decision 265): a frame is on it, the words are drawn on it, a long title is said to be cut off, two frames go side by side, and what is saved is a picture of the right size. THUMB_FILES="a.mp4,b.mp4" and THUMB_SHOT to look at it with real footage. */
@@ -3130,7 +3130,7 @@ async function main() {
       if (!(b[0] === 0xff && b[1] === 0xd8) || !/He was always late\.jpg/.test(file.suggestedFilename())) return "what is saved isn't a picture with its title: " + file.suggestedFilename();
       await go(BASE + "/p/" + id + "/film/thumbnail");
       return (await page.locator("#th-words").inputValue()) === "ALWAYS LATE" || "come back to it, and it has forgotten";
-    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* THE FILE ON ONE PERSON (decision 260): a group's file has what they said across two projects once, a fact is added on it, and a ticked quote starts a video with their clip in it. */
@@ -3147,10 +3147,10 @@ async function main() {
       await go(BASE + "/footage?g=" + g);
       await Promise.all([page.waitForNavigation(), page.locator(".lib-group a[href^='/footage/file']:visible").click()]);
       if ((await page.locator("#pf-form input[name=quote]").count()) !== 2) return "it has " + (await page.locator("#pf-form input[name=quote]").count()) + " quotes, not two";
-      await page.locator(".pf-add summary").click();
-      await page.locator(".pf-add textarea").fill("He sold the bus.");
-      await page.locator(".pf-add input[name=day]").fill("2022-06-02");
-      await Promise.all([page.waitForNavigation(), page.locator(".pf-add button").click()]);
+      await page.locator(".pf-add:has(textarea) summary").click();
+      await page.locator(".pf-add:has(textarea) textarea").fill("He sold the bus.");
+      await page.locator(".pf-add:has(textarea) input[name=day]").fill("2022-06-02");
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(textarea) button").click()]);
       if (!/He sold the bus\./.test(await page.locator(".pf").innerText())) return "the fact isn't there";
       if (process.env.FILE_SHOT) await page.screenshot({ path: process.env.FILE_SHOT, fullPage: true });
       await page.locator("#pf-form button", { hasText: "Start a video" }).click();
@@ -3161,7 +3161,59 @@ async function main() {
       if (!id) return "no video was started: " + page.url();
       made.push(id);
       return /The bus was late, so I was late/.test(await page.content()) || "the video doesn't have what was ticked";
-    } finally { for (const id of made) if (id) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); if (g) await page.request.post(BASE + "/footage/group", { form: { do: "drop", id: g } }).catch(() => {}); }
+    } finally { for (const id of made) if (id) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); if (g) await page.request.post(BASE + "/footage/group", { form: { do: "drop", id: g } }).catch(() => {}); }
+  });
+
+  /* INTO A FRAME (decision 271): a box dragged over the end of the shot before, and the script has it; with nothing dragged it says so. */
+  await press("A box dragged over the shot before is what the camera goes into, and with nothing dragged it says so", async () => {
+    const id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, into a frame", claim: "", script: "# One\n\nHe kept one picture of her on the wall behind him.\n[clip: His room | https://www.youtube.com/watch?v=pressframe1 | 0:00-0:05 | A | public domain]\n\nIt was taken the summer before.\n[clip: The summer | https://www.youtube.com/watch?v=pressframe2 | 0:00-0:05 | A | public domain]", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    try {
+      for (const i of [0, 1]) { const sent = await page.request.post(BASE + "/api/films/" + id + "/clips?at=" + encodeURIComponent("s1:" + i), { headers: { "content-type": "video/mp4", "x-duration-ms": "5000", origin: BASE }, data: Buffer.from(CUT_MP4, "base64") }); if (!sent.ok()) return "a clip wasn't taken: " + (await sent.text()).slice(0, 200); }
+      const shot = BASE + "/p/" + id + "/film/shot?at=" + encodeURIComponent("s1:1"), open = () => page.evaluate(() => { for (const d of document.querySelectorAll("details")) if (d.querySelector("[data-into]")) d.open = true; });
+      await go(shot); await open();
+      const form = page.locator("form[data-into]");
+      if (!(await form.count())) return "there is nothing to drag over";
+      await form.locator("button").click();
+      if (!/Drag a box over it first/.test(await form.innerText())) return "with nothing dragged it doesn't say so";
+      await form.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => document.querySelector("[data-into] video").readyState >= 1, null, { timeout: 8000 }).catch(() => {});
+      if ((await page.evaluate(() => document.querySelector("[data-into] video").readyState)) < 1) return "the end of the shot before never opens";
+      const b = await form.locator("[data-into-on]").boundingBox();
+      await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.2); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5, { steps: 4 }); await page.mouse.up();
+      if (process.env.INTO_SHOT) await page.screenshot({ path: process.env.INTO_SHOT });
+      await Promise.all([page.waitForNavigation(), form.locator("button").click()]);
+      if (!/goes into a frame in its picture/.test(await page.content())) return "the shot doesn't say it";
+      await go(BASE + "/p/" + id + "/film");
+      const shots = await page.evaluate(() => JSON.parse(document.querySelector("script.film-play").textContent).shots), box = shots.map((x) => x.leave && x.leave.box).find(Boolean);
+      return (box && Math.abs(box[0] - 0.3) < 0.02 && Math.abs(box[3] - 0.5) < 0.02) || "the film goes into " + JSON.stringify(box);
+    } finally { if (id) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
+  });
+
+  /* THEIR CHANNELS (decision 269): what is new on one is saved to the project it fits, and watching is stopped and started. The channel is the fixture's, made up, so YouTube has no list for it and the page has to say that and carry on. */
+  await press("Something new on a watched channel is saved to the video it fits, and a channel is stopped and watched again", async () => {
+    /* Opened, and seen to be: a press on a page still settling opens nothing. */
+    const other = async () => { const d = page.locator("details", { has: page.locator("input[name=channel]:not([type=hidden])") }); for (let k = 0; k < 20 && !(await d.evaluate((x) => x.open)); k++) { await d.locator("summary").click(); await page.waitForTimeout(150); } };
+    const FILE_PAGE = BASE + "/footage/file?g=fixture-group", id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, the harbour cut off", claim: "", script: "# One\n\nThe harbour was cut off and nobody saw bread.\n\n\"We were cut off.\"\n[clip: The harbour | https://www.youtube.com/watch?v=fixturetol2 | 1:05-1:14 | A harbour channel | free | own sound]\n\nThe bread in the storm was five days old. Five days in a storm, and the boats stayed out.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
+    try {
+      await go(FILE_PAGE);
+      const fresh = page.locator("form[action='/footage/channel']", { hasText: "Save it to that project" }).first();
+      if (!(await fresh.count())) return "nothing new says what it might fit";
+      if (process.env.CHANNEL_SHOT) await page.screenshot({ path: process.env.CHANNEL_SHOT, fullPage: true });
+      await Promise.all([page.waitForNavigation(), fresh.locator("button").click()]);
+      if (!/It.s saved there/.test(await page.content())) return "it doesn't say it is saved";
+      const row = () => page.locator(".pf-q", { has: page.locator("form[action='/footage/channel'] button", { hasText: "Stop watching" }) }), was = await row().count();
+      const channel = await row().first().locator("input[name=channel]").inputValue();
+      await Promise.all([page.waitForNavigation(), row().first().locator("button").click()]);
+      if ((await row().count()) !== was - 1) return "stopped, and " + (await row().count()) + " are watched";
+      await other();
+      await page.locator(".pf-add:has(input[name=channel]:not([type=hidden])) input[name=channel]").fill("https://www.youtube.com/@nobody");
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(input[name=channel]:not([type=hidden])) form[action='/footage/channel'] button").click()]);
+      if (!/doesn.t say which channel/.test(await page.content())) return "a link with no id in it isn't said to be one";
+      await other();
+      await page.locator(".pf-add:has(input[name=channel]:not([type=hidden])) input[name=channel]").fill(channel);
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(input[name=channel]:not([type=hidden])) form[action='/footage/channel'] button").click()]);
+      return (await row().count()) === was || "watched again, there are " + (await row().count());
+    } finally { if (id) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* ONE STORY, EVERY TELLING (decision 268): named on the file of somebody, both tellings by date with the number that changes, one taken out and put back, and a ticked one starts a video with their words in it. */
@@ -3191,7 +3243,7 @@ async function main() {
       await go(story);
       await Promise.all([page.waitForNavigation(), page.locator(".st-end button", { hasText: "Take this story" }).click()]);
       return !(await page.locator("a[href^='/footage/story']", { hasText: "Presses, the storm" }).count()) || "the story is still on the file";
-    } finally { if (made) await page.request.post(BASE + "/p/" + made + "/delete").catch(() => {}); }
+    } finally { if (made) await page.request.post(BASE + "/api/projects/" + made + "/delete").catch(() => {}); }
   });
 
   /* THE RANT BECOMES THE MUSIC (decision 259): asked for on the shot's page, said to be being made, and once its file is here the film plays it where it starts; off again, and it is gone. The file is stood in for: nothing makes one on this machine. */
@@ -3226,7 +3278,7 @@ async function main() {
       await Promise.all([page.waitForNavigation(), page.locator("button", { hasText: "make it the music" }).first().click()]);
       await go(BASE + "/p/" + id + "/film");
       return !(await shots())[0].rant || "taken off, it is still there";
-    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* A MATCH CUT (decision 258): found between two clips, played on its card, cut on by a press, and put back by Undo. MATCH_FILES="a.mp4,b.mp4" and MATCH_SHOT to look at it with real footage. */
@@ -3263,7 +3315,7 @@ async function main() {
       if (!shots[1].clip.view) return "the second isn't framed on them";
       await Promise.all([page.waitForURL(/did=back/), page.locator("#matches button", { hasText: "Undo" }).click()]);
       return (await card.count()) === 1 || "put back, the match isn't there to make again";
-    } finally { await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   /* HEARD AS A PHONE PLAYS IT (src/phone-speaker.ts): the speaker on the page keeps a voice and loses a deep note, what is played goes through it, and pressed again it is as it was. */
@@ -3295,7 +3347,7 @@ async function main() {
     if (through[0] !== 1) return "what is played here goes through it, and what another site plays is left alone: " + through[0];
     await b.click();
     return (await b.getAttribute("aria-pressed")) === "false" || "pressed again, it stays on";
-    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); }
+    } finally { await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]); await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
 
   await browser.close();

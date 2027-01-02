@@ -81,7 +81,7 @@ import { reelLinks } from "./film-reel.ts";
 import { talkGroup, voiceBlock } from "./film-voices.ts";
 import type { Voice, VoiceSearch } from "../../film-voices.ts";
 import { centsSay, saidNow, SAID_MAX, SAID_SEARCHES, WHO_MAX, type SaidSearch } from "../../said-find.ts";
-import { ARCHIVE_CARE, ARCHIVE_FIND, ARCHIVE_FIND_SAYS, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
+import { ARCHIVE_CARE, ARCHIVE_FIND, ARCHIVE_FIND_SAYS, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_SOME, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
 import { isArticle, OPEN_ARTICLE } from "../../find-card.ts";
@@ -807,7 +807,7 @@ export const CUT_IN = "Make it a cut-in", CUT_IN_OFF = "Play it as a plain clip"
 /** What a shot is called on the shelf until somebody says: the line said in it, or what it shows. */
 const keptName = (b: { sound: { mode: string; said?: string }; picture: { what: string } }, c: FilmClip): string => ((b.sound.mode === "sync" ? b.sound.said : "") || (b.picture.what !== c.stock?.credit ? b.picture.what : "")).replace(/["“”\[\]|]/g, "").replace(/\s+/g, " ").trim().slice(0, 48).trim();
 /** Clips under one line, together or in turn (decision 119). */
-export const BESIDE_ON = "Put them side by side", BESIDE_OFF = "Show them one after another", SWING_ON = "Swing between them";
+export const BESIDE_ON = "Put them side by side", BESIDE_OFF = "Show them one after another", SWING_ON = "Swing between them", OLD_ON = "Put them on old screens";
 export const CLIP_FREEZE = "Freeze it", CLIP_UNFREEZE = "Let it play";
 export const CLIP_SOUND_ON = "Use its own sound";
 export const CLIP_SOUND_OFF = "Use my line instead";
@@ -966,7 +966,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
         : clip && under
           ? `${strip}
            <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-             ${beside === null ? "" : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${beside ? "0" : "1"}"><button type="submit" style="${quiet}">${beside ? BESIDE_OFF : BESIDE_ON}</button></form>${stills.length === 2 && !beside ? `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="1"><input type="hidden" name="way" value="swing"><button type="submit" style="${quiet}">${SWING_ON}</button></form>` : ""}`}
+             ${beside === null ? "" : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${beside ? "0" : "1"}"><button type="submit" style="${quiet}">${beside ? BESIDE_OFF : BESIDE_ON}</button></form>${stills.length === 2 && !beside ? `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="1"><input type="hidden" name="way" value="swing"><button type="submit" style="${quiet}">${SWING_ON}</button></form>` : ""}${beside ? "" : `<form method="post" action="/p/${esc(projectId)}/film/shot/clip/beside" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="1"><input type="hidden" name="way" value="old"><button type="submit" style="${quiet}">${OLD_ON}</button></form>`}`}
              ${pick("Use one clip of your own instead")}
              ${state()}
            </div>`
@@ -1057,7 +1057,7 @@ function archiveBlock(projectId: string, at: string, found: ArchiveFound | null,
     ${
       list
         ? list.length
-          ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${ARCHIVE_SAYS} ${ARCHIVE_FIND_SAYS}</div>
+          ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${found && "some" in found && found.some ? `<strong style="display:block;color:${C.ink}">${ARCHIVE_SOME}</strong>` : ""}${ARCHIVE_SAYS} ${ARCHIVE_FIND_SAYS}</div>
              <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px">${cards}</div>
              <div style="margin-top:8px;max-width:620px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${ARCHIVE_CARE}</div>`
           : `<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${ARCHIVE_NONE}</div>`

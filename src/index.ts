@@ -164,6 +164,8 @@ import { clock as clockOf } from "./footage-parts.ts";
 import { renderDelivery, type Told } from "./ui/pages/film-delivery.ts";
 import { dropFact, keepFact, personFile, quotesScript } from "./person-file.ts";
 import { dropStory, getStory, keepStory, notIt, storiesOn, storyWords, tellingsOf } from "./story.ts";
+import { channelIn, channelsToWatch, lookAtChannels, markSeen, newWithFits, stopWatching, unseen, uploadsFor, watchChannel, watchedOn } from "./channel-watch.ts";
+import { CHANNEL } from "./ui/pages/channel-watch.ts";
 import { renderStory, STORY } from "./ui/pages/story.ts";
 import { FILE, renderPersonFile } from "./ui/pages/person-file.ts";
 import { ownFootage } from "./own-footage-link.ts";
@@ -296,6 +298,7 @@ import { besideScript, renderBeside, type Side } from "./ui/pages/film-beside.ts
 import { bankScript, bankView, lineBank } from "./line-bank.ts";
 import { BANK_HEAD, renderBank } from "./ui/pages/line-bank.ts";
 import { renderShorter, SHORTER_WHY } from "./ui/pages/film-shorter.ts";
+import { oneUndone } from "./taste.ts";
 import { answerNoticed, keepOwn, offers, ownRules, sayRule, setOwn } from "./own-style.ts";
 import { isOwnSaid, type OWN_SAID } from "./ui/pages/own-style.ts";
 import { namesOf, styleFrom, stylePutBack } from "./film-style-from.ts";
@@ -1616,8 +1619,10 @@ app.get("/footage/file", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c), db = c.env.DB, f = await personFile(db, user.id, c.req.query("g") ?? "", (await libraryOf(db, user.id)).items), said = c.req.query("says");
   if (!f) return c.redirect("/footage", 302);
+  const [watched, uploads] = await Promise.all([watchedOn(db, user.id, f.group.id), uploadsFor(db, user.id, f.group.id)]), [could, fresh] = await Promise.all([channelsToWatch(db, user.id, f.videos, watched), newWithFits(db, user.id, uploads, f.films, [f.group.name, ...f.group.words])]);
+  if (uploads.some((u) => !u.seen)) await markSeen(db, user.id, f.group.id);
   const has = new Set(f.films.map((x) => x.id)), films = (await listProjects(db, user.id)).filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" })).sort((a, b) => Number(has.has(b.id)) - Number(has.has(a.id)));
-  return c.html(surface("archive", "Footage", `${f.group.name} — Aldershot`, renderPersonFile(f, { films, stories: await storiesOn(db, user.id, f.group.id), says: said === "kept" ? FILE.kept : said === "lost" ? FILE.lost : "" }), user.email));
+  return c.html(surface("archive", "Footage", `${f.group.name} — Aldershot`, renderPersonFile(f, { films, watched, could, fresh, stories: await storiesOn(db, user.id, f.group.id), says: said === "kept" ? FILE.kept : said === "lost" ? FILE.lost : said === "saved" ? CHANNEL.kept : said === "channel" ? CHANNEL.bad : "" }), user.email));
 });
 /** What they said, anywhere in their own videos that have been read. */
 app.get("/footage/file/said", async (c) => {
@@ -1643,6 +1648,23 @@ app.post("/footage/file", async (c) => {
   const have = await materialOf(db, project.id), fresh = some.map((q) => ({ kind: "clip" as const, url: q.url, title: q.what, who: q.who, from_s: q.from, to_s: q.till, note: q.words })).filter((p) => !already(p, have));
   if (fresh.length) await addPieces(db, project.id, user.id, fresh);
   return back("kept");
+});
+/** Their channels, watched or not, and a new video saved to the project it might fit (src/channel-watch.ts, decision 269). */
+app.post("/footage/channel", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), g = text("g"), back = (says = ""): Response => c.redirect(`/footage/file?g=${encodeURIComponent(g)}${says ? `&says=${says}` : ""}`, 303);
+  if (text("do") === "save") {
+    const u = (await uploadsFor(db, user.id, g)).find((x) => x.video === text("v")), project = u ? await getProject(db, text("film"), user.id) : null;
+    if (!u || !project) return back();
+    const piece = { kind: "link" as const, url: watchUrl(u.video), title: u.title };
+    if (!already(piece, await materialOf(db, project.id))) await addPieces(db, project.id, user.id, [piece]);
+    return back("saved");
+  }
+  const channel = channelIn(text("channel"));
+  if (!channel) return back("channel");
+  if (text("do") === "stop") { await stopWatching(db, user.id, g, channel); return back(); }
+  if (await watchChannel(db, user.id, g, channel, text("name"))) await lookAtChannels(db, { only: channel });
+  return back();
 });
 /** One story somebody tells, and every telling of it (src/story.ts, decision 268). */
 app.get("/footage/story", async (c) => {
@@ -1853,7 +1875,7 @@ app.get("/footage", async (c) => {
     if (items.length || also.length) {
       const theirs = (await listProjects(c.env.DB, user.id)).filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" }));
       const says = c.req.query("kept") !== undefined ? [n("kept") ? `${n("kept")} ${n("kept") === 1 ? "video" : "videos"} kept.` : "No links were kept.", n("gone") ? `${n("gone")} ${n("gone") === 1 ? "isn’t" : "aren’t"} there any more.` : "", c.req.query("over") ? `Only ${LINKS_AT_ONCE} go in at once. Paste the rest again.` : ""].filter(Boolean).join(" ") : "";
-      return c.html(surface("archive", "Footage", "Footage — Aldershot", renderLibrary({ items, groups, sources: new Map(cards.map((s) => [s.id, s])), films: theirs, offer: groupToOffer(items, groups), also, says }), user.email));
+      return c.html(surface("archive", "Footage", "Footage — Aldershot", renderLibrary({ items, groups, sources: new Map(cards.map((s) => [s.id, s])), films: theirs, offer: groupToOffer(items, groups), also, says, fresh: await unseen(c.env.DB, user.id) }), user.email));
     }
   }
 
@@ -3077,7 +3099,10 @@ app.post("/p/:id/film/watch", async (c) => {
   if (!project) return c.notFound();
   const ask = watchAsk(await c.req.json().catch(() => null));
   if (!ask) return c.json({ did: "gone" }, 400);
-  return c.json({ did: await doWatch(c.env.DB, project, ask) }, 200, { "cache-control": "no-store" });
+  const db = c.env.DB, film = async () => { const p = await getFilmPlan(db, project.id); return p ? watchFilm(await filmNow(db, project.id, p)) : null; }, before = "one" in ask ? await film() : null, did = await doWatch(db, project, ask);
+  /* One thing undone is him saying what he doesn't want (src/taste.ts). */
+  if (before && did === "done") { const after = await film(); if (after) await oneUndone(db, user.id, project.id, before, after); }
+  return c.json({ did }, 200, { "cache-control": "no-store" });
 });
 
 /** What waits for a person on a film (src/turn.ts): what Claude changed, pictures nobody has looked at, and what there is to decide. */
@@ -3158,7 +3183,7 @@ app.post("/p/:id/film/set", async (c) => {
   const user = await requireUser(c), project = await getProject(c.env.DB, c.req.param("id") ?? "", user.id);
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), how = f.do === "back" ? "back" : f.do === "keep" ? "keep" : null;
-  const did = how ? await answerSet(c.env.DB, project, String(f.id ?? ""), String(f.mark ?? ""), how) : "gone";
+  const did = how ? await answerSet(c.env.DB, project, String(f.id ?? ""), String(f.mark ?? ""), how, Date.now(), user.id) : "gone";
   if ((c.req.header("accept") ?? "").includes("application/json")) return c.json({ did }, 200, { "cache-control": "no-store" });
   if (f.back === "turn") return c.redirect(`/p/${project.id}/turn${did === "done" ? "" : "?note=late"}`, 303);
   return c.redirect(`/p/${project.id}/film${did === "done" ? "" : "?set=moved"}`, 303);
@@ -5760,7 +5785,7 @@ app.post("/p/:id/film/shot/clip/beside", async (c) => {
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), ref = shotRef(typeof f.at === "string" ? f.at : undefined), plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
-  if (await setClipsBeside(c.env.DB, project.id, plan, ref, f.on === "1", Date.now(), f.way === "swing")) await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan)).catch(() => false);
+  if (await setClipsBeside(c.env.DB, project.id, plan, ref, f.on === "1", Date.now(), f.way === "swing" || f.way === "old" ? f.way : null)) await askFaces(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, await filmNow(c.env.DB, project.id, plan)).catch(() => false);
   return c.redirect(`/p/${project.id}/film/shot?at=${encodeURIComponent(`${ref.section}:${ref.i}`)}#clip`, 303);
 });
 
@@ -5771,7 +5796,7 @@ app.post("/p/:id/film/shot/over", async (c) => {
   if (!project) return c.notFound();
   const f = await c.req.parseBody(), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string).replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim() : ""), ref = shotRef(text("at")), plan = await getFilmPlan(c.env.DB, project.id);
   if (!ref || !plan) return c.redirect(`/p/${project.id}/film`, 303);
-  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" || text("as") === "stretch" ? text("as") : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
+  const problem = await changeOver(c.env.DB, project, plan, ref, { does: text("as") === "lift" || text("as") === "stretch" ? text("as") : text("do"), text: text("text"), on: text("on"), k: Number(text("k")) || 0, behind: text("behind") === "1", after: Number(text("after")) || undefined, ...(text("into") ? { into: text("into").split(" ").map(Number) } : {}), place: ["x", "y", "wide"].map((k, i) => { const n = Number(text(k) || NaN); return Number.isFinite(n) ? Math.max(i === 2 ? 3 : 0, Math.min(i === 2 ? 80 : 100, n)) : [50, 50, RING_WIDE][i]; }) });
   if (text("back") === "film") return c.redirect(`/p/${project.id}/film?at=${encodeURIComponent(text("at"))}`, 303);
   if (!problem) {
     const now = await filmNow(c.env.DB, project.id, (await getFilmPlan(c.env.DB, project.id)) ?? plan);
@@ -6096,7 +6121,7 @@ app.get("/p/:id/film/shot", async (c) => {
         shelf: { list: await shelfOf(c.env.DB, user.id), ...(c.req.query("shelf") === "kept" ? { kept: true } : keepSays(c.req.query("shelf")) ? { problem: keepSays(c.req.query("shelf")) } : {}) },
         outs: { can: now.film.sections.reduce((n, x) => n + x.blocks.length, 0) > 1, ...(c.req.query("out") ? { why: c.req.query("out") } : {}), ...(c.req.query("gone") ? { was: c.req.query("gone") } : {}) },
         lift: liftOn(section.blocks[ref.i].own?.over?.voice, (await liftsWrong(c.env.DB, project.id, now.film)).find((w) => w.ref.section === ref.section && w.ref.i === ref.i)?.why),
-        over: overAt(now, ref, c.req.query("over"), shotsNow(now).find((x) => x.section === ref.section && x.shot === ref.i + 1)),
+        over: ((all) => { const k = all.findIndex((x) => x.section === ref.section && x.shot === ref.i + 1); return overAt(now, ref, c.req.query("over"), all[k], all[k - 1]); })(shotsNow(now)),
         clip: clipOf(now.clips, ref), settle: c.req.query("settle") === "1",
         stills: cutsOn(now.clips, ref, now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1)) ?? piecesOn(now.clips, ref),
         beat: Boolean(now.beat),
@@ -12368,7 +12393,7 @@ app.post("/settings/own-style", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c), f = await c.req.parseBody(), t = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : "");
   let said = "";
-  if (f.do === "answer") { if (await answerNoticed(c.env.DB, user.id, t("key"), t("value"), f.yes === "1")) said = f.yes === "1" ? "yes" : "no"; }
+  if (f.do === "answer") { if (await answerNoticed(c.env.DB, user.id, t("key"), t("value"), f.yes === "1")) said = f.yes !== "1" ? "no" : t("key").startsWith("move:") ? "move" : "yes"; }
   else if (f.do === "say") { const how = await sayRule(c.env.DB, user.id, t("text")); if (how !== "added") said = how; }
   else if (f.do === "set" && (f.to === "on" || f.to === "off" || f.to === "no")) await setOwn(c.env.DB, user.id, t("id"), f.to);
   const at = t("back") ? await getProject(c.env.DB, t("back"), user.id) : null;
@@ -13653,6 +13678,14 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     await dropLooks(env);
   } catch (err) {
     console.log(`[sweep] looks: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  /* The channels somebody watches, twice a day each and a few a sweep (src/channel-watch.ts). */
+  try {
+    const found = await lookAtChannels(env.DB);
+    if (found) console.log(`[sweep] ${found} new on watched channels`);
+  } catch (err) {
+    console.log(`[sweep] channels: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   /* THE NIGHT SHIFT (src/scout-night.ts): once a night, each watched cut's search runs again, a few a person. */

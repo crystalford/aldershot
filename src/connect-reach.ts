@@ -19,7 +19,7 @@
  *   question is saved and the press is theirs.
  */
 import { betweenS, paceNow, restOf, type PaceRow } from "./home-pace.ts";
-import { archiveSearch, ARCHIVE_PROBLEMS, type Fetcher } from "./stock-archive.ts";
+import { archiveSearch, ARCHIVE_PROBLEMS, ARCHIVE_SOME, type Fetcher } from "./stock-archive.ts";
 import { COMMONS_PROBLEMS, commonsFor } from "./stock-commons.ts";
 import { NASA_TERMS, nasaSearch, nasaVideoSearch, STOCK_PROBLEMS } from "./stock-nasa.ts";
 import { PIXABAY_PROBLEMS, pixabaySearch } from "./stock-pixabay.ts";
@@ -62,7 +62,7 @@ export async function searchLibraries(get: typeof fetch, q: string, where: reado
       return { list, problem: "problem" in stills ? STOCK_PROBLEMS[stills.problem] : "problem" in videos ? STOCK_PROBLEMS[videos.problem] : null };
     },
     commons: async () => { const r = await commonsFor(get, q); return "problem" in r ? { list: [], problem: COMMONS_PROBLEMS[r.problem] } : { list: r.list.map((p) => ({ kind: "photo", title: p.title, year: p.year, credit: p.credit, licence: p.terms, page: p.page, thumb: p.thumb })), problem: null }; },
-    archive: async () => { const r = await archiveSearch(g, q); return "problem" in r ? { list: [], problem: ARCHIVE_PROBLEMS[r.problem] } : { list: r.list.map((p) => ({ kind: "film", title: p.title, year: p.year, credit: p.credit, licence: p.licence, page: p.page, thumb: p.thumb, ...(p.about ? { about: p.about } : {}) })), problem: null }; },
+    archive: async () => { const r = await archiveSearch(g, q); return "problem" in r ? { list: [], problem: ARCHIVE_PROBLEMS[r.problem] } : { list: r.list.map((p) => ({ kind: "film", title: p.title, year: p.year, credit: p.credit, licence: p.licence, page: p.page, thumb: p.thumb, ...(p.about ? { about: p.about } : {}) })), problem: r.some ? ARCHIVE_SOME : null }; },
     pixabay: async () => {
       if (!pixabayKey) return { list: [], problem: "It is searched on the person's own Pixabay key, and there isn't one. It is free, in Settings under Connections." };
       const r = await pixabaySearch(g as never, pixabayKey, q);

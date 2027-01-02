@@ -288,6 +288,6 @@ export interface Did { says: string; projectId: string | null; at: number; grant
 export const wrote = (db: D1Database, userId: string, grant: string, tool: string, says: string, projectId: string | null, now = Date.now()) =>
   db.prepare("INSERT INTO connect_log (id, user_id, grant_id, tool, says, project_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(ulid(now), userId, grant, tool, says.slice(0, 300), projectId, now).run();
 export async function didLately(db: D1Database, userId: string): Promise<Did[]> {
-  const { results } = await db.prepare("SELECT says, project_id, at, grant_id FROM connect_log WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT 12").bind(userId).all<{ says: string; project_id: string | null; at: number; grant_id: string }>();
+  const { results } = await db.prepare("SELECT says, (SELECT id FROM v2_projects WHERE id = connect_log.project_id AND deleted_at IS NULL) AS project_id, at, grant_id FROM connect_log WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT 12").bind(userId).all<{ says: string; project_id: string | null; at: number; grant_id: string }>();
   return (results ?? []).map((r) => ({ says: r.says, projectId: r.project_id, at: r.at, grant: r.grant_id }));
 }

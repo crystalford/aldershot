@@ -484,6 +484,9 @@ const STATEMENTS: string[] = [
   /* A story somebody has told more than once (src/story.ts, decision 268): the words it is found by, and the tellings taken out of it. */
   `CREATE TABLE IF NOT EXISTS person_stories (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, group_id TEXT NOT NULL, name TEXT NOT NULL, words TEXT NOT NULL, not_it TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS person_stories_by_group ON person_stories(user_id, group_id, off)`,
+  /* Channels watched for what goes up next, and what has gone up since (src/channel-watch.ts, decision 269). up_to is when the newest known one went up. */
+  `CREATE TABLE IF NOT EXISTS channel_watch (user_id TEXT NOT NULL, group_id TEXT NOT NULL, channel TEXT NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL, last_at INTEGER, up_to INTEGER, why TEXT, off INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, group_id, channel))`,
+  `CREATE TABLE IF NOT EXISTS channel_uploads (user_id TEXT NOT NULL, group_id TEXT NOT NULL, video TEXT NOT NULL, channel TEXT NOT NULL, title TEXT NOT NULL, up_at INTEGER NOT NULL, found_at INTEGER NOT NULL, asked INTEGER NOT NULL DEFAULT 0, seen_at INTEGER, PRIMARY KEY (user_id, group_id, video))`,
   `CREATE TABLE IF NOT EXISTS footage_links (user_id TEXT NOT NULL, video TEXT NOT NULL, url TEXT NOT NULL, title TEXT, who TEXT, at INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, video))`,
   `CREATE TABLE IF NOT EXISTS video_about (
      user_id TEXT NOT NULL REFERENCES v2_users(id),
@@ -757,6 +760,10 @@ const STATEMENTS: string[] = [
      asked_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_said_searches_by_shot ON film_said_searches(project_id, at, asked_at)`,
+
+  /* Each time a move Claude put in was kept or put back (src/taste.ts, decision 270). */
+  `CREATE TABLE IF NOT EXISTS taste (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL, move TEXT NOT NULL, kept INTEGER NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS taste_by_user ON taste(user_id, at)`,
 
   /* How somebody likes their videos (src/own-style.ts): a setting every new one starts with, or a rule in their own words. */
   `CREATE TABLE IF NOT EXISTS own_style (

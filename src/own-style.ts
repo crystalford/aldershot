@@ -32,6 +32,7 @@ import { isCapsLook } from "./film-captions.ts";
 import { signLabel } from "./film-sign.ts";
 import { standsAs, WIDE_DEFAULT, type WideRule } from "./film-wide.ts";
 import { ulid } from "./id.ts";
+import { isMove, leanings, moveSays, moveWhy } from "./taste.ts";
 import { isLook, LOOK_DEFAULT, LOOK_NAME } from "./picture-look.ts";
 
 /** How many videos the same change is in before it is offered, and how many of the newest are looked at. */
@@ -39,18 +40,19 @@ export const SEEN_IN = 2, LOOKED_AT = 12;
 export const SAY_LETTERS = 240, SAYS_MOST = 30;
 
 export interface OwnRule { id: string; /** A setting's name, or "say" for one in his own words. */ key: string; value: string; on: boolean; /** What it was learned from, as their titles were. */ seen: string[] }
-export interface Offer { key: string; value: string; says: string; seen: string[] }
+export interface Offer { key: string; value: string; says: string; seen: string[]; /** What it was learned from, where it wasn't a setting (src/taste.ts). */ why?: string }
 
 const isSwitch = (k: string): k is WideRule => (STYLE_SWITCHES as readonly string[]).includes(k);
 /** A setting and where it stands, as a row of film_wide_rules has it. Null for anything that isn't one of these. */
 const settingOf = (rule: string, on: number, value: string | null): string | null =>
   isSwitch(rule) ? (on ? "on" : "off") : rule === "finish" && isFinish(value) ? value : rule === "room" && isRoom(value) ? value : rule === "look" && isLook(value) ? value : rule === "sign" ? signLabel(value ?? "") : rule === "caps" && isCapsLook(value) ? value : null;
 const usual = (key: string): string => (isSwitch(key) ? (WIDE_DEFAULT[key] ? "on" : "off") : key === "finish" ? FINISH_DEFAULT : key === "room" ? "usual" : key === "sign" ? "" : key === "caps" ? "usual" : LOOK_DEFAULT);
-const real = (key: string, value: string): boolean => settingOf(key, value === "on" ? 1 : 0, value) === value;
+const real = (key: string, value: string): boolean => isMove(key, value) || settingOf(key, value === "on" ? 1 : 0, value) === value;
 
 /** One of them as a sentence. */
 export function ownSays(key: string, value: string): string {
   if (key === "say") return value;
+  if (isMove(key, value)) return moveSays(key, value);
   if (isSwitch(key)) return standsAs(key, value === "on");
   if (key === "finish" && isFinish(value)) return `The finish over the whole video is ${FINISH[value].name}.`;
   if (key === "room" && isRoom(value)) return `${ROOM_SAYS[value]}.`;
@@ -84,11 +86,13 @@ export async function offers(db: D1Database, userId: string): Promise<Offer[]> {
   const noAt = new Map<string, number>();
   for (const r of kept) if (r.state === "no") noAt.set(`${r.key}=${r.value}`, Math.max(r.created_at, noAt.get(`${r.key}=${r.value}`) ?? 0));
   for (const f of stands.values()) for (const [k, v] of f.at) if (v !== usual(k) && f.made > (noAt.get(`${k}=${v}`) ?? 0)) seen.set(`${k}=${v}`, [...(seen.get(`${k}=${v}`) ?? []), f.title]);
-  return [...seen].map(([k, titles]) => ({ key: k.split("=")[0], value: k.split("=")[1], seen: titles }))
+  /* The moves he keeps or puts back nearly every time (decision 270): asked in the same place, and the same way. */
+  const moves = (await leanings(db, userId, (m, k) => noAt.get(`move:${m}=${k ? "yes" : "no"}`) ?? 0)).map((l): Offer => ({ key: `move:${l.move}`, value: l.kept ? "yes" : "no", says: moveSays(`move:${l.move}`, l.kept ? "yes" : "no"), seen: l.seen, why: moveWhy(l) })).filter((o) => !asked.has(o.key)).slice(0, 3);
+  return [...moves, ...[...seen].map(([k, titles]) => ({ key: k.split("=")[0], value: k.split("=")[1], seen: titles }))
     .filter((o) => o.seen.length >= SEEN_IN && !asked.has(o.key))
     /* Two ways of the same thing: the one he has chosen more. */
     .filter((o, _, all) => !all.some((x) => x !== o && x.key === o.key && x.seen.length > o.seen.length))
-    .sort((a, b) => b.seen.length - a.seen.length).map((o) => ({ ...o, says: ownSays(o.key, o.value) }));
+    .sort((a, b) => b.seen.length - a.seen.length).map((o) => ({ ...o, says: ownSays(o.key, o.value) }))];
 }
 
 /** An offer answered. Only one that is being made can be: what it was seen in is read here and never from the page. */
@@ -120,7 +124,7 @@ export async function setOwn(db: D1Database, userId: string, id: string, to: "on
 
 /** On a video just made, before what its script asks for. */
 export async function startAs(db: D1Database, userId: string, projectId: string, now = Date.now()): Promise<number> {
-  const on = (await ownRules(db, userId)).filter((r) => r.on && r.key !== "say" && real(r.key, r.value) && r.value !== usual(r.key));
+  const on = (await ownRules(db, userId)).filter((r) => r.on && r.key !== "say" && !isMove(r.key, r.value) && real(r.key, r.value) && r.value !== usual(r.key));
   if (on.length) await db.batch(on.map((r, k) => db.prepare("INSERT INTO film_wide_rules (id, project_id, rule, on_, value, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(ulid(now + k), projectId, r.key, r.value === "off" ? 0 : 1, isSwitch(r.key) ? null : r.value, now)));
   return on.length;
 }

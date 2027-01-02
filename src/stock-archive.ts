@@ -86,9 +86,13 @@ export function archiveLicence(url: unknown): { licence: string; licenceUrl: str
  * exact licences: its query language reads a slash as the start of a
  * pattern, and the first real run found the narrower query answering nothing.
  */
-export function archiveSearchUrl(q: string): string {
+/** Words that are in every search and say nothing about it. */
+const SMALL = new Set("a an and at by film footage for from in into of on or the to video with".split(" "));
+/** `some`: any of its words will do, where nothing has all of them. */
+export function archiveSearchUrl(q: string, some = false): string {
   const said = q.replace(/["\\/:()*?^~[\]{}!]/g, " ").replace(/\s+/g, " ").trim().slice(0, ARCHIVE_Q_MAX);
-  const query = `(${said}) AND mediatype:movies AND licenseurl:*creativecommons*`;
+  const words = some ? said.split(" ").filter((w) => !SMALL.has(w.toLowerCase())).join(" OR ") : said;
+  const query = `(${words}) AND mediatype:movies AND licenseurl:*creativecommons*`;
   const fl = ["identifier", "title", "year", "creator", "licenseurl"].map((f) => `fl[]=${f}`).join("&");
   return `https://${ARCHIVE_HOST}/advancedsearch.php?q=${encodeURIComponent(query)}&${fl}&rows=${ARCHIVE_ASKED}&output=json`;
 }
@@ -122,6 +126,7 @@ export function readArchiveSearch(json: unknown, most = ARCHIVE_SHOWN): ArchiveI
 }
 
 export type ArchiveProblem = keyof typeof ARCHIVE_PROBLEMS;
+export const ARCHIVE_SOME = "Nothing there has all of those words. These have some of them.";
 export const ARCHIVE_PROBLEMS = {
   aaway: "The Internet Archive couldn’t be reached. Try again in a minute.",
   agone: "That item isn’t on the Internet Archive any more, or it has no MP4 this can play.",
@@ -131,7 +136,7 @@ export const ARCHIVE_PROBLEMS = {
   aroom: "There isn’t room for that film in your storage. Delete something for good first.",
 } as const;
 
-export type ArchiveFound = { q: string; list: ArchiveItem[] } | { q: string; problem: ArchiveProblem };
+export type ArchiveFound = { q: string; list: ArchiveItem[]; /** Nothing had all of the words, and these have some. */ some?: true } | { q: string; problem: ArchiveProblem };
 
 export async function archiveSearch(get: Fetcher, q: string): Promise<ArchiveFound> {
   const said = q.replace(/\s+/g, " ").trim().slice(0, ARCHIVE_Q_MAX);
@@ -139,7 +144,11 @@ export async function archiveSearch(get: Fetcher, q: string): Promise<ArchiveFou
   try {
     const res = await get(archiveSearchUrl(said), { signal: AbortSignal.timeout(ARCHIVE_WAIT_MS) });
     const list = res.ok ? readArchiveSearch(await res.json()) : null;
-    return list ? { q: said, list } : { q: said, problem: "aaway" };
+    if (!list) return { q: said, problem: "aaway" };
+    if (list.length || said.split(" ").filter((w) => !SMALL.has(w.toLowerCase())).length < 2) return { q: said, list };
+    /* Its index wants every word, and a line of somebody's has more in it than any title does. The ones with the most of them come first. Nothing is made of this one not answering: the answer to what was asked is known. */
+    const again = await get(archiveSearchUrl(said, true), { signal: AbortSignal.timeout(ARCHIVE_WAIT_MS) }).then(async (r) => (r.ok ? readArchiveSearch(await r.json()) : null)).catch(() => null);
+    return again?.length ? { q: said, list: again, some: true } : { q: said, list };
   } catch {
     return { q: said, problem: "aaway" };
   }

@@ -2,6 +2,7 @@
  * WHAT A SHOT'S PAGE DOES TO WHAT IS OVER ITS PICTURE (src/film-over.ts):
  * each press is what the script would say, kept the way the script keeps it.
  */
+import { intoOf } from "./film-cross.ts";
 import { RANT_LEAST_S } from "./film-rant.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
 import { CLOSER_MOST, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, placeOf, type Over } from "./film-over.ts";
@@ -24,16 +25,26 @@ const blockAt = (now: Pick<FilmNow, "film">, ref: Ref) => now.film.sections.find
 /** What is said on a shot: the clip's own words where it is heard, else the line. */
 const saidOn = (b: NonNullable<ReturnType<typeof blockAt>>): string => (b.sound.mode === "sync" ? b.sound.said ?? b.sound.under ?? b.sound.text : ["vo", "words"].includes(b.sound.mode) ? b.sound.text : "");
 
-export function overAt(now: FilmNow, ref: Ref, problem?: string, shot?: PlayShot): OverOf | undefined {
+/** What there is to go into in the shot before: its picture as it is at the end, or the clips that are side by side there. */
+function intoWhat(was: PlayShot | undefined): Pick<OverOf, "before"> {
+  if (!was || was.scene) return {};
+  if (was.montage?.together) return { before: { screens: was.montage.cuts.length } };
+  if (was.look === "picture" && was.image) return { before: { src: was.image, still: true } };
+  const c = was.look === "clip" ? was.clip : null, v = c?.view;
+  if (!c) return {};
+  const at = c.fromS + (v?.drain ? 0 : (was.dur - 0.1) * (v?.rate ?? 1)), part = v?.hold ? holdAt(v.hold, at) : v?.box ?? [0, 0, 1, 1];
+  return { before: { src: c.src, at: Math.round(at * 100) / 100, box: [...part], held: Boolean(v?.hold) } };
+}
+export function overAt(now: FilmNow, ref: Ref, problem?: string, shot?: PlayShot, /** The one before it. */ was?: PlayShot): OverOf | undefined {
   const b = blockAt(now, ref), clip = clipOf(now.clips, ref), find = now.finds.filter((f) => f.ref.section === ref.section && f.ref.i === ref.i).at(-1);
   if (!b) return undefined;
   const heard = Boolean(clip && !isPhoto(clip) && clip.ownSound && b.sound.mode === "sync");
   const c = shot?.look === "clip" ? shot.clip : null, v = c?.view;
-  return { ...(now.film.sections.find((x) => x.blocks.length)?.id === ref.section && ref.i === 0 ? { first: true as const } : {}), ...(shot?.crossWhy ? { crossWhy: shot.crossWhy } : {}), ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...((k) => (k ? { carry: k } : {}))(mayCarry(now, ref)), ...(now.wide.count ? { counts: { label: now.wide.count, ...(shot?.count?.length ? { n: shot.count.at(-1)!.n } : {}) } } : {}), ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), ...(clip?.screen ? { screen: { whole: Boolean(toldLook(clip, find)?.whole) } } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger), ...(shot?.rant || toldLook(clip!, find)?.rant || (shot?.dur ?? 0) >= RANT_LEAST_S ? { rant: toldLook(clip!, find)?.rant ? (shot?.rant ? (shot.rant.src ? "on" as const : "making" as const) : "short" as const) : "off" as const } : {}) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
+  return { ...(now.film.sections.find((x) => x.blocks.length)?.id === ref.section && ref.i === 0 ? { first: true as const } : {}), ...(shot?.crossWhy ? { crossWhy: shot.crossWhy } : {}), ...(c ? { point: { src: c.src, from: c.fromS, len: Math.max(0.1, (c.tillS ?? c.fromS + shot!.dur * (v?.rate ?? 1)) - c.fromS), box: v?.hold ? holdAt(v.hold, c.fromS) : v?.box ?? [0, 0, 1, 1], held: Boolean(v?.hold), dur: shot!.dur, ...(shot!.seek ? { seek: true as const } : {}), ...(shot!.ring ? { ring: shot!.ring } : {}) } } : {}), over: b.own?.over ?? {}, ...intoWhat(was), ...((k) => (k ? { carry: k } : {}))(mayCarry(now, ref)), ...(now.wide.count ? { counts: { label: now.wide.count, ...(shot?.count?.length ? { n: shot.count.at(-1)!.n } : {}) } } : {}), ...(shot && canStutter(shot) ? { stutters: true as const } : {}), ...(shot?.cutWhy ? { cut: shot.cutWhy } : {}), ...(clip?.screen ? { screen: { whole: Boolean(toldLook(clip, find)?.whole) } } : {}), said: Boolean(saidOn(b).trim()), clip: Boolean(clip && !isPhoto(clip)), heard: heard ? { linger: Boolean(toldLook(clip!, find)?.linger), ...(shot?.rant || toldLook(clip!, find)?.rant || (shot?.dur ?? 0) >= RANT_LEAST_S ? { rant: toldLook(clip!, find)?.rant ? (shot?.rant ? (shot.rant.src ? "on" as const : "making" as const) : "short" as const) : "off" as const } : {}) } : null, ...(now.film.sections[0]?.title === COLD_OPEN ? { opens: true } : {}), ...(problem && problem in OVER_PROBLEMS ? { problem: OVER_PROBLEMS[problem] } : {}) };
 }
 
 /** One press. Null when it was done, or which problem it had. */
-export async function changeOver(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref, ask: { does: string; text: string; on: string; k: number; /** Where a ring or an arrow goes: across, down and how wide. */ place?: number[]; /** Words that go behind whoever is in the clip. */ behind?: boolean; /** With no word for it to come up on, how many seconds in it was pressed at. */ after?: number }): Promise<string | null> {
+export async function changeOver(db: D1Database, project: { id: string; title: string | null }, plan: FilmPlan, ref: Ref, ask: { does: string; text: string; on: string; k: number; /** Where a ring or an arrow goes: across, down and how wide. */ place?: number[]; /** Words that go behind whoever is in the clip. */ behind?: boolean; /** With no word for it to come up on, how many seconds in it was pressed at. */ after?: number; /** What to go into in the shot before (src/film-cross.ts). */ into?: number[] }): Promise<string | null> {
   const now = await filmNow(db, project.id, plan), b = blockAt(now, ref);
   if (!b) return null;
   const clip = clipOf(now.clips, ref), had: Over = b.own?.over ?? {}, line = saidOn(b), words = had.words ?? [], closer = had.closer ?? [], marks = had.marks ?? [];
@@ -61,9 +72,10 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
       return m ? put({ ...had, marks: [...marks, m] }) : null;
     }
     case "note": { const { note: _n, ...rest } = had, note = ask.text.slice(0, NOTE_LETTERS); return note === (had.note ?? "") ? null : put(note ? { ...rest, note } : rest); }
-    case "sweep": case "sweep-off": { const { sweep: _s, ...more } = had, { cross: _c, ...plain } = more, rest = ask.does === "sweep" ? plain : more; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
+    case "sweep": case "sweep-off": { const { sweep: _s, ...more } = had, { cross: _c, into: _i, ...plain } = more, rest = ask.does === "sweep" ? plain : more; return put(ask.does === "sweep" ? { ...rest, sweep: true } : rest); }
     /* One way across a cut: light over a picture that is moving is neither. */
-    case "whip": case "eye": case "cross-off": { const { cross: _c, ...more } = had, { sweep: _s, ...plain } = more; return put(ask.does === "cross-off" ? more : { ...plain, cross: ask.does }); }
+    case "whip": case "eye": case "cross-off": { const { cross: _c, into: _i, ...more } = had, { sweep: _s, ...plain } = more; return put(ask.does === "cross-off" ? more : { ...plain, cross: ask.does }); }
+    case "into": { const { sweep: _s, ...plain } = had, into = intoOf(ask.into); return into ? put({ ...plain, cross: "frame", into }) : "into"; }
     case "stutter": case "stutter-off": { const { stutter: _s, ...rest } = had; return put(ask.does === "stutter" ? { ...rest, stutter: true } : rest); }
     case "grey": case "arrives": case "tone-off": { const { tone: _t, ...rest } = had; return put(ask.does === "tone-off" ? rest : { ...rest, tone: ask.does === "grey" ? { as: "grey" } : { as: "arrives", ...(ask.on ? { on: ask.on } : {}) } }); }
     case "soft-in": case "soft-out": case "soft-off": { const { soft: _s, ...rest } = had; return put(ask.does === "soft-off" ? rest : { ...rest, soft: { way: ask.does === "soft-in" ? "in" : "out", ...(ask.on ? { on: ask.on } : {}) } }); }

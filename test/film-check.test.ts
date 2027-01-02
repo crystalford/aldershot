@@ -162,6 +162,20 @@ async function world(script = `# One\n\n"I never said that."\n[clip: Him | ${V} 
   return { raw, db, id, now, ask, sent, run, files, send, plan: () => plan };
 }
 
+test("two who ask at the same moment are given the same copy, and only one is made; after one that failed, the next that asks still gets another", async () => {
+  const w = await world(), t = Date.now(), now = await w.now();
+  /* All three have looked, and found nothing being made, before any of them writes. */
+  let looked = 0, go = (): void => undefined;
+  const all = new Promise<void>((r) => { go = r; }), db = new Proxy(w.db, { get: (d, k) => (k !== "prepare" ? Reflect.get(d, k) : (sql: string) => { const q = w.db.prepare(sql); if (!sql.startsWith("INSERT INTO film_checks")) return q; if (++looked === 3) go(); return { bind: (...v: unknown[]) => ({ run: async () => { await all; return q.bind(...v).run(); } }) }; }) }) as D1Database;
+  const both = (await Promise.all([1, 2, 3].map(() => askCheck(db, "u1", w.id, now, w.send, t)))) as Array<{ check: { id: string } }>;
+  assert.equal(new Set(both.map((x) => x.check.id)).size, 1);
+  assert.deepEqual([w.sent.length, w.raw.prepare("SELECT COUNT(*) AS n FROM film_checks").get()!.n], [1, 1]);
+  w.raw.exec("UPDATE film_checks SET state = 'failed', error = 'it fell over'");
+  const next = (await askCheck(w.db, "u1", w.id, now, w.send, t)) as { check: { id: string }; missed?: string };
+  assert.notEqual(next.check.id, both[0]!.check.id);
+  assert.deepEqual([next.missed, w.sent.length], ["it fell over", 2]);
+});
+
 test("one copy for one film: asked for again it is the one there is, and a change makes another and lets it go", async () => {
   const w = await world(), a = await w.ask();
   assert.ok(a !== "many" && a.check.state === "making");

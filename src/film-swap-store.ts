@@ -65,10 +65,11 @@ const alike = (a: unknown, b: unknown): boolean => {
 const seenIn = (n: NextClip): string | null => (n.what && n.what !== hostOf(n.url) ? n.what : null);
 const unnamed = ({ what: _, ...n }: NextClip): NextClip => ({ ...n, look: unlocked(n.look) });
 /** How it is shown, but for Face Lock, being on at once with the others, how long it holds on somebody, how loud it is, whether it becomes the music, and which word it is cut to on: those are read from the link, so the clip on the shot is the same clip with it or without. */
-const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, best: _best, beside: _b, swing: _s, linger: _l, on: _o, rant: _r, volume: _v, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
+const unlocked = (k: ClipLook | undefined): ClipLook | undefined => { const { face: _f, best: _best, beside: _b, swing: _s, old: _old, linger: _l, on: _o, rant: _r, volume: _v, ...rest } = k ?? {}; return Object.keys(rest).length ? rest : undefined; };
 const facesOf = (l: CueLink): boolean[] => [l, ...(l.then ?? [])].map((n) => Boolean(n.look?.face));
 const bestOf = (l: CueLink): number[] => [l, ...(l.then ?? [])].map((n) => n.look?.best ?? 0);
 const swingOf = (l: CueLink): boolean => besideOf(l) && [l, ...l.then!].every((n) => n.look?.swing);
+const oldOf = (l: CueLink): boolean => besideOf(l) && [l, ...l.then!].every((n) => n.look?.old);
 const besideOf = (l: CueLink): boolean => Boolean(l.then?.length && [l, ...l.then].every((n) => n.look?.beside));
 
 /**
@@ -97,7 +98,7 @@ function cueWork(b: Before, swap: Swap): Array<{ at: string; cue: Cue; picture: 
     const bested = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(bestOf(mine!), bestOf(cue.link!));
     /* The same clips, with their faces held or no longer held: said on the link, and nothing on the shot is touched. */
     const faced = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && !alike(facesOf(mine!), facesOf(cue.link!));
-    const sided = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (besideOf(mine!) !== besideOf(cue.link!) || swingOf(mine!) !== swingOf(cue.link!));
+    const sided = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (besideOf(mine!) !== besideOf(cue.link!) || swingOf(mine!) !== swingOf(cue.link!) || oldOf(mine!) !== oldOf(cue.link!));
     const lasts = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && mine!.look?.linger !== cue.link!.look?.linger;
     /* How loud it is, and whether what they say becomes the music: of the same clip, and said on the link as the others are. */
     const heardAs = !link && !whose && Boolean(cue.link && mine) && mine!.url === cue.link!.url && (mine!.look?.volume !== cue.link!.look?.volume || mine!.look?.rant !== cue.link!.look?.rant);
