@@ -96,7 +96,7 @@ test("one thing undone says it of that move, and done again takes it back", asyn
 test("how a clip plays counts wherever it is written, what a picture is of never does, and every move laid over a picture has a name", () => {
   const f = (t: string) => movesIn({ shots: [{ k: "a", t, d: 1 }] });
   assert.deepEqual([...f(`[clip: x | ${V} | 0:05-0:15 | A | free | freeze | hold 1.5]\n[hold 2]\n[color arrives: here]`)], [["freeze", 1], ["hold", 2], ["colour arrives", 1]]);
-  assert.deepEqual([...f(`The freeze came.\n[photo: freeze | a.jpg]\n[on screen: closer]`)], [["on screen", 1]]);
+  assert.deepEqual([...f(`Freeze\n[photo: the lake | freeze]\n[on screen: closer]`)], [["on screen", 1]]);
   const plain = new Set(["note", "voice", "color arrives"]);
   for (const c of OVER_CUES) if (!plain.has(c)) assert.ok(Object.hasOwn(MOVES, c), c);
 });
