@@ -152,3 +152,12 @@ test("the page shows it, lets each part be changed, and nothing written in one i
   for (const no of [{ do: "rule", says: "Short", measure: "longest_hold", most: "" }, { do: "part", part: "moments", text: "x" }, { do: "moment-out", n: "" }, { do: "moment-out", n: "9" }, { do: "moment", name: " " }, {}]) assert.equal(one(no), null, JSON.stringify(no));
   assert.match(renderTreatment({ projectId: w.id, kept: [], now: await w.now() }), /There is no plan yet/);
 });
+
+test("a set piece in the plan that nobody has made is the next thing to do, until something drawn goes by its name", async () => {
+  const w = await world();
+  await w.write({ about: "x", set_pieces: [{ name: "Robots take over", shows: "The frame fills with machines." }] });
+  const t = (await treatmentOf(w.db, w.id))!.t, now = await w.now();
+  assert.equal(t.sets.length, 1);
+  assert.match(nextSteps(t, now).join(), /“Robots take over” isn't made yet/);
+  assert.ok(!/isn't made yet/.test(nextSteps(t, { ...now, pieces: { list: [{ name: "The robots take over, in two shots" }] } as never }).join()));
+});

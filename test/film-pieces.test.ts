@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { connectServer } from "../src/connect-tools.ts";
 import { addFilmClip } from "../src/film-clips.ts";
-import { addPiece, askPieces, facesIn, fontAsked, fontsFor, piecesLeft, runPieces, shapesOf, TheirCode, wordTimes, type Drawer, type ToDraw } from "../src/film-pieces.ts";
+import { addPiece, askPieces, facesIn, fontAsked, fontsFor, piecesLeft, runPieces, shapesOf, TheirCode, wordTimes, type Drawer, type ToDraw, withPieces } from "../src/film-pieces.ts";
 import { hasPicture } from "../src/film-needs.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
@@ -215,6 +215,24 @@ test("ACCEPTANCE: one thing on several shots is told which it is and how long it
   assert.match((await w.call("put_drawing", { shots: [2, 9], name: "x", code: GROWS })).text, /There is no shot 9/);
 });
 
+test("ACCEPTANCE: a sequence over two lines knows every word of both on one clock, and a line that changes has all of it drawn again to fit", async () => {
+  const w = await world();
+  await w.call("put_drawing", { shots: [2, 3], name: "The robots take over", code: "export function draw(t, f) { f.run.words; f.gone + t; f.words }" });
+  const at = async () => (await w.shots()).flatMap((s) => (s.pieces ?? []).map((p) => ({ p, s }))), [a, b] = await at(), run = a!.p.ask.film.run!;
+  assert.deepEqual(run, b!.p.ask.film.run, "the same for both");
+  assert.deepEqual([run.dur, run.shots.map((x) => [x.from, x.dur])], [a!.s.dur + b!.s.dur, [[0, a!.s.dur], [a!.s.dur, b!.s.dur]]]);
+  assert.deepEqual(run.words.map((x) => x.say), [...a!.p.ask.film.words, ...b!.p.ask.film.words].map((x) => x.say));
+  const last = run.words.at(-1)!, own = b!.p.ask.film.words.at(-1)!;
+  assert.ok(Math.abs(last.from - (a!.s.dur + own.from)) < 0.002, `${last.from}`);
+  /* The second line takes a second longer to say: the first shot's part is timed to it too. */
+  const now = await w.now(), plain = (await w.shots()).map(({ pieces: _p, ...s }) => s), later = withPieces(plain.map((s) => ({ ...s, dur: s.startS === b!.s.startS ? s.dur + 1 : s.dur, startS: s.startS > b!.s.startS ? s.startS + 1 : s.startS })), now.film, now.pieces, now.takes);
+  assert.notEqual(later.flatMap((s) => s.pieces ?? [])[0]!.mark, a!.p.mark);
+  /* One that doesn't ask isn't drawn again for it. */
+  const own2 = await world();
+  await own2.call("put_drawing", { shots: [2, 3], name: "Plain", code: "export function draw(t, f) { f.words }" });
+  assert.ok((await own2.shots()).flatMap((s) => s.pieces ?? []).every((p) => p.ask.film.run === undefined));
+});
+
 test("real places come with their real shapes, and one nobody can find is said", async () => {
   const got = await shapesOf(["Oklahoma", "Dalhart, Texas"], async () => [-102.52, 36.06]);
   assert.ok(got["Oklahoma"]!.rings![0]!.length > 10 && Math.abs(got["Oklahoma"]!.at[0] + 98) < 2);
@@ -272,7 +290,7 @@ test("a typeface is fetched once and kept; its Latin letters, and nothing that i
 test("what somebody's Claude is told is what the machine does", () => {
   const page = readFileSync("drawing/page.js", "utf8");
   for (const m of HOW_TO_DRAW.matchAll(/\bf\.([a-zA-Z]+)/g)) {
-    const name = m[1]!, given = ["w", "h", "dur", "line", "words", "items", "title", "section", "cut", "places", "world", "step", "steps", "gone", "footage", "credit", "start", "n", "of", "total", "shots"];
+    const name = m[1]!, given = ["w", "h", "dur", "line", "words", "items", "title", "section", "cut", "places", "world", "step", "steps", "gone", "run", "footage", "credit", "start", "n", "of", "total", "shots"];
     assert.ok(given.includes(name) || new RegExp(`\\b${name}[:,]|f\\.${name}\\s*=|f\\.${name} \\?\\?=`).test(page), `f.${name} is in what it is told and not in the machine`);
   }
 });

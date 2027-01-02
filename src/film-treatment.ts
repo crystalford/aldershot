@@ -219,6 +219,9 @@ export function nextSteps(t: Treatment, now: FilmNow): string[] {
     else if (x.state === "waiting") out.push(`“${x.m.name}” is waiting for what is seen on ${some(x.missing)}.`);
     else if (x.state === "none") out.push(`“${x.m.name}” isn't cut yet.`);
   }
+  /* A set piece is there when something drawn for the video goes by its name. */
+  const drawn = (now.pieces?.list ?? []).map((p) => p.name.toLowerCase());
+  for (const x of t.sets) if (!drawn.some((n) => n.includes(x.name.toLowerCase()))) out.push(`The set piece “${x.name}” isn't made yet. how_to_draw says how: one drawing over as many shots as it needs, timed to what is said in them. Call it “${x.name}” when you put it in.`);
   return out.slice(0, 3);
 }
 
