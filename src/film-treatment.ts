@@ -214,7 +214,7 @@ export function nextSteps(t: Treatment, now: FilmNow): string[] {
   else if (!t.moments.length) out.push("It has no moments yet: what has to happen in the video, and the two things that make each one happen.");
   for (const b of broken(t, now)) out.push(`“${b.says}” is broken: ${b.what}.`);
   for (const x of ms) {
-    if (x.m.one && !x.m.two) out.push(`“${x.m.name}” has no second half. Look for what answers “${x.m.one}” with find_by_picture, read_material and search_archives.`);
+    if (x.m.one && !x.m.two) out.push(`“${x.m.name}” has no second half. Look for what answers “${x.m.one}” with ${x.shots.length ? `find_opposite on shot ${x.shots[0]}` : "find_by_picture"}, read_material and search_archives.`);
     else if (x.state === "lost") out.push(`The shots of “${x.m.name}” aren't in the script any more. Say which are its shots now with write_treatment, or take the moment out.`);
     else if (x.state === "waiting") out.push(`“${x.m.name}” is waiting for what is seen on ${some(x.missing)}.`);
     else if (x.state === "none") out.push(`“${x.m.name}” isn't cut yet.`);

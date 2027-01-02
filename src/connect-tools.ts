@@ -31,7 +31,7 @@
  */
 import { askOpen } from "./open-fetch.ts";
 import { allLeft, type LeftAt, leftAt, lessons, lessonSays, slowPlaces } from "./film-left.ts";
-import { askSeen, findSeen, placed, plainAsk, seenLeft, type Eyes } from "./seen.ts";
+import { askSeen, findSeen, placed, plainAsk, seenLeft, type Eyes, type Placed } from "./seen.ts";
 import { filmVideos } from "./film-footage.ts";
 import { tellAll } from "./film-delivery.ts";
 import { curvesOf } from "./film-studio.ts";
@@ -78,6 +78,7 @@ import { CLIP_KINDS } from "./film-clips.ts";
 import { brokenSays, EMPTY, MEASURES, MOST as TREAT_MOST, nextSteps, readTreatment, saveTreatment, shotsOf, treatmentOf, treatmentShort, treatmentWhole, wouldBreak } from "./film-treatment.ts";
 import { askShot, shotState } from "./film-looks.ts";
 import { layerName } from "./film-layers.ts";
+import { oppositesOf, pictureOn } from "./film-opposite.ts";
 import { numbersSay } from "./film-numbers.ts";
 import { askDrop, DROP_MADE, shotIs } from "./file-drop.ts";
 import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
@@ -193,6 +194,7 @@ export const TOOLS: readonly ToolDef[] = [
   def("find_originals", "Find the originals of the clips", "For a film about somebody made from other people's uploads of them: each clip, and the same moment in the person's own videos, found by what is said in both, with its link and times and anything the upload left out of the middle. Their own computer does the reading and the searching and it costs nothing, but a whole film can take hours, so call it again later for the rest. Give channel the first time: ask whose channel it is, or choose from the ones it names, and never guess an address. Tell the person what was left out of a clip: it changes what the clip is. They press Use the original on the page, or ask you to change the shot with change_shot.", { film_id: FILM_ID, channel: str("The person's own channel: its address or @name. Leave it out once it has been given.") }, ["film_id"], true),
   def("find_line", "Find a line from a film or a show", "Where a line can be found on YouTube, and when it is said in it: for a cut-in, where somebody else's line answers what was just said. Their own computer does the searching and the reading, so the first call starts it; call again in a minute or two for the answer. Never guess a link or a time instead.", { film_id: str("The project's id, from list_films."), line: str("The line, word for word."), from: str("What it is from, and who says it, like: Community, Chang.") }, ["film_id", "line"], false),
   def("list_footage", "List their own videos", "The person's own videos on Footage: recordings, files they put in, and what came from an archive they connected, each with the link that puts it in a script. Any clip can use one: [clip: what is seen | the link | 4:10.37-4:16.02 | me | free]. Times can be to the hundredth. Use find_in_footage to find a moment by what is said.", { name: str("Only the ones with these words in their name. Optional.") }, [], false),
+  def("find_opposite", "Find what answers a shot", "For a moment made of two things, such as the crowd leaving and the floor with nobody on it. Look at the shot first and think what it says. Then say what would say the contrary, as things that would be seen, a few different ways: turn one thing round and keep the rest (the same gates with nobody there, one pair of hands, the same street now). Only you can know which contrary the moment is about. It finds those in all the footage they have and puts first the ones that look most like the shot they would sit beside, with a picture of them together. It costs nothing.", { film_id: FILM_ID, shot: SHOT, would_show: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5, description: "What would be seen, each in a few plain words." } }, ["film_id", "shot", "would_show"], true),
   def("find_in_footage", "Find words in their own videos", "Every time some words are said in the person's own videos, with the link and the times the first word starts and the last one ends, to the hundredth: ready to put in a script. It costs nothing.", { words: str("The words, as they were said. A few in a row that would only be said there."), video: str("The link of one video from list_footage, to look only in that. Optional.") }, ["words"], false),
   def("find_by_picture", "Find footage by what is seen", "Finds moments in the person's footage by what is in the picture: somebody laughing, holding up a card, an empty street. It looks at the clips and photos in their projects and at their own videos, not at videos known only by a link. Say what would be seen, in a few plain words, and not who it is: it knows no faces. Each find says how close it is, where it is used, and its link and time where there is one. Look at a find with look_at_shot or look_at_video before it goes in a script. The first time, their footage has to be looked at once; call it again later for the rest.", { what: str("What is in the picture, in a few plain words.") }, ["what"], true),
   def("read_shelf", "Read their shelf", "The clips and moves the person keeps to use again in any film, each with its name, what it is, and how to use it in a script: [kept: name]. Look here before hunting for something they may already have.", {}, [], false),
@@ -390,6 +392,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
     const jpg = look ? await look(id, tiles).catch((e) => { console.error("[connect] the frames couldn't be read", e); return null; }) : null;
     return jpg ? { content: [{ type: "text", text }, { type: "image", data: base64(jpg), mimeType: "image/jpeg" }] } : say(`${text}\n\nThe pictures couldn't be read just now. Try once more in a minute.`);
   };
+  /** A moment found by what is seen in it, with where it is and where it is used already. */
+  const foundSays = (f: Placed): string => `${SEEN_SAYS[f.word]}: “${f.title}”${f.wholeS === null ? `, ${tenths(f.atS)} into the file on its shot` : `, at ${tenths(f.wholeS)}`}${f.url ? ` of ${f.url}` : f.source ? ` of ${footageLink(origin, f.source)}` : ""}${f.used.length ? ` (on ${f.used.slice(0, 3).map((u) => `a shot of “${u.film}”`).join(", ")})` : ""}`;
   /* What a change broke in the video's treatment (src/film-treatment.ts). The change is made whether or not this can be worked out. */
   const against = async (id: string): Promise<string> => {
     try {
@@ -721,7 +725,24 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const finds = await findSeen(db, userId, what, reach.eyes).catch(() => null);
       if (!finds) return no("That couldn't be looked for just now. Try again in a minute.");
       const all = (await placed(db, userId, finds.slice(0, 24), await filmVideos(db, userId)));
-      return say(`${all.length ? `${count(all.length, "moment")} that might show “${what}”, the closest first:\n${all.map((f) => `- ${SEEN_SAYS[f.word]}: “${f.title}”${f.wholeS === null ? `, ${tenths(f.atS)} into the file on its shot` : `, at ${tenths(f.wholeS)}`}${f.url ? ` of ${f.url}` : f.source ? ` of ${footageLink(origin, f.source)}` : ""}${f.used.length ? ` (on ${f.used.slice(0, 3).map((u) => `a shot of “${u.film}”`).join(", ")})` : ""}`).join("\n")}` : `Nothing in their footage looks like “${what}”.`}${so}`);
+      return say(`${all.length ? `${count(all.length, "moment")} that might show “${what}”, the closest first:\n${all.map((f) => `- ${foundSays(f)}`).join("\n")}` : `Nothing in their footage looks like “${what}”.`}${so}`);
+    },
+    async find_opposite(a) {
+      const f = await film(a), asks = [...new Set((Array.isArray(a.would_show) ? a.would_show : []).filter((x): x is string => typeof x === "string").map(plainAsk).filter((x) => /[\p{L}\p{N}]/u.test(x)))], at = await seenLeft(db, userId);
+      if (!f) return no(NO_FILM);
+      if (!asks.length) return no("Say what would answer that shot, in would_show: a few plain descriptions of what would be seen.");
+      const x = numbered(await filmNow(db, f.project.id, f.plan)).find((s) => s.n === Number(a.shot));
+      if (!x) return no(`There is no shot ${Number(a.shot) || 0}. look_at_film has every shot by its number.`);
+      if (!reach?.eyes) return no("Footage can't be looked at from here just now.");
+      if (at.left.length && make) await askSeen(db, make, userId);
+      const so = at.left.length ? `\n${at.done} of ${at.of} files have been looked at so far; the rest are being looked at now, so call this again in a few minutes.` : "";
+      if (!at.done) return say(`Their footage hasn't been looked at yet.${at.of ? ` It has started, costs nothing, and takes a second or two a clip.${so}` : " There is none here to look at: no clip in a project, and no video of their own."}`);
+      const own = pictureOn(x.play), got = await oppositesOf(db, userId, own, asks, reach.eyes).catch((e) => { console.error("[connect] the opposite couldn't be looked for", e); return null; });
+      if (!got) return no("That couldn't be looked for just now. Try again in a minute.");
+      const else_ = "search_archives looks in the free libraries too, and the best pair is often much older or newer than the shot.";
+      if (!got.finds.length) return say(`Nothing in their footage looks like ${asks.map((w) => `“${w}”`).join(", or ")}. ${else_}${so}`);
+      const tiles: Tile[] = [...(own.key ? [{ key: own.key, at: own.atS, label: `Shot ${x.n}` }] : []), ...got.finds.map((g, k): Tile => ({ key: g.key, at: g.atS, label: `${k + 1}: ${g.ask}` }))];
+      return shown(`For shot ${x.n}, ${count(got.finds.length, "moment")}${got.compared ? ", the ones most like it to look at first: a pair lands when one thing has turned and the rest has stayed" : ""}.\n${got.finds.map((g, k) => `${k + 1}. “${g.ask}”. ${foundSays(g)}`).join("\n")}\n\n${own.key ? "The shot is first in the picture, and they follow in order. " : ""}Look before you choose, and ask the person which pair it is. ${else_}${so}`, tiles, f.project.id);
     },
     async read_shelf() {
       const shelf = await shelfOf(db, userId);
