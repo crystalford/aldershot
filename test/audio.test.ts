@@ -171,7 +171,7 @@ test("every call into a container can time out", async () => {
      an empty result — which is how this check was caught passing vacuously the
      first time it was written. */
   /* And the newest of all: what somebody's Claude wrote, looked at, sent to be drawn, asked after and collected (src/film-pieces.ts). */
-  assert.equal(sites, 39, "expected 39 container call sites; the matcher has drifted");
+  assert.equal(sites, 40, "expected 40 container call sites; the matcher has drifted");
 
   assert.deepEqual(unbounded, [], "a container call with no deadline never lets its instance sleep");
 });

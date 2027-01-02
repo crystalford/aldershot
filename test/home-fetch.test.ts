@@ -626,10 +626,11 @@ test("the routes: outside the login and open only to a key whose person still ha
   assert.equal((doors.match(/JOB_ID\.test\(id\)/g) ?? []).length, 7);
   assert.ok(doors.includes("WHERE id = ? AND user_id = ? AND kind = 'words' AND status = 'claimed'"), "and what a video is, only for one whose words it is reading");
   assert.ok(doors.includes("WHERE id = ? AND user_id = ? AND kind = 'frames' AND status = 'claimed'"), "a picture is taken only for a look this computer has in hand");
-  assert.ok(doors.includes("attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === \"sync\" })"));
+  assert.ok(src("src", "home-arriving.ts").includes("attachFetched(db, j, { ...as, find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === \"sync\" })"));
   /* A longer stretch takes the place of the shorter one of the same video, and of nothing else; the shot takes the clip's length unless one was set. */
-  assert.ok(doors.includes("const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);") && doors.includes("if (put.onShot && on && !cuts) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);") && doors.includes("cuts.findIndex((f) => f.url === j.url && Math.max(0, f.startS) === j.at_s)"), "one of several under a line goes on beside the others");
-  assert.ok(doors.includes('const whole = put.onShot && !cuts && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;') && doors.includes("!now.rules.some((r) => r.on && r.kind === \"shot\" && r.section === ref.section && r.block === ref.i && r.secs)"));
+  const onto = src("src", "home-arriving.ts");
+  assert.ok(onto.includes("const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);") && onto.includes("if (put.onShot && on && !cuts) await dropFilmClip(db, j.project_id, ref, on.id);") && onto.includes("cuts.findIndex((f) => f.url === j.url && Math.max(0, f.startS) === j.at_s)"), "one of several under a line goes on beside the others");
+  assert.ok(onto.includes('const whole = put.onShot && !cuts && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;') && onto.includes("!now.rules.some((r) => r.on && r.kind === \"shot\" && r.section === ref.section && r.block === ref.i && r.secs)"));
   /* Both pages put the film's finds on the list, for the owner with a key. */
   assert.equal((index.match(/await queueFinds\(c\.env\.DB, user, project\.id, now\);/g) ?? []).length, 2);
   const list = src("src", "home-arriving.ts"), q = list.slice(list.indexOf("async function queueFinds("), list.indexOf("/** Where the film's clips are, for a person"));
@@ -732,7 +733,7 @@ test("a ghost's row says where its fetch is, offers to try again only when it fa
 test("the routes: a finished mission's file is read like an upload before anything is put on a shot; the cut queues its ghosts for the owner; Try again is theirs", () => {
   const index = src("src", "index.ts");
   const fin = index.slice(index.indexOf('app.post("/fetcher/:id/:step{begin|finish|fail}"'), index.indexOf('app.put("/fetcher/:id/part/'));
-  const mission = fin.indexOf("if (j.mission_id || j.ledger_id) {"), made = fin.indexOf("const sourceId = await fetchedSource(c.env.DB, j);"), read = fin.indexOf('dispatch(c.env, c.executionCtx, { type: "transcribe", jobId: job.id, userId: user.id, sourceId, plan: user.plan });'), shot = fin.indexOf("await attachFetched(");
+  const mission = fin.indexOf("if (j.mission_id || j.ledger_id) {"), made = fin.indexOf("const sourceId = await fetchedSource(c.env.DB, j);"), read = fin.indexOf('dispatch(c.env, c.executionCtx, { type: "transcribe", jobId: job.id, userId: user.id, sourceId, plan: user.plan });'), shot = fin.indexOf("await putOnShot(c.env.DB, j)");
   assert.ok(mission > 0 && made > mission && read > made && shot > read, "a mission returns before the shot is looked for");
   const q = index.slice(index.indexOf("async function missionFetching("), index.indexOf("/** A ghost whose fetch failed"));
   assert.ok(q.includes("if (!mayFetch(user)) return {};") && q.includes("if (!st.on) return {};") && q.includes("await queueMissions(db, user.id, projectId, await missionsWanted(db, projectId));"));

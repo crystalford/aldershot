@@ -43,6 +43,7 @@
  * program calls are open only to the key.
  */
 
+import { openPlace } from "./open-places.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { sha256 } from "./auth.ts";
 import { noteAsked, resting, restFromYouTube, restSays, restShown, type PaceRow, type Rest } from "./home-pace.ts";
@@ -93,6 +94,8 @@ export const JOB_ID = /^[a-f0-9]{16}$/;
 export type FetchState = "queued" | "claimed" | "done" | "failed" | "dropped";
 
 export interface FetchJob {
+  /** 1 while it is ours to get from an open library (src/open-fetch.ts), and not the computer's. */
+  ours?: number | null;
   id: string;
   user_id: string;
   project_id: string;
@@ -271,15 +274,15 @@ export function windowsOf(wanted: Wanted[]): Array<{ from: number; to: number }>
 export async function queueWanted(db: D1Database, userId: string, projectId: string, wanted: Wanted[], now = Date.now()): Promise<number> {
   if (!wanted.length) return 0;
   const ins = db.prepare(
-    `INSERT OR IGNORE INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, channel, title, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR IGNORE INTO home_fetch_jobs (id, user_id, project_id, section, block, url, from_s, to_s, at_s, channel, title, created_at, ours)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const wins = windowsOf(wanted);
   const res = await db.batch(
     wanted.map((w, k) => {
       const win = wins[k];
       /* Whose and what: Scout's own words for his finds, and what checking a pasted link found for a link. */
-      return ins.bind(hex(8), userId, projectId, w.ref.section, w.ref.i, w.find.url, win.from, win.to, Math.max(0, w.find.startS), w.find.channel ?? w.find.check?.who ?? null, w.find.title || w.find.check?.title || w.what?.trim() || null, now);
+      return ins.bind(hex(8), userId, projectId, w.ref.section, w.ref.i, w.find.url, win.from, win.to, Math.max(0, w.find.startS), w.find.channel ?? w.find.check?.who ?? null, w.find.title || w.find.check?.title || w.what?.trim() || null, now, openPlace(w.find.url) ? 1 : 0);
     }),
   );
   return res.reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
@@ -573,7 +576,7 @@ export type Claimed = FetchJob & { more?: FetchJob[] };
 export async function claimNext(db: D1Database, userId: string, version: string, now = Date.now(), busy = false, fresh = false): Promise<Claimed | null> {
   await db.batch([
     db.prepare("UPDATE home_fetchers SET seen_at = ?, version = ? WHERE user_id = ?").bind(now, version.slice(0, 20), userId),
-    ...(fresh ? [db.prepare("UPDATE home_fetch_jobs SET status = 'queued', claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL WHERE user_id = ? AND status = 'claimed' AND COALESCE(beat_at, claimed_at) < ?").bind(userId, now - 60_000)] : []),
+    ...(fresh ? [db.prepare("UPDATE home_fetch_jobs SET status = 'queued', claimed_at = NULL, beat_at = NULL, upload_id = NULL, parts = NULL WHERE user_id = ? AND status = 'claimed' AND COALESCE(ours, 0) != 1 AND COALESCE(beat_at, claimed_at) < ?").bind(userId, now - 60_000)] : []),
     db
       .prepare(
         `UPDATE home_fetch_jobs SET status = CASE WHEN tries + 1 >= ? THEN 'failed' ELSE 'queued' END,
@@ -586,7 +589,7 @@ export async function claimNext(db: D1Database, userId: string, version: string,
   if (busy) return null;
   const rest = (await resting(db, userId, now)) !== null;
   const next = await db
-    .prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) AND (again_at IS NULL OR again_at <= ?)${rest ? ` AND NOT ${ON_YOUTUBE}` : ""} ORDER BY ${inTurn()} LIMIT 1`)
+    .prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND (not_before IS NULL OR not_before <= ?) AND (again_at IS NULL OR again_at <= ?) AND ${NOT_OURS}${rest ? ` AND NOT ${ON_YOUTUBE}` : ""} ORDER BY ${inTurn()} LIMIT 1`)
     .bind(userId, now, now)
     .first<FetchJob>();
   if (!next) return null;
@@ -603,7 +606,7 @@ export async function claimNext(db: D1Database, userId: string, version: string,
 async function sameVideo(db: D1Database, userId: string, first: FetchJob, now: number): Promise<FetchJob[]> {
   if (first.from_s === null || first.to_s === null) return [];
   const { results } = await db
-    .prepare("SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND url = ? AND id != ? AND from_s IS NOT NULL AND to_s IS NOT NULL AND (not_before IS NULL OR not_before <= ?) AND (again_at IS NULL OR again_at <= ?) ORDER BY project_id != ?, from_s, to_s DESC, created_at, rowid")
+    .prepare(`SELECT * FROM home_fetch_jobs WHERE user_id = ? AND status = 'queued' AND url = ? AND id != ? AND from_s IS NOT NULL AND to_s IS NOT NULL AND (not_before IS NULL OR not_before <= ?) AND (again_at IS NULL OR again_at <= ?) AND ${NOT_OURS} ORDER BY project_id != ?, from_s, to_s DESC, created_at, rowid`)
     .bind(userId, first.url, first.id, now, now, first.project_id)
     .all<FetchJob>();
   const seen = new Set<number | null>([first.from_s]), more = (results ?? []).filter((j) => !seen.has(j.from_s) && seen.add(j.from_s)).slice(0, TOGETHER_MOST - 1);
@@ -612,6 +615,8 @@ async function sameVideo(db: D1Database, userId: string, first: FetchJob, now: n
   return more.map((j) => ({ ...j, status: "claimed", claimed_at: now }));
 }
 
+/** What the person's computer may be given: not what our own server is getting from an open library (src/open-fetch.ts). */
+export const NOT_OURS = "COALESCE(ours, 0) != 1";
 export const ON_YOUTUBE = "(url LIKE '%youtube.com/%' OR url LIKE '%youtu.be/%')";
 
 /** The program saying it is still there, and still at the clip it names, and whatever else it is fetching of the same video. */
@@ -683,6 +688,9 @@ export async function finishUpload(db: D1Database, bucket: Bucket, userId: strin
   return { ok: true, line: `Kept ${(obj.size / 1048576).toFixed(1)} MB.`, onShot: false, job: { ...j, status: "done", seconds: Number.isFinite(secs) && secs > 0 ? secs : null, bytes: obj.size }, size: obj.size };
 }
 
+/** A file our own server brought from an open library: whose it is and on what terms are known, and it may be a photograph. */
+export interface FetchedFile { mime: string; photo: boolean; credit: string; licence: string; note: string }
+
 /**
  * The fetched file on its shot, if the shot is still waiting for that find.
  * It plays from where the find's words start (the stretch began LEAD_S
@@ -692,7 +700,7 @@ export async function finishUpload(db: D1Database, bucket: Bucket, userId: strin
 export async function attachFetched(
   db: D1Database,
   job: FetchJob,
-  shot: { find: Find | null; kind: string; hasClip: boolean; sync: boolean; /** Which of the clips under its line it is. */ cut?: number },
+  shot: { /** What came, where it isn't a stretch of video the person's computer made. */ file?: FetchedFile; find: Find | null; kind: string; hasClip: boolean; sync: boolean; /** Which of the clips under its line it is. */ cut?: number },
   now = Date.now(),
 ): Promise<{ onShot: boolean; why: string }> {
   if (!job.r2_key) return { onShot: false, why: "There is no file." };
@@ -714,10 +722,10 @@ export async function attachFetched(
       projectId: job.project_id,
       ref: { section: job.section, i: job.block },
       key: job.r2_key,
-      mime: "video/mp4",
+      mime: shot.file?.mime ?? "video/mp4",
       durMs: job.seconds ? Math.round(job.seconds * 1000) : null,
-      stock: { credit, url: job.url, licence: FETCHED_TERMS, note: [channel, job.title].filter(Boolean).join(" · ") || host },
-      startMs: Math.max(0, (job.at_s - (job.from_s ?? 0)) * 1000),
+      stock: shot.file ? { credit: shot.find.channel || shot.file.credit, url: job.url, licence: shot.file.licence, note: shot.file.note } : { credit, url: job.url, licence: FETCHED_TERMS, note: [channel, job.title].filter(Boolean).join(" · ") || host },
+      startMs: shot.file?.photo ? 0 : Math.max(0, (job.at_s - (job.from_s ?? 0)) * 1000),
       ...(shot.cut !== undefined ? { cut: shot.cut } : {}),
       ...(shot.find.crop ? { crop: shot.find.crop } : {}),
       ...(shot.find.look ? { look: shot.find.look } : {}),
@@ -768,6 +776,8 @@ export async function failFetch(db: D1Database, userId: string, id: string, erro
 
 /** Why one didn't come, as a person would say it. What the program sent back is written for programmers, with links to its manual. */
 const PLAIN: ReadonlyArray<readonly [RegExp, string]> = [
+  [/only works when logged-in|account credentials|login required/i, "That site only gives it to somebody signed in. Another copy of it is needed"],
+  [/unsupported url/i, "There is no video at that link"],
   [ASKED_TO_STOP, "YouTube asked your computer to slow down"],
   [/confirm your age|age.restricted|inappropriate for some users/i, "YouTube shows this video only to people signed in who are old enough"],
   [/private video|video is private/i, "The video is private"],
@@ -859,6 +869,8 @@ export const awayOr = (st: Pick<FetcherStatus, "seenAt" | "rest" | "partway">, n
 export function shotSays(j: FetchJob | null, seenAt: number | null, now = Date.now()): { line: string; failed: boolean } | null {
   if (!j) return null;
   if (j.status === "done" || j.status === "dropped") return null;
+  /* Ours to bring in, from an open library (src/open-fetch.ts): their computer has nothing to do with it. */
+  if (j.ours === 1) return j.status === "failed" ? { line: `This couldn't be brought in: ${whyOf(j.error)}`, failed: true } : { line: j.tries ? `${j.error ?? "It didn't come"}. It is asked again in a few minutes.` : "This is coming in now, in a minute or so.", failed: false };
   if (j.status === "failed") return { line: `Your computer couldn't get this: ${whyOf(j.error)}`, failed: true };
   if (j.status === "claimed") return { line: "Your computer is getting this now.", failed: false };
   if (j.not_before && j.not_before > now) return { line: `Waiting until it's out: ${(j.error || "").replace(/^Waiting: /, "")}`, failed: false };

@@ -92,7 +92,9 @@ test("ACCEPTANCE: a clip is copied only after the item, read again by its id, sa
   assert.deepEqual(await archiveSearch(async () => res(503, null), "cars"), { q: "cars", problem: "aaway" });
   assert.deepEqual(await archiveSearch(async () => res(200, { response: { docs: [doc("a")] } }), "  cars  "), { q: "cars", list: readArchiveSearch({ response: { docs: [doc("a")] } })! });
   /* Nothing with all of the words: it is asked once more for any of them, and says so. One word, or an answer, isn't asked twice; a second that fails leaves the first as it was. */
-  const asks: string[] = [], by = (second: unknown) => async (u: string) => { asks.push(decodeURIComponent(u)); return asks.length === 1 ? res(200, { response: { docs: [] } }) : (second as never); };
+  const asks: string[] = [], by = (second: unknown) => async (u: string) => { /* The government's films are asked for beside the rest, and have none of these. */
+    if (/collection:FedFlix/.test(decodeURIComponent(u))) return res(200, { response: { docs: [] } });
+    asks.push(decodeURIComponent(u)); return asks.length === 1 ? res(200, { response: { docs: [] } }) : (second as never); };
   const loose = await archiveSearch(by(res(200, { response: { docs: [doc("a")] } })) as never, "the farmers of Kansas dust");
   assert.deepEqual([asks.length, "some" in loose && loose.some, "list" in loose && loose.list.length], [2, true, 1]);
   assert.ok(asks[0]!.includes("(the farmers of Kansas dust) AND") && asks[1]!.includes("(farmers OR Kansas OR dust) AND"), asks[1]);

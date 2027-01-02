@@ -224,6 +224,8 @@ export type JobType =
   | "poses"
   /* Music made out of somebody's own words (src/film-rant.ts): the same machine, a few seconds. */
   | "rant"
+  /* Photographs and stretches of video brought in from an open library (src/open-fetch.ts): a few seconds of the encoder each. */
+  | "open"
   /* Code drawn a frame at a time in a browser of our own (src/film-pieces.ts). */
   | "piece"
   /* Listening to what somebody said back to a clip and putting it in (src/film-backtalk.ts). */

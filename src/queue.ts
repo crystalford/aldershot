@@ -55,6 +55,7 @@ import { behind } from "./read-ahead.ts";
 import { runFilmLight } from "./film-light.ts";
 import { runPlaces } from "./film-place.ts";
 import { runPoses } from "./film-same-pose.ts";
+import { askOpen, openHands, runOpen } from "./open-fetch.ts";
 import { rantOn, runRants } from "./film-rant.ts";
 import { eyesOn, runSeen } from "./seen.ts";
 import { BackNothing, runBack } from "./film-backtalk.ts";
@@ -226,6 +227,7 @@ export type JobMessage =
   | { type: "film-poses"; jobId: string; userId: string; projectId: string }
   | { type: "film-piece"; jobId: string; userId: string; projectId: string }
   | { type: "film-rant"; jobId: string; userId: string; projectId: string }
+  | { type: "film-open"; jobId: string; userId: string; projectId: string }
   | { type: "seen"; jobId: string; userId: string }
   | { type: "film-backtalk"; jobId: string; userId: string; projectId: string; backId: string }
   /* A whole script read in one go, sorted onto its lines (src/film-straight-store.ts). */
@@ -758,6 +760,14 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       const own = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(msg.projectId, msg.userId).first();
       await runRants(env, msg, async () => { const plan = own ? await getFilmPlan(env.DB, msg.projectId) : null; return plan ? shotsNow(await filmNow(env.DB, msg.projectId, plan)) : null; }, rantOn(env, msg.userId));
       await finishJob(env.DB, msg.jobId);
+      return;
+    }
+    case "film-open": {
+      await startJob(env.DB, msg.jobId, "bringing in what was linked");
+      const own = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(msg.projectId, msg.userId).first();
+      const got = own ? await runOpen(env, msg, openHands(env, msg.userId)) : { put: 0, failed: 0, left: 0 };
+      await finishJob(env.DB, msg.jobId);
+      if (got.left && env.JOBS) await askOpen(env.DB, (m) => sendJob(env, m), msg.userId, msg.projectId);
       return;
     }
     case "film-poses": {

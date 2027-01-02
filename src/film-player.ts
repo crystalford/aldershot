@@ -41,6 +41,7 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import { openPlace, PLACE_NAMES } from "./open-places.ts";
 import { type PieceOn, type Pieces, withPieces } from "./film-pieces.ts";
 import type { MeFile } from "./screen-me.ts";
 import { type Even, withLevels, type Sounds } from "./film-studio.ts";
@@ -280,6 +281,8 @@ export const FOUND_FILE_LABEL = "Found footage, from your file";
 /** A still copied from a stock library (src/stock-nasa.ts): it isn't the person's file, and the first real run's player said it was. Its credit is beside it. */
 export const STOCK_LABEL = "A picture from a stock library";
 /** And a clip copied from one. */
+/** From an open library (src/open-places.ts), by its name: "Footage from the Internet Archive". */
+const inPlace = (url: string | undefined, what: string): string | null => { const p = url ? openPlace(url) : null; return p ? `${what} from ${PLACE_NAMES[p.at]}` : null; };
 export const STOCK_CLIP_LABEL = "Footage from a stock library";
 /** And a clip the person's own computer fetched from its page (src/home-fetch.ts). */
 export const FETCHED_LABEL = "Footage fetched by your computer";
@@ -648,7 +651,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         /* A link of yours is a preview like Scout's find, and says whose it is. */
         /* A motion graphic told as a speed ramp is made: the ramp is its picture, and nothing says "not made yet" over it. */
         ...(posted?.drawing && posted.post ? { post: posted.post } : {}),
-        label: posted?.drawing && posted.post ? "" : kind === "sketch" && !drawn && postAt(b.picture.what) ? posted?.state === "failed" ? POST_MISSING : POST_COMING : kind === "card" && ghost && !bare ? "Title card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? STOCK_LABEL : (clip ?? under?.[0])?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? STOCK_CLIP_LABEL : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
+        label: posted?.drawing && posted.post ? "" : kind === "sketch" && !drawn && postAt(b.picture.what) ? posted?.state === "failed" ? POST_MISSING : POST_COMING : kind === "card" && ghost && !bare ? "Title card" : bare && !f ? bareLabel(kind, line ? "" : b.picture.what) : filmed || (ramp && kind === "sketch") ? "" : photo?.stock ? inPlace(photo.stock.url, "A photo") ?? STOCK_LABEL : (clip ?? under?.[0])?.stock?.licence === FETCHED_TERMS ? FETCHED_LABEL : clip?.stock ? (inPlace((clip ?? under?.[0])?.stock?.url, "Footage") ?? STOCK_CLIP_LABEL) : file && CLIP_REAL.includes(kind) ? FOUND_FILE_LABEL : f?.yours && status === "found" ? "Your link, preview" : labelFor(kind, status, b.dur, ghost, hasWords(b) && (parts.claimed?.has(`${s.id}:${i}`) ?? false)),
         faint: !bare && !filmed && ((ghost && kind !== "card" && !(ramp && kind === "sketch")) || kind === "hold"),
         drawing: bare ? lineDrawing(line, out.length) : cited ?? (drawing && withGeo(drawing)),
         ...(cited ? { cited: true } : {}),

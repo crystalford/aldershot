@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { askOpen } from "./open-fetch.ts";
 import { askTell, canTell, exportSays, movedOn, takesSays, timeLeft, tookOf, videoIs } from "./film-exported.ts";
 import { isHome, LAST_VIDEO, videoOf, withBack } from "./ui/back-bar.ts";
 import { RING_WIDE } from "./film-mark.ts";
@@ -117,7 +118,7 @@ import { renderProjects, type ProjectCard } from "./ui/pages/home-projects.ts";
 import { computerNow } from "./home-now.ts";
 import { changedByChat, whereNow } from "./film-moved.ts";
 import { lastWorked, filmPulse } from "./film-touched.ts";
-import { againAll, askForClips, arrivingReads, arrivingStamp, clipsArriving, queueFinds, tidyList } from "./home-arriving.ts";
+import { putOnShot, againAll, askForClips, arrivingReads, arrivingStamp, clipsArriving, queueFinds, tidyList } from "./home-arriving.ts";
 import { inBackground } from "./background.ts";
 import { type Piece, addPieces, clipJobs, clockS, isMaterialJob, isPieceKind, jobSection, materialCounts, materialOf, namePiece, already, pieceOf, putPieceAway, queueClips, readPiece, savePiece, type NewPiece } from "./material.ts";
 import { youtubeId } from "./find-embed.ts";
@@ -140,7 +141,7 @@ import { askTempo } from "./film-tempo.ts";
 import { agentPs1, installLine, installPs1, UNINSTALL_PS1 } from "./home-fetch-agent.ts";
 import { dayOf, aboutsFor, keepAbout, readAbout } from "./video-about.ts";
 import { youtubeWords } from "./film-youtube.ts";
-import { AGENT_VERSION, urlOfJob, fetchable, attachFetched, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, online, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, stillThere, queueRead, retryMission, retryShot, shotSays, wantedOf, wholeClipS, FETCHED_TERMS } from "./home-fetch.ts";
+import { AGENT_VERSION, urlOfJob, fetchable, beginUpload, claimNext, dropFetcher, failFetch, fetchedSource, fetcherStatus, fetcherUser, finishUpload, JOB_ID, jobForAgent, jobForShot, jobsForMissions, jobsForReads, mayFetch, online, missionSays, missionsWanted, newFetcherKey, putPart, queueMissions, stillThere, queueRead, retryMission, retryShot, shotSays, wantedOf } from "./home-fetch.ts";
 import { archiveItem, archiveRow, archiveSearch, archiveVideo } from "./stock-archive.ts";
 import { askReel, filmReel, filmReels, judgeShots, OldMachine, REEL_MAX_BYTES, reelStart } from "./film-reels.ts";
 import { renderReel } from "./ui/pages/film-reel.ts";
@@ -251,7 +252,7 @@ import { renderFilmNew } from "./ui/pages/film-new.ts";
 import { renderFill } from "./ui/pages/fill.ts";
 import { marksFor, showsSaid } from "./cut-marks.ts";
 import { addFilmTake, filmTakes, heardIn, lineKey, readLine, setTakeLayout, takeFile, takeLayout, takeSays } from "./film-takes.ts";
-import { clipsOfFind, isReal, readLink, scoutOn, saysWhereItEnds } from "./film-crew.ts";
+import { isReal, readLink, scoutOn, saysWhereItEnds } from "./film-crew.ts";
 import { pictureNeed, planFill, type BlockRef } from "./film-needs.ts";
 import { MAX_SHOT_S, MIN_BLOCK_S, strictShots } from "./film-plan.ts";
 import type { GenRoom } from "./film-direction.ts";
@@ -2953,6 +2954,8 @@ app.get("/p/:id/film", async (c) => {
   /* Every find on a shot with no footage goes on the home downloader's list, once (src/home-fetch.ts). A stretch already here goes straight on its shot, so the film is read again with it in. */
   if (await fromShelf(c.env.DB, user.id, project.id, now)) now = await filmNow(c.env.DB, project.id, plan);
   const fetchOn = await queueFinds(c.env.DB, user, project.id, now);
+  /* And what is linked in an open library is brought in by us (src/open-fetch.ts). */
+  if (fetchOn) await askOpen(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id).catch((e) => { console.error("[open] it wasn't asked for", e); return 0; });
   if (fetchOn?.put) now = await filmNow(c.env.DB, project.id, plan);
   /* And a clip whose words haven't been found in its sound yet has them looked for (src/film-words.ts). */
   await askWords(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id, now).catch(() => false);
@@ -3190,7 +3193,7 @@ app.post("/p/:id/turn", async (c) => {
   if (!done) return back("?on=decide");
   if (done.href) return c.redirect(done.href, 303);
   /* A clip it put on the film is asked for now, and not when the film is next opened. */
-  if (done.did) c.executionCtx.waitUntil(askForClips(c.env.DB, user, project.id).catch((e) => { console.error("[turn] the clips weren't asked for", e); return ""; }));
+  if (done.did) c.executionCtx.waitUntil(askForClips(c.env.DB, user, project.id).then(async (s) => { await askOpen(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id); return s; }).catch((e) => { console.error("[turn] the clips weren't asked for", e); return ""; }));
   return back(`?${new URLSearchParams({ answer: done.id })}`);
 });
 
@@ -5341,28 +5344,7 @@ app.post("/fetcher/:id/:step{begin|finish|fail}", async (c) => {
     return c.json({ ok: true, line: `${done.line} Being measured.` });
   }
   if (isMaterialJob(j.section)) return c.json({ ok: true, line: `${done.line} In your material.` });
-  /* On the shot it was for, if that shot is still waiting for that find. */
-  const plan = await getFilmPlan(c.env.DB, j.project_id);
-  const now = plan ? await filmNow(c.env.DB, j.project_id, plan) : null;
-  const b = now?.film.sections.find((s) => s.id === j.section)?.blocks[j.block];
-  let find = null;
-  for (const f of now?.finds ?? []) if (f.ref.section === j.section && f.ref.i === j.block && (!find || f.at >= find.at)) find = f;
-  const ref = { section: j.section, i: j.block }, on = now ? clipOf(now.clips, ref) : null;
-  /* The shorter stretch of the same video, fetched before this one, gives way to it; anything else on the shot is the person's and stays. */
-  const longer = Boolean(on && on.stock?.licence === FETCHED_TERMS && on.stock.url === j.url);
-  /* One of several clips under a line goes on beside the others (decision 99). */
-  const cuts = find?.then ? clipsOfFind(find) : null, cut = cuts ? cuts.findIndex((f) => f.url === j.url && Math.max(0, f.startS) === j.at_s) : -1;
-  const put = b && now && plan && cuts
-    ? await attachFetched(c.env.DB, j, { find: cuts[cut] ?? null, kind: b.picture.kind, hasClip: now.clips.some((x) => x.ref.section === ref.section && x.ref.i === ref.i && x.cut === cut && x.stock?.url === j.url), sync: false, cut })
-    : b && now && plan
-    ? await attachFetched(c.env.DB, j, { find, kind: b.picture.kind, hasClip: Boolean(on) && !longer, sync: b.sound.mode === "sync" })
-    : { onShot: false, why: "The video isn't there any more." };
-  if (put.onShot && on && !cuts) await dropFilmClip(c.env.DB, j.project_id, ref, on.id);
-  /* Somebody speaking, and all of it is here: the shot is as long as they speak for, as a rule that can be switched off. A length set by hand is left, and so is one the script gave: a clip with its own in and out plays from the one to the other (decision 95). */
-  const whole = put.onShot && !cuts && b?.sound.mode === "sync" && !saysWhereItEnds(now!.rules, ref) ? wholeClipS(j) : null;
-  if (whole && now && plan && whole !== b!.dur && !now.rules.some((r) => r.on && r.kind === "shot" && r.section === ref.section && r.block === ref.i && r.secs)) {
-    await addFilmRule(c.env.DB, j.project_id, { kind: "shot", section: ref.section, block: ref.i, secs: whole, text: `“${now.film.sections.find((s) => s.id === ref.section)!.title}”, shot ${ref.i + 1}: as long as its clip, ${whole} seconds.` }, plan.acts.length);
-  }
+  const { put, plan } = await putOnShot(c.env.DB, j);
   /* The file may hold what another shot is still in line for: it goes on that one too, before the computer asks for its next (src/home-arriving.ts). */
   if (put.onShot && plan) {
     const after = await filmNow(c.env.DB, j.project_id, plan);
@@ -6105,6 +6087,8 @@ app.get("/p/:id/film/shot", async (c) => {
   const meant = CLIP_KINDS.includes(shotB.picture.kind) && !c.req.query("q") ? meantChoices(c.env, user.id, project.id, now.film, now.clips).catch(() => null) : null;
   /* The home downloader (src/home-fetch.ts): this shot's find on its list, and where that is. */
   const fetchOn = await queueFinds(c.env.DB, user, project.id, now);
+  /* And what is linked in an open library is brought in by us (src/open-fetch.ts). */
+  if (fetchOn) await askOpen(c.env.DB, (m) => dispatch(c.env, c.executionCtx, m), user.id, project.id).catch((e) => { console.error("[open] it wasn't asked for", e); return 0; });
   /* Its clip was already here, and has just been put on it: the page is read again with it. */
   if (fetchOn?.put) return c.redirect(`${c.req.path}${new URL(c.req.url).search}`, 302);
   const its = fetchOn ? (await clipsArriving(c.env.DB, user, project.id, now))?.shots.get(shotKey) : undefined;

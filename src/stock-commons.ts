@@ -30,10 +30,16 @@ export interface CommonsPicture extends StockPicture { file: string; /** Its pag
 export const commonsUrl = (q: string): string =>
   `https://${COMMONS_API}/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", generator: "search", gsrnamespace: "6", gsrlimit: "12", gsrsearch: `${q.replace(/\s+/g, " ").trim().slice(0, 100)} filetype:bitmap`, prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: "1920" })}`;
 
-const FREE = /^(public domain|pd\b.*|cc0\b.*|cc by(-sa)? \d(\.\d)?.*|no restrictions)$/i;
+/** The terms something may be used on, as its record names them. */
+export const FREE = /^(public domain|pd\b.*|cc0\b.*|cc by(-sa)? \d(\.\d)?.*|no restrictions)$/i;
 const plain = (v: unknown, most: number): string => (typeof v === "string" ? v.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, "\"").replace(/&#0?39;|&apos;/g, "’").replace(/&nbsp;/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim().slice(0, most) : "");
 const onFiles = (v: unknown): string | null => { try { const u = new URL(String(v)); return u.protocol === "https:" && FILE_HOSTS.includes(u.hostname) ? u.href : null; } catch { return null; } };
 
+/** What a file's record says of whose it is, when, and on what terms. */
+export function commonsTerms(i: Record<string, unknown>): { terms: string; credit: string; year: string | null } {
+  const m = (i.extmetadata ?? {}) as Record<string, { value?: unknown } | undefined>, terms = plain(m.LicenseShortName?.value, 40), by = plain(m.Artist?.value, 60), year = /\b(1[89]\d\d|20\d\d)\b/.exec(plain(m.DateTimeOriginal?.value, 80))?.[1] ?? null;
+  return { terms, year, credit: [by && !/^(unknown|anonymous)/i.test(by) ? by : "", /^(public domain|pd|no restrictions)/i.test(terms) ? "public domain" : terms].filter(Boolean).join(", ") };
+}
 export function readCommons(json: unknown): CommonsPicture[] {
   const pages = (json as { query?: { pages?: unknown } } | null)?.query?.pages;
   const list = (Array.isArray(pages) ? pages : []) as Array<{ title?: unknown; index?: unknown; imageinfo?: Array<Record<string, unknown>> }>;
