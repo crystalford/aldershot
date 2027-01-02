@@ -34,6 +34,7 @@ export interface Rest { until: number; why: "asked" | "enough" | "pace"; most: n
 
 const list = <T>(s: string | null | undefined): T[] => { try { const v = JSON.parse(s || "[]") as unknown; return Array.isArray(v) ? (v as T[]) : []; } catch { return []; } };
 const askedLately = (row: PaceRow | null | undefined, now: number): number[] => list<number>(row?.asked).filter((t) => typeof t === "number" && t > now - HOUR && t <= now);
+export const askedOf = (row: PaceRow | null | undefined): number[] => list<number>(row?.asked).filter((t) => typeof t === "number");
 export const toldOf = (row: PaceRow | null | undefined, now = Date.now()): Told[] => list<Told>(row?.told).filter((t) => typeof t?.at === "number" && t.at <= now).sort((a, b) => a.at - b.at);
 
 /** How many steps slower than it starts, from the times it was asked. */

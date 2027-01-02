@@ -32,8 +32,8 @@ import { paceIn, type PaceRow, type Told } from "./home-pace.ts";
 import { HUNT } from "./film-hunt.ts";
 import { partOf } from "./see-video.ts";
 
-/** The program's version: it fetches a newer one itself. 3: what is refused is known by its step (decision 183). */
-export const ONE_VERSION = "3";
+/** The program's version: it fetches a newer one itself. 3: what is refused is known by its step (decision 183). 4: what it runs is run from its own folder (decision 251). */
+export const ONE_VERSION = "4";
 
 /**
  * HOW FAST IT MAY GO, IN THOUSANDS OF BYTES A SECOND, EACH WAY (decision 179;

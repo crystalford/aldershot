@@ -183,7 +183,9 @@ async function main() {
     if (!(await until(async () => (await line0()) === LONG))) fail(`the new words aren’t on the line: “${await says()}”`);
     await tap(200); await shot('5c-long');
     for (const [w, h] of [[1440, 800], [1280, 640], [1024, 700], [390, 780], [320, 568], [844, 390]]) {
-      await page.setViewportSize({ width: w, height: h }); await tap(150); const c = await clash();
+      await page.setViewportSize({ width: w, height: h }); await tap(150); let c = await clash();
+      /* The words are fitted after the room is laid out, which on a slow machine is a moment later. */
+      await until(async () => (c = await clash()).over <= 1);
       if (c.over > 1) fail(`a long line runs into what is under it on ${w} by ${h}: ${JSON.stringify(c)}`);
       if (w >= 1000 && c.hidden > 1) fail(`a long line doesn’t fit on ${w} by ${h}: ${JSON.stringify(c)}`);
       await shot(`5d-long-${w}x${h}`);
