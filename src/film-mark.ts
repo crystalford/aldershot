@@ -55,7 +55,7 @@ export function markOf(v: unknown): Mark | null {
 /** What a covered place is, on the page as in the film. The drawing below writes it out itself, because it is sent to the page as text. */
 export const COVER_GREY = "#77777C";
 /** A mark ready to be drawn, on a frame 960 across and 540 down. `path` is where it is, `fps` times a second from `at`: across, down, and how much closer the picture is than when the shot began. One place is a mark that stays put. */
-export interface DrawnMark { shape: Mark["shape"] | "sweep" | "cover" | "room"; at: number; till: number; fps: number; path: number[]; /** Half the ring across and down, or how far from its point an arrow's head stops. */ rx: number; ry: number; lines: string[]; /** Which way from it its words are, across and down. */ side: [number, number] }
+export interface DrawnMark { shape: Mark["shape"] | "sweep" | "cover" | "room" | "window"; at: number; till: number; fps: number; path: number[]; /** Half the ring across and down, or how far from its point an arrow's head stops. */ rx: number; ry: number; lines: string[]; /** Which way from it its words are, across and down. */ side: [number, number] }
 
 /** What is on the screen while a mark is: how the picture is framed at a moment of the shot, and the face in it where that is known. */
 export interface MarkedOn {
@@ -216,6 +216,12 @@ export function markSvg(marks: ReadonlyArray<DrawnMark>, t: number, font: string
   const on = marks.filter((m) => t >= m.at && t < m.till).map(one).join("");
   return on && "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\" width=\"960\" height=\"540\">" + on + "</svg>";
   function one(m: DrawnMark): string {
+    if (m.shape === "window") {
+      /* Black, with a hole in it that opens (src/film-frame.ts): it starts and lands gently. Drawn past the frame, so no hair of it is left at an edge. */
+      const x = m.rx ? Math.max(0, Math.min(1, (t - m.path[4]) / m.rx)) : 0, e = x * x * x * (x * (x * 6 - 15) + 10), to = (a: number, b: number): string => (Math.round((a + (b - a) * e) * 100) / 100).toString();
+      const l = to(m.path[0] * 960, 0), u = to(m.path[1] * 540, 0), r = to(m.path[2] * 960, 960), d = to(m.path[3] * 540, 540);
+      return "<path fill-rule=\"evenodd\" fill=\"#000\" d=\"M-4-4H964V544H-4ZM" + l + " " + u + "V" + d + "H" + r + "V" + u + "Z\"/>";
+    }
     if (m.shape === "room") return room(m.path, t - m.at);
     if (m.shape === "sweep") return sweep(m.path[0] + (m.path[1] - m.path[0]) * Math.max(0, Math.min(1, (t - m.at) / Math.max(0.01, m.till - m.at))));
   const W = 960, H = 540, n = Math.floor(m.path.length / 3), p = Math.max(0, Math.min(n - 1, (t - m.at) * m.fps)), i = Math.floor(p), j = Math.min(n - 1, i + 1), f = p - i, get = (k: number): number => m.path[i * 3 + k] + (m.path[j * 3 + k] - m.path[i * 3 + k]) * f;

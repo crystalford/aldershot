@@ -39,7 +39,7 @@ import { meter } from "./usage.ts";
 /** Changed when a copy is made another way, so the ones from before aren't shown. */
 export const LOOK_V = 1;
 /** How many one person can have made in a day. Each is under a minute of a machine. */
-export const LOOKS_A_DAY = 150;
+export const LOOKS_A_DAY = 400;
 /** A copy that hasn't been heard of in this long isn't coming. */
 export const LOOK_LOST_MS = 6 * 60_000;
 /** And one nobody has played for this long is let go: it can be made again. */
@@ -83,10 +83,31 @@ export interface LookAsk { type: "film-look"; jobId: string; userId: string; pro
 export async function askFinished(env: Pick<Env, "DB" | "MEDIA">, w: Who, film: FilmNow, at: string, send: (m: LookAsk) => Promise<void>, o: { again?: boolean; now?: number } = {}): Promise<Look["state"] | "busy" | "many"> {
   const now = o.now ?? Date.now(), want = (await wantsOf(env.DB, w.projectId, film)).find((x) => x.at === at);
   if (!want) return "none";
-  const rows = await rowsOf(env.DB, w.projectId), state = stateOf(rows.get(want.name), now);
+  return makeIt(env, w, want, send, { ...o, now });
+}
+
+/**
+ * ONE SHOT FOR A CONNECTED CHAT TO SEE, WHATEVER IS ON IT (decision 289). A
+ * chat that changed one shot had the whole video copied to look at it, which
+ * took between two and five minutes. This is the same single shot, a quarter
+ * the size, and is here in seconds. It is known by what it is made from, so a
+ * shot changed back to what it was is there at once.
+ */
+export async function askShot(env: Pick<Env, "DB" | "MEDIA">, w: Who, film: FilmNow, at: string, send: (m: LookAsk) => Promise<void>, now = Date.now()): Promise<{ state: Look["state"] | "many"; name: string; key: string } | null> {
+  const shots = shotsNow(film), k = shots.findIndex((s) => `${s.section}:${s.shot - 1}` === at);
+  if (k < 0) return null;
+  const plan: FilmRenderPlan = { ...lookPlan(await planByPlace({ DB: env.DB }, w.projectId, film, shots), k), format: "mp4_360", fetchUnderMb: 30 }, name = await lookName(plan);
+  const state = await makeIt(env, w, { plan, name }, send, { again: true, now, several: true });
+  return { state: state === "busy" ? "making" : state, name, key: keyOf(w, name) };
+}
+/** Where one asked for has got to. */
+export const shotState = async (db: D1Database, projectId: string, name: string, now = Date.now()): Promise<Look["state"]> => stateOf((await db.prepare("SELECT name, state, at FROM film_looks WHERE project_id = ? AND name = ?").bind(projectId, name).first<Row>()) ?? undefined, now);
+
+async function makeIt(env: Pick<Env, "DB" | "MEDIA">, w: Who, want: { plan: FilmRenderPlan; name: string }, send: (m: LookAsk) => Promise<void>, o: { again?: boolean; now: number; /** Others of the film's may be being made. */ several?: boolean }): Promise<Look["state"] | "busy" | "many"> {
+  const now = o.now, rows = await rowsOf(env.DB, w.projectId), state = stateOf(rows.get(want.name), now);
   if (state === "ready") { await env.DB.prepare("UPDATE film_looks SET used_at = ? WHERE project_id = ? AND name = ?").bind(now, w.projectId, want.name).run(); return state; }
   if (state === "making" || (state === "failed" && !o.again)) return state;
-  if ([...rows.values()].some((r) => stateOf(r, now) === "making")) return "busy";
+  if (!o.several && [...rows.values()].some((r) => stateOf(r, now) === "making")) return "busy";
   const today = await env.DB.prepare("SELECT COUNT(*) AS n FROM film_looks WHERE user_id = ? AND at > ?").bind(w.userId, now - 86_400_000).first<{ n: number }>();
   if (Number(today?.n ?? 0) >= LOOKS_A_DAY) return "many";
   await env.MEDIA.put(keyOf(w, want.name).replace(/mp4$/, "json"), JSON.stringify(want.plan));
@@ -117,7 +138,7 @@ export async function runFilmLook(env: Env, m: LookAsk): Promise<void> {
     for (const p of picturesIn(text)) { const uri = await pictureUri(env, p); if (!uri) return await fail("Couldn't read one of the shot's pictures."); by.set(p, uri); }
     const signed = await signedPlan(env, JSON.parse(withPictures(text, by)) as FilmRenderPlan);
     if ("problem" in signed) return await fail(signed.problem);
-    const res = await encode(encoder, signed.plan, { deadlineMs: LOOK_LOST_MS - 30_000, cancelled: async () => { await beatJob(env.DB, m.jobId); return false; } });
+    const res = await encode(encoder, signed.plan, { deadlineMs: LOOK_LOST_MS - 30_000, soon: 20_000, cancelled: async () => { await beatJob(env.DB, m.jobId); return false; } });
     const size = await putFromResponse(env.MEDIA, key, res, { contentType: "video/mp4" });
     await set("ready");
     await env.MEDIA.delete(told).catch(() => undefined);

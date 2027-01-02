@@ -24,6 +24,10 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Each image built here kept a record of itself as a file: eleven hundred of them by 2 Jan 2027, read by nobody.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+
 jobs:
   check:
     runs-on: ubuntu-latest

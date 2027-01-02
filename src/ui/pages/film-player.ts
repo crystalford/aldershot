@@ -53,6 +53,7 @@ import { SMEAR, crossAt } from "../../film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS, stutterAt } from "../../film-stutter.ts";
 import { goneAt } from "../../film-fade.ts";
 import { SOFT_WIDE, softnessAt } from "../../film-soft.ts";
+import { FILLS_FROM, fitPlace } from "../../film-frame.ts";
 import { colourAt } from "../../film-tone.ts";
 import { BIG_FROM } from "../film-room.ts";
 import { OPEN_TIMELINE, RECORD_AGAIN, RECORD_LINE } from "./film-timeline.ts";
@@ -283,6 +284,7 @@ const bleeping = (on) => {
 };
 const stillMove = ${stillMove.toString()};
 const reelView = ${reelView.toString()};
+const fitPlace = ${fitPlace.toString()};
 const holdAt = ${holdAt.toString()};
 const PICKED = ${JSON.stringify(PICKED)}, picked = ${picked.toString()}, goneBack = ${goneBack.toString()};
 const markSvg = ${markSvg.toString()}, MARK_FONT = ${JSON.stringify(MARK_FONT)};
@@ -304,9 +306,12 @@ const frameClip = (v, view, u) => {
   /* Its light brought to the rest of the film's first (src/film-light.ts), as the encoder does it. */
   const tn = view && view.tone, all = (tn ? "brightness(" + tn.gain + ") contrast(" + tn.contrast + ") saturate(" + tn.colour + ")" : "") + (tn && f ? " " : "") + f;
   if (v.style.filter !== all) v.style.filter = all;
-  if (!view || !v.videoWidth || !v.videoHeight) { if (v.style.transform) { v.style.transform = ""; v.style.objectFit = "cover"; } return; }
+  /* Black behind a picture that doesn't reach the edges: in a window, at its own shape, or taller than it is wide, which the file shows whole as well (container/render.mjs, fillFor). */
+  const tall = !view && v.videoWidth && v.videoWidth / v.videoHeight < ${FILLS_FROM}, stage = v.className === "now-clip" && v.closest(".now-frame"), back = tall || (view && (view.fit || view.cut)) ? "#000" : "#0B0B0E";
+  if (stage && stage.__back !== back) { stage.__back = back; stage.style.backgroundColor = back; }
+  if (!view || !v.videoWidth || !v.videoHeight) { const how = tall ? "contain" : "cover"; if (v.style.transform || v.style.objectFit !== how) { v.style.transform = ""; v.style.objectFit = how; if (!v.__tile) v.style.clipPath = ""; } return; }
   /* All of the stage, or the part of a black screen it is in; the black is laid over it (src/film-montage.ts). */
-  const p = view.place || [0, 0, 1, 1], pw = p[2] - p[0], ph = p[3] - p[1];
+  const p = view.fit ? fitPlace(view.box, v.videoWidth / v.videoHeight) : view.place || [0, 0, 1, 1], pw = p[2] - p[0], ph = p[3] - p[1];
   const r = view.hold ? holdAt(view.hold, v.__at === undefined || Math.abs(v.__at - v.currentTime) > 0.25 ? v.currentTime : v.__at) : reelView(view.box, v.videoWidth / v.videoHeight, (16 * pw) / (9 * ph), u, view.push, view.closer || []);
   /* A held face jumped in on: closer about the same point a clip that isn't held is. */
   if (view.hold && view.closer) { const n = view.closer.filter((c) => u >= c).length, k = 0.5 / Math.pow(1.18, n), cx = (r[0] + r[2]) / 2, rw = r[2] - r[0], rh = r[3] - r[1]; if (n) { r[0] = cx - rw * k; r[2] = cx + rw * k; r[1] = r[1] + rh * (1 - 2 * k) * 0.25; r[3] = r[1] + rh * 2 * k; } }
@@ -314,8 +319,9 @@ const frameClip = (v, view, u) => {
   v.style.objectFit = "fill";
   v.style.transformOrigin = "0 0";
   /* One of several on at once is cut to its own part, so the rest of its picture isn't over its neighbour. */
-  if (v.__tile) v.style.clipPath = "inset(" + (r[1] * 100).toFixed(3) + "% " + ((1 - r[2]) * 100).toFixed(3) + "% " + ((1 - r[3]) * 100).toFixed(3) + "% " + (r[0] * 100).toFixed(3) + "%)";
-  v.style.transform = (view.place ? "translate(" + (p[0] * 100).toFixed(4) + "%," + (p[1] * 100).toFixed(4) + "%) " : "") + "scale(" + (pw / (r[2] - r[0])).toFixed(5) + "," + (ph / (r[3] - r[1])).toFixed(5) + ") translate(" + (-r[0] * 100).toFixed(4) + "%," + (-r[1] * 100).toFixed(4) + "%)";
+  if (v.__tile || view.fit || view.cut) v.style.clipPath = "inset(" + (r[1] * 100).toFixed(3) + "% " + ((1 - r[2]) * 100).toFixed(3) + "% " + ((1 - r[3]) * 100).toFixed(3) + "% " + (r[0] * 100).toFixed(3) + "%)";
+  else if (v.style.clipPath) v.style.clipPath = "";
+  v.style.transform = (view.place || view.fit ? "translate(" + (p[0] * 100).toFixed(4) + "%," + (p[1] * 100).toFixed(4) + "%) " : "") + "scale(" + (pw / (r[2] - r[0])).toFixed(5) + "," + (ph / (r[3] - r[1])).toFixed(5) + ") translate(" + (-r[0] * 100).toFixed(4) + "%," + (-r[1] * 100).toFixed(4) + "%)";
 };
 const READ_BAND = ${READ_BAND};
 const G = (${globeEngine.toString()})();

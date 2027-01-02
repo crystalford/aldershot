@@ -61,6 +61,7 @@ import { PICKED } from "./film-cutout.ts";
 import { crossFrames, type CrossFrame } from "./film-cross.ts";
 import { STUTTER_FRAMES, STUTTER_PLAYS } from "./film-stutter.ts";
 import type { FadeAt } from "./film-fade.ts";
+import { FILLS_FROM } from "./film-frame.ts";
 import { SOFT_WIDE, type SoftAt } from "./film-soft.ts";
 import type { ToneAt } from "./film-tone.ts";
 import { reelView, DISSOLVE_DEPTH, DISSOLVE_S, LOOP_HOLD_S, LOOP_TURN_S, isGenerated, playTotal, READ_DIM, readBand, stillMove, shotsNow, type PlayShot, type ReelLook, type ShotCamera } from "./film-player.ts";
@@ -393,6 +394,10 @@ export interface FilmRenderPlan {
   /** The final mix cleaned up and brought to −14 LUFS, peaks under −1 dB (container/render.mjs, ENHANCE_FILTERS): the canvas's Sound line. */
   enhance: boolean;
   /** How a shot of an old film is framed, as its own source (src/film-player.ts, `reelView`): the encoder asks it where each one opens. Absent when no shot is one. */
+  /** How wide for its height a clip is before it fills the screen (src/film-frame.ts). */
+  fillsFrom?: number;
+  /** Only files under this many megabytes are fetched whole; the seconds used of the rest are read where they are. For one shot made to be looked at. */
+  fetchUnderMb?: number;
   reelView?: string;
   /** What draws a ring or an arrow (src/film-mark.ts), the same way, and the letters its words are in. Absent when nothing has one. */
   markSvg?: string; markFont?: string;
@@ -571,6 +576,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     durationS: playTotal(shots),
     ...(loop ? { loop: { hold: LOOP_HOLD_S, turn: LOOP_TURN_S } } : {}),
     enhance: true,
+    fillsFrom: FILLS_FROM,
     ...(shots.some((s) => s.clip?.view || s.mix?.view || s.montage?.cuts.some((c) => c.view)) ? { reelView: reelView.toString() } : {}),
     ...(shots.some((s) => s.marks) ? { markSvg: markSvg.toString(), markFont: MARK_FONT } : {}),
     ...(even ? { steady: [[0, Math.ceil(playTotal(shots)) + 30]] as Array<[number, number]> } : shots.some((s) => s.voice) ? { steady: shots.filter((s) => s.voice).map((s): [number, number] => [s.startS, s.startS + s.dur]) } : {}),

@@ -32,6 +32,7 @@ import { postAt } from "./film-post-at.ts";
 import { isToldCue, toldIn, toldSaid, type Told } from "./film-told.ts";
 import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them, VOICE_LONGEST_S, type OverVoice } from "./film-over.ts";
+import { readFrame } from "./film-frame.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { readLink } from "./film-crew.ts";
 import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CLIPS_AT_ONCE, FOR_LEAST_S, FOR_MOST_S, FRAMES_A_S, CORNER_MOST, isVolume, LOUDER_MOST, QUIETER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, READ_MOST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
@@ -62,7 +63,7 @@ export const KINDS: Record<string, Cue["kind"]> = {
   /* A line out of something else, answering what was just said (decision 116). */
   "cut in": "wanted",
 };
-export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "stretch", "note", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
+export const OVER_CUES = ["on screen", "closer", "circle", "arrow", "label", "outline", "lift", "stretch", "note", "frame", "voice", "colour arrives", "color arrives", "to white", "to black", "into focus", "out of focus"] as const;
 export const QUIET = new Set(["quiet", "silence", "pause", "music"]);
 const CUE = /\[\s*(side by side|becomes the music|run it back|words that move|through the (?:eye|frame)|black and white|let it land|fade to white|fade to black|comes into focus|goes out of focus|out of focus|them in colou?r|[a-z]+(?: [a-z]+)?)\s*(?::\s*([^\]]*))?\]/gi;
 /** The ones that are a word and nothing else, since what they are of is whatever comes before them. */
@@ -403,6 +404,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
         else has.tone = { as: "arrives", on: w };
         continue;
       }
+      if (over === "frame") {
+        const f = readFrame(m[2], ON_LETTERS);
+        if ("problem" in f) problems.push(f.problem);
+        else if (has.frame) problems.push("One shot says twice how it is framed. Keep one of them: what is said holds until something else is.");
+        else has.frame = f;
+        continue;
+      }
       if (SOFTS.test(over)) {
         const w = bareWords(m[2].trim().replace(/^on\s+/i, ""));
         if (!w || w.length > ON_LETTERS) problems.push(`${short} needs the word it happens on, from the words above it, like [${over}: on "grass"].`);
@@ -633,6 +641,7 @@ Rules:
 - To cut quickly through several clips or photos on a beat, put them under one line as a clip and [then: …], and write [montage] under them. It can also be on the music, counting down, torn or with beeps: [montage: on the music | counting down].
 - A montage can be for something, and nearly always should be. Write one of these in it. [montage: building up] has each picture on for less time than the one before, on the beat with | on the music: for something growing or getting out of hand. [montage: a list] brings each picture up as the thing it shows is named: put them in the order the line names them, one for each. [montage: time passing] melts each picture into the next: photos of the same kind of view over the years. [montage: then and now] sends a line across the screen from a place then to the same place now: two pictures from the same spot, the old one first, with a year in the corner of each (corner 1935). At least one of any two next to each other has to be a photo for a melt or a line; between two videos it is a cut.
 - To have a shot in black and white, write [black and white] under it. To have the colour come into it, write [colour arrives: on "green"] for the colour to flood in on that word, or [colour arrives] for it to come slowly. It is for one turn in a video, when what is said turns: put [black and white] on the few shots before it so there is something to turn from. The picture has to have been taken in colour. An old photo that was only ever black and white has none to bring back.
+- To put footage of different shapes in one frame, write [frame: window] under the first shot it is for, or straight under a heading. Every clip from there on sits in one window on black, until something else is said. [frame: window | 16:9] or | square gives it another shape. [frame: opens] widens the window to the whole screen as its shot starts, or on a word: [frame: opens | on "now"]. [frame: whole] shows each clip at its own shape with nothing cut off, and [frame: fill] goes back to filling the screen. It is a decision about a whole stretch of the video, so say it once, and open a window once.
 - To have a picture start soft and come sharp, as a lens being turned, write [into focus] under the line, or [into focus: on "grass"] to have it sharp as that word is said. [out of focus: on "gone"] goes the other way, and [out of focus] with no word is the end of the shot. It opens something, or lets somebody go. Words on the screen stay sharp. Once or twice in a video.
 - To have the picture brighten away to white, or sink to black, write [to white: on "sun"] or [to black: on "gone"] under the line, with the word it starts on. It takes a little over a second and stays gone until the next shot, and words on the screen stay to be read. [to black] with no word is the end of the shot. It closes something: the end of a part, or the one place where it all stops. Once or twice in a video.
 - A shot with [keep this] under it is one I am happy with. Leave its words, its clips and everything under it exactly as they are, [keep this] included, whatever else I ask for. You can move it. Only put [keep this] on a shot if I ask you to.

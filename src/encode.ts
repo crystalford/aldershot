@@ -52,6 +52,8 @@ export interface Encoder {
  * keeps a long encode's instance awake.
  */
 const POLL_FAST_MS = 2_000;
+/** One shot, with somebody waiting on it: asked after this often for as long as `soon` says. */
+const POLL_SOON_MS = 400;
 const POLL_SLOW_MS = 8_000;
 const FAST_FOR_MS = 60_000;
 const MAX_POLLS = 400;
@@ -109,6 +111,8 @@ export async function encode(
   plan: unknown,
   opts: {
     deadlineMs: number;
+    /** For how long to ask every moment: work that takes seconds. */
+    soon?: number;
     /** When the whole render began, for a job that took it on from another: the deadline counts from here. */
     since?: number;
     /** The encoder's id for a render already going: waited on, not started again. */
@@ -174,7 +178,7 @@ export async function encode(
     }
     /* This job has waited its share: the next one takes it on. */
     if (opts.handOffMs !== undefined && elapsed > opts.handOffMs) throw new StillEncoding(id);
-    await sleep(now() - since < FAST_FOR_MS ? POLL_FAST_MS : POLL_SLOW_MS);
+    await sleep(now() - since < (opts.soon ?? 0) ? POLL_SOON_MS : now() - since < FAST_FOR_MS ? POLL_FAST_MS : POLL_SLOW_MS);
 
     const res = await encoder.fetch(`http://container/render/status?id=${id}`, {
       signal: AbortSignal.timeout(30_000),
