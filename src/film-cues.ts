@@ -34,7 +34,7 @@ import { markOf, MARK_LETTERS, MARKS_MOST, type Mark } from "./film-mark.ts";
 import { CLOSER_MOST, ON_LETTERS, NOTE_LETTERS, OVER_LETTERS, OVER_WORDS_MOST, type Over, type Them, VOICE_LONGEST_S, type OverVoice } from "./film-over.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { readLink } from "./film-crew.ts";
-import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CORNER_MOST, isVolume, LOUDER_MOST, QUIETER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, READ_MOST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
+import { BEST_MOST, LINGER_LEAST_S, LINGER_MOST_S, LINGER_S, BLEEP_LONGEST_S, BLEEPS_MOST, CLIPS_A_LINE, CLIPS_AT_ONCE, FOR_LEAST_S, FOR_MOST_S, FRAMES_A_S, CORNER_MOST, isVolume, LOUDER_MOST, QUIETER_MOST, COVERS_MOST, ON_MOST, RATE_LEAST, READ_MOST, type Box, type ClipLook, type MusicHere, type PictureKind, type PlanBlock, type SectionRule } from "./film-plan.ts";
 
 export type CueLink = NonNullable<SectionRule["link"]>;
 export interface Cue {
@@ -113,6 +113,8 @@ const BEST = /^best (?:face|frame|moment)(?:\s+(\d))?$/i;
 /** "side by side": every clip under the line is on at once (src/film-montage.ts, `tilesFor`). */
 const BESIDE = /^side by side$/i;
 /** "hold", or "hold 2": it stays on them after their last word. */
+/** "for 48 frames", "for 1.5 seconds", "for 1.5". */
+const FOR = /^for\s+(\d{1,4}(?:\.\d{1,3})?)\s*(frames?|f|s|secs?|seconds?)?$/i;
 const LINGER = /^hold(?:\s+(\d(?:\.\d{1,2})?)\s*(?:s|secs?|seconds?)?)?$/i;
 /** "on “the window”": which word of the line it is cut to on. */
 const ON_WORD = /^on\s+["“”](.+?)["“”]$/i;
@@ -178,6 +180,10 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     if (/^https?:\/\//i.test(p)) {
       if (url) return { problem: `${short} has two links in it. Give each clip a line of its own.` };
       url = p;
+    } else if (FOR.test(p)) {
+      const [, n, of] = FOR.exec(p)!, frames = Math.round(Number(n) * (/^f/i.test(of ?? "") ? 1 : FRAMES_A_S));
+      if (frames < FOR_LEAST_S * FRAMES_A_S || frames > FOR_MOST_S * FRAMES_A_S) return { problem: `${short} is on for longer or shorter than a clip can be. Write from ${Math.round(FOR_LEAST_S * FRAMES_A_S)} frames to ${FOR_MOST_S} seconds, like for 48 frames or for 1.5 seconds. There are ${FRAMES_A_S} frames in a second.` };
+      look.for = Math.round((frames / FRAMES_A_S) * 1000) / 1000;
     } else if (s) secs = secsOf(s[1]);
     else if (t) {
       from = clock(t[1]);
@@ -283,6 +289,8 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   if (look.beside && (look.freeze || look.place || look.cutin || look.cover)) return { problem: `${short} is side by side with others and also ${look.freeze ? "stopped" : look.place ? "in one part of the screen" : look.cover ? "covered in part, and that is a part of the whole screen" : "cut in on its own"}. Leave one of them out.` };
   if (look.exact && !(own && look.stop)) return { problem: `${short} says exact, which is for a clip that is heard with the time it starts and ends. Add own sound and both times, or take exact out.` };
   if (look.follow && !look.cover) return { problem: `${short} has nothing covered for it to follow. Say what to cover first, like cover 40 30 55 50.` };
+  if (look.for && !quiet && !then) return { problem: `${short} says how long it is on for, and words are said over it: they say how long it is. Write it as [quiet: …] when nobody talks over it.` };
+  if (look.for && (look.freeze || look.beside || look.on)) return { problem: `${short} says how long it is on for, and also ${look.on ? "which word it is cut to on" : look.beside ? "that it is on with the others" : "that it is stopped"}. Leave one of them out.` };
   if (look.linger && quiet) return { problem: `${short} is on for as long as it says. Write how many seconds, and take the hold out.` };
   if (own && look.rate) return { problem: `${short} is slowed down and heard. A clip heard in its own sound runs at its own speed.` };
   if (look.rant && !own) return { problem: `${short} becomes the music, and it isn’t heard. Add own sound, or take that out.` };
@@ -293,7 +301,7 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
   /* A card or a drawing that says how many seconds it is on for is a shot of its own, with nothing said over it: a title, a date. It is never a share of the words above it (decision 94). */
   const stands = !quiet && !link && secs !== undefined && (kind === "card" || kind === "sketch");
   /* A shot is whole seconds: a stretch that isn't is given the second it runs into, so no word at its end is lost. */
-  const long = secs ?? (till !== undefined && from !== undefined ? Math.ceil(till - from - 0.05) : undefined);
+  const long = (look.for ? Math.ceil(look.for) : undefined) ?? secs ?? (till !== undefined && from !== undefined ? Math.ceil(till - from - 0.05) : undefined);
   return { kind: quiet && link ? "wanted" : kind, what: what.slice(0, 400), ...(link ? { link } : {}), ...(own ? { own: true as const } : {}), ...(long ? { secs: Math.max(1, Math.min(CUE_MOST_S, long)) } : {}), ...(quiet && !link ? { plain: true as const } : {}), ...(then ? { then: true as const } : {}), ...(quiet || stands ? { quiet: true as const } : {}) };
 }
 
@@ -303,7 +311,9 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.me ? [ME_SAID[k.me]] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.rant ? [RANT_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : k.old ? "old screens" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+/** How long a clip is on, as a script says it: in seconds when that is exact, or else in frames. */
+export const forSaid = (s: number): string => { const f = Math.round(s * FRAMES_A_S), x = f / FRAMES_A_S; return Number.isInteger(Math.round(x * 1e6) / 1e5) ? `for ${Math.round(x * 10) / 10} seconds` : `for ${f} frames`; };
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.me ? [ME_SAID[k.me]] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.rant ? [RANT_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : k.old ? "old screens" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.for ? [forSaid(k.for)] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -497,6 +507,7 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       at = m.index + m[0].length;
       const all = on?.link ? [on.link, ...(on.link.then ?? [])] : [];
       if (all.length < 2) { problems.push(`[${bare}] needs two clips above it: one as a clip, and the next under it as [then: …].`); continue; }
+      if (all.length > CLIPS_AT_ONCE) { problems.push(`[${bare}] has ${all.length} clips above it, and ${CLIPS_AT_ONCE} is the most that can be on at once.`); continue; }
       if (bare === "swing" && all.length > 2) { problems.push("[swing] goes between two clips, and there are more above it. Use [side by side], or take the others out."); continue; }
       if (all.some((l) => l.look?.freeze || l.look?.place || l.look?.cover)) { problems.push(`[${bare}] is under a clip that is stopped, in one part of the screen, or covered in part.`); continue; }
       for (const l of all) { const { swing: _s, old: _o, ...had } = l.look ?? {}; l.look = { ...had, beside: true, ...(bare === "swing" ? { swing: true as const } : bare === "old screens" ? { old: true as const } : {}) }; }
@@ -541,7 +552,13 @@ export function cuesIn(paragraph: string): { parts: Said[]; problems: string[] }
       if (!next) continue;
       if (!on?.link) problems.push(`${m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0]} has no clip above it to follow.`);
       else if ((on.link.then?.length ?? 0) >= CLIPS_A_LINE - 1) problems.push(`${on.what} has more than ${CLIPS_A_LINE} clips under one line.`);
-      else on.link = { ...on.link, then: [...(on.link.then ?? []), next] };
+      else {
+        if (next.look?.for && !open!.quiet.includes(on)) { problems.push(`${m[0].length > 90 ? `${m[0].slice(0, 89)}…` : m[0]} says how long it is on for, and words are said over it. Say which word it comes in on instead, like on "the window", or put the clips in a [quiet: …] of their own.`); continue; }
+        on.link = { ...on.link, then: [...(on.link.then ?? []), next] };
+        /* Each says how long it is on, so together they are how long the shot is: planned as whole seconds, as every shot is, and timed to the frame (src/film-pace.ts). */
+        const all = [on.link, ...on.link.then!].map((l) => l.look?.for);
+        if (all.every((x) => x)) on.secs = Math.min(CUE_MOST_S, Math.max(1, Math.ceil(all.reduce<number>((a, x) => a + x!, 0) - 0.001)));
+      }
       continue;
     }
     /* What the music does has been said for what is above: a quiet shot after that is for what comes after it. */
@@ -591,7 +608,8 @@ Rules:
 - A cue in square brackets goes under the words it is seen over. One clip a cue. If two clips are seen over one paragraph, put each one straight after the words it goes with.
 - The words that start a cue are clip, photo, draw, card, me or quiet. Use "me" when I'm on camera, and "card" for words on screen.
 - A video of my own that is on my Footage in Aldershot is used the same way, with the address of its page there as the link: https://aldershot.io/sources/… Times can go to the hundredth of a second: 4:10.37-4:16.02.
-- To cut between several clips under one paragraph, put the first as a clip and each of the others straight under it as [then: what is seen | https://link | 1:02-1:05]. They share the paragraph equally, so about one for every three to five seconds of talking, and no more than eight.
+- To cut between several clips under one paragraph, put the first as a clip and each of the others straight under it as [then: what is seen | https://link | 1:02-1:05]. They share the paragraph equally, so about one for every three to five seconds of talking.
+- To cut several clips to exact lengths, put them where nobody is talking and say how long each is on: [quiet: fire | https://link | 1:02-1:05 | for 48 frames], then [then: hands | https://link | 2:10-2:12 | for 36 frames] under it. There are 30 frames in a second, and for 1.2 seconds works too. It lasts as long as they add up to, and there can be as many as it takes, up to 60. Under words, use on "the word" instead, so the cut stays with what is said.
 - Each of those comes in where a phrase of mine starts. To cut to one on a word instead, add which, exactly as it is in the paragraph: [then: the window | https://link | 1:02-1:05 | on "the window"]. For a clip that shows the thing the word is.
 - If a copy has somebody's logo or face round the edge, add the part to keep as left, top, right and bottom in hundredths of the frame: crop 0 10 70 90. Only if you've seen it.
 - A quiet clip can also be slowed (slow 75, in hundredths of its speed), carry a year or a place in its corner (corner 2013), or sit in one part of a black screen (on black 60 20 95 80: left, top, right, bottom). Only when it says something: most clips need none of these.

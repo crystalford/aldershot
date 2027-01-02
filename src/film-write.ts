@@ -74,7 +74,7 @@ function pieces(now: Pick<FilmNow, "film" | "rules">, shots?: Array<{ section: s
         /* A shot nobody talks over, with how long it is on for. Its seconds go beside a clip's own only where they aren't what the part says. */
         const dur = Math.max(1, Math.round(b.dur)), part = l?.atS !== undefined && l.tillS !== undefined ? Math.ceil(l.tillS - l.atS - 0.05) : null;
         if (l) before = l;
-        if (l) return [cue(theirs ? "clip" : "quiet", [readable(what) ? what : "", ...link, part === dur ? undefined : seconds(dur), theirs ? "own sound" : undefined]), ...thens(l)].join("\n");
+        if (l) return [cue(theirs ? "clip" : "quiet", [readable(what) ? what : "", ...link, part === dur || [l, ...(l.then ?? [])].every((x) => x.look?.for) ? undefined : seconds(dur), theirs ? "own sound" : undefined]), ...thens(l)].join("\n");
         return cue(kind === "card" ? "title" : kind === "sketch" ? "draw" : "quiet", [readable(what) ? what : "Quiet", seconds(dur)]);
       }
       const was = frozenLink(before);

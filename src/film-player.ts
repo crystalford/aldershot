@@ -92,7 +92,7 @@ import { claimsOf } from "./film-claims.ts";
 import type { Camera, CameraMove, MusicHere, SectionRule } from "./film-plan.ts";
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
 import { BACK_S, cutsOnWords, onScreenS, phraseStarts } from "./film-pace.ts";
-import { buildStarts, listStarts, wipeStart, lookOver, montageCuts, MONTAGE_LEAST, MONTAGE_MOST, musicEdges, swingFor, tilesFor } from "./film-montage.ts";
+import { fixedStarts, buildStarts, listStarts, wipeStart, lookOver, montageCuts, MONTAGE_LEAST, MONTAGE_MOST, musicEdges, swingFor, tilesFor } from "./film-montage.ts";
 import { roomMark, screensFor } from "./film-screens.ts";
 import { CHAPTER_S } from "./house.ts";
 import { barsIn, beatsIn, type Beat } from "./film-tempo.ts";
@@ -606,7 +606,9 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       const phrased = isMontage && does === "build" ? buildStarts(spoken, stills.length, b.montage?.music && parts.beat ? beatsIn(parts.beat, b.startS, whole) : null) : isMontage && does === "list" && mode === "vo" ? listStarts(b.sound.text, spoken, stills.length, saying) ?? phraseStarts(b.sound.text, spoken, stills.length, saying) : isMontage && b.montage?.music && parts.beat && does !== "then" ? musicEdges(barsIn(parts.beat, b.startS, whole), stills.length) : under && wide.pace && mode === "vo" && b.device !== "montage" ? phraseStarts(b.sound.text, b.readS ?? b.dur, stills.length, take ? sayAt(take) : null) : null;
       /* And one somebody put on a word is cut to on it (decision 147). */
       const find0 = under ? (parts.finds ?? []).filter((x) => x.ref.section === s.id && x.ref.i === i).at(-1) : undefined, onWord = (c: FilmClip): string | undefined => toldLook(c, find0)?.on;
-      const edges = under && mode === "vo" && !b.montage?.music ? cutsOnWords(phrased, stills.map((c, k) => { const at = onWord(c) ? whenSaid(b.sound.text, onWord(c), b.readS ?? b.dur, null, take ? sayAt(take) : null) : null; return at !== null && does === "then" && k && isPhoto(stills[k - 1]) ? wipeStart(at, whole) : at; }), whole) : phrased;
+      /* Each told how long it is on, where nobody talks (decision 286): to the frame. One that doesn't say has an equal part of what the others leave. */
+      const told = under && mode !== "vo" && mode !== "sync" && mode !== "words" ? fixedStarts(stills.map((c) => toldLook(c, find0)?.for ?? null), whole) : null;
+      const edges = told ? told : under && mode === "vo" && !b.montage?.music ? cutsOnWords(phrased, stills.map((c, k) => { const at = onWord(c) ? whenSaid(b.sound.text, onWord(c), b.readS ?? b.dur, null, take ? sayAt(take) : null) : null; return at !== null && does === "then" && k && isPhoto(stills[k - 1]) ? wipeStart(at, whole) : at; }), whole) : phrased;
       /* A quiet clip somebody else shot is pushed in on slowly, as a still is (decision 100). One of the person's own is left as they shot it, and one that is heard holds still. */
       /* One in a part of the screen, or slowed, is held still there: it is the look it was given, and nothing is added to it. */
       const pushed = (c: FilmClip, s: number): ReelLook | null => (c.look?.freeze ? { box: c.box ?? [0, 0, 1, 1], push: FREEZE_PUSH, drain: Math.min(1, Math.round((DRAIN_S / Math.max(0.1, s)) * 1000) / 1000) } : c.look?.place || c.look?.cover || (c.look?.rate && !(c.ownSound && mode === "sync")) ? { box: c.box ?? [0, 0, 1, 1], push: 0, ...(c.look.place ? { place: c.look.place } : {}), ...(c.look.rate && !(c.ownSound && mode === "sync") ? { rate: c.look.rate } : {}) } : plainly(c, s));
