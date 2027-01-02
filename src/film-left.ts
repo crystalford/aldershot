@@ -18,6 +18,7 @@
  *
  * No model, and nothing is asked of YouTube: it is his table, from his page.
  */
+import { hasWords } from "./film-plan.ts";
 import type { PlayShot } from "./film-player.ts";
 
 /** How much was being watched: where in the video, from 0 to 1, and how many of each hundred who started. */
@@ -81,7 +82,7 @@ export const SLOW_SAYS: Record<SlowKind, { name: string; why: (s: number) => str
   nothing: { name: "Nothing said", why: (s) => `Nothing is said for ${s} seconds.` },
 };
 export interface Slow { kind: SlowKind; n: number; startS: number; secs: number; says: string; why: string }
-const saidBy = (s: PlayShot): "them" | "you" | null => (s.clip?.sound ? "them" : (s.sound.mode === "vo" || s.sound.mode === "sync") && s.sound.text ? "you" : null);
+const saidBy = (s: PlayShot): "them" | "you" | null => (s.clip?.sound ? "them" : hasWords(s) && s.sound.text ? "you" : null);
 const oneThing = (s: PlayShot): boolean => !s.montage && !s.scene && !s.clip?.view?.closer?.length;
 /** Where it is slow, in the order it plays. */
 export function slowPlaces(shots: readonly PlayShot[]): Slow[] {
