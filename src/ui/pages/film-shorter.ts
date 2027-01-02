@@ -34,7 +34,7 @@ export function renderShorter(d: ShorterData): string {
     ${d.problem ? `<div role="alert" style="margin-top:14px;font-size:${SIZE.body}">${SHORTER_WHY[d.problem]}</div>` : ""}
     <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">${d.lengths.map((l) => `<a data-content href="/p/${esc(d.projectId)}/film/shorter?to=${l.id}"${l.id === d.on ? ' aria-current="true"' : ""} style="${press};background:${l.id === d.on ? C.ink : C.pill};color:${l.id === d.on ? C.canvas : C.ink}">${esc(l.name)}</a>`).join("")}</div>
     <form method="post" action="/p/${esc(d.projectId)}/film/shorter" style="margin:0"><input type="hidden" name="to" value="${esc(d.on)}">
-      <div style="position:sticky;top:52px;z-index:2;margin:14px 0 0;padding:12px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:${C.canvas}"><span data-content data-long style="flex:1;min-width:0;font-size:${SIZE.body};font-weight:600">${fmt(has)} of ${fmt(d.total)}</span><button type="submit" style="${press};background:${C.ink};color:${C.canvas}">${SHORTER_GO}</button></div>
+      <div style="position:sticky;top:calc(52px + var(--way-back,0px));z-index:2;margin:14px 0 0;padding:12px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:${C.canvas}"><span data-content data-long style="flex:1;min-width:0;font-size:${SIZE.body};font-weight:600">${fmt(has)} of ${fmt(d.total)}</span><button type="submit" style="${press};background:${C.ink};color:${C.canvas}">${SHORTER_GO}</button></div>
       ${rows}</form>` : `<p style="margin:10px 0 0;font-size:${SIZE.body};color:${C.ink70}">${SHORTER_BRIEF}</p>`}
   </div>
 <script type="module">

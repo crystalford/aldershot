@@ -39,7 +39,7 @@ export function shelfCards(shelf: readonly Kept[], problem = ""): string {
 }
 
 /** On a shot with a clip: keep it. */
-export const keepForm = (projectId: string, at: string, name: string, says: { kept?: boolean; problem?: string }): string => `<div id="keep" style="margin-top:14px;scroll-margin-top:96px">
+export const keepForm = (projectId: string, at: string, name: string, says: { kept?: boolean; problem?: string }): string => `<div id="keep" style="margin-top:14px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${KEEP_SAID}</div>
     <form method="post" action="/p/${esc(projectId)}/film/shot/keep" style="margin:7px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="hidden" name="at" value="${esc(at)}"><input data-content name="name" value="${esc(name)}" aria-label="${SHELF_NAME}" placeholder="${SHELF_NAME}" maxlength="60" autocomplete="off" style="${box};flex:0 1 230px"><button type="submit" style="${press}">${KEEP_IT}</button>${says.kept ? `<span role="status" style="font-size:${SIZE.meta};color:${C.ink70}">${KEPT_SAID}</span>` : says.problem ? `<span data-content role="alert" style="font-size:${SIZE.meta};color:${C.ink}">${esc(says.problem)}</span>` : ""}</form>
   </div>`;
@@ -47,7 +47,7 @@ export const keepForm = (projectId: string, at: string, name: string, says: { ke
 /** On any shot something real can be on: use something kept. */
 export function useKept(projectId: string, at: string, shelf: readonly Kept[]): string {
   if (!shelf.length) return "";
-  return `<div id="way-shelf" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px"><div style="font-size:13px;font-weight:600">${USE_HEAD}</div>
+  return `<div id="way-shelf" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:calc(96px + var(--way-back,0px))"><div style="font-size:13px;font-weight:600">${USE_HEAD}</div>
     <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:14px 12px">${shelf
       .slice(0, 12)
       .map((k) => `<form method="post" action="/p/${esc(projectId)}/film/shot/kept" style="margin:0;min-width:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="id" value="${esc(k.id)}">${picture(k)}<div data-content style="margin-top:7px;font-size:${SIZE.secondary};line-height:1.35;overflow-wrap:anywhere">${esc(k.name)}</div><button type="submit" style="${press};margin-top:7px">${USE_IT}</button></form>`)

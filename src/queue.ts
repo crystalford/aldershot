@@ -75,7 +75,7 @@ import { runFilmShort } from "./film-short-make.ts";
 import { LOOK_EVERY_S, runFilmPart, type LongAsk, type PartAsk } from "./film-long.ts";
 import { runFilmCheck, type CheckAsk } from "./film-check.ts";
 import { runFilmLook, type LookAsk } from "./film-looks.ts";
-import { filmNow, getFilmPlan } from "./film-store.ts";
+import { type FilmNow, filmNow, getFilmPlan } from "./film-store.ts";
 import { attachProxy } from "./proxy.ts";
 import { meter } from "./usage.ts";
 import { nearingCap, underCap } from "./spend.ts";
@@ -745,7 +745,10 @@ export async function runJob(env: Env, msg: JobMessage): Promise<void> {
       await startJob(env.DB, msg.jobId, "drawing what was made for it");
       const own = await env.DB.prepare("SELECT id FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL").bind(msg.projectId, msg.userId).first(), plan = own ? await getFilmPlan(env.DB, msg.projectId) : null, now = plan ? await filmNow(env.DB, msg.projectId, plan) : null, by = drawerOn(env, msg.userId), t0 = Date.now();
       if (!by) return void (await failJob(env.DB, msg.jobId, "There is no machine to draw on here."));
-      const got = await runPieces(env, msg, now ? { shots: shotsNow(now), ...(now.pieces ? { pieces: now.pieces } : {}) } : null, by, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `drawn ${n} of ${of}`));
+      const pass = (x: FilmNow | null) => runPieces(env, msg, x ? { shots: shotsNow(x), ...(x.pieces ? { pieces: x.pieces } : {}) } : null, by, undefined, (n, of) => advance(env.DB, msg.jobId, (n / of) * 100, `drawn ${n} of ${of}`));
+      const got = await pass(now);
+      /* And what waited for those: the way from one shot to the next, and anything put in meanwhile. */
+      for (let k = 0; k < 3 && got.made && plan; k++) { const more = await pass(await filmNow(env.DB, msg.projectId, (await getFilmPlan(env.DB, msg.projectId)) ?? plan)); got.made += more.made; got.failed += more.failed; if (!more.made) break; }
       await meter(env.DB, { user_id: msg.userId, job_id: msg.jobId, job_type: "piece", cpu_ms: Date.now() - t0, outcome: got.made ? "found" : "failed" });
       await finishJob(env.DB, msg.jobId);
       return;

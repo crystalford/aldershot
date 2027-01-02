@@ -2110,7 +2110,7 @@ export const recipeSavedSays = (name: string): string => `Saved. “${name}” i
  */
 function saveRecipeForm(d: CutData): string {
   if (!d.rules.some((r) => !r.hand)) return "";
-  return `<form id="save-recipe" method="post" action="/p/${esc(d.projectId)}/rules/save" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.05);scroll-margin-top:96px">
+  return `<form id="save-recipe" method="post" action="/p/${esc(d.projectId)}/rules/save" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.05);scroll-margin-top:calc(96px + var(--way-back,0px))">
     <label for="save-recipe-name" style="display:block;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">${SAVE_RECIPE}</label>
     <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <input data-content id="save-recipe-name" name="name" type="text" required maxlength="60" value="${esc(d.recipeName ?? "")}" autocomplete="off" style="flex:1 1 200px;min-width:0;font-family:inherit;font-size:${SIZE.secondary};padding:7px 9px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">
@@ -2168,7 +2168,7 @@ export const USE_RULES_SAYS = "It opens with these rules applied. Nothing about 
 function useRulesForm(d: CutData): string {
   const travel = d.rules.filter((r) => !r.hand).length;
   if (!travel || !d.addable.length) return "";
-  return `<form id="use-rules" method="post" action="/p/${esc(d.projectId)}/rules/use" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.05);scroll-margin-top:96px">
+  return `<form id="use-rules" method="post" action="/p/${esc(d.projectId)}/rules/use" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.05);scroll-margin-top:calc(96px + var(--way-back,0px))">
     <label for="use-rules-source" style="display:block;font-size:${SIZE.secondary};font-weight:600;color:${C.ink70}">${USE_RULES}</label>
     <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <select id="use-rules-source" name="source" required style="flex:1 1 200px;min-width:0;font-family:inherit;font-size:${SIZE.secondary};padding:7px 9px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">
@@ -3000,7 +3000,7 @@ function confirmBlock(d: CutData): string {
       <span style="flex:1 1 240px;min-width:0"><span data-content style="display:block;font-size:${SIZE.secondary};line-height:1.5;color:${undo ? C.ink45 : C.ink70}">${esc(m.quote.slice(0, 120))}</span><span data-content style="display:block;margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}">${esc(m.source_title)}</span>${!undo && m.starts ? `<span data-starts${m.startsMid ? ' data-mid' : ""} data-content style="display:block;margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${m.startsMid ? C.ink : C.ink45};text-wrap:pretty">${esc(m.starts)}</span>` : ""}</span>
       <button type="submit" style="${btn};background:${undo ? "none" : C.ink};color:${undo ? C.ink45 : C.canvas}${undo ? ";text-decoration:underline;padding:0" : ""}">${undo ? "Take it back" : "I’ve watched it"}</button>
     </form>`;
-  return `<div id="confirm" class="confirm-block" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;scroll-margin-top:96px">
+  return `<div id="confirm" class="confirm-block" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${left.length ? C.ink : ACCENT.green}">${esc(confirmSays(left.length, mine.length))}</div>
     <div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};text-wrap:pretty">${esc(CONFIRM_WHY)}</div>
     ${left.some((m) => m.startsMid) ? `<div data-mid-count data-content style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink}">${esc(midSays(left.filter((m) => m.startsMid).length))}</div>` : ""}
@@ -3024,7 +3024,7 @@ function closerBlock(d: CutData): string {
         <button type="submit" style="${btn};background:${C.ink};color:${C.canvas}">${v.state === "none" ? "End on it" : "End on this instead"}</button>
       </form>`
     : "";
-  return `<div id="closer" class="closer-block" data-state="${v.state}" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;scroll-margin-top:96px">
+  return `<div id="closer" class="closer-block" data-state="${v.state}" style="margin-top:14px;padding:13px 14px;border-radius:${RADIUS.card};background:${C.surface};max-width:720px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div data-content style="font-size:${SIZE.secondary};font-weight:600;color:${C.ink}">${esc(v.says)}</div>
     ${v.state === "none" ? `<div style="margin-top:3px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};text-wrap:pretty">${esc(CLOSER_WHY)}</div>` : ""}
     ${(v.proposals ?? [])
@@ -3188,7 +3188,7 @@ export function renderCut(d: CutData): string {
     bottom bar it replaced. 52px is the nav's height — the row sits
     directly under it.
   -->
-  <div style="position:sticky;top:52px;z-index:4;margin:0 -4px;padding:10px 4px;background:rgba(16,16,19,0.92);backdrop-filter:blur(14px);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+  <div style="position:sticky;top:calc(52px + var(--way-back,0px));z-index:4;margin:0 -4px;padding:10px 4px;background:rgba(16,16,19,0.92);backdrop-filter:blur(14px);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
     ${switcher(d.title, d.projects ?? [], d.projectId)}
     <!-- The videos this cut is made of, lettered in the order it uses them.
          One Take puts them here, beside the name. -->

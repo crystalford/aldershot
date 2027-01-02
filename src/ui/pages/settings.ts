@@ -726,7 +726,7 @@ function picturesBlock(p: SettingsData["pictures"]): string {
       ${form}${said}
     </div>`;
   };
-  return `<div id="pictures" style="scroll-margin-top:96px">${sectionLabel("Generated pictures")}</div>
+  return `<div id="pictures" style="scroll-margin-top:calc(96px + var(--way-back,0px))">${sectionLabel("Generated pictures")}</div>
   <div data-content style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70};max-width:620px">${p.maker ? `Made by ${esc(p.says)}` : esc(p.says.replace(/ Add a key in Settings\.$/, " Add one below."))}</div>
   <div style="margin-top:6px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45};max-width:620px">${PICTURES_WHAT} With more than one key on, the one you connected last makes them.</div>
   ${KEYED.map(row).join("")}`;
@@ -804,7 +804,7 @@ function laterRow(name: string, says: string): string {
 
 /** Every library, what it has and on what terms, with its switch; then where Scout looks, which has none: he links and never copies. */
 function librariesBlock(off: ReadonlySet<LibraryId> | undefined): string {
-  const head = `<div id="libraries" style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45};scroll-margin-top:96px">${LIBRARIES_HEAD}</div>`;
+  const head = `<div id="libraries" style="margin-top:22px;font-size:${SIZE.meta};font-weight:600;color:${C.ink45};scroll-margin-top:calc(96px + var(--way-back,0px))">${LIBRARIES_HEAD}</div>`;
   if (!off) return head;
   const row = (id: LibraryId): string => {
     const on = !off.has(id), l = LIBRARIES[id];
@@ -924,7 +924,7 @@ function webhookBlock(w: NonNullable<SettingsData["webhook"]>, now = Date.now())
   const quiet = `font-size:${SIZE.secondary};font-weight:600;padding:7px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap`;
   const ago = (t: number) => { const m = Math.max(0, Math.round((now - t) / 60000)); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   return `${sectionLabel(WEBHOOK_NAME)}
-  <div id="webhook" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
+  <div id="webhook" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${WEBHOOK_LINE}</div>
     <form method="post" action="/settings/webhook" style="margin:12px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <input data-content name="url" type="url" inputmode="url" required maxlength="400" placeholder="https://" aria-label="The address to send to" value="${esc(row?.url ?? "")}" autocomplete="off" style="${field}">
@@ -1049,7 +1049,7 @@ function fetcherBlock(f: NonNullable<SettingsData["fetcher"]>, now = Date.now())
           : `<div style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink45}">Nothing asked for yet. Open a video whose shots have Scout's finds, or a cut with ghosts in it, and they go on its list.</div>`
       }`;
   return `${sectionLabel(FETCHER_NAME)}
-  <div id="computer" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
+  <div id="computer" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${FETCHER_LINE}</div>
     <div style="margin-top:6px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink45};max-width:620px">${FETCHER_YOURS}</div>
     ${f.removed ? `<div role="status" style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">Turned off. Its key no longer works. To take the program off your computer too, paste this into PowerShell:<br><code data-content style="display:inline-block;margin-top:6px;font-family:${FONT.mono};font-size:${SIZE.meta};user-select:all;overflow-wrap:anywhere">irm '${esc(f.site)}/fetcher/uninstall.ps1' | iex</code></div>` : ""}
@@ -1089,7 +1089,7 @@ export function fetcherKeyPage(line: string, one = false): string {
 function agentBlock(a: NonNullable<SettingsData["agent"]>, now = Date.now()): string {
   const quiet = `font-size:${SIZE.secondary};font-weight:600;padding:7px 13px;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};border:none;cursor:pointer;font-family:${FONT.ui};white-space:nowrap`;
   return `${sectionLabel(AGENT_HEAD)}
-  <div id="agents" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
+  <div id="agents" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${AGENT_SAYS}</div>
     ${a.removed ? `<div role="status" style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">Removed. The key no longer works.</div>` : ""}
     ${a.key ? `<div data-content class="agent-key" style="margin-top:12px;font-size:${SIZE.meta};color:${C.ink45}">Key ending ${esc(a.key.tail)} · ${a.key.seenAt === null ? "not used yet" : `last used ${agoWords(a.key.seenAt, now)}`}</div>` : ""}
@@ -1142,7 +1142,7 @@ function prefsBlock(p: NonNullable<SettingsData["prefs"]>): string {
 
 function arrivalsBlock(a: NonNullable<SettingsData["arrivals"]>, email: string): string {
   return `${sectionLabel("Email")}
-  <div id="arrivals" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start;scroll-margin-top:96px">
+  <div id="arrivals" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};display:flex;gap:14px;align-items:flex-start;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="flex:1;min-width:0">
       <div style="font-size:${SIZE.body};font-weight:600;color:${a.on ? C.ink : C.ink70}">${ARRIVALS_NAME}</div>
       <div style="margin-top:4px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${ARRIVALS_LINE}</div>
@@ -1175,7 +1175,7 @@ export function renderSettings(d: SettingsData): string {
   const own = d.connections ?? [];
   const storage = [
     line({ name: "Kept here", state: kept ? (kept.uncapped ? `${kept.used} GB` : `${kept.used} of ${kept.cap} GB`) : "Nothing yet", body: `<div data-content style="font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${kept?.note ?? ""}</div>` }),
-    `<div id="storage" style="scroll-margin-top:96px">${line({ name: "Your own storage", state: own.length ? `${own.length} connected` : "None connected", body: connectionsBlock(d.connections) })}</div>`,
+    `<div id="storage" style="scroll-margin-top:calc(96px + var(--way-back,0px))">${line({ name: "Your own storage", state: own.length ? `${own.length} connected` : "None connected", body: connectionsBlock(d.connections) })}</div>`,
     line({ name: "Deleted", state: d.trash.length ? `${plural(d.trash.length, "thing")}, each kept 30 days` : "Nothing", body: trashBlock(d.trash) }),
   ].join("");
   const storageSays = [kept ? `${kept.used} GB here` : "", own.length ? `${own.length} connected` : "", d.trash.length ? `${d.trash.length} deleted` : ""].filter(Boolean).join(", ") || "Nothing kept yet";
@@ -1189,7 +1189,7 @@ export function renderSettings(d: SettingsData): string {
     line({ name: "Your own Claude key", ...keyLine(d.ownKey), body: ownKeyBlock(d.ownKey) }),
     ...(d.claude ? [line({ name: "Claude chats that can use Aldershot", state: d.claude.connections.length ? plural(d.claude.connections.length, "connected", "connected") : "None", tone: d.claude.connections.length ? "good" : "quiet", body: claudeBlock(d.claude, sectionLabel), open: d.claude.wentOff })] : []),
     ...(d.pictures ? [line({ name: "Generated pictures", state: broken ? "A key can’t be read any more" : makers.length ? `${plural(makers.length, "key")} on` : d.pictures.maker ? "On" : "Off", tone: broken ? "bad" : makers.length || d.pictures.maker ? "good" : "quiet", body: picturesBlock(d.pictures), open: Boolean(d.pictures.said) })] : []),
-    `<div id="integrations" style="scroll-margin-top:96px">${line({ name: "Footage libraries", state: d.librariesOff ? `${libsOn} of ${LIBRARY_IDS.length} on` : "", body: librariesBlock(d.librariesOff) + serviceBlock("pixabay", d.pixabay) + laterRow("Epidemic Sound", EPIDEMIC_SAYS), open: Boolean(d.pixabay?.said) })}</div>`,
+    `<div id="integrations" style="scroll-margin-top:calc(96px + var(--way-back,0px))">${line({ name: "Footage libraries", state: d.librariesOff ? `${libsOn} of ${LIBRARY_IDS.length} on` : "", body: librariesBlock(d.librariesOff) + serviceBlock("pixabay", d.pixabay) + laterRow("Epidemic Sound", EPIDEMIC_SAYS), open: Boolean(d.pixabay?.said) })}</div>`,
     line({ name: "Voices", ...keyLine(d.elevenlabs?.key), ...(d.elevenlabs?.key ? {} : { state: "Aldershot’s own" }), body: serviceBlock("elevenlabs", d.elevenlabs), open: Boolean(d.elevenlabs?.said) }),
     ...(d.fetcher ? [line({ name: DOWNLOADER, state: !d.fetcher.status.on ? "Not set up" : up ? (d.fetcher.now?.net.paused ? "Paused" : "Your computer is on") : "Your computer is off", tone: up ? "good" : "quiet", body: fetcherBlock(d.fetcher), open: d.fetcher.removed })] : []),
     line({ name: "Not yet", state: LATER.map(([n]) => n).join(", "), body: LATER.map(([n, x]) => laterRow(n, x)).join("") }),

@@ -239,8 +239,8 @@ export async function swapIn(db: D1Database, projectId: string, script: string, 
             SELECT ${V}, t.project_id, ${S}, ${I}, t.r2_key, t.dur_ms, t.created_at, t.verdict, t.reason, t.words, t.measured_ms, t.mime, t.layout, t.voice, t.in_ms, t.out_ms, t.trim, t.turned FROM json_each(?) m JOIN film_takes t ON t.id = ${F} ORDER BY m.key`, takes),
     ...put(`INSERT INTO film_drawings (id, project_id, section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look)
             SELECT ${V}, d.project_id, ${S}, ${I}, d.state, d.drawing, d.why, d.model, d.created_at, d.picture, d.mime, d.maker, d.depth, d.depth_why, d.depth_at, d.look FROM json_each(?) m JOIN film_drawings d ON d.id = ${F} ORDER BY m.key`, drawings.filter((d) => b.now.drawings.some((x) => x.id === d.from && x.state === "done"))),
-    ...put(`INSERT INTO film_pieces (id, project_id, for_, section, block, name, code, fonts, through, off, created_at)
-            SELECT ${V}, p.project_id, p.for_, ${S}, ${I}, p.name, p.code, p.fonts, p.through, 0, p.created_at FROM json_each(?) m JOIN film_pieces p ON p.id = ${F} ORDER BY m.key`, pieces),
+    ...put(`INSERT INTO film_pieces (id, project_id, for_, section, block, name, code, fonts, through, off, created_at, span, series, places)
+            SELECT ${V}, p.project_id, p.for_, ${S}, ${I}, p.name, p.code, p.fonts, p.through, 0, p.created_at, p.span, p.series, p.places FROM json_each(?) m JOIN film_pieces p ON p.id = ${F} ORDER BY m.key`, pieces),
     /* A find is a line of Scout's ledger for a shot he was sent for: the shot it is now for, and the same line, checked as it was. */
     ...put(`INSERT INTO scout_beats (id, run_id, project_id, plan_beat_id, idx, role, name, behaviour, inverts, need_min, counter_gap, status)
             SELECT l.run_id || ':f:' || ${S} || ':' || ${I}, l.run_id, b.project_id, NULL, (SELECT MAX(idx) FROM scout_beats WHERE run_id = l.run_id) + 1 + m.key, b.role, b.name, b.behaviour, b.inverts, b.need_min, b.counter_gap, b.status

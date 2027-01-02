@@ -240,7 +240,7 @@ export function renderManual(d: ManualData): string {
   @keyframes mnIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
   .mn-wrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:56px}
-  .mn-nav{margin-left:-10px;position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:1px}
+  .mn-nav{margin-left:-10px;position:sticky;top:calc(24px + var(--way-back,0px));align-self:start;display:flex;flex-direction:column;gap:1px}
   .mn-wrap .mn-nav a{display:flex;gap:8px;font-size:13px;padding:5px 10px;border-radius:6px;color:rgba(236,236,241,0.62)}
   .mn-nav a:hover{background:#18181D;color:${INK}}
   .mn-ch{margin-top:72px;scroll-margin-top:24px}

@@ -61,7 +61,7 @@ import { phoneChain, PHONE_HZ } from "../../phone-speaker.ts";
 import { dataWords, OVER_OPEN } from "../../film-title.ts";
 import type { FinishName } from "../../film-finish.ts";
 import { signSvg } from "../../film-sign.ts";
-import { GRAIN_SVG, housePlan, type HousePlan } from "../../house.ts";
+import { GRAIN_SVG, houseAsks, housePlan, type HousePlan } from "../../house.ts";
 
 
 
@@ -87,7 +87,7 @@ function finishLayers(h: HousePlan): string {
  */
 /** A line of the narrator's that can be recorded: said, and not lent by a video of theirs. The same as the recorder reads through. */
 const sayable = (s: PlayShot): boolean => s.look !== "credits" && s.sound.mode === "vo" && !s.voice && Boolean((s.sound.text || "").trim());
-export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** How the captions look (src/film-captions.ts). */ caps?: CapsLook; /** The name in the corner (src/film-sign.ts). */ sign?: string; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
+export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o: { id?: string | null; name?: string; sub?: string; pair?: string; ring?: string; scenes?: number; music?: string | null; house?: boolean; /** Each section's title, a rule of its own (decision 279). Absent goes with the house look. */ sections?: boolean; /** Which finish the house look is in (src/film-finish.ts). */ finish?: FinishName; /** How the captions look (src/film-captions.ts). */ caps?: CapsLook; /** The name in the corner (src/film-sign.ts). */ sign?: string; /** The music made for the film, and the sounds of its cuts (src/film-underscore.ts). */ score?: boolean; touches?: boolean; /** The film ends by running back into its start (the loop rule): the player holds at the end and plays again. */ loop?: boolean; /** Something of the page's own under the player, which stays beside the film with it. */ under?: string } = {}): string {
   const id = o.id === undefined ? "now" : o.id;
   /* How many scenes the film has, for "Section N of M": the shots' own, unless a player shows only some of them. */
   const scenes = o.scenes ?? new Set(shots.filter((s) => s.section).map((s) => s.section)).size;
@@ -97,7 +97,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
   const first = shots[0];
   const words = first.sound.text;
   /* The house look (src/house.ts), the same SVG the encoder lays over the file: the finish over the stage, a grain, and each section's chapter mark. */
-  const house = o.house ? housePlan(shots, { music: Boolean(o.music), font: FONT.ui, finish: o.finish }) : null;
+  const asks = houseAsks({ house: o.house, sections: o.sections ?? o.house, finish: o.finish }), house = asks ? housePlan(shots, { music: Boolean(o.music), font: FONT.ui, ...asks }) : null;
   const sounds = o.score || o.touches ? filmSounds(shots, { score: Boolean(o.score), track: Boolean(o.music), touches: Boolean(o.touches) }) : {};
   /* The film has shots a browser can only play roughly (src/film-looks.ts), and this is its own player. */
   const rough = id === "now" && shots.some((x) => whyRough(x));
@@ -112,7 +112,7 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
     </div>
     <div class="now-theatre">
     <div class="now-frame" style="margin-top:10px;position:relative;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border-radius:10px;background:#0B0B0E;box-shadow:inset 0 0 0 1px ${o.ring ?? "rgba(255,255,255,0.08)"}">
-      <div class="now-pic" style="position:absolute;inset:0;opacity:${first.faint ? 0.4 : 1}${house && o.finish ? `;filter:${house.css}` : ""}">
+      <div class="now-pic" style="position:absolute;inset:0;opacity:${first.faint ? 0.4 : 1}${o.house && house && o.finish ? `;filter:${house.css}` : ""}">
         <div class="now-draw"${first.look === "drawing" ? "" : " hidden"} style="position:absolute;inset:0">${poster}</div>
         <img class="now-img" alt=""${first.look === "picture" && first.image ? ` src="${esc(first.image)}"` : " hidden"} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%">
         <canvas class="now-globe" width="${GLOBE_PAGE.w}" height="${GLOBE_PAGE.h}"${first.look === "globe" ? "" : " hidden"} style="position:absolute;inset:0;width:100%;height:100%"></canvas>
@@ -143,8 +143,8 @@ export function renderNow(projectId: string, shots: PlayShot[], filmS: number, o
       <div class="now-read-a" hidden style="position:absolute;left:0;right:0;top:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-read-b" hidden style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,${READ_DIM});pointer-events:none"></div>
       <div class="now-black" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none"></div>
-      ${house && o.finish ? finishLayers(house) : ""}
-      ${house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div>${o.sign ? `<div data-sign aria-hidden="true" style="position:absolute;inset:0;pointer-events:none">${signSvg(o.sign)}</div>` : ""}<div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:${o.finish ? Math.min(0.24, house.grain * 0.014).toFixed(3) : "0.07"};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div><div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
+      ${o.house && house && o.finish ? finishLayers(house) : ""}
+      ${o.house && house ? `<div class="now-finish" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(house.finish))}&quot;) center/100% 100% no-repeat"></div>${o.sign ? `<div data-sign aria-hidden="true" style="position:absolute;inset:0;pointer-events:none">${signSvg(o.sign)}</div>` : ""}<div class="now-grain" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:${o.finish ? Math.min(0.24, house.grain * 0.014).toFixed(3) : "0.07"};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${esc(encodeURIComponent(GRAIN_SVG))}&quot;)"></div>` : ""}${house ? `<div class="now-chapter" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;opacity:0"></div>` : ""}
       ${rough ? `<video class="now-done" muted playsinline preload="auto" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000"></video>`.repeat(2) : ""}
       <div class="now-label" data-content style="position:absolute;left:4%;top:5%;font-variant-numeric:tabular-nums;font-size:2.4cqw;color:${isGenerated(first) ? "#ECECF1" : "rgba(236,236,241,0.75)"};text-shadow:0 1px 3px rgba(0,0,0,0.6)${isGenerated(first) ? ";background:rgba(0,0,0,0.6);padding:0.4cqw 1.1cqw;border-radius:0.8cqw" : ""}">${esc(first.label)}</div>
       <button type="button" class="now-big" title="Play" aria-label="Play" style="position:absolute;right:4%;bottom:6%;width:10cqw;height:10cqw;border-radius:50%;border:none;background:rgba(236,236,241,0.92);color:#101013;display:flex;align-items:center;justify-content:center;font-size:3.6cqw;cursor:pointer;padding-left:0.5cqw">▶</button>
@@ -774,29 +774,40 @@ function mount(root, dataEl, drive) {
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
     return (v) => { if (v.readyState < 2) return false; g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, v); g.drawArrays(g.TRIANGLES, 0, 3); return true; };
   };
-  const drawnAt = (sh, lt) => {
+  const drawnOf = (sh) => (sh ? (sh.pieces || []).filter((x) => x.src) : []);
+  const drawnAt = (sh, lt, next) => {
     if (!drawnBox) return;
-    const all = sh ? (sh.pieces || []).filter((x) => x.src) : [];
+    const all = drawnOf(sh), soon = drawnOf(next).filter((x) => !all.some((y) => y.src === x.src)), free = [...drawnOn];
     drawnBox.hidden = !all.length;
-    while (drawnOn.length < all.length) {
-      const v = document.createElement("video"), c = document.createElement("canvas");
+    /* The one that has a file already keeps it: a way from one shot to the next goes on over the cut. What the next shot needs is got ready under this one, so it is there when it is wanted. */
+    const take = (x) => {
+      let k = free.findIndex((d) => d.src === x.src);
+      if (k < 0) k = free.findIndex((d) => !all.some((y) => y.src === d.src) && !soon.some((y) => y.src === d.src));
+      if (k >= 0) return free.splice(k, 1)[0];
+      const v = document.createElement("video"), c = document.createElement("canvas"), d = { v, c, put: null, src: "" };
       v.muted = true; v.playsInline = true; v.preload = "auto"; c.width = 1280; c.height = 720;
-      for (const x of [v, c]) { x.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; x.hidden = true; drawnBox.append(x); }
+      for (const e of [v, c]) { e.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; e.hidden = true; drawnBox.append(e); }
       /* Standing still, the picture comes a moment after it is asked for. */
       for (const on of ["seeked", "loadeddata"]) v.addEventListener(on, () => { if (!playing) render(); });
-      drawnOn.push({ v, c, put: null });
-    }
-    drawnOn.forEach((d, i) => {
-      const x = all[i];
-      if (!x) { if (!d.v.paused) d.v.pause(); d.v.hidden = d.c.hidden = true; return; }
-      if (d.v.getAttribute("src") !== x.src) { d.v.setAttribute("src", x.src); d.v.hidden = d.c.hidden = true; }
-      const end = d.v.duration ? d.v.duration - 0.03 : Infinity, want = Math.min(lt, end), off = Math.abs((d.v.currentTime || 0) - want);
-      if (playing && want < end) { if (off > 0.25) { try { d.v.currentTime = want; } catch (e) {} } if (d.v.paused) d.v.play().catch(() => {}); }
-      else { if (!d.v.paused) d.v.pause(); if (off > 0.03) { try { d.v.currentTime = want; } catch (e) {} } }
+      drawnOn.push(d);
+      return d;
+    };
+    const has = (d, x) => { if (d.src !== x.src) { d.src = x.src; d.v.setAttribute("src", x.src); } }, off = (d) => { if (!d.v.paused) d.v.pause(); d.v.hidden = d.c.hidden = true; };
+    const go = (d, s) => { if (d.v.readyState > 0 && Math.abs(d.v.currentTime - s) > 0.03 && !d.v.seeking) { try { d.v.currentTime = s; } catch (e) {} } };
+    all.forEach((x, i) => {
+      const d = take(x);
+      has(d, x); d.v.style.zIndex = d.c.style.zIndex = String(i);
+      /* The way from one shot to the next is on for its part of each. */
+      if (x.till !== undefined && (lt < x.at || lt >= x.till)) { off(d); if (x.at > lt) go(d, x.from); return; }
+      const end = d.v.duration ? d.v.duration - 0.03 : Infinity, want = Math.min(lt - (x.at || 0) + (x.from || 0), end), by = Math.abs((d.v.currentTime || 0) - want);
+      if (playing && want < end) { if (by > 0.25) { try { d.v.currentTime = want; } catch (e) {} } if (d.v.paused) d.v.play().catch(() => {}); }
+      else { if (!d.v.paused) d.v.pause(); go(d, want); }
       if (!x.through) { d.c.hidden = true; d.v.hidden = d.v.readyState < 2; return; }
       if (!d.put) d.put = seeThrough(d.c);
       if (d.put && d.put(d.v)) d.c.hidden = false;
     });
+    soon.forEach((x) => { const d = take(x); has(d, x); off(d); go(d, x.from || 0); });
+    free.forEach(off);
   };
   const readA = q("now-read-a"), readB = q("now-read-b");
   /* The film's music (src/film-music.ts): one track on the film's clock, coming round again if the film outlasts it,
@@ -1125,7 +1136,7 @@ function mount(root, dataEl, drive) {
     /* Paused at a shot's start, it shows the shot as it stands at its end,
        the way the walk-through does; playing, it draws itself in. */
     const at = !playing && lt < 0.05 ? Math.max(sh.dur, 6) - 0.01 : lt;
-    drawnAt(sh, Math.min(at, Math.max(0, sh.dur - 0.05)));
+    drawnAt(sh, Math.min(at, Math.max(0, sh.dur - 0.05)), shots[k + 1]);
     if (sh.look === "drawing" && sh.drawing && !sh.ramp && g()) g().innerHTML = E.marks(sh.drawing.design, sh.drawing.words, at, sh.dur, FONT);
     /* A section told as one scene: this moment of it, over whatever the shot would have shown. */
     if (sceneEl) {

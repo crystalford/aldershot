@@ -370,7 +370,7 @@ test("the title row does not scroll away", () => {
    * than the bar it replaced. 52px is the nav's own height.
    */
   const html = renderCut(base);
-  assert.match(html, /position:sticky;top:52px/);
+  assert.match(html, /position:sticky;top:calc\(52px \+ var\(--way-back,0px\)\)/);
 });
 
 test("the two numbers are two elements, and both are named", () => {

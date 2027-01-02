@@ -127,7 +127,7 @@ function openVoice(d: VoicesPageData, v: Voice): string {
   if (!lines.length) return `${top}<div role="status" style="margin-top:18px;${say}">${VOICES_SILENT}</div>`;
   const near = closestLines(lines, `${d.line} ${d.shows}`);
   return `${top}
-    <div style="position:sticky;top:52px;z-index:3;margin-top:14px;padding:10px 0;background:${C.canvas}"><audio id="voice-audio" controls preload="metadata" src="/media/${esc(v.key ?? "")}" style="display:block;width:100%;max-width:560px;height:40px"></audio></div>
+    <div style="position:sticky;top:calc(52px + var(--way-back,0px));z-index:3;margin-top:14px;padding:10px 0;background:${C.canvas}"><audio id="voice-audio" controls preload="metadata" src="/media/${esc(v.key ?? "")}" style="display:block;width:100%;max-width:560px;height:40px"></audio></div>
     <div style="max-width:620px;${say}">${VOICES_HEARD}</div>
     <form method="post" action="/p/${esc(d.projectId)}/film/voices/name" style="margin:14px 0 0;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><input type="hidden" name="at" value="${esc(d.at)}"><input type="hidden" name="v" value="${esc(v.id)}">
       <label style="flex:0 1 300px;min-width:0"><span style="display:block;font-size:${SIZE.secondary};font-weight:600">${VOICES_WHO}</span><input data-content name="who" maxlength="80" value="${esc(v.who ?? "")}" style="${field};width:100%;margin-top:6px"></label>
@@ -170,7 +170,7 @@ export function voiceBlock(projectId: string, at: string, on: { who: string; sub
   /* Only when one is on the shot: finding one is the libraries' search, like any other find (decision 66). */
   if (!on) return "";
   const go = `<a href="/p/${esc(projectId)}/film/voices?at=${encodeURIComponent(at)}" style="${quiet};display:inline-block;text-decoration:none">Choose another line</a>`;
-  return `<div id="voice" style="margin-top:22px;scroll-margin-top:96px"><div style="font-size:13px;font-weight:600">${VOICE_ON}</div>
+  return `<div id="voice" style="margin-top:22px;scroll-margin-top:calc(96px + var(--way-back,0px))"><div style="font-size:13px;font-weight:600">${VOICE_ON}</div>
     ${
       on
         ? `<div style="margin-top:8px;padding:12px 14px;border-radius:${RADIUS.card};background:${C.surface}"><div style="font-size:${SIZE.body}"><span data-content>${esc(on.who)}</span></div><div style="margin-top:2px;font-size:${SIZE.meta};color:${C.ink45}"><span data-content>${esc(on.sub)}</span> · <a href="${esc(on.url)}" rel="noreferrer" style="color:${C.ink70}">its page at the Library of Congress</a></div>
@@ -196,7 +196,7 @@ export const TALK_NEEDS = "Needs permission";
 export function talkGroup(projectId: string, at: string, q: string, search: VoiceSearch | null, voices: readonly Voice[], now = Date.now()): string {
   if (!search) return "";
   const s = searchNow(search, now), found = search.found ?? [];
-  const wrap = (inner: string): string => `<div id="talk" style="margin-top:18px;scroll-margin-top:96px"><div style="font-size:13px;font-weight:600">${TALK_HEAD}</div>${inner}</div>`;
+  const wrap = (inner: string): string => `<div id="talk" style="margin-top:18px;scroll-margin-top:calc(96px + var(--way-back,0px))"><div style="font-size:13px;font-weight:600">${TALK_HEAD}</div>${inner}</div>`;
   if (s.state === "working") return wrap(`<div id="talk-wait" role="status" data-src="/p/${esc(projectId)}/film/voices?at=${encodeURIComponent(at)}&q=${encodeURIComponent(q)}" style="margin-top:6px;${say}">${VOICES_WAIT}</div>`);
   if (s.state === "failed") return wrap(`<div role="status" data-content style="margin-top:6px;${say};color:${C.ink}">${esc(s.why ?? "")}</div>`);
   if (!found.length) return wrap(`<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${VOICES_NONE}</div>`);

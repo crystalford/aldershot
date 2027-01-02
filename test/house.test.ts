@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHAPTER_S, FINISH_SVG, HOUSE, HOUSE_GRADE, WHOOSH_LEAD_S, chapterSvg, housePlan, HOUSE_SHADOWS, HOUSE_GRAIN } from "../src/house.ts";
+import { CHAPTER_S, FINISH_SVG, HOUSE, HOUSE_GRADE, WHOOSH_LEAD_S, chapterSvg, houseAsks, housePlan, HOUSE_SHADOWS, HOUSE_GRAIN } from "../src/house.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
 import { filmFrom, sampleFilmPlan } from "../src/film-store.ts";
 import { playerShots } from "../src/film-player.ts";
@@ -21,7 +21,7 @@ test("on from the start, and switched in words", () => {
   assert.equal(WIDE_DEFAULT.house, true);
   assert.deepEqual(wideAsk("drop the house look"), { rule: "house", on: false });
   assert.deepEqual(wideAsk("no grain please"), { rule: "house", on: false });
-  assert.deepEqual(wideAsk("put the chapter titles back"), { rule: "house", on: true });
+  assert.deepEqual(wideAsk("put the chapter titles back"), { rule: "sections", on: true });
   assert.equal(wideAsk("is the house look on?"), null);
 });
 
@@ -89,8 +89,23 @@ test("the render carries it when the rule is on, and the player lays the same fi
   assert.doesNotMatch(off, /now-finish|now-chapter|now-grain/);
 });
 
+test("the titles are on with the house look off, and off with it on, in the file and in the player (decision 279)", () => {
+  const all = shots(), data = (page: string) => JSON.parse(page.split('class="film-play"')[1].split(">").slice(1).join(">").split("</script>")[0]);
+  const bare = filmRenderPlan(all, {}, { music: false, ...houseAsks({ house: false, sections: true }) }).house!;
+  assert.ok(bare.chapters.length > 0);
+  assert.deepEqual([bare.grade, bare.grain, bare.whooshes.length, bare.bed, bare.glow, /<(rect|text|g)\b/.test(bare.finish)], ["null", 0, 0, null, undefined, false], "and nothing else is laid on");
+  const plain = renderNow("p1", all, 120, { house: false, sections: true, finish: "vivid" });
+  assert.match(plain, /class="now-chapter"/);
+  assert.doesNotMatch(plain, /now-finish|now-grain|now-glow|;filter:/);
+  const on = filmRenderPlan(all, {}, { music: false, ...houseAsks({ house: true, sections: false, finish: "vivid" }) }).house!;
+  assert.equal(on.chapters.length, 0);
+  assert.ok(on.grade !== "null" && on.whooshes.length > 0);
+  assert.equal(data(renderNow("p1", all, 120, { house: true, sections: false, finish: "vivid" })).house.chapters.length, 0);
+  assert.equal(houseAsks({ house: false, sections: false }), undefined);
+});
+
 test("the render job asks for it by the film's own rule, and says whether the film has music", () => {
   /* Pinned in the source: the job needs an encoder and storage to run, and no test here has either. */
   const job = readFileSync(new URL("../src/film-render.ts", import.meta.url).pathname, "utf8").split("export async function filmForEncoder")[1];
-  assert.match(job, /filmRenderPlan\(shots, pictures, now\.wide\.house \? \{ music: Boolean\(track\), finish: now\.wide\.finish, sign: now\.wide\.sign \} : undefined, now\.wide\.score && !track, now\.wide\.loop, \{ score: now\.wide\.score, track: Boolean\(track\), touches: now\.wide\.touches \}, Boolean\(now\.sounds\)\)/);
+  assert.match(job, /filmRenderPlan\(shots, pictures, houseAsks\(now\.wide\) \? \{ music: Boolean\(track\), \.\.\.houseAsks\(now\.wide\) \} : undefined, now\.wide\.score && !track, now\.wide\.loop, \{ score: now\.wide\.score, track: Boolean\(track\), touches: now\.wide\.touches \}, Boolean\(now\.sounds\)\)/);
 });

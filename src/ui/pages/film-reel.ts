@@ -157,7 +157,7 @@ export function renderReel(d: ReelPageData): string {
   const find = anySeen ? `<input id="reel-find" type="search" aria-label="Find a shot" placeholder="${SEE_FIND}" style="display:block;margin-top:26px;width:min(100%,340px);box-sizing:border-box;padding:9px 12px;border:none;border-radius:${RADIUS.button};background:${C.surface};color:${C.ink};font-family:inherit;font-size:${SIZE.secondary}">` : "";
   return wrap(`
     <div style="margin-top:14px;max-width:640px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}"><span data-content>${count(shots.length, "shot", "shots")} in ${fmt(Math.round(reel.seconds ?? 0))}.</span> <span>${d.see && Object.keys(d.see.seen).length ? SEE_KNOWS : REEL_KNOWS}</span>${reel.cut ? ` <span>${REEL_CUT}</span>` : ""}</div>${seeing}
-    <div style="position:sticky;top:52px;z-index:3;margin-top:14px;padding:10px 0;background:${C.canvas};display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
+    <div style="position:sticky;top:calc(52px + var(--way-back,0px));z-index:3;margin-top:14px;padding:10px 0;background:${C.canvas};display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
       <video id="reel-video" playsinline muted preload="none"${lead ? ` poster="/p/${esc(d.projectId)}/film/reel/${esc(reel.id)}/still?from=${lead.from}"` : ""} src="${src}" style="display:block;width:min(100%,340px);aspect-ratio:16/9;border-radius:8px;background:#000;object-fit:contain"></video>
       <div style="flex:1 1 200px;min-width:0;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">
         <div>${REEL_PLAY}</div>
@@ -176,7 +176,7 @@ const usePress = (d: { projectId: string; at: string; reel: Reel }, all: boolean
 export const REELS_HEAD = "Old films you’ve gone through";
 export function reelLinks(projectId: string, at: string, reels: readonly Reel[], now = Date.now()): string {
   if (!reels.length) return "";
-  return `<div id="reels" style="margin-top:18px;scroll-margin-top:96px">
+  return `<div id="reels" style="margin-top:18px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13px;font-weight:600">${REELS_HEAD}</div>
     <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${reels
       .map((r) => {

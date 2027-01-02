@@ -23,15 +23,22 @@ const TYPES = { js: "text/javascript", jpg: "image/jpeg", png: "image/png", woff
 const run = (bin, args) => new Promise((yes, no) => { const p = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] }); let out = "", err = ""; p.stdout.on("data", (d) => { out += d; }); p.stderr.on("data", (d) => { err = (err + d).slice(-1500); }); p.on("error", no); p.on("close", (c) => (c ? no(new Error(`${bin}: ${err.trim().split("\n").at(-1)}`)) : yes(out))); });
 
 /** Each clip's stretch, as frames a page can take one at a time. */
-async function clipsIn(list, dir) {
+async function clipsIn(list, dir, framed) {
   return Promise.all(list.map(async (c, k) => {
-    const to = join(dir, `clip${k}`), secs = Math.max(0.1, Math.min(LONGEST_S, c.secs)), fit = `scale=w='min(${W},iw)':h='min(${H},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`;
+    const to = join(dir, `clip${k}`), secs = Math.max(0.1, Math.min(LONGEST_S, c.secs)), fit0 = `scale=w='min(${W},iw)':h='min(${H},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`;
     await mkdir(to);
+    /* As it fills the frame in the video, so the moment it is taken over can't be seen. */
+    let fit = fit0;
+    if (c.full) {
+      const [fw, fh] = (await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", c.url])).trim().split(",").map(Number), b = c.full.box;
+      const v = b && (c.full.exact ? b : framed(b, fw / fh, W / H, c.full.u || 0, c.full.push || 0)), e = (n) => 2 * Math.round(n / 2);
+      fit = `${v ? `crop=${Math.max(2, e((v[2] - v[0]) * fw))}:${Math.max(2, e((v[3] - v[1]) * fh))}:${Math.round(v[0] * fw)}:${Math.round(v[1] * fh)},` : ""}scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1`;
+    }
     await run("ffmpeg", ["-v", "error", "-ss", String(Math.max(0, c.from || 0)), "-t", String(secs), "-i", c.url, "-vf", c.still ? fit : `fps=${FPS},${fit}`, ...(c.still ? ["-frames:v", "1"] : []), "-q:v", "3", join(to, "%d.jpg")]);
     const [w, h] = (await run("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", join(to, "1.jpg")])).trim().split(",").map(Number);
     let frames = 0;
     while (await stat(join(to, `${frames + 1}.jpg`)).catch(() => null)) frames++;
-    return { w, h, frames, secs, at: `/clip${k}` };
+    return { w, h, frames, secs, lead: Number(c.lead) || 0, at: `/clip${k}` };
   }));
 }
 
@@ -39,10 +46,10 @@ export async function draw(ask, on = () => {}) {
   const dir = await mkdtemp(join(tmpdir(), "piece-")), says = [], note = (t) => { if (says.length < 12 && !says.includes(t)) says.push(t); };
   const open_ = [];
   try {
-    const dur = Math.max(0.1, Math.min(LONGEST_S, Number(ask.film.dur) || 1)), clips = await clipsIn((ask.clips ?? []).filter((c) => !c.still), dir), fonts = [], pictures = [];
+    const dur = Math.max(0.1, Math.min(LONGEST_S, Number(ask.film.dur) || 1)), clips = await clipsIn((ask.clips ?? []).filter((c) => !c.still || c.full), dir, ask.reelView ? new Function(`return (${ask.reelView})`)() : null), fonts = [], pictures = [];
     for (const [k, x] of (ask.fonts ?? []).entries()) { await writeFile(join(dir, `font${k}.woff2`), Buffer.from(x.data, "base64")); fonts.push({ ...x, data: undefined, at: `/font${k}.woff2` }); }
-    for (const [k, x] of (ask.clips ?? []).filter((c) => c.still).entries()) { const r = await fetch(x.url); if (!r.ok) throw new Error("a picture couldn't be read"); await writeFile(join(dir, `picture${k}.jpg`), Buffer.from(await r.arrayBuffer())); pictures.push(`/picture${k}.jpg`); }
-    const film = { ...ask.film, w: W, h: H, dur, words: ask.film.words ?? [] }, files = { clips, fonts, pictures, three: /\bTHREE\b/.test(`${ask.code}${ask.look ?? ""}`), look: Boolean(ask.look) };
+    for (const [k, x] of (ask.clips ?? []).filter((c) => c.still && !c.full).entries()) { const r = await fetch(x.url); if (!r.ok) throw new Error("a picture couldn't be read"); await writeFile(join(dir, `picture${k}.jpg`), Buffer.from(await r.arrayBuffer())); pictures.push(`/picture${k}.jpg`); }
+    const film = { ...ask.film, w: W, h: H, dur, words: ask.film.words ?? [], ...(ask.places ? { places: ask.places } : {}), ...(ask.world ? { world: ask.world } : {}) }, files = { clips, fonts, pictures, three: /\bTHREE\b/.test(`${ask.code}${ask.look ?? ""}`), look: Boolean(ask.look) };
     const html = `<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden;background:${ask.through ? "transparent" : "#000"}}#stage{position:absolute;inset:0;overflow:hidden}</style><div id="stage"></div><script>window.__asked=${JSON.stringify({ film, files }).replace(/</g, "\\u003c")}</script><script src="/page.js"></script>`;
     const held = { "/": [html, "html"], "/piece.js": [ask.code, "js"], "/look.js": [ask.look ?? "", "js"] };
     const answer = async (u) => {

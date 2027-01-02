@@ -16,7 +16,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { filmFrom, filmNow, getFilmPlan, openSampleFilm, sampleFilmPlan } from "../src/film-store.ts";
-import { getWide, isWideRule, setWide, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, wideAsk, wideFrom, wideSays } from "../src/film-wide.ts";
+import { getWide, isWideRule, keepAsks, setSign, setWide, WIDE_DEFAULT, WIDE_RULES, WIDE_TEXT, wideAsk, wideFrom, wideSays } from "../src/film-wide.ts";
+import { changeSettings } from "../src/film-settings.ts";
 import { answer } from "../src/film-talk.ts";
 import { answerOffer, filmTalk, sayToFilm } from "../src/film-talk-store.ts";
 import { planDirection, planHead, stillToDo } from "../src/film-direction.ts";
@@ -37,10 +38,10 @@ const fresh = () => {
 const rows = (raw: DatabaseSync) => (raw.prepare("SELECT COUNT(*) AS n FROM film_wide_rules").get() as { n: number }).n;
 
 test("where the rules stand: the canvas's defaults, then the newest switch of each", () => {
-  assert.deepEqual(wideFrom([]), { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: false, strict: false, read: false, loop: false });
+  assert.deepEqual(wideFrom([]), { voice: true, camera: true, house: true, sections: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: false, strict: false, read: false, loop: false });
   /* The canvas's own defaults, read out of its `rule(id)`. */
   assert.match(studio, /credits: true, dissolve: true, captions: false/);
-  assert.deepEqual(wideFrom([{ rule: "captions", on: true }, { rule: "dissolve", on: false }, { rule: "captions", on: false }, { rule: "captions", on: true }]), { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: false, captions: true, strict: false, read: false, loop: false });
+  assert.deepEqual(wideFrom([{ rule: "captions", on: true }, { rule: "dissolve", on: false }, { rule: "captions", on: false }, { rule: "captions", on: true }]), { voice: true, camera: true, house: true, sections: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: false, captions: true, strict: false, read: false, loop: false });
   /* And the canvas's default for generated pictures and the facts: depict, which is not strict. */
   assert.match(studio, /genfacts: "depict"/);
   assert.deepEqual(wideFrom([{ rule: "budget", on: true }]), WIDE_DEFAULT, "a rule the video doesn't have changes nothing");
@@ -49,7 +50,7 @@ test("where the rules stand: the canvas's defaults, then the newest switch of ea
 
 test("each rule is in the canvas's words", () => {
   /* Three rules are not the canvas's: "read" is the choosing research's (test/film-held.test.ts), "house" the owner's ask of 20 Dec (test/house.test.ts), and "joins" his of 21 Dec (test/film-joins.test.ts); "loop" is his too, of 25 Dec (test/film-loop.test.ts), and "pace" and "touches" of 26 Dec (test/film-flow.test.ts), "dates" of 29 Dec (test/video-about.test.ts), "age" of 1 Jan (test/film-age.test.ts), and "studio" of 1 Jan (test/film-studio.test.ts). */
-  for (const id of WIDE_RULES.filter((r) => r !== "read" && r !== "voice" && r !== "camera" && r !== "house" && r !== "match" && r !== "score" && r !== "joins" && r !== "pace" && r !== "touches" && r !== "studio" && r !== "photos" && r !== "loop" && r !== "dates" && r !== "age")) {
+  for (const id of WIDE_RULES.filter((r) => r !== "read" && r !== "voice" && r !== "camera" && r !== "house" && r !== "sections" && r !== "match" && r !== "score" && r !== "joins" && r !== "pace" && r !== "touches" && r !== "studio" && r !== "photos" && r !== "loop" && r !== "dates" && r !== "age")) {
     assert.ok(studio.includes(WIDE_TEXT[id].name), WIDE_TEXT[id].name);
     /* The line, or — for captions — the half of it that is true without an export. */
     for (const sentence of WIDE_TEXT[id].line.split(/(?<=\.) /)) assert.ok(studio.includes(sentence.replace(/\.$/, "")), sentence);
@@ -67,12 +68,41 @@ test("a switch is a new row, never an update; switching to where it stands write
   assert.equal(await setWide(db, id, "captions", false, 103), true);
   assert.equal(await setWide(db, id, "captions", true, 104), true);
   assert.equal(rows(raw), 3, "every switch is kept");
-  assert.deepEqual(await getWide(db, id), { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: true, strict: false, read: false, loop: false });
+  assert.deepEqual(await getWide(db, id), { voice: true, camera: true, house: true, sections: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: true, strict: false, read: false, loop: false });
   assert.equal(await setWide(db, id, "budget" as never, true), false);
   /* Another film is untouched, and the film as it stands carries its rules. */
   const other = await openSampleFilm(db, "u2");
   assert.deepEqual(await getWide(db, other), WIDE_DEFAULT);
-  assert.deepEqual((await filmNow(db, id, (await getFilmPlan(db, id))!)).wide, { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: true, strict: false, read: false, loop: false });
+  assert.deepEqual((await filmNow(db, id, (await getFilmPlan(db, id))!)).wide, { voice: true, camera: true, house: true, sections: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: true, strict: false, read: false, loop: false });
+});
+
+test("the section titles are their own switch: no finish, name or house look moves them (decision 279)", async () => {
+  const now = async (db: D1Database, id: string) => { const w = await getWide(db, id); return [w.house, w.sections]; };
+  const ways: Array<[string, (db: D1Database, id: string) => Promise<unknown>]> = [
+    ["a finish from Claude", (db, id) => changeSettings(db, id, { switches: {}, finish: "vivid" }, 900)],
+    ["a finish in the script", (db, id) => keepAsks(db, id, { finish: "vivid" }, 900)],
+    ["a name in the corner", (db, id) => setSign(db, id, "Chris", 900)],
+    ["the house look", (db, id) => setWide(db, id, "house", true, 900)],
+  ];
+  for (const [what, turn] of ways) {
+    const { db, raw } = fresh();
+    /* Turned off on its own switch. */
+    const a = await openSampleFilm(db, "u1");
+    await setWide(db, a, "sections", false, 100); await setWide(db, a, "house", false, 101);
+    await turn(db, a);
+    assert.deepEqual(await now(db, a), [true, false], `${what} brought them back`);
+    /* And a film from before there was one, whose house look was off. */
+    const b = await openSampleFilm(db, "u2");
+    raw.prepare("INSERT INTO film_wide_rules (id, project_id, rule, on_, created_at) VALUES ('old', ?, 'house', 0, 100)").run(b);
+    assert.deepEqual(await now(db, b), [false, false], "it had none, and has none");
+    await turn(db, b);
+    assert.deepEqual(await now(db, b), [true, false], `${what} gave an older video titles it didn't have`);
+  }
+  /* The house look off leaves them where they were. */
+  const { db } = fresh(), id = await openSampleFilm(db, "u1");
+  await setWide(db, id, "house", false, 100);
+  assert.deepEqual(await now(db, id), [false, true]);
+  assert.deepEqual(wideAsk("take the section titles off"), { rule: "sections", on: false });
 });
 
 test("a rule asked for in so many words, and not a question about one", () => {
@@ -130,7 +160,7 @@ test("in the conversation: the rule is switched and said; already that way, noth
 
 test("in a direction: a rule is a step, in the canvas's words, only when it would change something", () => {
   const said = "Make the whole film feel like an old documentary, with captions";
-  const p = planDirection(film, said, null, NONE, 2, { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: false, captions: false, strict: false, read: false, loop: false });
+  const p = planDirection(film, said, null, NONE, 2, { voice: true, camera: true, house: true, sections: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: false, captions: false, strict: false, read: false, loop: false });
   const rules = p.steps.filter((s) => s.kind === "rule");
   assert.deepEqual(rules.map((s) => [s.label, s.rule, s.refs]), [
     ["Captions on every spoken line", { rule: "captions", on: true }, []],
@@ -139,7 +169,7 @@ test("in a direction: a rule is a step, in the canvas's words, only when it woul
   for (const s of rules) assert.ok(studio.includes(s.label), s.label);
   assert.deepEqual(p.leftOut, []);
   /* Already that way: no step, and nothing claimed. */
-  assert.deepEqual(planDirection(film, said, null, NONE, 2, { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: true, strict: false, read: false, loop: false }).steps.filter((s) => s.kind === "rule"), []);
+  assert.deepEqual(planDirection(film, said, null, NONE, 2, { voice: true, camera: true, house: true, sections: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: true, strict: false, read: false, loop: false }).steps.filter((s) => s.kind === "rule"), []);
   /* Rules alone: the canvas's head, and nothing to pay. */
   const only = planDirection(film, "make everything with captions on, and with captions please", null, NONE, 2);
   assert.deepEqual(only.steps.map((s) => s.kind), ["rule"]);
@@ -185,7 +215,7 @@ test("ACCEPTANCE: a direction that only changes a rule — Go switches it, sends
 });
 
 test("the Rules lens: each rule with its switch, a form that says where it should stand next", () => {
-  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens: "rules", wide: { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: false, captions: false, strict: false, read: false, loop: false } });
+  const html = renderFilm({ projectId: "p1", title: "t", plan, rules: [], lens: "rules", wide: { voice: true, camera: true, house: true, sections: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: false, captions: false, strict: false, read: false, loop: false } });
   const main = html.split('<div class="film-main">')[1].split('<script type="module">')[0];
   for (const id of WIDE_RULES) {
     assert.ok(main.includes(WIDE_TEXT[id].name) && main.includes(WIDE_TEXT[id].line), id);
@@ -193,7 +223,7 @@ test("the Rules lens: each rule with its switch, a form that says where it shoul
     if (id === "strict") continue;
     const form = new RegExp(`<form method="post" action="/p/p1/film/wide/${id}"[^>]*>\\s*<input type="hidden" name="on" value="([01])">\\s*<button type="submit" role="switch" aria-checked="(true|false)"[^>]*title="([^"]+)"`).exec(main);
     assert.ok(form, `${id} has its switch`);
-    const on = id === "voice" || id === "camera" || id === "credits" || id === "house" || id === "score" || id === "joins" || id === "pace" || id === "touches" || id === "studio" || id === "photos";
+    const on = id === "voice" || id === "camera" || id === "credits" || id === "house" || id === "sections" || id === "score" || id === "joins" || id === "pace" || id === "touches" || id === "studio" || id === "photos";
     assert.deepEqual([form![1], form![2], form![3]], on ? ["0", "true", "On — switch off"] : ["1", "false", "Off — switch on"], id);
   }
   /* And six more forms: how the captions look (test/film-captions-look.test.ts), the name in the corner (test/film-sign.test.ts), how anything generated looks, a choice of five (test/picture-look.test.ts), the finish, a choice of six (test/film-match.test.ts), and how much room is left after a line, a choice of three (test/film-rhythm.test.ts), and what a running count counts (test/film-count.test.ts). */

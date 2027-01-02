@@ -13,7 +13,10 @@
  *
  * WHERE ONE GOES. On a shot, over whatever is there. Or for every title card,
  * every words-on-screen, every name or every caption in the video: written
- * once, and drawn for each. And THE VIDEO'S LOOK is code the others share, so
+ * once, and drawn for each. Between two shots (decision 276): the end of one and
+ * the start of the next in one piece of code, however one is to become the
+ * other. On several shots as one thing that carries on (decision 277): a map, a
+ * timeline or a machine that grows, and a camera going on through it. And THE VIDEO'S LOOK is code the others share, so
  * a typeface or a way of moving is changed in one place.
  *
  * THE CODE IS WHAT IS KEPT, not the picture (invariant 1). A line recorded, a
@@ -26,6 +29,11 @@ import { encoderFor } from "./encode.ts";
 import { type BlockRef, hasPicture } from "./film-needs.ts";
 import type { ComputedBlock, ComputedFilm } from "./film-plan.ts";
 import type { PlayShot } from "./film-player.ts";
+import { holdAt } from "./face-lock.ts";
+import { reelView, type ReelLook } from "./film-player.ts";
+import { COUNTRIES } from "./geo-data.ts";
+import { areaCalled, ringsOf } from "./geo.ts";
+import { whereIs } from "./geo-places.ts";
 import { markOf } from "./film-rev.ts";
 import { type FilmTake, sayAt } from "./film-takes.ts";
 import { isTitleCard } from "./film-title.ts";
@@ -37,19 +45,21 @@ import { ulid } from "./id.ts";
 /** Raised when how one is drawn changes: each is drawn again. */
 export const PIECE_MADE = 1;
 /** What one can be for. */
-export const PIECE_FOR = ["shot", "titles", "words", "names", "captions", "look"] as const;
+export const PIECE_FOR = ["shot", "cut", "titles", "words", "names", "captions", "look"] as const;
 export type PieceFor = (typeof PIECE_FOR)[number];
-export const FOR_SAYS: Record<PieceFor, string> = { shot: "On one shot", titles: "Every title card", words: "All words on the screen", names: "Every name", captions: "The captions", look: "The look the others share" };
+export const FOR_SAYS: Record<PieceFor, string> = { shot: "On one shot", cut: "Between two shots", titles: "Every title card", words: "All words on the screen", names: "Every name", captions: "The captions", look: "The look the others share" };
 export const CODE_MOST = 200_000, FONTS_MOST = 8, PIECE_MOST_S = 60, PIECE_TRIES = 2, PIECE_AGAIN_MS = 5 * 60_000;
 
-export interface Piece { id: string; for: PieceFor; /** The shot, for one that is on a shot. */ ref?: BlockRef; name: string; code: string; fonts: string[]; /** What is under it is seen where it draws nothing. */ through: boolean; at: number }
+export interface Piece { id: string; for: PieceFor; /** The shot, for one that is on a shot. */ ref?: BlockRef; name: string; code: string; fonts: string[]; /** What is under it is seen where it draws nothing. */ through: boolean; at: number; /** For a way into its shot: how many seconds of the one before it, and of it, it takes. */ span?: { before: number; after: number }; /** It is one thing on several shots: theirs all have this. */ series?: string; /** The places whose shapes it is handed. */ places?: string[] }
+export const SPAN_MOST = 3, SPAN_USUAL = 0.5, PLACES_MOST = 30;
 /** What is drawn from: everything that decides how it comes out, and nothing else. */
 export interface PieceAsk {
-  film: { dur: number; line: string; words: Array<{ say: string; from: number; to: number }>; items: Array<{ text: string; sub?: string; from: number; till: number }>; title?: string; section?: string; footage: boolean; credit?: string; start?: number; n?: number; of?: number; total?: number; shots?: Array<{ start: number; dur: number; line: string; section: string }> };
-  clips: Array<{ key: string; from: number; secs: number; still?: true }>;
+  film: { dur: number; line: string; words: Array<{ say: string; from: number; to: number }>; items: Array<{ text: string; sub?: string; from: number; till: number }>; title?: string; section?: string; footage: boolean; /** For a way from one shot to the next: when the cut is. */ cut?: number; /** Which of the shots it is on this is, of how many, and how long it was on for before this one. */ step?: number; steps?: number; gone?: number; credit?: string; start?: number; n?: number; of?: number; total?: number; shots?: Array<{ start: number; dur: number; line: string; section: string }> };
+  clips: Array<{ key: string; from: number; secs: number; still?: true; /** Filling the frame as it does in the video: the part of it that is seen. */ full?: { box?: number[]; push?: number; u?: number; exact?: true }; /** It waits on its first frame this long. */ lead?: number }>;
+  places?: string[]; world?: true;
   through: boolean;
 }
-export interface PieceOn { id: string; for: PieceFor; name: string; mark: string; through: boolean; ask: PieceAsk; /** Its file, once it is drawn. */ src: string | null }
+export interface PieceOn { id: string; for: PieceFor; name: string; mark: string; through: boolean; ask: PieceAsk; /** Where in the shot it comes on and goes, and where in its file that is, when it isn't all of both. */ at?: number; till?: number; from?: number; /** Its file, once it is drawn. */ src: string | null }
 export interface Pieces { list: Piece[]; made: ReadonlyMap<string, string>; failed: ReadonlyMap<string, { why: string; tries: number; at: number }> }
 
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
@@ -71,26 +81,48 @@ function footageOf(s: PlayShot): PieceAsk["clips"] {
   return one(s.image, 0, false);
 }
 
+/** What is on the screen at the end of a shot, or as it starts, for the way from one to the next: filling the frame as it does there. Null where nothing filmed is. */
+function edgeOf(s: PlayShot, end: boolean, secs: number): PieceAsk["clips"][number] | null {
+  const own = (s.pieces ?? []).find((p) => p.for === "shot" && p.src && !p.through), from0 = end ? Math.max(0, s.dur - secs) : 0;
+  if (own) return { key: keyOf(own.src!), from: r3(from0), secs: r3(secs), full: {} };
+  const one = (src: string | null | undefined, from: number, view: ReelLook | undefined, video: boolean, u: number): PieceAsk["clips"][number] | null => {
+    if (!src?.startsWith("/media/") || view?.place) return null;
+    const at = r3(Math.max(0, from)), full = view?.hold ? { box: [...holdAt(view.hold, at)], exact: true as const } : view ? { box: view.box, push: view.push, u: r3(u) } : {};
+    return { key: keyOf(src), from: at, secs: r3(secs), ...(video ? {} : { still: true as const }), full };
+  };
+  if (s.montage) {
+    if (s.montage.together) return null;
+    const n = s.montage.cuts.length, starts = s.montage.edges ?? s.montage.cuts.map((_, k) => (k * s.dur) / n), k = end ? n - 1 : 0, c = s.montage.cuts[k]!;
+    return one(c.image, (c.from ?? 0) + Math.max(0, from0 - starts[k]!) * (c.view?.rate ?? 1), c.view, Boolean(c.video), end ? 1 : 0);
+  }
+  if (s.look === "clip" && s.clip) return one(s.clip.src, s.clip.fromS + from0 * (s.clip.view?.rate ?? 1), s.clip.view, true, end ? 1 : 0);
+  return s.look === "picture" ? one(s.image, 0, undefined, false, 0) : null;
+}
+
 /** The film's shots with what was drawn for each on it, and what that takes the place of gone. */
 export function withPieces(shots: PlayShot[], film: ComputedFilm, pieces: Pieces | undefined, takes: readonly FilmTake[] = []): PlayShot[] {
   if (!pieces?.list.some((p) => p.for !== "look")) return shots;
   const newest = (f: PieceFor, k?: string): Piece | undefined => pieces.list.filter((p) => p.for === f && (!k || (p.ref && `${p.ref.section}:${p.ref.i}` === k))).at(-1), look = newest("look");
   const blocks = new Map<string, ComputedBlock>(film.sections.flatMap((s) => s.blocks.map((b, i) => [`${s.id}:${i}`, b] as const))), take = new Map(takes.map((t) => [`${t.ref.section}:${t.ref.i}`, t])), mine = shots.filter((s) => s.section), total = r3(Math.max(0, ...shots.map((s) => s.startS + s.dur)));
   const titles = newest("titles"), words = newest("words"), names = newest("names"), captions = newest("captions");
-  return shots.map((s) => {
+  /* What is one thing on several shots: which it has been on so far, and for how long. */
+  const series = new Map<string, Array<{ k: string; dur: number }>>();
+  for (const s of shots) { const k = `${s.section}:${s.shot - 1}`, p = s.section && !s.scene ? newest("shot", k) : undefined; if (p?.series) series.set(p.series, [...(series.get(p.series) ?? []), { k, dur: s.dur }]); }
+  const on = shots.map((s) => {
     if (!s.section || s.scene || s.dur < 0.2) return s;
     const k = `${s.section}:${s.shot - 1}`, b = blocks.get(k), own = newest("shot", k), card = Boolean(b && isTitleCard(b)), notes = (s.notes ?? []).filter((n) => !n.behind), out = { ...s, pieces: [] as PieceOn[] };
     const line = s.sound.text || "", t = take.get(k), said = wordTimes(line, b?.readS ?? Math.max(0.1, s.dur - (s.breath ?? 0)), t && s.sound.take ? sayAt(t) : null), footage = footageOf(s);
     const put = (p: Piece, items: PieceAsk["film"]["items"], through: boolean): void => {
-      const all = `${p.code}\n${look?.code ?? ""}`, uses = (w: string): boolean => new RegExp(`\\b${w}\\b`).test(all), [title, sub] = (s.what || "").split(/\s+\/\s+/);
+      const all = `${p.code}\n${look?.code ?? ""}`, uses = (w: string): boolean => new RegExp(`\\b${w}\\b`).test(all), [title, sub] = (s.what || "").split(/\s+\/\s+/), run = p.series ? series.get(p.series) ?? [] : [], step = run.findIndex((x) => x.k === k);
       const ask: PieceAsk = {
         film: {
           dur: Math.round(Math.min(PIECE_MOST_S, s.dur) * 30) / 30, line, words: said, items, footage: footage.length > 0,
           ...(card ? { title: [title, sub].filter(Boolean).join("\n") } : {}), ...(s.sceneTitle ? { section: s.sceneTitle } : {}), ...(s.credit ? { credit: s.credit } : {}),
+          ...(step >= 0 ? { step: step + 1, steps: run.length, ...(uses("gone") ? { gone: r3(run.slice(0, step).reduce((n, x) => n + x.dur, 0)) } : {}) } : {}),
           /* Where it is in the video only for code that asks: otherwise moving anything before it would have it all drawn again. */
           ...(uses("start") ? { start: r3(s.startS) } : {}), ...(uses("n") ? { n: mine.indexOf(s) + 1 } : {}), ...(uses("of") ? { of: mine.length } : {}), ...(uses("total") ? { total } : {}), ...(uses("shots") ? { shots: mine.map((x) => ({ start: r3(x.startS), dur: r3(x.dur), line: x.sound.text || "", section: x.sceneTitle })) } : {}),
         },
-        clips: uses("clips") || uses("pictures") ? footage : [], through,
+        clips: uses("clips") || uses("pictures") ? footage : [], ...(p.places?.length ? { places: p.places } : {}), ...(uses("world") ? { world: true as const } : {}), through,
       };
       const mark = markOf(JSON.stringify([PIECE_MADE, p.code, p.fonts, look?.code ?? "", look?.fonts ?? [], ask]));
       out.pieces.push({ id: p.id, for: p.for, name: p.name, mark, through, ask, src: pieces.made.has(mark) ? `/media/${pieces.made.get(mark)}` : null });
@@ -104,6 +136,25 @@ export function withPieces(shots: PlayShot[], film: ComputedFilm, pieces: Pieces
     if (captions && s.captions && line) { put(captions, [], true); if (here()) out.captions = false; }
     return out.pieces.length ? out : s;
   });
+  /* THE WAY FROM ONE TO THE NEXT: one file, its first part over the end of the one and the rest over the start of the other. */
+  const cuts = pieces.list.filter((p) => p.for === "cut" && p.ref);
+  if (!cuts.length) return on;
+  on.forEach((s, k) => {
+    const key = `${s.section}:${s.shot - 1}`, p = cuts.filter((c) => `${c.ref!.section}:${c.ref!.i}` === key).at(-1), was = on[k - 1];
+    if (!p || !was?.section || s.scene || was.scene) return;
+    /* What it goes from or into is still to be drawn: it waits, and isn't drawn twice. */
+    if ([was, s].some((x) => (x.pieces ?? []).some((q) => q.for === "shot" && !q.through && !q.src && !pieces.failed.has(q.mark)))) return;
+    const before = Math.round(Math.min(p.span?.before ?? SPAN_USUAL, was.dur / 2) * 30) / 30, after = Math.round(Math.min(p.span?.after ?? SPAN_USUAL, s.dur / 2) * 30) / 30, dur = Math.round((before + after) * 30) / 30, a = edgeOf(was, true, before), b = edgeOf(s, false, after);
+    if (!a || !b || dur < 0.1) return;
+    const line = s.sound.text || "", words = wordTimes(line, Math.max(0.1, s.dur - (s.breath ?? 0)), null).map((w) => ({ say: w.say, from: r3(w.from + before), to: r3(w.to + before) }));
+    const ask: PieceAsk = { film: { dur, cut: before, line, words: /\b(words|at)\b/.test(p.code) ? words : [], items: [], footage: true, ...(s.sceneTitle ? { section: s.sceneTitle } : {}) }, clips: [a, { ...b, lead: before }], ...(p.places?.length ? { places: p.places } : {}), through: false };
+    const mark = markOf(JSON.stringify([PIECE_MADE, p.code, p.fonts, look?.code ?? "", look?.fonts ?? [], ask])), made = pieces.made.get(mark), one: PieceOn = { id: p.id, for: "cut", name: p.name, mark, through: false, ask, src: made ? `/media/${made}` : null };
+    /* Another way across the same cut gives way to it once it is here. */
+    const { leave: _l, ...left } = was, { enter: _e, ...into } = s;
+    on[k - 1] = { ...(made ? left : was), pieces: [...(was.pieces ?? []), { ...one, at: r3(was.dur - before), till: was.dur, from: 0 }] } as typeof was;
+    on[k] = { ...(made ? into : s), pieces: [...(s.pieces ?? []), { ...one, at: 0, till: after, from: before }] } as typeof s;
+  });
+  return on;
 }
 
 /** A shot something was made for has its picture, and nobody is asked for one: what covers the shot is what is seen. */
@@ -114,14 +165,16 @@ export function picturesMade(film: ComputedFilm, pieces: Pieces | undefined): Co
 
 // ── kept ─────────────────────────────────────────────────────────────────
 
+/** "0.5,1": seconds of the shot before, and of the one it goes into. */
+const readSpan = (t: string): { before: number; after: number } => { const [a, b] = t.split(",").map(Number); return { before: a! >= 0 ? a! : SPAN_USUAL, after: b! >= 0 ? b! : SPAN_USUAL }; };
 const readFonts = (t: string | null): string[] => { try { const v = JSON.parse(t ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } };
 export async function piecesOf(db: D1Database, projectId: string): Promise<Pieces> {
   const [{ results: rows }, { results: drawn }] = await Promise.all([
-    db.prepare("SELECT id, for_, section, block, name, code, fonts, through, created_at FROM film_pieces WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid").bind(projectId).all<{ id: string; for_: PieceFor; section: string | null; block: number | null; name: string; code: string; fonts: string | null; through: number; created_at: number }>(),
+    db.prepare("SELECT id, for_, section, block, name, code, fonts, through, created_at, span, series, places FROM film_pieces WHERE project_id = ? AND off = 0 ORDER BY created_at, rowid").bind(projectId).all<{ id: string; for_: PieceFor; section: string | null; block: number | null; name: string; code: string; fonts: string | null; through: number; created_at: number; span: string | null; series: string | null; places: string | null }>(),
     db.prepare("SELECT mark, r2_key, why, tries, created_at FROM film_drawn WHERE project_id = ?").bind(projectId).all<{ mark: string; r2_key: string | null; why: string | null; tries: number; created_at: number }>(),
   ]);
   return {
-    list: (rows ?? []).map((r) => ({ id: r.id, for: r.for_, ...(r.section !== null && r.block !== null ? { ref: { section: r.section, i: r.block } } : {}), name: r.name, code: r.code, fonts: readFonts(r.fonts), through: !!r.through, at: r.created_at })),
+    list: (rows ?? []).map((r) => ({ id: r.id, for: r.for_, ...(r.section !== null && r.block !== null ? { ref: { section: r.section, i: r.block } } : {}), name: r.name, code: r.code, fonts: readFonts(r.fonts), through: !!r.through, at: r.created_at, ...(r.span ? { span: readSpan(r.span) } : {}), ...(r.series ? { series: r.series } : {}), ...(r.places ? { places: readFonts(r.places) } : {}) })),
     made: new Map((drawn ?? []).flatMap((x) => (x.r2_key ? [[x.mark, x.r2_key] as const] : []))),
     failed: new Map((drawn ?? []).flatMap((x) => (x.r2_key ? [] : [[x.mark, { why: x.why ?? "It couldn't be drawn.", tries: x.tries, at: x.created_at }] as const]))),
   };
@@ -129,11 +182,16 @@ export async function piecesOf(db: D1Database, projectId: string): Promise<Piece
 /** One put in the video. The one that was there before it stays, under it, and comes back when this is taken off. */
 export async function addPiece(db: D1Database, projectId: string, p: Omit<Piece, "id" | "at">, now = Date.now()): Promise<string> {
   const id = ulid(now);
-  await db.prepare("INSERT INTO film_pieces (id, project_id, for_, section, block, name, code, fonts, through, off, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)").bind(id, projectId, p.for, p.ref?.section ?? null, p.ref?.i ?? null, p.name, p.code, JSON.stringify(p.fonts), p.through ? 1 : 0, now).run();
+  await db.prepare("INSERT INTO film_pieces (id, project_id, for_, section, block, name, code, fonts, through, off, created_at, span, series, places) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)").bind(id, projectId, p.for, p.ref?.section ?? null, p.ref?.i ?? null, p.name, p.code, JSON.stringify(p.fonts), p.through ? 1 : 0, now, p.span ? `${p.span.before},${p.span.after}` : null, p.series ?? null, p.places?.length ? JSON.stringify(p.places) : null).run();
   return id;
 }
+/** The ones there are, a thing that is on several shots once. */
+export const onceEach = (list: readonly Piece[]): Piece[] => list.filter((p, k) => !p.series || list.findIndex((q) => q.series === p.series) === k);
+/** And all the rows it is. */
+export const allOf = (list: readonly Piece[], p: Piece): Piece[] => (p.series ? list.filter((q) => q.series === p.series) : [p]);
+/** One taken off, and with it the rest of what it is one thing with. */
 export async function dropPiece(db: D1Database, projectId: string, id: string): Promise<boolean> {
-  return Number((await db.prepare("UPDATE film_pieces SET off = 1 WHERE id = ? AND project_id = ? AND off = 0").bind(id, projectId).run()).meta?.changes ?? 0) > 0;
+  return Number((await db.prepare("UPDATE film_pieces SET off = 1 WHERE project_id = ?2 AND off = 0 AND (id = ?1 OR series = (SELECT series FROM film_pieces WHERE id = ?1 AND project_id = ?2))").bind(id, projectId).run()).meta?.changes ?? 0) > 0;
 }
 
 /** The ones not drawn yet, and worth trying now: each once, however many shots it is the same on. */
@@ -197,12 +255,26 @@ export async function fontsFor(media: R2Bucket | undefined, families: readonly s
   return out;
 }
 
+export interface Shape { /** Longitude and latitude of its middle, or of it. */ at: [number, number]; rings?: Array<Array<[number, number]>>; km2?: number }
+/** Real places, by name: a country, a state or a province with its outline, and a town where it is. Nobody has to remember a coordinate, or make one up. */
+export async function shapesOf(names: readonly string[], find: typeof whereIs = whereIs): Promise<Record<string, Shape>> {
+  const out: Record<string, Shape> = {};
+  await Promise.all([...new Set(names)].slice(0, PLACES_MOST).map(async (n) => {
+    const a = areaCalled(n);
+    if (a) { const rings = ringsOf(a.outline), x = rings[0]!.map((p) => p[0]), y = rings[0]!.map((p) => p[1]); out[n] = { at: [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2], rings, km2: a.km2 }; return; }
+    const at = await find(n);
+    if (!at) throw new TheirCode(`“${n}” couldn't be found on a map. Give a country, a state or a province, or a town with the state or country it is in, like Dalhart, Texas.`);
+    out[n] = { at };
+  }));
+  return out;
+}
+
 /** Our machine for it: one of the person's own, which nobody else's code runs on. */
 export function drawerOn(env: Env, userId: string): Drawer | null {
   const machine = (n = 0) => encoderFor(env, `draw-${userId}-${n}`);
   if (!env.DRAW && !env.DRAW_URL) return null;
   const body = async (d: ToDraw): Promise<Record<string, unknown>> => ({
-    code: d.code, ...(d.look ? { look: d.look } : {}), film: d.ask.film, through: d.ask.through, fonts: await fontsFor(env.MEDIA, d.fonts),
+    code: d.code, ...(d.look ? { look: d.look } : {}), film: d.ask.film, through: d.ask.through, ...(d.ask.places?.length ? { places: await shapesOf(d.ask.places) } : {}), ...(d.ask.world ? { world: COUNTRIES.map((o) => ({ name: o[0], rings: ringsOf(o) })) } : {}), ...(d.ask.clips.some((c) => c.full) ? { reelView: reelView.toString() } : {}), fonts: await fontsFor(env.MEDIA, d.fonts),
     clips: await Promise.all(d.ask.clips.map(async ({ key, ...c }) => { const url = (await presignGet(env, key, 3600)) ?? (env.MEDIA_PUBLIC_BASE ? `${env.MEDIA_PUBLIC_BASE}/media/${key}` : null); if (!url) throw new Error("the clip can't be read from storage"); return { ...c, url }; })),
   });
   return {

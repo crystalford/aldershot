@@ -115,7 +115,7 @@ export function renderLibrary(d: LibraryView): string {
 const LIB_CSS = `<style>
 .lib{display:grid;grid-template-columns:216px minmax(0,1fr);gap:36px;margin-top:26px;align-items:start}
 .lib [hidden]{display:none!important}
-.lib-rail{position:sticky;top:72px;max-height:calc(100vh - 88px);overflow-y:auto;scrollbar-width:thin}.lib-rail>summary{display:none}
+.lib-rail{position:sticky;top:calc(72px + var(--way-back,0px));max-height:calc(100vh - 88px - var(--way-back,0px));overflow-y:auto;scrollbar-width:thin}.lib-rail>summary{display:none}
 .lib-f{margin-bottom:22px}.lib-f h2{margin:0 0 5px;padding:0 10px;font-size:${SIZE.meta};font-weight:500;color:${C.ink45}}
 .lib-o{display:flex;width:100%;box-sizing:border-box;gap:10px;align-items:baseline;padding:6px 10px;border:none;border-radius:7px;background:none;color:${C.ink70};font:inherit;font-size:${SIZE.secondary};line-height:1.4;text-align:left;text-decoration:none;cursor:pointer}.lib-o>:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lib-o:hover{background:${C.surface};color:${C.ink}}.lib-o[aria-pressed=true]{background:${C.active};color:${C.ink};font-weight:600}.lib-k{flex:none;color:${C.ink45};font-weight:400;font-variant-numeric:tabular-nums}

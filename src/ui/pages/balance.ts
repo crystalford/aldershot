@@ -46,7 +46,7 @@ export interface BalanceView extends Balance {
 
 export function balanceBlock(b: BalanceView, label: (t: string) => string): string {
   const says = !b.addedUsd ? BALANCE_SAYS.new : b.leftUsd > 0 ? BALANCE_SAYS.left : BALANCE_SAYS.gone, quiet = `font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}`;
-  return `<div id="balance" style="scroll-margin-top:96px">${label(BALANCE)}
+  return `<div id="balance" style="scroll-margin-top:calc(96px + var(--way-back,0px))">${label(BALANCE)}
   <div style="margin-top:16px;padding:20px 18px;border-radius:${RADIUS.card};background:${C.surface}">
     <div data-content style="font-size:34px;font-weight:600;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:${b.addedUsd && b.leftUsd <= 0 ? HUE.red : C.ink}">${creditsOf(b.leftUsd).toLocaleString("en-US")}<span style="font-size:${SIZE.body};font-weight:500;letter-spacing:0;color:${C.ink70}"> ${creditsOf(b.leftUsd) === 1 ? "credit" : "credits"}</span></div>
     <div style="margin-top:6px;max-width:560px;${quiet}">${says}</div>
@@ -75,7 +75,7 @@ const day = (at: number): string => new Date(at).toLocaleString("en-GB", { day: 
 export function tryPayBlock(t: TryPay, label: (t: string) => string): string {
   const quiet = `font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70}`;
   const said = t.added ? BALANCE_SAYS.added : t.shut ? BALANCE_SAYS.shut : "";
-  return `<div id="balance" style="margin-top:36px;scroll-margin-top:96px">${label(TRY_PAY)}
+  return `<div id="balance" style="margin-top:36px;scroll-margin-top:calc(96px + var(--way-back,0px))">${label(TRY_PAY)}
   <div style="margin-top:16px;padding:20px 18px;border-radius:${RADIUS.card};background:${C.surface}">
     <div style="max-width:560px;${quiet}">${t.hears ? TRY_SAYS.what : TRY_SAYS.deaf}</div>
     ${said ? `<div role="status" style="margin-top:12px;font-size:${SIZE.secondary};font-weight:600">${said}</div>` : ""}

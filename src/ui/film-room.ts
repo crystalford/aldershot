@@ -98,7 +98,7 @@ export const FILM_ROOM_CSS = `
   .film-big .film-say>.film-mic-at{grid-column:1;grid-row:2}
   .film-big .film-say>div:last-child{grid-column:2;grid-row:1;padding:0 8px!important}
   /* The list: a window of its own beside the player, with the ways of seeing the film always at the top of it. */
-  ${R} .film-main{position:sticky;top:69px;height:calc(100vh - 77px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent;padding:0 14px 60px 2px;margin-right:-14px;box-sizing:border-box}
+  ${R} .film-main{position:sticky;top:calc(69px + var(--way-back,0px));height:calc(100vh - 77px - var(--way-back,0px));overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent;padding:0 14px 60px 2px;margin-right:-14px;box-sizing:border-box}
   ${R} .film-views{position:sticky;top:0;z-index:6;margin:0 -2px;padding:10px 2px;background:#101013}
   ${R} .film-views>span{display:none}
   ${R} .film-lenses{width:100%;justify-content:space-between}
@@ -107,7 +107,7 @@ export const FILM_ROOM_CSS = `
   /* A shot open takes the list's place, and the film stays as it is. */
   ${R}.shot-big{grid-template-columns:minmax(0,1fr) minmax(440px,520px)}
   ${R}.shot-big .film-main{display:none}
-  ${R}.shot-big>.shot-drawer{grid-area:main;position:sticky;top:69px;height:calc(100vh - 85px);min-height:420px}
+  ${R}.shot-big>.shot-drawer{grid-area:main;position:sticky;top:calc(69px + var(--way-back,0px));height:calc(100vh - 85px - var(--way-back,0px));min-height:420px}
   /* The storyboard's cards at that width: a small picture, and the line beside it. */
   ${R} .sb::before,${R} .sb-at::before,${R} .sb-line>.sb-mark,${R} .sb-line>a[data-record][aria-label],${R} .sb-kind,${R} .sb-cap,${R} .sb-says .sb-strip{display:none!important}
   ${R} .sb-card{grid-template-columns:138px minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:"pic at" "pic says";column-gap:14px;padding:9px;margin:0;border-radius:11px}

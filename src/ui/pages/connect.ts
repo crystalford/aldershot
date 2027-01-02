@@ -75,7 +75,7 @@ export interface ClaudeData { site: string; connections: Connection[]; did: Did[
 export function claudeBlock(d: ClaudeData, label: (text: string) => string, now = Date.now()): string {
   const address = `${d.site}${MCP_PATH}`;
   return `${label(CLAUDE.head)}
-  <div id="claude" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px">
+  <div id="claude" style="margin-top:16px;padding:16px 18px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="${say};max-width:620px">${CLAUDE.says}</div>
     ${d.wentOff ? `<div role="status" style="margin-top:10px;font-size:${SIZE.secondary};color:${C.ink}">${CLAUDE.wentOff}</div>` : ""}
     <div style="margin-top:16px;font-size:${SIZE.secondary};font-weight:600">${CLAUDE.address}</div>

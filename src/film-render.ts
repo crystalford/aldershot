@@ -45,7 +45,7 @@ import { pageMarks, type PageShot } from "./film-page.ts";
 import { markSvg, MARK_FONT, type DrawnMark } from "./film-mark.ts";
 import { soundCarries } from "./film-joins.ts";
 import type { FinishName } from "./film-finish.ts";
-import { CHAPTER_S, housePlan, type HousePlan } from "./house.ts";
+import { CHAPTER_S, houseAsks, housePlan, type HousePlan } from "./house.ts";
 import { filmSounds } from "./film-underscore.ts";
 import { plainWhy, RENDER_FAILED } from "./plain-why.ts";
 import type { ComputedFilm } from "./film-plan.ts";
@@ -375,7 +375,7 @@ export interface FilmCut {
    */
   inset?: { key: string; layout: "corner" | "side" | "full"; from?: number; url?: string };
   /** Drawn from scratch, over it in this order; one seen through has how much of it is there in its lower half (src/film-pieces.ts). */
-  pieces?: Array<{ key: string; through?: true; url?: string }>;
+  pieces?: Array<{ key: string; through?: true; /** On for part of the shot, from this far into its file. */ at?: number; till?: number; from?: number; url?: string }>;
 }
 
 export interface FilmRenderPlan {
@@ -546,7 +546,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
       ...(s.cutout && clipKey ? { cutout: { key: s.cutout.src.replace(/^\/media\//, ""), from: Math.round((s.clip!.fromS - s.cutout.from) * 1000) / 1000, w: s.cutout.w, h: s.cutout.h, ...(s.cutout.colour ? { colour: true as const } : {}), ...(s.cutout.them ? { them: { comes: PICKED.comes, ...PICKED[s.cutout.them.as], ...s.cutout.them } } : {}), words: (s.notes ?? []).filter((n) => n.behind).map((n) => ({ svg: n.svg, at: n.at, till: n.till })) } } : {}),
       ...(s.tin === "dissolve" ? { dissolve: { seconds: DISSOLVE_S, depth: DISSOLVE_DEPTH } } : {}),
       ...(s.inset ? { inset: { key: s.inset.src.replace(/^\/media\//, ""), layout: s.inset.layout, ...(s.inset.fromS ? { from: s.inset.fromS } : {}) } } : {}),
-      ...(s.pieces?.some((p) => p.src) ? { pieces: s.pieces.flatMap((p) => (p.src ? [{ key: p.src.replace(/^\/media\//, ""), ...(p.through ? { through: true as const } : {}) }] : [])) } : {}),
+      ...(s.pieces?.some((p) => p.src) ? { pieces: s.pieces.flatMap((p) => (p.src ? [{ key: p.src.replace(/^\/media\//, ""), ...(p.through ? { through: true as const } : {}), ...(p.till !== undefined ? { at: p.at ?? 0, till: p.till, from: p.from ?? 0 } : {}) }] : [])) } : {}),
     };
   });
   /* A clip's own sound across its cuts, read from the clip the encoder is sent for that shot. */
@@ -584,7 +584,7 @@ export function filmRenderPlan(shots: PlayShot[], pictures: Pictures = {}, house
     ...(captions.length ? { captions, captionStyle: "Film" as const } : {}),
     ...(carries.length ? { carries } : {}),
     ...(beeps.length ? { beeps: { times: beeps, hz: BEEP_HZ, len: BEEP_S, level: BEEP_LEVEL, end: playTotal(shots) } } : {}),
-    ...(house ? { house: housePlan(shots, { music: house.music, font: FONT.ui, finish: house.finish, sign: house.sign, scored, sounds: Boolean(sounds) }) } : {}),
+    ...(house ? { house: housePlan(shots, { ...house, font: FONT.ui, scored, sounds: Boolean(sounds) }) } : {}),
   };
 }
 
@@ -717,7 +717,7 @@ export async function filmForEncoder(env: Env, projectId: string, now: FilmNow, 
 export async function planNow(env: Pick<Env, "DB">, projectId: string, now: FilmNow, shots: PlayShot[], pictures: Pictures): Promise<FilmRenderPlan> {
   /* The house look over the whole film, unless the rule is off (src/house.ts): its bed only where the film has no music. */
   const track = await filmMusic(env.DB, projectId);
-  const built = filmRenderPlan(shots, pictures, now.wide.house ? { music: Boolean(track), finish: now.wide.finish, sign: now.wide.sign } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches }, Boolean(now.sounds));
+  const built = filmRenderPlan(shots, pictures, houseAsks(now.wide) ? { music: Boolean(track), ...houseAsks(now.wide) } : undefined, now.wide.score && !track, now.wide.loop, { score: now.wide.score, track: Boolean(track), touches: now.wide.touches }, Boolean(now.sounds));
   if (built.captions && now.wide.caps === "quiet") built.captionStyle = "Film quiet";
   /* The film's music, laid under the finished timeline by the encoder (src/film-music.ts). */
   return { ...built, ...(track ? { music: { key: track.key, spans: musicSpans(shots), ramp: MUSIC_RAMP_S, end: built.durationS, out: MUSIC_OUT_S } } : {}) };

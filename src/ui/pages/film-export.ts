@@ -101,7 +101,7 @@ function checkBlock(projectId: string, c: CheckSeen | null, many: boolean): stri
       : c.state === "failed"
         ? `<div data-content style="margin-top:6px;${small}">It didn’t finish: ${esc(c.error ?? "nothing was said about why")}</div>${go(CHECK_AGAIN)}`
         : `${c.same ? "" : says(CHECK_OLD)}${c.wrong === null ? says(CHECK_UNMEASURED) : c.wrong.length ? list : says(CHECK_GOOD)}${c.same && c.wrong ? "" : go(CHECK_AGAIN)}`;
-  return `<div id="sound" style="margin-top:14px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);scroll-margin-top:96px">
+  return `<div id="sound" style="margin-top:14px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);scroll-margin-top:calc(96px + var(--way-back,0px))">
       <div style="font-size:15px;font-weight:600">${CHECK_HEAD}</div>${many ? says(CHECK_MANY) : body}
     </div>`;
 }
@@ -120,7 +120,7 @@ function sectionsBlock(projectId: string, all: Piece[], picked: string | null, h
     return out.map((t) => `<div style="margin-top:4px">${t}</div>`).join("");
   };
   const made = all.filter((x) => x.render || x.check);
-  return `<div id="sections" style="margin-top:14px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);scroll-margin-top:96px">
+  return `<div id="sections" style="margin-top:14px;padding:14px 16px;border-radius:10px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.06);scroll-margin-top:calc(96px + var(--way-back,0px))">
       <div style="font-size:15px;font-weight:600">${PIECE_HEAD}</div>
       <div style="margin-top:6px;${small}">${PIECE_SAYS}</div>
       <form method="post" action="/p/${esc(projectId)}/film/section" style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -150,7 +150,7 @@ export const keptStood = (k: KeptRender): string =>
  */
 function keptList(kept: KeptRender[]): string {
   if (kept.length < 2) return "";
-  return `<div id="kept" style="margin-top:26px;scroll-margin-top:96px">
+  return `<div id="kept" style="margin-top:26px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:15px;font-weight:600">The video so far</div>
     <div style="margin-top:4px;font-size:${SIZE.secondary};color:${C.ink70}">${KEPT_SAYS}</div>
     <div style="margin-top:12px;display:flex;flex-direction:column;gap:2px">${kept
@@ -173,7 +173,7 @@ export const KEEP_SAYS = "Once a week, if the video has changed since it was las
 
 /** The switch for a kept copy each week (src/film-keep.ts): off until the person turns it on. */
 function keepSwitch(projectId: string, on: boolean): string {
-  return `<div id="keep" style="margin-top:14px;display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:96px">
+  return `<div id="keep" style="margin-top:14px;display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="flex:1;min-width:0">
       <div style="font-size:13.5px;font-weight:600;color:${on ? C.ink : C.ink45}">${KEEP_NAME}</div>
       <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${KEEP_SAYS}</div>
@@ -190,7 +190,7 @@ export const YT_HEAD = "For the description on YouTube", YT_SAYS = "The chapters
   YT_COPY = "Copy it", YT_NONE = "This video has no sections to make chapters of, and nothing in it has a link.";
 function youtubeBlock(y: YouTubeWords): string {
   const small = `margin-top:6px;font-size:${SIZE.meta};line-height:1.55;color:${C.ink70}`;
-  return `<div id="youtube" style="margin-top:28px;scroll-margin-top:96px">
+  return `<div id="youtube" style="margin-top:28px;scroll-margin-top:calc(96px + var(--way-back,0px))">
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">${YT_HEAD}</span>${y.text ? `<button type="button" data-copy-youtube style="margin-left:auto;font:inherit;font-size:${SIZE.secondary};font-weight:600;padding:8px 14px;border:0;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink};cursor:pointer">${YT_COPY}</button>` : ""}</div>
       <div style="${small}">${y.text ? YT_SAYS : YT_NONE}</div>
       ${y.text && y.noChapters ? `<div style="${small}">${y.noChapters}</div>` : ""}${y.left ? `<div data-content style="${small}">YouTube takes 5,000 characters, so the last ${y.left} of ${y.sources.length} sources are left out here. All of them are in credits.md.</div>` : ""}

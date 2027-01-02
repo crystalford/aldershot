@@ -112,7 +112,8 @@ import { STOCK_Q_MAX } from "./stock-nasa.ts";
 import { askReel, BAND_TEXT, filmReels, judgeShots, REEL_MAX_BYTES, reelNow } from "./film-reels.ts";
 import { cantAsk, questionBeat, questionSearches, subjectOf } from "./material-scout.ts";
 import { SCOUT_CEILING } from "./scout-stop.ts";
-import { addPiece, askPieces, CODE_MOST, type Drawer, dropPiece, fontAsked, FONTS_MOST, FOR_SAYS, type Piece as Drawn, PIECE_FOR, type PieceFor, piecesLeft, piecesWrong, TheirCode, withPieces } from "./film-pieces.ts";
+import { allOf, onceEach, PLACES_MOST, SPAN_MOST, SPAN_USUAL, addPiece, askPieces, CODE_MOST, type Drawer, dropPiece, fontAsked, FONTS_MOST, FOR_SAYS, type Piece as Drawn, PIECE_FOR, type PieceFor, piecesLeft, piecesWrong, TheirCode, withPieces } from "./film-pieces.ts";
+import { ulid } from "./id.ts";
 import { HOW_TO_DRAW } from "./how-to-draw.ts";
 import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
@@ -147,8 +148,12 @@ const SCRIPT = str("The whole script, as plain text. A line starting with # name
 
 /** What a drawing is given as, tried or put in. */
 const DRAWING = {
-  for: { type: "string", enum: [...PIECE_FOR], description: "What it is for: shot (then give shot), titles, words, names, captions, or look, the code the others share. Left out, a shot." },
+  for: { type: "string", enum: [...PIECE_FOR], description: "What it is for: shot (then give shot, or shots for one thing that carries on over several), cut, the way into a shot from the one before it (then give shot), titles, words, names, captions, or look, the code the others share. Left out, a shot." },
   shot: { type: "integer", minimum: 1, description: "The shot's number, from look_at_film. For try_drawing with titles, words, names, captions or look: which shot to try it on." },
+  shots: { type: "array", minItems: 2, maxItems: 40, items: { type: "integer", minimum: 1 }, description: "For one graphic that comes back and grows: every shot it is on." },
+  before: { type: "number", minimum: 0, maximum: SPAN_MOST, description: "For a cut: how many seconds of the shot before it takes. 0.5 if left out." },
+  after: { type: "number", minimum: 0, maximum: SPAN_MOST, description: "For a cut: and of the shot it goes into." },
+  places: { type: "array", maxItems: PLACES_MOST, items: { type: "string" }, description: "Real places to be given the shapes and positions of: a country, a state or province, or a town with what it is in, like Dalhart, Texas." },
   code: str("The whole code, as how_to_draw says: an ES module that exports draw."),
   fonts: { type: "array", maxItems: FONTS_MOST, items: { type: "string" }, description: "Typefaces from Google Fonts, like Abril Fatface or Inter:wght@400;700." },
   through: { type: "boolean", description: "For a shot: what is under it shows wherever nothing is drawn." },
@@ -307,7 +312,7 @@ export function swapSays(s: SwapSeen): string {
 }
 
 /** A drawing as it was given: whole, or one that is there with some of its code changed. */
-export function drawingGiven(now: FilmNow, a: Record<string, unknown>): { piece: Omit<Drawn, "id" | "at">; id?: string; name: string } | { problem: string } {
+export function drawingGiven(now: FilmNow, a: Record<string, unknown>): { piece: Omit<Drawn, "id" | "at">; id?: string; name: string; /** Every shot it goes on, for one thing on several. */ refs?: Array<{ section: string; i: number }> } | { problem: string } {
   const id = typeof a.id === "string" ? a.id : "", was = id ? now.pieces?.list.find((p) => p.id === id) : undefined;
   if (id && !was) return { problem: "There is no drawing with that id in that film. list_drawings has them." };
   let code = typeof a.code === "string" && a.code.trim() ? a.code : was?.code ?? "";
@@ -321,9 +326,19 @@ export function drawingGiven(now: FilmNow, a: Record<string, unknown>): { piece:
   const for_ = (PIECE_FOR as readonly string[]).includes(String(a.for)) ? (a.for as PieceFor) : was?.for ?? "shot", fonts = Array.isArray(a.fonts) ? a.fonts.map(String).slice(0, FONTS_MOST) : was?.fonts ?? [], odd = fonts.find((x) => !fontAsked(x));
   if (odd) return { problem: `“${odd.slice(0, 60)}” isn't a typeface as Google Fonts names one. Write the family, like Abril Fatface, and after a colon what it should come in, like Inter:wght@400;700.` };
   if (for_ !== "look" && !/export\s+(async\s+)?(function\s+draw|(const|let|var)\s+draw)\b|export\s*\{[^}]*\bdraw\b/.test(code)) return { problem: "The code has to export draw: export function draw(t, f) { … }" };
-  const x = for_ === "shot" ? (a.shot ? numbered(now).find((s) => s.n === Number(a.shot)) : was?.ref ? { section: was.ref.section, i: was.ref.i } : undefined) : undefined;
-  if (for_ === "shot" && !x) return { problem: a.shot ? `There is no shot ${Number(a.shot) || 0}. look_at_film has every shot by its number.` : "Say which shot it is for, by its number from look_at_film." };
-  return { piece: { for: for_, ...(x ? { ref: { section: x.section, i: x.i } } : {}), name: was?.name ?? "", code, fonts, through: typeof a.through === "boolean" ? a.through : was?.through ?? false }, ...(was ? { id: was.id } : {}), name: was?.name ?? "" };
+  const all = numbered(now), had = was?.series ? now.pieces!.list.filter((p) => p.series === was.series).map((p) => p.ref!) : undefined, given = Array.isArray(a.shots) ? [...new Set(a.shots.map(Number))].sort((p, q) => p - q) : [], gone = given.find((n) => !all.some((s) => s.n === n));
+  if (gone !== undefined) return { problem: `There is no shot ${gone}. look_at_film has every shot by its number.` };
+  const refs = for_ !== "shot" ? undefined : given.length > 1 ? given.map((n) => { const s = all.find((y) => y.n === n)!; return { section: s.section, i: s.i }; }) : a.shot ? undefined : had;
+  const here = for_ === "shot" || for_ === "cut";
+  const x = refs ? refs[0] : here ? (a.shot ? numbered(now).find((s) => s.n === Number(a.shot)) : was?.ref ? { section: was.ref.section, i: was.ref.i } : undefined) : undefined;
+  if (here && !x) return { problem: a.shot ? `There is no shot ${Number(a.shot) || 0}. look_at_film has every shot by its number.` : "Say which shot it is for, by its number from look_at_film." };
+  if (for_ === "cut") {
+    const k = all.findIndex((s) => s.section === x!.section && s.i === x!.i), s = all[k]?.play, p = all[k - 1]?.play, bare = (y: typeof s): boolean => !y || Boolean(y.scene) || (!(y.pieces ?? []).some((q) => q.for === "shot" && !q.through) && !["clip", "picture"].includes(y.look)) || Boolean(y.montage?.together);
+    if (k < 1) return { problem: "That is the first shot, so nothing comes before it to go from." };
+    if (bare(s) || bare(p)) return { problem: `Shot ${all[bare(p) ? k - 1 : k]!.n} has no picture filling the frame to ${bare(p) ? "go from" : "go into"}: a clip, a photo or something drawn for it.` };
+  }
+  const secs = (v: unknown, or: number): number => (Number.isFinite(Number(v)) && v !== undefined && v !== null ? Math.max(0, Math.min(SPAN_MOST, Number(v))) : or), places = Array.isArray(a.places) ? a.places.map((n) => String(n).slice(0, 80)).slice(0, PLACES_MOST) : was?.places ?? [];
+  return { ...(refs && refs.length > 1 ? { refs } : {}), piece: { ...(for_ === "cut" ? { span: { before: secs(a.before, was?.span?.before ?? SPAN_USUAL), after: secs(a.after, was?.span?.after ?? SPAN_USUAL) } } : {}), ...(places.length ? { places } : {}), for: for_, ...(x ? { ref: { section: x.section, i: x.i } } : {}), name: was?.name ?? "", code, fonts, through: typeof a.through === "boolean" ? a.through : was?.through ?? false }, ...(was ? { id: was.id } : {}), name: was?.name ?? "" };
 }
 
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
@@ -783,9 +798,9 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (id) { const p = list.find((x) => x.id === id); return p ? say(`${p.name}. ${FOR_SAYS[p.for]}${p.fonts.length ? `. Typefaces: ${p.fonts.join("; ")}` : ""}.\n\n${p.code}`) : no("There is no drawing with that id in that film. Call list_drawings without one."); }
       if (!list.length) return say("Nothing has been drawn from scratch for it yet. how_to_draw says how.");
       const shots = shotsNow(now), nOf = new Map(numbered(now).map((x) => [`${x.section}:${x.i}`, x.n])), wrong = piecesWrong(shots, now.pieces);
-      return say(list.map((p) => {
-        const on = shots.flatMap((s) => (s.pieces ?? []).filter((x) => x.id === p.id)), bad = wrong.find((w) => on.some((x) => x.name === w.name)), n = p.ref ? nOf.get(`${p.ref.section}:${p.ref.i}`) : null;
-        return `- ${p.name} (id ${p.id}). ${FOR_SAYS[p.for]}${n ? `, shot ${n}` : ""}. ${p.for === "look" ? "" : bad ? `It couldn't be drawn: ${bad.why}` : !on.length ? "It isn't on anything now." : on.every((x) => x.src) ? `It is in, on ${count(on.length, "shot")}.` : `${on.filter((x) => x.src).length} of ${on.length} drawn so far.`}`.trim();
+      return say(onceEach(list).map((p) => {
+        const rows = allOf(list, p), on = shots.flatMap((s) => (s.pieces ?? []).filter((x) => rows.some((r) => r.id === x.id) && !(x.at && x.at > 0))), bad = wrong.find((w) => on.some((x) => x.name === w.name)), n = rows.flatMap((r) => (r.ref ? [nOf.get(`${r.ref.section}:${r.ref.i}`) ?? 0] : [])).sort((x, y) => x - y).join(", ");
+        return `- ${p.name} (id ${p.id}). ${rows.length > 1 ? `On shots ${n}` : `${FOR_SAYS[p.for]}${n ? `, ${p.for === "cut" ? "into " : ""}shot ${n}` : ""}`}. ${p.for === "look" ? "" : bad ? `It couldn't be drawn: ${bad.why}` : !on.length ? "It isn't on anything now." : on.every((x) => x.src) ? `It is in, on ${count(on.length, "shot")}.` : `${on.filter((x) => x.src).length} of ${on.length} drawn so far.`}`.trim();
       }).join("\n"));
     },
     async try_drawing(a) {
@@ -796,8 +811,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if ("problem" in got) return no(got.problem);
       const { piece } = got, had = now.pieces?.list ?? [], x = nums.find((s) => s.n === Number(a.shot)) ?? (piece.ref ? nums.find((s) => s.section === piece.ref!.section && s.i === piece.ref!.i) : undefined);
       /* On the film as it is, with this put where it would go: what comes back is what it would be handed. */
-      const list = [...had.filter((p) => p.id !== got.id), { ...piece, id: "trying", at: Date.now() }], tried = withPieces(shots.map(({ pieces: _p, ...s }) => s as PlayShot), now.film, { list, made: new Map(), failed: new Map() }, now.takes);
-      const at = tried.find((s) => s.pieces?.some((p) => (piece.for === "look" ? true : p.id === "trying")) && (!x || (s.section === x.section && s.shot - 1 === x.i))), on = at?.pieces?.find((p) => piece.for === "look" || p.id === "trying");
+      const list = [...had.filter((p) => p.id !== got.id && !(p.series && p.series === had.find((y) => y.id === got.id)?.series)), ...(got.refs ? got.refs.map((ref, k) => ({ ...piece, ref, series: "trying", id: k ? `trying${k}` : "trying", at: Date.now() })) : [{ ...piece, id: "trying", at: Date.now() }])], tried = withPieces(shots.map(({ pieces: _p, ...s }) => s as PlayShot), now.film, { list, made: new Map(), failed: new Map() }, now.takes);
+      const at = tried.find((s) => s.pieces?.some((p) => (piece.for === "look" ? true : p.id.startsWith("trying"))) && (!x || (s.section === x.section && s.shot - 1 === x.i))), on = at?.pieces?.find((p) => piece.for === "look" || p.id.startsWith("trying"));
       if (!on) return no(piece.for === "look" ? "The look is tried on something that uses it: put a title or a drawing on a shot first, or try that with the look in its code." : x ? `Shot ${x.n} has nothing for that: ${piece.for === "titles" ? "it isn't a title card" : piece.for === "words" ? "there are no words on the screen in it" : piece.for === "names" ? "nobody is named in it" : piece.for === "captions" ? "it has no captions" : "it can't be drawn on"}.` : "There is nothing in the film for that to be drawn for.");
       const look = list.filter((p) => p.for === "look").at(-1), code = piece.for === "look" ? had.find((p) => p.id === on.id)! : piece, want = Array.isArray(a.at) ? a.at.map(Number).filter((n) => Number.isFinite(n) && n >= 0).slice(0, 12) : [], dur = on.ask.film.dur;
       try {
@@ -818,12 +833,15 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const { piece } = got, name = given(a, "name", 80).trim() || got.name;
       if (!name) return no("Give it a name of a few words: it is what the person sees.");
       if (piece.ref) { const s = now.film.sections.find((y) => y.id === piece.ref!.section)?.blocks[piece.ref.i]; if (s?.own?.over?.keep) return no("The person has said that shot is finished, so nothing but their own hand changes it."); }
-      const id = await addPiece(db, f.project.id, { ...piece, name });
+      /* What it was goes first: one thing on several shots goes as one. */
       if (got.id) await dropPiece(db, f.project.id, got.id);
-      const next = await filmNow(db, f.project.id, f.plan), left = piecesLeft(shotsNow(next), next.pieces), on = shotsNow(next).filter((s) => s.pieces?.some((p) => piece.for === "look" || p.id === id)).length;
+      const at = Date.now(), series = ulid(at), ids: string[] = [];
+      for (const ref of got.refs ?? [piece.ref]) ids.push(await addPiece(db, f.project.id, { ...piece, ...(ref ? { ref } : {}), name, ...(got.refs ? { series } : {}) }, at + ids.length));
+      const id = ids[0]!;
+      const next = await filmNow(db, f.project.id, f.plan), left = piecesLeft(shotsNow(next), next.pieces), on = shotsNow(next).filter((s) => s.pieces?.some((p) => piece.for === "look" || ids.includes(p.id))).length;
       if (make && left.length) await askPieces(db, make, userId, f.project.id, left);
       await wrote(db, userId, grant, "put_drawing", `Drew “${name}” for “${f.project.title}”`, f.project.id);
-      return say(`“${name}” is in, id ${id}. ${piece.for === "shot" ? "" : on ? `It is on ${count(on, "shot")}. ` : "Nothing in the film uses it yet. "}${left.length ? `${count(left.length, "piece")} to draw, which takes a minute or two each; until then the shots are as they were. list_drawings says when.` : ""}\n${link(f.project.id)}`);
+      return say(`“${name}” is in, id ${id}. ${piece.for === "cut" && !on ? "It isn't on the cut: one of the two shots has nothing filling the frame, or is too short. " : piece.for === "shot" && !got.refs || piece.for === "cut" ? "" : on ? `It is on ${count(on, "shot")}. ` : "Nothing in the film uses it yet. "}${left.length ? `${count(left.length, "piece")} to draw, which takes a minute or two each; until then the shots are as they were. list_drawings says when.` : ""}\n${link(f.project.id)}`);
     },
     async take_off_drawing(a) {
       const f = await film(a), id = given(a, "id", 40);
