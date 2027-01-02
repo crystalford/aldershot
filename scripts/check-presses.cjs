@@ -3191,6 +3191,8 @@ async function main() {
 
   /* THEIR CHANNELS (decision 269): what is new on one is saved to the project it fits, and watching is stopped and started. The channel is the fixture's, made up, so YouTube has no list for it and the page has to say that and carry on. */
   await press("Something new on a watched channel is saved to the video it fits, and a channel is stopped and watched again", async () => {
+    /* Opened, and seen to be: a press on a page still settling opens nothing. */
+    const other = async () => { const d = page.locator("details", { has: page.locator("input[name=channel]:not([type=hidden])") }); for (let k = 0; k < 20 && !(await d.evaluate((x) => x.open)); k++) { await d.locator("summary").click(); await page.waitForTimeout(150); } };
     const FILE_PAGE = BASE + "/footage/file?g=fixture-group", id = (/\/p\/([^/]+)/.exec((await page.request.post(BASE + "/film/new", { form: { title: "Presses, the harbour cut off", claim: "", script: "# One\n\nThe harbour was cut off and nobody saw bread.\n\n\"We were cut off.\"\n[clip: The harbour | https://www.youtube.com/watch?v=fixturetol2 | 1:05-1:14 | A harbour channel | free | own sound]\n\nThe bread in the storm was five days old. Five days in a storm, and the boats stayed out.", told: "asis", asis: "1" }, maxRedirects: 0 })).headers()["location"] || "") || [])[1];
     try {
       await go(FILE_PAGE);
@@ -3203,13 +3205,13 @@ async function main() {
       const channel = await row().first().locator("input[name=channel]").inputValue();
       await Promise.all([page.waitForNavigation(), row().first().locator("button").click()]);
       if ((await row().count()) !== was - 1) return "stopped, and " + (await row().count()) + " are watched";
-      await page.locator("details", { hasText: "Watch another channel" }).last().locator("summary").click();
-      await page.locator(".pf-add:has(textarea) input[name=channel]").fill("https://www.youtube.com/@nobody");
-      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(textarea) form[action='/footage/channel'] button").click()]);
+      await other();
+      await page.locator(".pf-add:has(input[name=channel]:not([type=hidden])) input[name=channel]").fill("https://www.youtube.com/@nobody");
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(input[name=channel]:not([type=hidden])) form[action='/footage/channel'] button").click()]);
       if (!/doesn.t say which channel/.test(await page.content())) return "a link with no id in it isn't said to be one";
-      await page.locator("details", { hasText: "Watch another channel" }).last().locator("summary").click();
-      await page.locator(".pf-add:has(textarea) input[name=channel]").fill(channel);
-      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(textarea) form[action='/footage/channel'] button").click()]);
+      await other();
+      await page.locator(".pf-add:has(input[name=channel]:not([type=hidden])) input[name=channel]").fill(channel);
+      await Promise.all([page.waitForNavigation(), page.locator(".pf-add:has(input[name=channel]:not([type=hidden])) form[action='/footage/channel'] button").click()]);
       return (await row().count()) === was || "watched again, there are " + (await row().count());
     } finally { if (id) await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
   });
