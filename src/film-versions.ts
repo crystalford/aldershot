@@ -93,6 +93,7 @@ export const COPIED: Record<string, string> = {
   film_takes: "section, block, r2_key, dur_ms, created_at, verdict, reason, words, measured_ms, mime, layout, voice, in_ms, out_ms, trim, turned",
   film_drawings: "section, block, state, drawing, why, model, created_at, picture, mime, maker, depth, depth_why, depth_at, look",
   film_scenes: "section, scene, pictures, about, made_by, off_at, created_at",
+  film_layers: "name, r2_key, mime, dur_ms, off, created_at",
   film_music: "r2_key, mime, name, dur_ms, off, created_at, bpm, beat_s, tempo_none, tempo_why, tempo_at",
   film_wide_rules: "rule, on_, created_at, value",
   film_faces: "section, block, created_at",

@@ -44,6 +44,7 @@
  * (src/film-wide.ts), each with its switch — a plain form, so it works with
  * no script — and the player beside it plays the film as the rules now stand.
  */
+import { layersMissing, type LayerFile } from "../../film-layers.ts";
 import { drawnCard, type DrawnRow } from "./drawn.ts";
 import { LEFT } from "./film-left.ts";
 import { DELIVERY } from "./film-delivery.ts";
@@ -226,6 +227,7 @@ export interface FilmPageData {
   /** Empty shots a moment already in the library fits, as "section:index" (src/film-clips.ts, footageFits). Worked out for the To do lens only. */
   /** The film's music, when it has one (src/film-music.ts). */
   music?: FilmMusic | null;
+  layers?: readonly LayerFile[];
   /** Scout looks on YouTube with the person's own computer (src/film-hunt-send.ts). */
   youtube?: boolean;
   /** The sections told as one scene (src/film-staged.ts). */
@@ -443,11 +445,15 @@ function directButton(d: FilmPageData, film: ComputedFilm): string {
 
 /** The press that listens for a track's beat again. */
 export const TEMPO_AGAIN = "Listen for its beat";
-function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[], now = Date.now()): string {
+/** The music's layers (src/film-layers.ts): each that is here or that the script calls for. */
+const LAYERS_HEAD = "Its layers", LAYERS_SAYS = "Parts of the music with a name each. The script says on which word each comes in and goes, so they move when you record.", LAYER_WANTED = "The script calls for it, and there is no file yet.", LAYER_IDLE = "Nothing in the script brings it in yet.";
+function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[], layers: readonly LayerFile[] = [], now = Date.now()): string {
   const quiet = `font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px;border:1px solid ${C.hairline};background:transparent;color:${C.ink};cursor:pointer`;
   const pick = (label: string) =>
     `<label style="${quiet};display:inline-block">${label}<input class="music-file" type="file" accept="audio/*" data-project="${esc(projectId)}" hidden></label>`;
   const state = (t = "") => `<span class="music-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}">${t}</span>`;
+  const called = new Set(shots.flatMap((s) => (s.layered ?? []).map((c) => c.name))), rows = [...layers.map((l) => ({ name: l.name, file: l })), ...layersMissing(shots, layers).map((name) => ({ name, file: null }))];
+  const layerRows = rows.length ? `<div id="layers" style="margin-top:16px"><div style="font-size:13px;font-weight:600">${LAYERS_HEAD}</div><div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${LAYERS_SAYS}</div>${rows.map(({ name, file }) => `<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 200px;min-width:0"><span data-content style="font-size:13px;color:${C.ink}">${esc(name)}</span>${file?.durMs ? `<span data-content style="font-size:12.5px;color:${C.ink45}"> ${mmss(file.durMs)}</span>` : ""}${!file || !called.has(name) ? `<div style="margin-top:2px;font-size:12.5px;line-height:1.45;color:${C.ink45}">${file ? LAYER_IDLE : LAYER_WANTED}</div>` : ""}</div><div style="display:flex;gap:8px;flex-wrap:wrap"><label style="${quiet}">${file ? "Upload another" : "Upload it"}<input class="music-file" type="file" accept="audio/*" data-project="${esc(projectId)}" data-layer="${esc(name)}" hidden></label>${file ? `<form method="post" action="/p/${esc(projectId)}/film/music/layer/off" style="margin:0"><input type="hidden" name="name" value="${esc(name)}"><button type="submit" style="${quiet}">Take it off</button></form>` : ""}</div></div>`).join("")}</div>` : "";
   return `<div id="music" style="margin-top:2px;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13.5px;font-weight:600;color:${music ? C.ink : C.ink45}">Music</div>
     ${
@@ -463,7 +469,7 @@ function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[]
            </div>`
         : `<div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${MUSIC_NONE}</div>
            <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${pick(MUSIC_ASK)}${state(MUSIC_LIMIT)}</div>`
-    }
+    }${layerRows}
   </div>`;
 }
 
@@ -745,7 +751,7 @@ export function renderFilm(d: FilmPageData): string {
     }`;
   const player = (under: string): string => renderNow(d.projectId, playing, film.totalS, { under, music: d.music ? musicSrc(d.music) : null, house: wide.house, sections: wide.sections, finish: wide.finish, sign: wide.house ? wide.sign : undefined, caps: wide.caps, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
   /* What the open way of seeing the film shows, where it isn't the film's own list. The same on both pages. */
-  const panelOf = (): string => lens === "rules" ? drawnCard(d.projectId, d.drawn ?? []) + rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null, d.page ? PAGE_WORDS.style : undefined, d.styleFrom, d.own, d.cleaned) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith);
+  const panelOf = (): string => lens === "rules" ? drawnCard(d.projectId, d.drawn ?? []) + rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.layers, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null, d.page ? PAGE_WORDS.style : undefined, d.styleFrom, d.own, d.cleaned) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith);
   /* Under the last part: adding to the film, and what can be done to all of it. */
   const foot = `<div style="margin-top:26px">${addPart(d.projectId)}<a href="/p/${esc(d.projectId)}/film/script" data-script style="display:block;margin-top:10px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface};color:${C.ink};text-decoration:none"><span style="display:block;font-size:${SIZE.body};font-weight:600">${SCRIPT_CHANGE}</span><span style="display:block;margin-top:4px;font-size:${SIZE.meta};line-height:1.6;color:${C.ink45}">${SCRIPT_CHANGE_SAYS}</span></a></div>
     <div id="ways" style="margin-top:26px">

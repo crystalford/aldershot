@@ -101,7 +101,7 @@ test("a picture is held to a picture's size, and a video of somebody else's is a
 
 test("real footage says whose it is, a picture a model made is refused, and a shot has to be one a clip goes on", async () => {
   const w = await world(), ask = (x: Record<string, unknown>) => w.call("send_file", { film_id: w.id, as: "shot", shot: 1, name: "The gate", made: DROP_MADE[1], ...x });
-  for (const [x, why] of [[{}, /who made it/], [{ credit: "Lumière" }, /the page it is from/], [{ credit: "Lumière", link: "javascript:alert(1)" }, /the page it is from/], [{ made: DROP_MADE[2] }, /made with AI/], [{ made: "painted" }, /where it came from/], [{ made: DROP_MADE[0], shot: 2 }, /isn't one a clip goes on/], [{ made: DROP_MADE[0], shot: 99 }, /no shot 99/], [{ made: DROP_MADE[0], as: "title" }, /music, or a shot/]] as const) {
+  for (const [x, why] of [[{}, /who made it/], [{ credit: "Lumière" }, /the page it is from/], [{ credit: "Lumière", link: "javascript:alert(1)" }, /the page it is from/], [{ made: DROP_MADE[2] }, /made with AI/], [{ made: "painted" }, /where it came from/], [{ made: DROP_MADE[0], shot: 2 }, /isn't one a clip goes on/], [{ made: DROP_MADE[0], shot: 99 }, /no shot 99/], [{ made: DROP_MADE[0], as: "title" }, /music, a layer of it, or a shot/]] as const) {
     const r = await ask(x);
     assert.ok(!r.ok && why.test(r.says), r.says);
   }

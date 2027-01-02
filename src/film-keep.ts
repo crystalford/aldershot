@@ -57,7 +57,7 @@ export async function filmsToKeep(db: D1Database, now = Date.now(), limit = KEEP
     if (last) {
       const c = await db
         .prepare(
-          `SELECT ${lastWorked(["film_rules", "film_clips", "film_takes", "film_drawings", "film_music"], "?1")} AS t`,
+          `SELECT ${lastWorked(["film_rules", "film_clips", "film_takes", "film_drawings", "film_music", "film_layers"], "?1")} AS t`,
         )
         .bind(f.id)
         .first<{ t: number | null }>();

@@ -1307,6 +1307,19 @@ CREATE TABLE IF NOT EXISTS film_music (
 
 CREATE INDEX IF NOT EXISTS film_music_by_film ON film_music(project_id, created_at);
 
+CREATE TABLE IF NOT EXISTS film_layers (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES v2_projects(id),
+    name TEXT NOT NULL,
+    r2_key TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    dur_ms INTEGER,
+    off INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+
+CREATE INDEX IF NOT EXISTS film_layers_by_film ON film_layers(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS film_link_checks (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES v2_projects(id),

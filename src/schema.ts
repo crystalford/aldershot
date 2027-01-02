@@ -1420,6 +1420,18 @@ const STATEMENTS: string[] = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS film_music_by_film ON film_music(project_id, created_at)`,
+  /* Music in layers: a file by the name the script calls it (src/film-layers.ts). */
+  `CREATE TABLE IF NOT EXISTS film_layers (
+     id TEXT PRIMARY KEY,
+     project_id TEXT NOT NULL REFERENCES v2_projects(id),
+     name TEXT NOT NULL,
+     r2_key TEXT NOT NULL,
+     mime TEXT NOT NULL,
+     dur_ms INTEGER,
+     off INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS film_layers_by_film ON film_layers(project_id, created_at)`,
   /*
    * A PASTED LINK, CHECKED (src/link-check.ts): what the place it points at
    * says about it — there, gone, or not reached — and the sentence the shot
