@@ -41,6 +41,7 @@
  * PURE. The data only; src/ui/pages/film-player.ts draws it and plays it.
  */
 
+import type { MeFile } from "./screen-me.ts";
 import { type Even, withLevels, type Sounds } from "./film-studio.ts";
 import type { PageShot } from "./film-page.ts";
 import { pageOn, sayOn } from "./page-words.ts";
@@ -146,7 +147,7 @@ export interface PlayShot {
   /** For a shot that plays a clip of the person's own (src/film-clips.ts): where the page reads it from, and how long the browser said it is. */
   clip?: { src: string; durS: number | null; fromS: number; /** What they say becomes the music after them. */ rant?: true; /** Words of its quote that it doesn't play (src/film-clips.ts, `lostWords`). */ lost?: string; /** Seconds of quiet between its words that could go (src/film-gaps.ts). */ gap?: number; /** The same as a voice's: dB (src/film-studio.ts). */ level?: number; /** Evened out in the file, where it mutters and shouts (container/even.mjs); `level` is the nearest a page can play. */ even?: Even; /** Turned by the person, in dB, in `level` already. */ volume?: number; /** Where in its file it stops and holds, for a shot of an old film. */ tillS?: number; /** And for one: where its picture is in the file, and how far it is pushed in by the shot's end (`reelView`). */ view?: ReelLook; /** Its gaps, measured (src/clip-quiet.ts), for the joins to read; they take it off. */ quiet?: Array<[number, number]>; /** How far into the shot its own sound stops, when the person said to a part of a second. The joins read it and take it off. */ stop?: number; /** That is where the last word of its line ends (src/clip-words.ts): with somebody still talking after it, or with a gap. */ words?: "mid" | "gap"; sound: boolean; /** It is a line cut in to answer what was just said (decision 116). */ cutin?: true; /** It stays on them after their last word, with nothing under it (decision 122). */ linger?: true; /** What was just heard, again (decision 123). */ again?: true; /** The moments of it a tone is over, in seconds into the shot, when it is heard (decision 101). */ bleep?: Array<[number, number]> } | null;
   /** A take read to camera drawn over the shot's own picture: in the top right corner, or as the right half with the picture beside it (src/film-takes.ts, TAKE_LAYOUTS). Played from its start, quiet; its sound is `sound.take`. */
-  inset?: { src: string; durS: number | null; layout: Exclude<TakeLayout, "full">; /** Where in the file it starts: the voice's own start. */ fromS?: number } | null;
+  inset?: { src: string; durS: number | null; /** Filling it is for somebody who recorded their screen (src/screen-me.ts); a take that fills the frame is the shot's own picture. */ layout: TakeLayout; /** Where in the file it starts: the voice's own start. */ fromS?: number } | null;
   /** A title card set over a clip (src/film-title.ts): its words as one SVG, laid over the clip. */
   title?: string;
   /** The picture runs back at its end, from one second of its file to another, to where the next shot plays it from (decision 123). */
@@ -508,6 +509,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   let lockOn = false;
   /** The shots with a ring or an arrow on them, and when each comes up. */
   /** The shots with somebody to be cut out of them. */
+  const besides: Array<{ shot: PlayShot; me: MeFile; layout: TakeLayout }> = [];
   const cutting: Array<{ shot: PlayShot; colour: boolean; up: boolean; them?: ShotCutout["them"] }> = [];
   const rings: Array<{ shot: PlayShot; marks: Array<{ m: Mark; at: number }>; clips: FilmClip[] }> = [];
   /** Title cards nobody talks over (src/film-title.ts), by where they are. */
@@ -756,6 +758,8 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         const rate = p.look.view?.rate ?? 1, hold = zoomHold(p.c.screen, p.c.fromMs / 1000, has(p.c, p.len * rate));
         if (hold) p.look.view = { ...(p.look.view ?? { box: [0, 0, 1, 1] as [number, number, number, number] }), push: 0, hold };
       }
+      /* Whoever recorded the screen that is playing, filmed as they did: put on once it is known from where in it the shot plays. */
+      if (made.clip && !made.montage && !made.inset && clip?.me && toldLook(clip, find0)?.me !== "off") besides.push({ shot: made, me: clip.me, layout: toldLook(clip, find0)?.me === "full" ? "full" : "corner" });
       const cam = made.camera?.move;
       drift = cam === "left" || cam === "right" ? cam : null;
     });
@@ -800,6 +804,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
   const stood = frozen(out);
   /* Rings and arrows go on last, where each clip has ended up being framed and stopped. */
   for (const r of rings) { const k = out.indexOf(r.shot); if (k >= 0) stood[k] = ringed(stood[k], r.marks, r.clips); }
+  for (const r of besides) { const k = out.indexOf(r.shot), c = k >= 0 ? stood[k].clip : null, v = c?.view; if (c && !v?.rate && !v?.drain && !v?.place) stood[k] = { ...stood[k], inset: { src: `/media/${r.me.key}`, durS: r.me.dur, layout: r.layout, fromS: Math.max(0, Math.round((c.fromS - r.me.late / 1000) * 1000) / 1000) } }; }
   const titled = withTitles(runBack(stood, agains), cards, wide.joins);
   const done = crossed(swept(roomed(stopsDead(wide.joins ? withJoins(titled) : titled))), parts.clips ?? []);
   /* And whoever is cut out of a clip last of all, from the stretch of it that ends up playing. */

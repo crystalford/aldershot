@@ -324,6 +324,7 @@ import { PLANS, checkCap, isPaid } from "./plans.ts";
 import { abortMultipart, canPresign, completeMultipart, createMultipart, presignPart } from "./r2sign.ts";
 import { consume, dispatch } from "./queue.ts";
 import { reapUsedAudio } from "./audio.ts";
+import { BESIDE, meOf, tieMe } from "./screen-me.ts";
 import { proxyFirst, backfillProxies } from "./proxy.ts";
 import { backfillClipIndex, reapClipIndex } from "./embeddings.ts";
 import { rethread, staleThreadUsers } from "./threads.ts";
@@ -2071,6 +2072,9 @@ app.get("/sources/:id", async (c) => {
   const src = await getSource(c.env.DB, c.req.param("id"), user.id);
   if (src) await proxyFirst(c.env, c.executionCtx, src);
   if (!src) return c.notFound();
+  /* And the person filmed beside it, if their copy never came. */
+  const me = await meOf(c.env.DB, user.id, src.id);
+  if (me) await proxyFirst(c.env, c.executionCtx, me);
   /* Came in by the shorts door and read: its shorts, once (src/door-run.ts). */
   const toShorts = await shortsDoorOnce(c.env.DB, src.id);
   if (toShorts) return c.redirect(toShorts, 302);
@@ -12925,7 +12929,7 @@ app.post("/api/sources", async (c) => {
 app.post("/api/uploads", async (c) => {
   await ensureV2Schema(c.env.DB);
   const user = await requireUser(c);
-  const b = await body<{ filename: string; contentType: string; bytes: number; brief?: string; durationS?: number; door?: string; recorded?: string }>(c);
+  const b = await body<{ filename: string; contentType: string; bytes: number; brief?: string; durationS?: number; door?: string; recorded?: string; /** The camera that was on beside this screen, and how long after it that began (src/screen-me.ts). */ me?: string; late?: number }>(c);
   const filename = b.filename || "upload.mp4";
 
   /*
@@ -12966,7 +12970,7 @@ app.post("/api/uploads", async (c) => {
     return c.json({ error: "That is not a video. Add a video or an audio file." }, 415);
   }
 
-  const mins = Number(b.durationS) > 0 ? Number(b.durationS) / 60 : 0;
+  const mins = b.recorded !== BESIDE && Number(b.durationS) > 0 ? Number(b.durationS) / 60 : 0;
   if (mins > 0) {
     const cap = await checkCap(c.env.DB, user.id, user.plan, mins);
     if (!cap.ok) return c.json({ error: cap.message }, 413);
@@ -12985,6 +12989,9 @@ app.post("/api/uploads", async (c) => {
   if (b.door === "shorts" && doorOf({ text: b.brief ?? "", video: true }) === "shorts") await markShortsDoor(c.env.DB, src.id);
   /* Recorded on this page (src/ui/pages/record-page.ts): a screen gets its zoom, and either gets a copy as good as it is. */
   if (b.recorded === "screen" || b.recorded === "camera") await c.env.DB.prepare("UPDATE sources SET recorded = ? WHERE id = ?").bind(b.recorded, src.id).run();
+  /* Never read: its words are the screen's. */
+  if (b.recorded === BESIDE) await c.env.DB.prepare("UPDATE sources SET recorded = ?, transcript_state = 'unread', duration_s = ? WHERE id = ?").bind(BESIDE, Number(b.durationS) > 0 ? Number(b.durationS) : null, src.id).run();
+  if (b.recorded === "screen" && b.me) await tieMe(c.env.DB, user.id, src.id, String(b.me), Number(b.late));
   const partSize = partSizeFor(b.bytes);
 
   /*
@@ -13232,6 +13239,12 @@ app.post("/api/uploads/:sourceId/complete", async (c) => {
     c.env.DB.prepare(`UPDATE sources SET bytes=? WHERE id=?`).bind(object?.size ?? null, src.id),
   ]);
 
+  /* Somebody filmed beside their screen: a copy that can be gone into at a time, and nothing else. */
+  if ((await c.env.DB.prepare("SELECT recorded FROM sources WHERE id = ?").bind(src.id).first<{ recorded: string | null }>())?.recorded === BESIDE) {
+    const copy = await createJob(c.env.DB, { user_id: user.id, type: "proxy", ref_id: src.id });
+    await dispatch(c.env, c.executionCtx, { type: "proxy", jobId: copy.id, userId: user.id, sourceId: src.id });
+    return c.json({ source: src, jobId: copy.id });
+  }
   const job = await createJob(c.env.DB, { user_id: user.id, type: "transcribe", ref_id: src.id });
   await dispatch(c.env, c.executionCtx, {
     type: "transcribe",

@@ -7,6 +7,7 @@
  * (05-INFRA-AND-COSTS.md §Permanence). `deleted_at` only.
  */
 
+import { followScreens } from "./screen-me.ts";
 import { ulid } from "./id.ts";
 import type { WhisperSegment } from "./transcribe.ts";
 import { reconcile } from "./transcribe.ts";
@@ -216,8 +217,9 @@ export async function listSources(
   sort: SourceSort = "newest",
 ): Promise<Source[]> {
   await reapGhostSources(db, userId);
+  await followScreens(db, userId);
   const { results } = await db
-    .prepare(`SELECT * FROM sources WHERE user_id=? AND deleted_at IS NULL ORDER BY ${SOURCE_SORTS[sort]}`)
+    .prepare(`SELECT * FROM sources WHERE user_id=? AND deleted_at IS NULL AND recorded IS NOT 'beside' ORDER BY ${SOURCE_SORTS[sort]}`)
     .bind(userId)
     .all<Source>();
   return results ?? [];

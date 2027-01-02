@@ -21,6 +21,7 @@
  * model's of this app's (invariant 2). Nothing is fetched here: a link is a
  * link (invariant 9).
  */
+import { ME_SAID } from "./screen-me.ts";
 import { MAP_HEAD, mapSaid } from "./geo-places.ts";
 import { countIn } from "./film-count.ts";
 import { CARRY, CARRY_SAID } from "./film-carry.ts";
@@ -238,6 +239,8 @@ function readCue(name: string, body: string, raw: string): (Cue & { quiet?: true
     }
     else if (BESIDE.test(p)) look.beside = true;
     else if (/^(?:the )?whole screen$/i.test(p)) look.whole = true;
+    else if (p.toLowerCase() === ME_SAID.full) look.me = "full";
+    else if (p.toLowerCase() === ME_SAID.off) look.me = "off";
     else if (/^swing$/i.test(p)) look.beside = look.swing = true;
     else if (/^old screens$/i.test(p)) look.beside = look.old = true;
     else if (LINGER.test(p)) {
@@ -300,7 +303,7 @@ export const cropSays = (b: Box): string => `crop ${b.map((n) => Math.round(n * 
 /** A moment with its part of a second: "20:45.2". */
 export const tenths = (s: number): string => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = (ms - m * 60000) / 1000; return `${m}:${r < 10 ? "0" : ""}${Number(r.toFixed(3))}`; };
 /** How a clip is shown, as a script writes it. */
-export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.rant ? [RANT_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : k.old ? "old screens" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
+export const lookSays = (k: ClipLook, atS = 0): string[] => [...(k.whole ? ["whole screen"] : []), ...(k.me ? [ME_SAID[k.me]] : []), ...(k.read ? [`read "${k.read}"`] : []), ...(k.carry ? [CARRY_SAID] : []), ...(k.rant ? [RANT_SAID] : []), ...(k.freeze ? ["freeze"] : []), ...(k.face ? ["face lock"] : []), ...(k.best ? [k.best === 1 ? "best face" : `best face ${k.best}`] : []), ...(k.beside ? [k.swing ? "swing" : k.old ? "old screens" : "side by side"] : []), ...(k.linger ? [`hold ${k.linger}`] : []), ...(k.on ? [`on "${k.on}"`] : []), ...(k.place ? [`on black ${k.place.map((n) => Math.round(n * 100)).join(" ")}`] : []), ...(k.cover ?? []).map((c) => `cover ${c.map((n) => Math.round(n * 100)).join(" ")}`), ...(k.follow ? ["follow"] : []), ...(k.exact ? ["exact"] : []), ...(k.rate ? [`slow ${Math.round(k.rate * 100)}`] : []), ...(k.volume ? [`${k.volume > 0 ? "louder" : "quieter"} ${Math.abs(k.volume)}`] : []), ...(k.corner ? [`corner ${k.corner}`] : []), ...(k.bleep ? [`bleep ${k.bleep.map((x) => x.map((n) => tenths(atS + n)).join("-")).join(", ")}`] : [])];
 
 /** Words given in quotation marks, or without. */
 const bareWords = (t: string): string => t.trim().replace(/^["“”']+|["“”']+$/g, "").trim();

@@ -753,6 +753,7 @@ function mount(root, dataEl, drive) {
   const INSET_AT = {
     corner: "right:2.2cqw;top:2.2cqw;left:auto;bottom:auto;width:30%;height:auto;aspect-ratio:4/3;border-radius:0.8cqw;box-shadow:0 6px 24px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(255,255,255,0.12)",
     side: "right:0;top:0;bottom:0;left:auto;width:50%;height:auto;aspect-ratio:auto;border-radius:0;box-shadow:none",
+    full: "inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;box-shadow:none",
   };
   const readA = q("now-read-a"), readB = q("now-read-b");
   /* The film's music (src/film-music.ts): one track on the film's clock, coming round again if the film outlasts it,

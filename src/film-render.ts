@@ -372,7 +372,7 @@ export interface FilmCut {
    * the right half with the picture's middle beside it. Its `key` is signed
    * into `url`; its sound is already the shot's voice.
    */
-  inset?: { key: string; layout: "corner" | "side"; from?: number; url?: string };
+  inset?: { key: string; layout: "corner" | "side" | "full"; from?: number; url?: string };
 }
 
 export interface FilmRenderPlan {

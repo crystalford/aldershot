@@ -1566,12 +1566,14 @@ function render(plan, res) {
          * left and the take fills the right. Its sound is already the part's
          * voice, so the sound is copied and the length doesn't change.
          */
-        if (cut.inset && cut.inset.url && (cut.inset.layout === "corner" || cut.inset.layout === "side")) {
+        if (cut.inset && cut.inset.url && (["corner", "side", "full"].includes(cut.inset.layout))) {
           const len = Math.max(0.1, cut.end_s - cut.start_s);
           const ev = (n) => 2 * Math.round(n / 2);
           const bw = ev(w * 0.3), bh = ev((bw * 3) / 4), m = ev(w * 0.022), hw = ev(w / 2);
           const take = `[1:v]fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=600`;
-          const graph = cut.inset.layout === "corner"
+          const graph = cut.inset.layout === "full"
+            ? `${take},scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},format=yuv420p[v]`
+            : cut.inset.layout === "corner"
             ? `${take},scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},pad=${bw + 4}:${bh + 4}:2:2:color=0x3A3A42[p];[0:v][p]overlay=x=${w - bw - 4 - m}:y=${m}:eof_action=repeat:format=auto,format=yuv420p[v]`
             : `[0:v]crop=${hw}:${h}:${ev((w - hw) / 2)}:0[l];${take},scale=${w - hw}:${h}:force_original_aspect_ratio=increase,crop=${w - hw}:${h}[r];[l][r]hstack=inputs=2,format=yuv420p[v]`;
           const laid = out.replace(/\.mp4$/, "-you.mp4");

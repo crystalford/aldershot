@@ -8,6 +8,7 @@
  * film from this every time.
  */
 
+import type { MeIs } from "./screen-me.ts";
 import { soundsOf, type Sounds } from "./film-studio.ts";
 import { rantsOf } from "./film-rant.ts";
 import { namesOut, type NamesOut } from "./film-names-store.ts";
@@ -490,6 +491,20 @@ export async function addSpace(db: D1Database, projectId: string, section: strin
   for (const r of rules) if (r.on && r.kind === "space" && r.section === section) await setFilmRule(db, projectId, String(r.id), false);
   if (secs) await addFilmRule(db, projectId, { kind: "space", section, secs, text: `${secs} more ${secs === 1 ? "second" : "seconds"} before this section` }, plan.acts.length, now);
   return secs;
+}
+
+/** How the person who recorded the screen on a shot is in it: filling it, left out, or, with neither, in its corner (src/screen-me.ts). On the clip, and on the link it came by. */
+export async function setClipMe(db: D1Database, projectId: string, plan: FilmPlan, ref: BlockRef, is: MeIs | null, now = Date.now()): Promise<boolean> {
+  const clip = clipOf(await filmClips(db, projectId), ref);
+  if (!clip?.me || (clip.look?.me ?? null) === is) return false;
+  const turn = (k: ClipLook | null | undefined): ClipLook | null => { const { me: _was, ...rest } = k ?? {}, next: ClipLook = is ? { ...rest, me: is } : rest; return Object.keys(next).length ? next : null; };
+  await db.prepare("UPDATE film_clips SET look = ? WHERE id = ? AND project_id = ?").bind(turn(clip.look) ? JSON.stringify(turn(clip.look)) : null, clip.id, projectId).run();
+  const link = (await getFilmRules(db, projectId, plan.acts.length)).filter((r) => r.on && r.kind === "link" && r.section === ref.section && r.block === ref.i).at(-1)?.link;
+  if (link && link.url === clip.stock?.url) {
+    const { look, ...rest } = link, next = turn(look);
+    await addFilmRule(db, projectId, linkRule(plan, { ...ref, link: { ...rest, ...(next ? { look: next } : {}) } }), plan.acts.length, now);
+  }
+  return true;
 }
 
 /** Stop the clip on a shot (decision 108), or make one that is heard a line cut in to answer what was just said (decision 116), or neither: on the clip, and on the link it came by, so the script says so too. */
