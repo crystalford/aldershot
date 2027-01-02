@@ -81,7 +81,7 @@ import { reelLinks } from "./film-reel.ts";
 import { talkGroup, voiceBlock } from "./film-voices.ts";
 import type { Voice, VoiceSearch } from "../../film-voices.ts";
 import { centsSay, saidNow, SAID_MAX, SAID_SEARCHES, WHO_MAX, type SaidSearch } from "../../said-find.ts";
-import { ARCHIVE_CARE, ARCHIVE_FIND, ARCHIVE_FIND_SAYS, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
+import { ARCHIVE_CARE, ARCHIVE_FIND, ARCHIVE_FIND_SAYS, ARCHIVE_HEAD, ARCHIVE_NONE, ARCHIVE_PROBLEMS, ARCHIVE_SAYS, ARCHIVE_SOME, ARCHIVE_USE, type ArchiveFound, type ArchiveProblem } from "../../stock-archive.ts";
 import { NASA_TERMS_URL, STOCK_CARE, STOCK_HEAD, STOCK_KINDS, STOCK_NONE, STOCK_PROBLEMS, STOCK_Q_MAX, STOCK_SAYS, STOCK_USE, STOCK_USE_VIDEO, STOCK_VIDEO_HEAD, STOCK_VIDEO_NONE, STOCK_VIDEO_SAYS, longSays, theirsSays, type StockFound } from "../../stock-nasa.ts";
 import { picName } from "../../film-pitch.ts";
 import { isArticle, OPEN_ARTICLE } from "../../find-card.ts";
@@ -1057,7 +1057,7 @@ function archiveBlock(projectId: string, at: string, found: ArchiveFound | null,
     ${
       list
         ? list.length
-          ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${ARCHIVE_SAYS} ${ARCHIVE_FIND_SAYS}</div>
+          ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${found && "some" in found && found.some ? `<strong style="display:block;color:${C.ink}">${ARCHIVE_SOME}</strong>` : ""}${ARCHIVE_SAYS} ${ARCHIVE_FIND_SAYS}</div>
              <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px">${cards}</div>
              <div style="margin-top:8px;max-width:620px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${ARCHIVE_CARE}</div>`
           : `<div style="margin-top:6px;font-size:${SIZE.secondary};color:${C.ink45}">${ARCHIVE_NONE}</div>`

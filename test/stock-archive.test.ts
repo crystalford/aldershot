@@ -91,6 +91,16 @@ test("ACCEPTANCE: a clip is copied only after the item, read again by its id, sa
   /* The search, unreachable or answering something else, says so. */
   assert.deepEqual(await archiveSearch(async () => res(503, null), "cars"), { q: "cars", problem: "aaway" });
   assert.deepEqual(await archiveSearch(async () => res(200, { response: { docs: [doc("a")] } }), "  cars  "), { q: "cars", list: readArchiveSearch({ response: { docs: [doc("a")] } })! });
+  /* Nothing with all of the words: it is asked once more for any of them, and says so. One word, or an answer, isn't asked twice; a second that fails leaves the first as it was. */
+  const asks: string[] = [], by = (second: unknown) => async (u: string) => { asks.push(decodeURIComponent(u)); return asks.length === 1 ? res(200, { response: { docs: [] } }) : (second as never); };
+  const loose = await archiveSearch(by(res(200, { response: { docs: [doc("a")] } })) as never, "the farmers of Kansas dust");
+  assert.deepEqual([asks.length, "some" in loose && loose.some, "list" in loose && loose.list.length], [2, true, 1]);
+  assert.ok(asks[0]!.includes("(the farmers of Kansas dust) AND") && asks[1]!.includes("(farmers OR Kansas OR dust) AND"), asks[1]);
+  asks.length = 0;
+  assert.deepEqual([await archiveSearch(by(res(503, null)) as never, "farmers Kansas")], [{ q: "farmers Kansas", list: [] }]);
+  asks.length = 0;
+  await archiveSearch(by(null) as never, "the farmers");
+  assert.equal(asks.length, 1);
   /* A shot the Archive named is renamed by the next clip, as one NASA named is. */
   assert.equal(namedByStock("Film a", ["Internet Archive · Film a"]), true);
 });
