@@ -266,6 +266,9 @@ async function expand(opts) {
     } else if (route === "/footage/file") {
       /* Everything on one person (src/person-file.ts): the group the fixture makes. */
       add(route, ["/footage/file?g=fixture-group"]);
+    } else if (route === "/footage/story") {
+      /* One story told more than once (src/story.ts): the one the fixture keeps. */
+      add(route, ["/footage/story?id=fixture-story"]);
     } else if (route === "/oauth/authorize") {
       /* The page that asks, for the fixture's own app (scripts/seed-fixture.cjs, `fix-client`). Looking at it connects nothing: that takes the press. */
       add(route, ["/oauth/authorize?response_type=code&client_id=fix-client&redirect_uri=" + encodeURIComponent("http://localhost:9123/cb") + "&state=fixture&code_challenge=" + "A".repeat(43) + "&code_challenge_method=S256"]);

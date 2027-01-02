@@ -163,6 +163,8 @@ import { takeSpan, type FilmTake } from "./film-takes.ts";
 import { clock as clockOf } from "./footage-parts.ts";
 import { renderDelivery, type Told } from "./ui/pages/film-delivery.ts";
 import { dropFact, keepFact, personFile, quotesScript } from "./person-file.ts";
+import { dropStory, getStory, keepStory, notIt, storiesOn, storyWords, tellingsOf } from "./story.ts";
+import { renderStory, STORY } from "./ui/pages/story.ts";
 import { FILE, renderPersonFile } from "./ui/pages/person-file.ts";
 import { ownFootage } from "./own-footage-link.ts";
 import { IN_FILMS, renderUsed, type Words } from "./ui/pages/footage-films.ts";
@@ -1615,7 +1617,7 @@ app.get("/footage/file", async (c) => {
   const user = await requireUser(c), db = c.env.DB, f = await personFile(db, user.id, c.req.query("g") ?? "", (await libraryOf(db, user.id)).items), said = c.req.query("says");
   if (!f) return c.redirect("/footage", 302);
   const has = new Set(f.films.map((x) => x.id)), films = (await listProjects(db, user.id)).filter((p) => !p.archived_at && (p.kind === "essay" || p.kind === "collection")).map((p) => ({ id: p.id, title: p.title ?? "" })).sort((a, b) => Number(has.has(b.id)) - Number(has.has(a.id)));
-  return c.html(surface("archive", "Footage", `${f.group.name} — Aldershot`, renderPersonFile(f, { films, says: said === "kept" ? FILE.kept : said === "lost" ? FILE.lost : "" }), user.email));
+  return c.html(surface("archive", "Footage", `${f.group.name} — Aldershot`, renderPersonFile(f, { films, stories: await storiesOn(db, user.id, f.group.id), says: said === "kept" ? FILE.kept : said === "lost" ? FILE.lost : "" }), user.email));
 });
 /** What they said, anywhere in their own videos that have been read. */
 app.get("/footage/file/said", async (c) => {
@@ -1641,6 +1643,29 @@ app.post("/footage/file", async (c) => {
   const have = await materialOf(db, project.id), fresh = some.map((q) => ({ kind: "clip" as const, url: q.url, title: q.what, who: q.who, from_s: q.from, to_s: q.till, note: q.words })).filter((p) => !already(p, have));
   if (fresh.length) await addPieces(db, project.id, user.id, fresh);
   return back("kept");
+});
+/** One story somebody tells, and every telling of it (src/story.ts, decision 268). */
+app.get("/footage/story", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, story = await getStory(db, user.id, c.req.query("id") ?? ""), file = story ? await personFile(db, user.id, story.groupId, (await libraryOf(db, user.id)).items) : null;
+  if (!story || !file) return c.redirect("/footage", 302);
+  const told = await tellingsOf(db, user.id, story, file.videos);
+  return c.html(surface("archive", "Footage", `${story.name} — Aldershot`, renderStory(story, file.group, told, c.req.query("says") === "lost" ? STORY.lost : ""), user.email));
+});
+app.post("/footage/story", async (c) => {
+  await ensureV2Schema(c.env.DB);
+  const user = await requireUser(c), db = c.env.DB, f = await c.req.parseBody({ all: true }), text = (k: string): string => (typeof f[k] === "string" ? (f[k] as string) : ""), story = await getStory(db, user.id, text("id")), to = (id: string, says = ""): Response => c.redirect(`/footage/story?id=${encodeURIComponent(id)}${says ? `&says=${says}` : ""}`, 303);
+  if (!story) { const g = text("g"), id = text("do") === "keep" ? await keepStory(db, user.id, g, { name: text("name"), words: storyWords(text("words")) }) : null; return id ? to(id) : c.redirect(g ? `/footage/file?g=${encodeURIComponent(g)}` : "/footage", 303); }
+  if (text("not")) { await notIt(db, user.id, story, text("not").slice(0, 300)); return to(story.id); }
+  if (text("do") === "back") { await notIt(db, user.id, story, null); return to(story.id); }
+  if (text("do") === "drop") { await dropStory(db, user.id, story.id); return c.redirect(`/footage/file?g=${encodeURIComponent(story.groupId)}`, 303); }
+  if (text("do") !== "start") { await keepStory(db, user.id, story.groupId, { id: story.id, name: story.name, words: storyWords(text("words")) }); return to(story.id); }
+  const want = new Set([f.telling ?? []].flat().filter((x): x is string => typeof x === "string").slice(0, 80)), items = (await personFile(db, user.id, story.groupId, (await libraryOf(db, user.id)).items))?.videos ?? [], by = new Map(items.map((i) => [i.id, i]));
+  const script = quotesScript(story.name, (await tellingsOf(db, user.id, story, items)).told.filter((t) => want.has(t.key)).map((t) => ({ words: t.text, what: t.title, who: by.get(t.item)?.who ?? null, url: t.url, from: t.from, till: t.to, terms: null })));
+  if (!script) return to(story.id, want.size ? "lost" : "");
+  const id = await createFilmFromScript(db, user.id, { title: story.name, claim: "", script });
+  await setTold(db, id, TOLD_FIRST);
+  return c.redirect(`/p/${id}/film`, 303);
 });
 /** Find it by what's seen (src/seen.ts, decision 262). The first search is what has everything looked at; after that, only what is new. */
 app.get("/footage/seen", async (c) => {

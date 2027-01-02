@@ -3164,6 +3164,36 @@ async function main() {
     } finally { for (const id of made) if (id) await page.request.post(BASE + "/p/" + id + "/delete").catch(() => {}); if (g) await page.request.post(BASE + "/footage/group", { form: { do: "drop", id: g } }).catch(() => {}); }
   });
 
+  /* ONE STORY, EVERY TELLING (decision 268): named on the file of somebody, both tellings by date with the number that changes, one taken out and put back, and a ticked one starts a video with their words in it. */
+  await press("A story named on somebody's file is laid out by date, one telling is taken out and put back, and a ticked one starts a video", async () => {
+    await go(BASE + "/footage/file?g=fixture-group");
+    await page.locator("form[action='/footage/story'] input[name=name]").fill("Presses, the storm");
+    await page.locator("form[action='/footage/story'] input[name=words]").fill("storm, boat, cut off");
+    await Promise.all([page.waitForNavigation(), page.locator("form[action='/footage/story'] button").click()]);
+    const story = page.url(), told = () => page.locator(".st-t").count();
+    let made = "";
+    try {
+      const was = await told();
+      if (was < 2) return "it has " + was + " tellings";
+      if (!/three days/.test(await page.locator(".st-c").first().innerText())) return "what changes isn't the days: " + (await page.locator(".st-c").first().innerText());
+      if (process.env.STORY_SHOT) await page.screenshot({ path: process.env.STORY_SHOT, fullPage: true });
+      await Promise.all([page.waitForNavigation(), page.locator(".st-t button").first().click()]);
+      if ((await told()) !== was - 1) return "one taken out leaves " + (await told());
+      await Promise.all([page.waitForNavigation(), page.locator(".st-end button", { hasText: "Put them back" }).click()]);
+      if ((await told()) !== was) return "put back, there are " + (await told());
+      await page.locator("#st-form button", { hasText: "Start a video" }).click();
+      if (!/Tick a telling first/.test(await page.locator("#st-n").innerText())) return "with nothing ticked it doesn't say so";
+      await page.locator(".st-t", { hasText: "five days" }).locator("input").check();
+      await Promise.all([page.waitForNavigation(), page.locator("#st-form button", { hasText: "Start a video" }).click()]);
+      made = (/\/p\/([^/]+)\/film/.exec(page.url()) || [])[1] || "";
+      if (!made) return "no video was started: " + page.url();
+      if (!/loaf of bread/.test(await page.content())) return "the video doesn't have what was ticked";
+      await go(story);
+      await Promise.all([page.waitForNavigation(), page.locator(".st-end button", { hasText: "Take this story" }).click()]);
+      return !(await page.locator("a[href^='/footage/story']", { hasText: "Presses, the storm" }).count()) || "the story is still on the file";
+    } finally { if (made) await page.request.post(BASE + "/p/" + made + "/delete").catch(() => {}); }
+  });
+
   /* THE RANT BECOMES THE MUSIC (decision 259): asked for on the shot's page, said to be being made, and once its file is here the film plays it where it starts; off again, and it is gone. The file is stood in for: nothing makes one on this machine. */
   await press("Make it the music puts a beat under what follows, the player plays it where it starts, and off takes it away", async () => {
     const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, rant", claim: "", script: '# One\n\n"They will ruin you and they will laugh."\n[clip: Shouting | https://www.youtube.com/watch?v=pressrant01 | 0:00-0:05 | A | public domain | own sound]\n\nNobody asked him.', told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];

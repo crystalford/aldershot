@@ -106,7 +106,7 @@ export function quoteCue(q: Pick<Quote, "words" | "what" | "who" | "url" | "from
   const t = (s: number): string => { const w = Math.floor(s), d = Math.round((s - w) * 10); return d && d < 10 ? `${clock(w)}.${d}` : clock(Math.round(s)); };
   return `"${safe(q.words)}"\n[clip: ${safe(q.what).slice(0, 80) || "Them"} | ${q.url} | ${t(q.from)}-${t(till)} | ${safe(q.who ?? "") || "Not known"} | ${safe(q.terms ?? "") || "needs permission"} | own sound]`;
 }
-export const quotesScript = (name: string, quotes: readonly Quote[]): string => { const some = quotes.flatMap((q) => quoteCue(q) ?? []); return some.length ? `# ${safe(name) || "Them"}\n\n${some.join("\n\n")}` : ""; };
+export const quotesScript = (name: string, quotes: ReadonlyArray<Parameters<typeof quoteCue>[0]>): string => { const some = quotes.flatMap((q) => quoteCue(q) ?? []); return some.length ? `# ${safe(name) || "Them"}\n\n${some.join("\n\n")}` : ""; };
 
 /** The file as a chat reads it: what was said and when, where each is used already, and what he has said about them. */
 export function fileText(f: PersonFile, site: string, said?: { phrase: string; hits: ReadonlyArray<{ title: string; day: string | null; url: string | null; atS: number; line: string; more: number }>; read: number }): string {

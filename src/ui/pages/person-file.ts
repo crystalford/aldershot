@@ -10,6 +10,8 @@ import { clock } from "../../footage-parts.ts";
 import { youtubeId } from "../../find-embed.ts";
 import { dayOf } from "../../video-about.ts";
 import { esc } from "../shell.ts";
+import type { Story } from "../../story.ts";
+import { storiesPart } from "./story.ts";
 import { C, RADIUS, SIZE } from "../tokens.ts";
 
 export const FILE = {
@@ -33,7 +35,7 @@ function quoteRow(q: Quote): string {
     <div class="pf-by"><span data-content>${esc(dayOf(q.day) || FILE.no)}</span>${q.url ? `<a data-content href="${esc(playAt(q.url, q.from))}" target="_blank" rel="noopener noreferrer">${clock(q.from)}</a>` : ""}<span>${where}</span></div></div>`;
 }
 
-export function renderPersonFile(f: PersonFile, o: { films: ReadonlyArray<{ id: string; title: string }>; says?: string }): string {
+export function renderPersonFile(f: PersonFile, o: { films: ReadonlyArray<{ id: string; title: string }>; says?: string; stories?: readonly Story[] }): string {
   const years = new Map<string, Quote[]>(), dated = f.videos.flatMap((v) => (v.dated && v.day ? [v.day.slice(0, 4)] : [])).sort(), g = esc(f.group.id);
   for (const q of f.quotes) { const y = q.day?.slice(0, 4) ?? FILE.no; years.set(y, [...(years.get(y) ?? []), q]); }
   const n = (k: number, one: string, more: string): string => `${k} ${k === 1 ? one : more}`;
@@ -51,6 +53,7 @@ export function renderPersonFile(f: PersonFile, o: { films: ReadonlyArray<{ id: 
       <section>${head(FILE.facts)}
         ${facts.length ? `<div class="pf-card" style="margin-top:12px">${facts.map((x) => `<div class="pf-q"><p data-content>${esc(x.words)}</p><div class="pf-by">${x.day ? `<span data-content>${esc(x.day.length === 10 ? dayOf(x.day) || x.day : x.day)}</span>` : ""}${KIND[x.kind] ? `<span>${KIND[x.kind]}</span>` : ""}${x.url ? `<a data-content href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.url.replace(/^https?:\/\/(?:www\.)?/, "").split("/")[0])}</a>` : ""}${x.film ? `<a data-content href="/p/${esc(x.film)}">${esc(x.name)}</a>` : `<form method="post" action="/footage/file"><input type="hidden" name="g" value="${g}"><input type="hidden" name="fact" value="${esc(x.id)}"><button name="do" value="drop">${FILE.drop}</button></form>`}</div></div>`).join("")}</div>` : empty(FILE.noFacts)}
         <details class="pf-add"><summary>${FILE.add}</summary><form method="post" action="/footage/file"><input type="hidden" name="g" value="${g}"><label>${FILE.what}<textarea name="words" required rows="2" maxlength="2000" style="${box};resize:vertical"></textarea></label><label>${FILE.day}<input name="day" pattern="\\d{4}(-\\d{2}(-\\d{2})?)?" autocomplete="off" style="${box}"></label><label>${FILE.link}<input name="url" type="url" autocomplete="off" style="${box}"></label><button name="do" value="fact" style="${btn};justify-self:start;background:${C.ink};color:${C.canvas}">${FILE.keep}</button></form></details></section>
+      ${storiesPart(f.group.id, o.stories ?? [])}
       <section>${head(FILE.lines, FILE.linesSays)}${f.lines.length ? `<div class="pf-card" style="margin-top:12px">${f.lines.map((l) => `<div class="pf-q"><p data-content>${esc(l.words)}</p><div class="pf-by"><a data-content href="/p/${esc(l.film)}/film/shot?at=${encodeURIComponent(l.at)}">${esc(l.name)}</a></div></div>`).join("")}</div>` : empty(FILE.noLines)}</section>
     </div>
   </div>
