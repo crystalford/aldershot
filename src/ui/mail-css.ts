@@ -6,7 +6,7 @@ export const MAIL_CSS = `
 .ml-head h1,.ml-one h1{margin:0;font-size:${SIZE.pageTitle};font-weight:600;letter-spacing:-0.022em}
 .ml-head form{flex:1 1 200px;max-width:420px;margin:0 auto 0 14px}
 .ml-cols{display:grid;grid-template-columns:360px minmax(0,1fr) 250px;gap:28px;align-items:start}
-.ml-list{position:sticky;top:72px;max-height:calc(100vh - 88px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent}
+.ml-list{position:sticky;top:calc(72px + var(--way-back,0px));max-height:calc(100vh - 88px - var(--way-back,0px));overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent}
 .ml-piles{position:sticky;top:0;z-index:2;display:flex;gap:2px;padding:3px;margin-bottom:10px;border-radius:9px;background:${C.surface}}
 .ml-piles a{flex:1 1 auto;text-align:center;padding:7px 8px;border-radius:7px;font-size:${SIZE.secondary};font-weight:500;color:${C.ink70};text-decoration:none;white-space:nowrap}
 .ml-piles a:hover{color:${C.ink}}
@@ -52,7 +52,7 @@ export const MAIL_CSS = `
 .ml-acts{display:flex;gap:8px;align-items:center;margin-top:10px}
 .ml-steer{display:flex;gap:8px;margin-top:18px}
 .ml-steer input{flex:1 1 auto;min-width:0}
-.ml-side{position:sticky;top:72px;font-size:${SIZE.body}}
+.ml-side{position:sticky;top:calc(72px + var(--way-back,0px));font-size:${SIZE.body}}
 .ml-side-head{margin-bottom:6px;font-size:${SIZE.secondary};color:${C.ink45}}
 .ml-fact{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:${SIZE.secondary};color:${C.ink45}}
 .ml-fact span:last-child{color:${C.ink}}

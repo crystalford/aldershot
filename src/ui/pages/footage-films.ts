@@ -88,7 +88,7 @@ export function renderUsed(v: FilmVideo, /** What a film has on one of its shots
     ${read ? wordsPart(v, more.words!, more.films ?? [], more.says ?? "") : used}
   </div>
   ${more.words && !read ? wordsPart(v, more.words, more.films ?? [], more.says ?? "") : ""}
-  <style>.used-two{margin-top:24px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:start}.used-left{position:sticky;top:76px;min-width:0}.used-read{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.used-read .used-left{max-height:calc(100vh - 92px);overflow-y:auto}.used-read .used-play+div{margin-top:26px}.used-play{scroll-margin-top:76px}@media (width<900px){.used-two,.used-read{grid-template-columns:minmax(0,1fr);gap:22px}.used-left{position:static}.used-read .used-left{max-height:none}.used-read .used-play{position:sticky;top:52px;z-index:3;padding:8px 0;background:${C.canvas}}}</style>
+  <style>.used-two{margin-top:24px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:start}.used-left{position:sticky;top:calc(76px + var(--way-back,0px));min-width:0}.used-read{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.used-read .used-left{max-height:calc(100vh - 92px);overflow-y:auto}.used-read .used-play+div{margin-top:26px}.used-play{scroll-margin-top:76px}@media (width<900px){.used-two,.used-read{grid-template-columns:minmax(0,1fr);gap:22px}.used-left{position:static}.used-read .used-left{max-height:none}.used-read .used-play{position:sticky;top:calc(52px + var(--way-back,0px));z-index:3;padding:8px 0;background:${C.canvas}}}</style>
   <script type="module">
   const v = document.getElementById("used-video");
   document.addEventListener("click", (e) => {

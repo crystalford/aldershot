@@ -44,6 +44,6 @@ export const ownState = (d: OwnData): string => {
   return d.offers.length ? `${d.offers.length === 1 ? "One thing" : `${d.offers.length} things`} to ask you` : on ? `${on} ${on === 1 ? "rule" : "rules"} on` : "No rules yet";
 };
 export function ownBlock(d: OwnData): string {
-  return `<div id="own-style" style="scroll-margin-top:96px"><div style="margin:0 0 14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${OWN_LINE}</div>${ownSaid(d.said)}${offerRows(d.offers)}${d.rules.map(ruleRow).join("")}
+  return `<div id="own-style" style="scroll-margin-top:calc(96px + var(--way-back,0px))"><div style="margin:0 0 14px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70};max-width:620px">${OWN_LINE}</div>${ownSaid(d.said)}${offerRows(d.offers)}${d.rules.map(ruleRow).join("")}
     <form method="post" action="/settings/own-style" style="margin:14px 0 0;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><input type="hidden" name="do" value="say"><label style="flex:1 1 280px;min-width:0;font-size:${SIZE.secondary};color:${C.ink70}">${OWN_LABEL}<input name="text" required maxlength="${SAY_LETTERS}" placeholder="${OWN_HINT}" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;font-family:inherit;font-size:16px;padding:9px 12px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.canvas};color:${C.ink}"></label><button type="submit" style="flex:none;${PRESS};background:${C.ink};color:${C.canvas}">${OWN_ADD}</button></form></div>`;
 }

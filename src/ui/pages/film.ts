@@ -149,8 +149,8 @@ function scene(s: ComputedSection, open: boolean, projectId: string, busy: Reado
     /* Watch it plays the scene in the player beside the film, from its start. */
     : need.kind === "done" && need.action ? chip(`/p/${esc(projectId)}/film?play=${s.startS}#now`, need.action).replace("<a ", `<a data-play-from="${s.startS}" `)
     : "";
-  return `<details data-scene="${esc(s.id)}"${open ? " open" : ""} style="scroll-margin-top:96px;border-top:1px solid ${C.hairline}">
-    <summary id="${esc(s.id)}" style="scroll-margin-top:96px;list-style:none;cursor:pointer;display:flex;gap:14px;align-items:center;padding:14px 0">
+  return `<details data-scene="${esc(s.id)}"${open ? " open" : ""} style="scroll-margin-top:calc(96px + var(--way-back,0px));border-top:1px solid ${C.hairline}">
+    <summary id="${esc(s.id)}" style="scroll-margin-top:calc(96px + var(--way-back,0px));list-style:none;cursor:pointer;display:flex;gap:14px;align-items:center;padding:14px 0">
       <span data-content style="flex:none;width:22px;font-size:${SIZE.meta};font-variant-numeric:tabular-nums;color:${C.ink32}">${s.n}</span>
       <span style="flex:1;min-width:0">
         <span data-content style="display:block;font-size:${SIZE.body};font-weight:600">${esc(s.title)}</span>
@@ -447,7 +447,7 @@ function musicCard(projectId: string, music: FilmMusic | null, shots: PlayShot[]
   const pick = (label: string) =>
     `<label style="${quiet};display:inline-block">${label}<input class="music-file" type="file" accept="audio/*" data-project="${esc(projectId)}" hidden></label>`;
   const state = (t = "") => `<span class="music-state" role="status" style="font-size:${SIZE.meta};color:${C.ink45}">${t}</span>`;
-  return `<div id="music" style="margin-top:2px;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:96px">
+  return `<div id="music" style="margin-top:2px;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13.5px;font-weight:600;color:${music ? C.ink : C.ink45}">Music</div>
     ${
       music
@@ -490,7 +490,7 @@ function refRow(projectId: string, ref: string, why: keyof typeof REF_PROBLEMS |
  * It is also said in the conversation; this is where it can be seen.
  */
 function styleCard(projectId: string, style: string, ref = "", why: keyof typeof REF_PROBLEMS | null = null): string {
-  return `<div id="style-rule" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:96px">
+  return `<div id="style-rule" style="padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:calc(96px + var(--way-back,0px))">
       <div style="font-size:13.5px;font-weight:600;color:${C.ink}">${STYLE_RULE.name}</div>
       <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${STYLE_RULE.line}</div>
       <form method="post" action="/p/${esc(projectId)}/film/style" style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
@@ -555,7 +555,7 @@ export const FINISH_HEAD = "The finish", FINISH_LINE = "One look over the whole 
 export const FROM_HEAD = "Use the style of another video", FROM_LINE = "Its captions, credits, music, pacing, colour and finish, all at once. What each video is about stays its own. You can still change any of them after.", FROM_PRESS = "Use its style", FROM_PICK = "Which video", FROM_BACK = "Put it back as it was";
 function fromRow(projectId: string, f: NonNullable<FilmPageData["styleFrom"]>): string {
   const box = `font-family:inherit;font-size:13.5px;font-weight:600;padding:9px 14px;border-radius:${RADIUS.button};border:none;cursor:pointer`, t = f.took;
-  return `<div id="style-from" style="margin-top:22px;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:96px"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${FROM_HEAD}</div>
+  return `<div id="style-from" style="margin-top:22px;padding:13px 14px;border-radius:10px;background:#141418;scroll-margin-top:calc(96px + var(--way-back,0px))"><div style="font-size:13.5px;font-weight:600;color:${C.ink}">${FROM_HEAD}</div>
     <div style="margin-top:3px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${FROM_LINE}</div>
     ${t ? `<div role="status" style="margin-top:12px;font-size:13.5px;line-height:1.55;color:${C.ink}"><span data-content>${esc(t.names.length ? `Now like “${t.title}”. Changed: ${t.names.join("; ")}.` : `It was already like “${t.title}”, so nothing changed.`)}</span>${t.names.length ? `<form method="post" action="/p/${esc(projectId)}/film/style/from" style="margin:10px 0 0"><input type="hidden" name="was" value="${esc(t.was)}"><button type="submit" style="${box};background:${C.pill};color:${C.ink}">${FROM_BACK}</button></form>` : ""}</div>` : ""}
     <form method="post" action="/p/${esc(projectId)}/film/style/from" style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap"><select data-content name="from" required aria-label="${FROM_PICK}" style="flex:1 1 220px;min-width:0;box-sizing:border-box;font-family:inherit;font-size:16px;padding:8px 11px;border-radius:${RADIUS.button};border:1px solid ${C.hairline};background:${C.surface};color:${C.ink}">${f.films.map((x) => `<option data-content value="${esc(x.id)}">${esc(x.title)}</option>`).join("")}</select><button type="submit" style="flex:none;${box};background:${C.ink};color:${C.canvas}">${FROM_PRESS}</button></form></div>`;
@@ -595,7 +595,7 @@ function rulesLens(projectId: string, wide: Wide, look: Look, money: BudgetCard 
   }).join("");
   return `<div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-0.02em">${head}</div>
     <div style="margin-top:6px;max-width:620px;font-size:13px;line-height:1.55;color:${C.ink45}">How this video is made. Change one and the video changes with it.</div>
-    ${own && (own.offers.length || own.said) ? `<div id="own-style" style="margin-top:22px;scroll-margin-top:96px">${ownSaid(own.said)}${offerRows(own.offers, projectId)}</div>` : ""}
+    ${own && (own.offers.length || own.said) ? `<div id="own-style" style="margin-top:22px;scroll-margin-top:calc(96px + var(--way-back,0px))">${ownSaid(own.said)}${offerRows(own.offers, projectId)}</div>` : ""}
     ${from && (from.films.length || from.took) ? fromRow(projectId, from) : ""}
     ${style !== null ? `<div style="margin-top:22px">${styleCard(projectId, style, ref, why)}</div>` : ""}
     ${money ? budgetCard(projectId, money) : ""}
@@ -742,7 +742,7 @@ export function renderFilm(d: FilmPageData): string {
         ? `<div style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink70}"><span data-content>${arrivedSays(d.fresh.size)}</span> <a href="/p/${esc(d.projectId)}/film?lens=todo" style="font-weight:600;color:${C.ink};text-decoration:none">See them in To do</a></div>`
         : ""
     }`;
-  const player = (under: string): string => renderNow(d.projectId, playing, film.totalS, { under, music: d.music ? musicSrc(d.music) : null, house: wide.house, finish: wide.finish, sign: wide.house ? wide.sign : undefined, caps: wide.caps, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
+  const player = (under: string): string => renderNow(d.projectId, playing, film.totalS, { under, music: d.music ? musicSrc(d.music) : null, house: wide.house, sections: wide.sections, finish: wide.finish, sign: wide.house ? wide.sign : undefined, caps: wide.caps, loop: wide.loop, score: wide.score && !d.music, touches: wide.touches });
   /* What the open way of seeing the film shows, where it isn't the film's own list. The same on both pages. */
   const panelOf = (): string => lens === "rules" ? drawnCard(d.projectId, d.drawn ?? []) + rulesLens(d.projectId, wide, d.look ?? LOOK_DEFAULT, d.money ?? null, musicCard(d.projectId, d.music ?? null, playing, d.now), d.style ?? null, d.styleRef ?? "", d.refWhy ?? null, d.page ? PAGE_WORDS.style : undefined, d.styleFrom, d.own, d.cleaned) : lens === "todo" ? todoLens(d.projectId, film, busy, open, { miles: milestones(film, open), sitting: d.sitting ? sittingView(d.sitting, film, busy, open, wide.facts, d.watched) : null }, d.fits, d.fresh, wide.facts ? maybeClaims(film, d.rules, d.notClaims, readWhys(d.claimReads ?? new Map())) : [], d.searches, wide.facts ? { unread: unreadCount(spokenLines(film, d.rules, d.notClaims ?? new Map(), d.claimReads ?? new Map())), done: d.claimReadDone ?? null } : null) : lens === "argument" ? argumentLens(d.projectId, claims, d.searches, argumentChecks(film, claims), { all: d.doubts ?? [], why: d.doubtWhy ?? null }) : d.reading && d.reads ? readLens(d.projectId, reviewQueue(film, claims, d.rules, d.reads), claims, wide.read && unreadNames(reviewQueue(film, claims, d.rules, d.reads)) ? heldSays(unreadNames(reviewQueue(film, claims, d.rules, d.reads))) : null) : scriptLens(d.projectId, film, d.reads ? reviewQueue(film, claims, d.rules, d.reads) : undefined, [...voiceLints(film, new Set((d.takes ?? []).filter((t) => t.voice).map((t) => `${t.ref.section}:${t.ref.i}`))), ...scriptLints(film)], scriptWith);
   /* Under the last part: adding to the film, and what can be done to all of it. */

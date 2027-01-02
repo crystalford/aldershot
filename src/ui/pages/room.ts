@@ -227,7 +227,7 @@ export const recipeLine = (rules: number, attached: number): string =>
  */
 function recipesGroup(recipes: NonNullable<RoomData["recipes"]>, attached: string[], said: string | null): string {
   if (!recipes.length) return "";
-  return `<div id="recipes" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;scroll-margin-top:96px">
+  return `<div id="recipes" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <span style="font-size:${SIZE.meta};color:${C.ink45}">${RECIPES_LABEL}</span>
     ${recipes
       .map(
@@ -627,7 +627,7 @@ export const PODCAST_LINE = "Paste a podcast’s feed address. Its newest episod
 function podcastCard(d: RoomData): string {
   const shows = d.podcasts ?? [];
   /* Folded: it is one more place footage can come from, and it sat open in the middle of the page (the owner, 22 Dec: "i don't understand what the podcast thing is and why that's like in the center"). Open when it has just answered or has shows in it. */
-  return `<details id="podcasts" ${d.podcastSaid || shows.length ? "open" : ""} style="margin-top:22px;scroll-margin-top:96px">
+  return `<details id="podcasts" ${d.podcastSaid || shows.length ? "open" : ""} style="margin-top:22px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <summary style="cursor:pointer;font-size:${SIZE.secondary};color:${C.ink45};list-style-position:inside">${PODCAST_HEAD}</summary>
     <div style="margin-top:10px;padding:14px 16px;border-radius:${RADIUS.card};background:${C.surface}">
       <div style="font-size:${SIZE.secondary};line-height:1.55;color:${C.ink70};max-width:620px">${PODCAST_LINE}</div>

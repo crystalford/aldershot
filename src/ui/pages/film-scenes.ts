@@ -83,7 +83,7 @@ function waysBlock(projectId: string, sid: string, ways: Pitch[]): string {
   if (!ways.length) return "";
   const p = `/p/${esc(projectId)}/film`;
   const btn = `font-family:inherit;font-size:12.5px;font-weight:600;padding:6px 13px;border-radius:7px;border:none;cursor:pointer;white-space:nowrap`;
-  return `<div id="ways" style="margin-top:28px;scroll-margin-top:96px">
+  return `<div id="ways" style="margin-top:28px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:18px;font-weight:600">Ways to tell it</div>
     <div style="margin-top:4px;font-size:12.5px;line-height:1.55;color:rgba(236,236,241,0.6)">Each one changes how a single shot is told. It is a rule like any other, so you can take it back.</div>
     <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">${ways

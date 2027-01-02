@@ -705,7 +705,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
       if (over) {
         const line = mode === "sync" ? b.sound.said ?? "" : b.sound.text, on = clip?.words?.heard?.map((s) => (s === null ? null : s - clip.fromMs / 1000)) ?? null, say = take ? sayAt(take) : null;
         const when = (phrase: string | undefined): number | null => whenSaid(line, phrase, b.readS ?? (clip?.look?.stop && mode === "sync" ? clip.look.stop : b.dur), mode === "sync" ? on : null, say), shot = out[out.length - 1];
-        const notes = onScreen(over, whole, when, shot.captions || (wide.house && b.startS < s.startS + CHAPTER_S));
+        const notes = onScreen(over, whole, when, shot.captions || (wide.sections && b.startS < s.startS + CHAPTER_S));
         if (notes.length) shot.notes = notes;
         if (wantsCutout(over)) cutting.push({ shot, colour: Boolean(over.colour), up: Boolean(shot.captions), ...(over.them && when(over.them.on) !== null ? { them: { as: over.them.as, at: Math.round(Math.max(0, Math.min(when(over.them.on)!, whole - 0.5)) * 100) / 100 } } : {}) });
         if (over.count) shot.up = { by: over.count.by ?? 1, at: Math.round((when(over.count.on) ?? 0) * 100) / 100 };

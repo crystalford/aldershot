@@ -150,7 +150,7 @@ function versions(d: SwapPageData): string {
   const all = d.versions ?? [], newest = d.before?.id;
   if (!newest || !all.length) return "";
   const row = (v: Version, k: number): string => `<div class="swap-version" style="display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:14px 0${k ? `;border-top:1px solid ${C.hairline}` : ""}"><div style="flex:1 1 240px;min-width:0"><div data-content style="font-size:${SIZE.body};font-weight:600">${v.id === newest ? VERSION_LATEST : `Until ${touched(v.till)}`}</div><div data-content style="margin-top:3px;${say}">${v.id === newest ? `Until ${touched(v.till)}. ` : ""}${versionSays(v)}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><a href="/p/${esc(d.projectId)}/film/script/${esc(v.id)}" style="${quiet};text-decoration:none">${VERSION_SEE}</a>${versionPost(d.projectId, "version", v.id, newest, BACK_GO)}</div></div>`;
-  return `<section id="versions" class="swap-before" style="margin-top:38px;padding:16px 18px 6px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:96px"><div style="font-size:${SIZE.body};font-weight:600">${BACK_HEAD}</div><div style="margin:4px 0 6px;${say}">${BACK_SAYS}</div>${all.slice(0, LIST_SHOWS).map(row).join("")}${all.length > LIST_SHOWS ? `<details><summary style="cursor:pointer;padding:12px 0;font-size:${SIZE.secondary};color:${C.ink70}">${VERSION_MORE}</summary>${all.slice(LIST_SHOWS).map(row).join("")}</details>` : ""}</section>`;
+  return `<section id="versions" class="swap-before" style="margin-top:38px;padding:16px 18px 6px;border-radius:${RADIUS.card};background:${C.surface};scroll-margin-top:calc(96px + var(--way-back,0px))"><div style="font-size:${SIZE.body};font-weight:600">${BACK_HEAD}</div><div style="margin:4px 0 6px;${say}">${BACK_SAYS}</div>${all.slice(0, LIST_SHOWS).map(row).join("")}${all.length > LIST_SHOWS ? `<details><summary style="cursor:pointer;padding:12px 0;font-size:${SIZE.secondary};color:${C.ink70}">${VERSION_MORE}</summary>${all.slice(LIST_SHOWS).map(row).join("")}</details>` : ""}</section>`;
 }
 /** One version, to be read, gone back to, or made a film of its own. */
 export function renderVersion(d: { projectId: string; title: string; version: Version; newest: string; script: string; /** The two of them, to play (src/ui/pages/film-beside.ts). */ beside?: string }): string {
@@ -178,7 +178,7 @@ export function renderSwap(d: SwapPageData): string {
     <div style="margin-top:12px;${say}">Got more notes, documents and links for it? <a href="/pile?for=${esc(d.projectId)}" style="color:${C.ink}">Sort them into a script first</a></div>
     ${
       d.aside.length
-        ? `<section id="aside" style="margin-top:38px;scroll-margin-top:96px"><div style="font-size:${SIZE.body};font-weight:600">${LEFT_HEAD}</div><div style="margin-top:4px;${say}">${LEFT_SAYS}</div>${d.aside
+        ? `<section id="aside" style="margin-top:38px;scroll-margin-top:calc(96px + var(--way-back,0px))"><div style="font-size:${SIZE.body};font-weight:600">${LEFT_HEAD}</div><div style="margin-top:4px;${say}">${LEFT_SAYS}</div>${d.aside
             .map(
               (x) => `<div class="swap-left" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;padding:12px;border-radius:${RADIUS.card};background:${C.surface}">
         <div style="flex:none;width:128px;height:72px;border-radius:6px;overflow:hidden;background:${C.canvas}">${thumb(x.clip)}</div>

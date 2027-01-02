@@ -45,12 +45,12 @@ import { FINISH_DEFAULT, isFinish, setFinish, type FilmAsks, type FinishName } f
 import { isRoom, type Room } from "./film-pace.ts";
 import { ulid } from "./id.ts";
 
-export const WIDE_RULES = ["voice", "camera", "house", "match", "score", "joins", "pace", "touches", "studio", "photos", "facts", "credits", "dates", "age", "dissolve", "captions", "loop", "strict", "read"] as const;
+export const WIDE_RULES = ["voice", "camera", "house", "sections", "match", "score", "joins", "pace", "touches", "studio", "photos", "facts", "credits", "dates", "age", "dissolve", "captions", "loop", "strict", "read"] as const;
 export type WideRule = (typeof WIDE_RULES)[number];
 export type Wide = Record<WideRule, boolean> & { /** Which finish is over it (src/film-finish.ts). Absent is the house's. */ finish?: FinishName; /** How much room it leaves after what is said (src/film-pace.ts). Absent is the usual. */ room?: Room; /** What the running count counts (src/film-count.ts). Absent is no count. */ count?: string; /** How the captions look (src/film-captions.ts). Absent is the usual. */ caps?: CapsLook; /** The name in its corner (src/film-sign.ts). Absent is none. */ sign?: string; /** How generated pictures look (src/picture-look.ts). Absent is drawn. */ look?: Look; /** How its scenes should look and move, in the person's words (src/film-style.ts). Absent is nothing said. */ words?: string };
 
 /** The canvas's defaults (`rule(id)`). */
-export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: false, strict: false, read: false, loop: false };
+export const WIDE_DEFAULT: Wide = { voice: true, camera: true, house: true, sections: true, match: false, score: true, joins: true, pace: true, touches: true, studio: true, photos: true, facts: false, credits: true, dates: false, age: false, dissolve: true, captions: false, strict: false, read: false, loop: false };
 
 /** Each rule in the canvas's words (`RL`). */
 export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
@@ -72,7 +72,12 @@ export const WIDE_TEXT: Record<WideRule, { name: string; line: string }> = {
   house: {
     /* Not the canvas's: the owner's ask of 20 Dec, a look every film has from the start (src/house.ts). */
     name: "The house look",
-    line: "A cool light and soft edges over every shot, a fine grain, each section opening with its number and title, a rush of air into each new section, and a quiet bed under the voice when there's no music. Off, the video is its shots and nothing over them.",
+    line: "A cool light and soft edges over every shot, a fine grain, a rush of air into each new section, and a quiet bed under the voice when there's no music. Off, the video is its shots and nothing over them.",
+  },
+  sections: {
+    /* The owner's, 2 Jan 2027: "make the section titles their own on/off setting, and keep them off when I've turned them off" (decision 279). */
+    name: "Section titles",
+    line: "Each section opens with its number and its title, low on the left, for a few seconds. Choosing a finish doesn't change this.",
   },
   score: {
     /* Not the canvas's: the owner's ask of 22 Dec, "ambient and like cinematic sound track" (src/scene-score.ts). */
@@ -199,6 +204,8 @@ export const isWideRule = (v: unknown): v is WideRule => typeof v === "string" &
 export function wideFrom(rows: Array<{ rule: string; on: boolean }>): Wide {
   const w: Wide = { ...WIDE_DEFAULT };
   for (const r of rows) if (isWideRule(r.rule)) w[r.rule] = r.on;
+  /* A film from before the titles were a rule of their own: they came and went with the house look. */
+  if (!rows.some((r) => r.rule === "sections")) w.sections = w.house;
   return w;
 }
 
@@ -261,8 +268,10 @@ export function wideAsk(text: string): { rule: WideRule; on: boolean } | null {
   if (/\b(upload(?:ed)?|clips?|videos?|channels?)\b.{0,30}\bdates?\b|\bdates?\b.{0,30}\b(clips?|videos?|channels?|uploaded|put up)\b|\bwhen (?:each|every|the) (?:clips?|videos?) (?:was|were) (?:uploaded|put up|posted)\b/.test(t) && /\b(show|put|say|add|give|hide|turn|switch|take|drop|lose|remove|no|with|without|stop)\b/.test(t)) return { rule: "dates", on: !OFF.test(t) && !/\b(hide|without)\b/.test(t) };
   /* "Match the clips", "make the colours match". */
   if (/\bmatch(ing|ed)?\b.{0,24}\b(clips?|colou?rs?|light|footage|shots)\b/.test(t) || /\b(clips?|colou?rs?|footage|shots)\b.{0,24}\bmatch(ing|ed)?\b/.test(t)) return { rule: "match", on: !OFF.test(t) };
-  /* "Drop the house look", "no grain", "take the chapter titles off" — and "put the house look back". */
-  if (/\b(house look|house style|the look|grain|chapter (marks?|titles?|cards?))\b/.test(t)) return { rule: "house", on: !OFF.test(t) };
+  /* "Take the section titles off", "no chapter titles" — and "put the section titles back". */
+  if (/\b(chapter|section) (marks?|titles?|cards?|numbers?|names?|headings?)\b/.test(t)) return { rule: "sections", on: !OFF.test(t) };
+  /* "Drop the house look", "no grain" — and "put the house look back". */
+  if (/\b(house look|house style|the look|grain)\b/.test(t)) return { rule: "house", on: !OFF.test(t) };
   return null;
 }
 
@@ -270,7 +279,8 @@ const STANDS: Record<WideRule, [on: string, off: string]> = {
   match: ["The clips are matched to each other: about the same light and colour, wherever they are from.", "Every clip has the light and colour it came with."],
   voice: ["The video is told in your voice.", "The video is told with words on the picture. There is nothing to record."],
   camera: ["The video keeps a place for each line you say to camera.", "You are not on camera in this video. Those shots are footage Scout looks for."],
-  house: ["The video has the house look: the light, the grain, the chapter marks and the sound.", "The video is its shots, with nothing laid over them."],
+  house: ["The video has the house look: the light, the grain and the sound.", "The video has no house look: no light, no grain and no sound laid over it."],
+  sections: ["Each section opens with its number and its title.", "No section titles."],
   score: ["The video has its own music, made for it.", "The video has no music of its own."],
   joins: ["A clip starts on its first word and stops as its last one ends, and a title shares its picture with the line after it.", "Every cut is clean: nothing carries across."],
   pace: ["The video has room to breathe: a pause after each line and clip, and clips that come in on a phrase.", "One thing follows the last with no pause."],
@@ -317,6 +327,8 @@ export async function setWide(db: D1Database, projectId: string, rule: WideRule,
   if (!isWideRule(rule)) return false;
   const stands = await getWide(db, projectId);
   if (stands[rule] === on) return false;
+  /* The titles used to come and go with the house look, and a finish switches that on. Where they stand is written down before it moves, so it never moves them (decision 279). */
+  if (rule === "house") await db.prepare("INSERT INTO film_wide_rules (id, project_id, rule, on_, created_at) SELECT ?, ?, 'sections', ?, ? WHERE NOT EXISTS (SELECT 1 FROM film_wide_rules WHERE project_id = ? AND rule = 'sections')").bind(ulid(now), projectId, stands.sections ? 1 : 0, now, projectId).run();
   /* They are on the credits, so asking for them asks for those. */
   if (rule === "dates" && on && !stands.credits) await setWide(db, projectId, "credits", true, now);
   await db

@@ -26,6 +26,11 @@ f.footage          whether there is anything of the shot's own under this
 f.items            [{ text, sub, from, till }]: what to show, when it is for every title, word or name
 f.title            for a title card: its words, and under them, after a new line, the smaller ones
 f.section          the name of the section it is in
+f.cut              between two shots: when the cut is. f.clips[0] is the shot before, still going, and f.clips[1] the one it goes into, both filling the frame as they do in the video; until the cut the second waits on its first frame, and after it the first stays on its last
+f.step, f.steps    on several shots as one thing: which of them this is, of how many
+f.gone             and how many seconds it was on for before this one, so f.gone + t is a clock that never stops
+f.places           { "Oklahoma": { at: [longitude, latitude], rings: [[[longitude, latitude], …], …], km2 }, … } for each place you name in places. Draw a map from these: never from memory
+f.world            every country, [{ name, rings }], the same way
 f.credit           whose footage it is, when it has to be said on the screen. If you cover the picture, put this on it, small
 f.start, f.total   where the shot starts in the video, and how long the video is
 f.n, f.of          which shot this is, of how many
@@ -38,7 +43,7 @@ Ask for f.start, f.n, f.of, f.total and f.shots only if you use them: a drawing 
 
 TYPEFACES. Any on Google Fonts, in fonts: "Abril Fatface", "Inter:wght@400;700", "Archivo:wdth,wght@62..125,100..900". Then use the family's name.
 
-WHERE IT GOES. for: shot is one shot. titles, words, names and captions are one piece of code drawn for every one of them in the video. look is code the others share, with setup and anything else it exports. through: true leaves what is under it showing wherever you draw nothing; names, words and captions always are.
+WHERE IT GOES. for: shot is one shot. Give shots, several numbers, for one thing that comes back and carries on: a map that fills in, a timeline, a machine that gains a part each time, with a camera going on through it. The same code is drawn on each, and f.step, f.gone and f.shots say how far it is. cut is the way from one shot into the next: shot is the one it goes into, and before and after are how many seconds of each it takes, half a second unless you say, three at the most. It has to start as the first shot looks and end as the second does, or the join shows. Use one where the place, the time or the argument changes, and leave every other cut a cut. titles, words, names and captions are one piece of code drawn for every one of them in the video. look is code the others share, with setup and anything else it exports. through: true leaves what is under it showing wherever you draw nothing; names, words and captions always are.
 
 IT CAN'T REACH ANYTHING. No addresses, no pictures off the web. What a shot has on it is in f.clips and f.pictures.
 

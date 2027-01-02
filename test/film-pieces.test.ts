@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { connectServer } from "../src/connect-tools.ts";
 import { addFilmClip } from "../src/film-clips.ts";
-import { addPiece, askPieces, facesIn, fontAsked, fontsFor, piecesLeft, runPieces, TheirCode, wordTimes, type Drawer, type ToDraw } from "../src/film-pieces.ts";
+import { addPiece, askPieces, facesIn, fontAsked, fontsFor, piecesLeft, runPieces, shapesOf, TheirCode, wordTimes, type Drawer, type ToDraw } from "../src/film-pieces.ts";
 import { hasPicture } from "../src/film-needs.ts";
 import { shotsNow, type PlayShot } from "../src/film-player.ts";
 import { filmRenderPlan } from "../src/film-render.ts";
@@ -166,6 +166,62 @@ test("our machine failing is tried once more, later, and what it said stays with
   assert.equal((await w.run(w.by, () => Date.now() + 6 * 60_000)).made, 1);
 });
 
+test("ACCEPTANCE: the way into a shot is one file over both sides of the cut, handed both pictures; the shots are as long as they were and heard as they were", async () => {
+  const w = await world(), before = await w.shots();
+  assert.match((await w.call("put_drawing", { for: "cut", shot: 1, name: "A", code: CODE })).text, /first shot/);
+  const put = await w.call("put_drawing", { for: "cut", shot: 3, name: "Torn across", code: CODE, before: 0.8, after: 0.4 });
+  assert.ok(!put.bad, put.text);
+  await w.run();
+  const [, a, b] = await w.shots(), out = a!.pieces!.at(-1)!, into = b!.pieces!.at(-1)!;
+  assert.deepEqual([w.drawn.length, out.src, out.mark], [1, into.src, into.mark]);
+  assert.deepEqual([out.at, out.till, out.from, into.at, into.till, into.from], [Math.round((a!.dur - 0.8) * 1000) / 1000, a!.dur, 0, 0, 0.4, 0.8]);
+  const { ask } = w.drawn[0]!.d;
+  assert.deepEqual([ask.film.dur, ask.film.cut, ask.clips.map((c) => [c.key.slice(-6), c.from, c.lead ?? 0])], [1.2, 0.8, [["c1.mp4", Math.round((10 + a!.dur - 0.8) * 1000) / 1000, 0], ["c2.mp4", 20, 0.8]]]);
+  assert.deepEqual((await w.shots()).map((s) => [s.startS, s.dur, s.sound.text]), before.map((s) => [s.startS, s.dur, s.sound.text]));
+  const n = await w.now(), plan = JSON.stringify(filmRenderPlan(shotsNow(n), { total: n.film.totalS } as never));
+  assert.ok(plan.includes('"at":0,"till":0.4,"from":0.8'), "and the encoder is told which part is which");
+  assert.match((await w.call("list_drawings")).text, /Between two shots, into shot 3\. It is in, on 1 shot/);
+});
+
+test("it goes from and into what is drawn on the two shots, and never takes more than half of either", async () => {
+  const w = await world();
+  await addPiece(w.db, w.id, { for: "shot", ref: { section: w.section, i: 1 }, name: "A", code: PLAIN, fonts: [], through: false });
+  await w.run();
+  const a = (await w.shots())[1]!;
+  await addPiece(w.db, w.id, { for: "cut", ref: { section: w.section, i: 2 }, name: "B", code: CODE, fonts: [], through: false, span: { before: 3, after: 3 } });
+  const [, x, y] = await w.shots(), p = y!.pieces![0]!;
+  assert.equal(p.ask.clips[0]!.key, a.pieces![0]!.src!.slice(7));
+  await addPiece(w.db, w.id, { for: "shot", ref: { section: w.section, i: 1 }, name: "C", code: CODE, fonts: [], through: false });
+  assert.ok(!(await w.shots())[2]!.pieces, "what it goes from isn't drawn yet, so it waits");
+  await w.run();
+  assert.ok((await w.shots())[2]!.pieces);
+  assert.ok(p.from! <= x!.dur / 2 + 0.02 && p.till! <= y!.dur / 2 + 0.02);
+});
+
+test("ACCEPTANCE: one thing on several shots is told which it is and how long it has been on, and is listed, changed and taken off as one", async () => {
+  const w = await world(), GROWS = "export function draw(t, f) { f.gone + t }";
+  const r = await w.call("put_drawing", { shots: [3, 2], name: "The map", code: GROWS });
+  assert.ok(!r.bad && /on 2 shots/.test(r.text), r.text);
+  const on = async () => (await w.shots()).flatMap((s) => (s.pieces ?? []).map((p) => [p.ask.film.step, p.ask.film.steps, p.ask.film.gone]));
+  const [, b] = await w.shots();
+  assert.deepEqual(await on(), [[1, 2, 0], [2, 2, b!.dur]]);
+  const list = (await w.call("list_drawings")).text, id = /id (\w+)/.exec(list)![1]!;
+  assert.equal(list.split("The map").length, 2);
+  assert.match(list, /On shots 2, 3\./);
+  await w.call("put_drawing", { id, edits: [{ was: "f.gone", now: "f.gone * 2" }] });
+  assert.deepEqual((await w.now()).pieces!.list.map((p) => [p.code.includes("* 2"), p.ref!.i]), [[true, 1], [true, 2]]);
+  await w.call("take_off_drawing", { id: (await w.now()).pieces!.list[1]!.id });
+  assert.equal((await w.now()).pieces, undefined);
+  assert.match((await w.call("put_drawing", { shots: [2, 9], name: "x", code: GROWS })).text, /There is no shot 9/);
+});
+
+test("real places come with their real shapes, and one nobody can find is said", async () => {
+  const got = await shapesOf(["Oklahoma", "Dalhart, Texas"], async () => [-102.52, 36.06]);
+  assert.ok(got["Oklahoma"]!.rings![0]!.length > 10 && Math.abs(got["Oklahoma"]!.at[0] + 98) < 2);
+  assert.deepEqual(got["Dalhart, Texas"], { at: [-102.52, 36.06] });
+  await assert.rejects(shapesOf(["Atlantis"], async () => null), /couldn't be found on a map/);
+});
+
 test("nobody else's: another person can't read it, try on it, put on it or take off it", async () => {
   const w = await world(), them = connectServer(w.db, "u2", "g2", "https://x.test", null, null, undefined, async () => {}, null, { get: fetch, pixabay: async () => null, claude: async () => false, draw: w.by });
   const pid = await addPiece(w.db, w.id, { for: "shot", ref: { section: w.section, i: 1 }, name: "A", code: PLAIN, fonts: [], through: false });
@@ -216,7 +272,7 @@ test("a typeface is fetched once and kept; its Latin letters, and nothing that i
 test("what somebody's Claude is told is what the machine does", () => {
   const page = readFileSync("drawing/page.js", "utf8");
   for (const m of HOW_TO_DRAW.matchAll(/\bf\.([a-zA-Z]+)/g)) {
-    const name = m[1]!, given = ["w", "h", "dur", "line", "words", "items", "title", "section", "footage", "credit", "start", "n", "of", "total", "shots"];
+    const name = m[1]!, given = ["w", "h", "dur", "line", "words", "items", "title", "section", "cut", "places", "world", "step", "steps", "gone", "footage", "credit", "start", "n", "of", "total", "shots"];
     assert.ok(given.includes(name) || new RegExp(`\\b${name}[:,]|f\\.${name}\\s*=|f\\.${name} \\?\\?=`).test(page), `f.${name} is in what it is told and not in the machine`);
   }
 });

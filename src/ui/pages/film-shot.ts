@@ -319,7 +319,7 @@ function pickForm(projectId: string, at: string, d: ShotPageData): string {
   const link = `font-size:12px;color:${C.ink70};text-decoration:none`;
   const use = `font-family:inherit;font-size:12px;font-weight:600;color:#6F8CFF;background:none;border:none;padding:0;cursor:pointer`;
   const olds = versions.filter((v) => !v.inFilm);
-  return `<form id="pick" method="post" action="/p/${esc(projectId)}/film/pick" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+  return `<form id="pick" method="post" action="/p/${esc(projectId)}/film/pick" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <input type="hidden" name="at" value="${esc(at)}">
     ${said ? `<div role="status" style="margin-bottom:10px;font-size:${SIZE.secondary};color:${C.ink}">${said}</div>` : ""}
     ${
@@ -355,7 +355,7 @@ function pickForm(projectId: string, at: string, d: ShotPageData): string {
 
 /** Where the home downloader is with this shot's find, and, when it couldn't get it, a press to ask again. */
 function fetchBlock(projectId: string, at: string, f: { line: string; failed: boolean }, quiet: string): string {
-  return `<div id="fetch" role="status" style="margin:22px 0 0;padding:12px 14px;border-radius:8px;background:${C.surface};display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;scroll-margin-top:96px">
+  return `<div id="fetch" role="status" style="margin:22px 0 0;padding:12px 14px;border-radius:8px;background:${C.surface};display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <span data-content style="font-size:${SIZE.secondary};line-height:1.5;color:${f.failed ? C.ink : C.ink70};flex:1 1 260px">${esc(f.line)}</span>
     ${f.failed ? `<form method="post" action="/p/${esc(projectId)}/film/shot/fetch" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><button type="submit" style="${quiet}">${FETCH_AGAIN}</button></form>` : ""}
   </div>`;
@@ -378,7 +378,7 @@ export const saidSpent = (searches: number, usd: number): string => `Claude sear
 /** What Scout found and can't listen to: the quote search's cards, with where each is, and no word from him on what is in them. */
 export function unheardBlock(projectId: string, at: string, links: readonly Unheard[], quiet: string): string {
   if (!links.length) return "";
-  return `<div id="unheard" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+  return `<div id="unheard" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13px;font-weight:600">${UNHEARD_HEAD}</div>
     <div style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${UNHEARD_SAYS}</div>${links
       .map(
@@ -436,7 +436,7 @@ export function saidBlock(projectId: string, at: string, d: NonNullable<NonNulla
         : `${st.state === "none" ? note(SAID_NONE) : cards}${s.searches !== null && s.usd !== null ? `<div data-content style="margin-top:10px;font-size:12.5px;color:${C.ink70}">${esc(saidSpent(s.searches, s.usd))}</div>` : ""}`;
   const head = `<div style="font-size:13px;font-weight:600">${SAID_HEAD}</div>
     <div style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${SAID_SAYS}</div>`;
-  const wrap = `margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px`;
+  const wrap = `margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:calc(96px + var(--way-back,0px))`;
   if (!d.key) return `<div id="said" style="${wrap}">${head}<div style="margin-top:10px;font-size:${SIZE.secondary};line-height:1.5;color:${C.ink}">${SAID_NO_KEY} <a href="/settings#claude-key" style="color:${C.ink};text-decoration:underline">${SAID_ADD_KEY}</a></div></div>`;
   return `<div id="said" style="${wrap}">${head}
     <div style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${SAID_COSTS}</div>
@@ -470,7 +470,7 @@ function linkForm(projectId: string, at: string, l: NonNullable<ShotPageData["li
         f.yours && f.check ? `<br><span data-content style="font-size:12.5px;color:${f.check.state === "there" && f.check.inside !== false ? C.ink70 : ACCENT.red}">${esc(f.check.says)}</span>` : ""
       }</div>`
     : "";
-  return `<form id="link" method="post" action="/p/${esc(projectId)}/film/link" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+  return `<form id="link" method="post" action="/p/${esc(projectId)}/film/link" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <input type="hidden" name="at" value="${esc(at)}">
     <div style="font-size:13px;font-weight:600">Paste a link</div>
     <div style="margin-top:6px;font-size:12.5px;line-height:1.5;color:${C.ink70}">If you already know where one is, paste the link — it stays at its source.</div>
@@ -494,7 +494,7 @@ function claimForm(projectId: string, at: string, c: NonNullable<ShotPageData["c
   const r = c.receipt;
   const mineUrl = r && !r.find ? r.url : "", mineSays = r && !r.find ? r.says : "", mineFrom = r && !r.find ? r.from : "", mineStanding = r && !r.find ? r.standing : undefined;
   const small = `display:block;margin:10px 0 5px;font-size:12.5px;color:${C.ink70}`;
-  return `<form id="claim" method="post" action="/p/${esc(projectId)}/film/claim" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+  return `<form id="claim" method="post" action="/p/${esc(projectId)}/film/claim" style="margin:26px 0 0;padding-top:20px;border-top:1px solid ${C.hairline};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <input type="hidden" name="at" value="${esc(at)}">
     <div style="font-size:13px;font-weight:600">Claim</div>
     ${c.problem ? `<div data-content role="alert" style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(c.problem)}</div>` : ""}
@@ -594,7 +594,7 @@ function genForm(projectId: string, at: string, dur: number, g: NonNullable<Shot
     /* The canvas's line names the style it is being made in; Drawn is its own word for the first. */
     return `<div id="gen" role="status" style="margin-top:12px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">Generating in <span data-content>${look}</span> style, <span data-content>${dur}</span> seconds. It will be labelled as generated wherever it plays.</div>`;
   }
-  return `<form id="gen" method="post" action="/p/${esc(projectId)}/film/shot/make" style="margin:12px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;scroll-margin-top:96px">
+  return `<form id="gen" method="post" action="/p/${esc(projectId)}/film/shot/make" style="margin:12px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <input type="hidden" name="at" value="${esc(at)}">
     ${g.can ? `<button type="submit" style="${button};background:${C.ink};color:${C.canvas}">Generate it${g.price ? ` <span data-content>· ${esc(g.price)}</span>` : ""}</button>` : ""}
     <span data-content style="flex:1;min-width:200px;font-size:12.5px;line-height:1.5;color:${C.ink70}">${esc(g.why ?? g.says)}</span>
@@ -734,7 +734,7 @@ export const staleSays = (st: { says: string; now: string }): string =>
  */
 function drawAs(projectId: string, quiet: string, drawn: Drawing | null, receipt: Receipt | null, head: string): string {
   const stale = receiptStale(drawn, receipt);
-  return `<div id="draw-as" style="${head};scroll-margin-top:96px"><span style="font-size:12.5px;color:${C.ink70}">${DRAW_AS}</span></div>
+  return `<div id="draw-as" style="${head};scroll-margin-top:calc(96px + var(--way-back,0px))"><span style="font-size:12.5px;color:${C.ink70}">${DRAW_AS}</span></div>
     <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${HAND_DESIGNS.map(
       (id) => `<button type="submit" formmethod="post" formaction="/p/${esc(projectId)}/film/shot/design" formnovalidate name="design" value="${id}" title="${esc(HAND_NAMES[id].line)}" style="${quiet}${drawn?.design === id ? `;box-shadow:inset 0 0 0 1.5px ${C.ink}` : ""}">${HAND_NAMES[id].name}</button>`,
     ).join("")}</div>
@@ -746,7 +746,7 @@ function drawAs(projectId: string, quiet: string, drawn: Drawing | null, receipt
 export const offMap = (off: string[]): string => `Not on the map, because it couldn’t be found: ${off.join(", ")}. For a town, add the state or country it’s in, or where it is, like “Dalhart = 36.06, -102.52”.`;
 function wordsForm(drawing: FilmDrawing, field: string, head: string): string {
   const dz = DESIGNS[drawing.drawing!.design], off = notOnMap(drawing.drawing!);
-  return `<div id="words" style="${head};scroll-margin-top:96px"><span style="font-size:11.5px;color:rgba(236,236,241,0.6)">Design</span><span data-content style="font-size:12.5px;font-weight:600">${esc(dz.name)}</span></div>
+  return `<div id="words" style="${head};scroll-margin-top:calc(96px + var(--way-back,0px))"><span style="font-size:11.5px;color:rgba(236,236,241,0.6)">Design</span><span data-content style="font-size:12.5px;font-weight:600">${esc(dz.name)}</span></div>
     <input type="hidden" name="words_of" value="${esc(drawing.id)}">
     <div style="margin-top:8px;display:flex;flex-direction:column;gap:9px">${dz.fields
       .map((f) => {
@@ -860,7 +860,7 @@ function momentList(projectId: string, at: string, m: { list: ClipMoment[]; q: s
       </form>`,
     )
     .join("");
-  return `<div id="footage" style="margin-top:16px;scroll-margin-top:96px">
+  return `<div id="footage" style="margin-top:16px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:${SIZE.secondary};font-weight:600">From your footage</div>
     ${
       m.any
@@ -951,7 +951,7 @@ function clipForm(projectId: string, at: string, kind: string, clip: FilmClip | 
              <form method="post" action="/p/${esc(projectId)}/film/shot/clip/best" style="margin:0"><input type="hidden" name="at" value="${esc(at)}"><input type="hidden" name="on" value="${best ? "0" : "1"}"><button type="submit" style="${quiet}">${best ? BEST_OFF : BEST_ON}</button></form>${best?.length === 1 && !under && best[0].of! > 1 ? `<form method="post" style="margin:0"><input type="hidden" name="at" value="${esc(at)}">${nextBest(projectId, best[0], quiet)}</form>` : ""}
              <span data-content class="best-says" style="flex:1 1 260px;min-width:0;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}">${best ? esc(bestSays(best)) : BEST_SAYS}</span>
            </div>`;
-  return `<div id="clip" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+  return `<div id="clip" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13px;font-weight:600">${CLIP_HEAD[kind] ?? "Your archive"}</div>
     ${
       clip && isPhoto(clip)
@@ -1054,7 +1054,7 @@ function archiveBlock(projectId: string, at: string, found: ArchiveFound | null,
       </form>`,
     )
     .join("");
-  return `<div id="archive" style="margin-top:18px;scroll-margin-top:96px">
+  return `<div id="archive" style="margin-top:18px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13px;font-weight:600">${ARCHIVE_HEAD}</div>
     ${problem ? `<div role="status" data-content style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
     ${
@@ -1090,7 +1090,7 @@ function commonsBlock(projectId: string, at: string, found: CommonsFound | null,
       </form>`,
     )
     .join("");
-  return `<div id="commons" style="margin-top:18px;scroll-margin-top:96px">
+  return `<div id="commons" style="margin-top:18px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13px;font-weight:600">${COMMONS_HEAD}</div>
     ${problem ? `<div role="status" data-content style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
     ${list ? (list.length ? `<div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${COMMONS_SAYS}</div>
@@ -1120,7 +1120,7 @@ function pixabayBlock(projectId: string, at: string, found: PixFound | null | fa
       </form>`,
     )
     .join("");
-  return `<div id="pixabay" style="margin-top:18px;scroll-margin-top:96px">
+  return `<div id="pixabay" style="margin-top:18px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13px;font-weight:600">${PIXABAY_HEAD}</div>
     ${problem ? `<div role="status" data-content style="margin-top:8px;font-size:${SIZE.secondary};color:${C.ink}">${esc(problem)}</div>` : ""}
     ${
@@ -1181,7 +1181,7 @@ function stockBlock(projectId: string, at: string, shows: string, found: StockFo
         }
       </div>`
     : "";
-  return `<div id="stock" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:96px">
+  return `<div id="stock" style="margin-top:22px;padding-top:18px;border-top:1px solid ${C.hairline};scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:13px;font-weight:600">${LIB_HEAD}</div>
     <div style="margin-top:6px;max-width:620px;font-size:${SIZE.secondary};line-height:1.6;color:${C.ink70}">${LIB_SAYS}</div>
     <div style="margin-top:4px;font-size:${SIZE.meta};line-height:1.5;color:${C.ink45}"><span data-content>${esc(lib.asks ? `It asks ${lib.asks}.` : LIB_NONE_ON)}</span> <a href="/settings#libraries" style="color:${C.ink70}">${LIB_WHICH}</a></div>
@@ -1448,7 +1448,7 @@ export function renderShot(d: ShotPageData): string {
   const scout = missing && filler === "scout" ? (d.scout ?? "unsent") : null;
   const libs = STOCK_KINDS.includes(b.picture.kind) || Boolean(ownLine(b) && d.lib?.talk);
   /* The ways a picture is brought to this shot, each with the controls that do it: one is open at a time, and the page comes back on the one just used. */
-  const group = (id: WayIn, inner: string): string => (inner.trim() ? `<div id="way-${id}" data-bring-body="${id}" style="scroll-margin-top:96px">${inner}</div>` : "");
+  const group = (id: WayIn, inner: string): string => (inner.trim() ? `<div id="way-${id}" data-bring-body="${id}" style="scroll-margin-top:calc(96px + var(--way-back,0px))">${inner}</div>` : "");
   const unheard = missing && scout === "missed" ? (d.unheard ?? []) : [];
   const groups: Array<[WayIn, string]> = (
     [

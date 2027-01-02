@@ -10,6 +10,7 @@
  * biggest limitation, called out in that doc.
  */
 
+import { isHome, LAST_VIDEO, videoOf, withBack } from "./ui/back-bar.ts";
 import { RING_WIDE } from "./film-mark.ts";
 import { FINISH_DEFAULT, isFinish, setFinish } from "./film-finish.ts";
 import { changeOver, overAt, takeShotOut } from "./film-over-change.ts";
@@ -540,6 +541,19 @@ app.use("*", async (c, next) => {
   const type = c.res.headers.get("content-type") || "";
   if (type.includes("text/html")) {
     c.res.headers.set("cache-control", "private, no-store, must-revalidate");
+    /* The way back to the video, on every page there is (src/ui/back-bar.ts). One whose video can't be read is sent as it is. */
+    if (c.req.method === "GET" && c.res.status === 200) {
+      const url = new URL(c.req.url), here = videoOf(url), cookie = c.req.header("cookie"), id = here?.id ?? (isHome(url.pathname) ? undefined : new RegExp(`(?:^|;\\s*)${LAST_VIDEO}=([A-Za-z0-9_-]+)`).exec(cookie ?? "")?.[1]);
+      const keep = here ? `${LAST_VIDEO}=${here.id}; Path=/; HttpOnly; SameSite=Lax` : isHome(url.pathname) && cookie?.includes(`${LAST_VIDEO}=`) ? `${LAST_VIDEO}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` : null;
+      if (id && !here?.main) {
+        try {
+          await ensureV2Schema(c.env.DB);
+          const user = await currentUser(c.env, cookie), v = user ? await c.env.DB.prepare("SELECT id, title FROM v2_projects WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM film_plans WHERE project_id = v2_projects.id)").bind(id, user.id).first<{ id: string; title: string | null }>() : null;
+          if (v) c.res = new Response(withBack(await c.res.text(), { id: v.id, title: v.title ?? "" }), c.res);
+        } catch (e) { console.error("[back] the button wasn't put on", e); }
+      }
+      if (keep) c.res.headers.append("set-cookie", keep);
+    }
   }
 });
 
@@ -2065,7 +2079,7 @@ app.post("/sources/:id/video", async (c) => {
   const heard = (await getSegments(db, src.id)).map((s) => ({ from: s.start_ms / 1000, to: s.end_ms / 1000, text: s.text }));
   const id = await createFilmFromScript(db, user.id, { title: src.title.slice(0, 140), claim: "", script: recordedScript({ title: src.title, url: footageLink(new URL(c.req.url).origin, src.id), kind, secs: src.duration_s ?? heard.at(-1)?.to ?? 1, heard }) });
   await setTold(db, id, "voice");
-  for (const rule of ["pace", "touches", "score", "house", "credits"] as const) await setWide(db, id, rule, false);
+  for (const rule of ["pace", "touches", "score", "house", "sections", "credits"] as const) await setWide(db, id, rule, false);
   return c.redirect(`/p/${id}/film`, 303);
 });
 app.get("/sources/:id", async (c) => {
@@ -3301,7 +3315,7 @@ app.get("/p/:id/film/script/:version", async (c) => {
 /** One version of a film, to be played beside another (src/ui/pages/film-beside.ts). */
 async function sideOf(db: D1Database, projectId: string, now: FilmNow): Promise<Side> {
   const music = await filmMusic(db, projectId), w = now.wide;
-  return { film: watchFilm(now), shots: shotsNow(now), secs: now.film.totalS, look: { music: music ? musicSrc(music) : null, house: w.house, finish: w.finish, sign: w.house ? w.sign : undefined, caps: w.caps, loop: w.loop, score: w.score && !music, touches: w.touches } };
+  return { film: watchFilm(now), shots: shotsNow(now), secs: now.film.totalS, look: { music: music ? musicSrc(music) : null, house: w.house, sections: w.sections, finish: w.finish, sign: w.house ? w.sign : undefined, caps: w.caps, loop: w.loop, score: w.score && !music, touches: w.touches } };
 }
 /** The film as voice and pauses, its lines moved and taken out before there is anything to look at (src/film-hear.ts). */
 /** The page for listening to a film's words, with what can be trimmed of them (src/film-hear.ts, src/film-trim.ts). */

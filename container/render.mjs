@@ -1600,8 +1600,11 @@ function render(plan, res) {
           const len = Math.max(0.1, cut.end_s - cut.start_s), on = out.replace(/\.mp4$/, `-drawn${k}.mp4`), held = "fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=600";
           await runFfmpeg([
             "-hide_banner", "-loglevel", "error", "-threads", String(FF_THREADS),
-            "-i", out, "-i", at(p.url),
-            "-filter_complex", p.through
+            "-i", out, ...(p.till !== undefined && p.from > 0 ? ["-ss", Number(p.from).toFixed(3)] : []), "-i", at(p.url),
+            "-filter_complex", p.till !== undefined
+              /* The way from one shot to the next: on for its part of this one and no more. */
+              ? `[1:v]fps=30,setsar=1,scale=${w}:${h},setpts=PTS-STARTPTS+${Number(p.at).toFixed(3)}/TB[c];[0:v][c]overlay=0:0:eof_action=repeat:enable='gte(t,${(Number(p.at) - 0.005).toFixed(3)})*lt(t,${(Number(p.till) - 0.005).toFixed(3)})',format=yuv420p[v]`
+              : p.through
               ? `[1:v]${held},split[a][b];[a]crop=iw:ih/2:0:0,scale=${w}:${h},format=gbrp[c];[b]crop=iw:ih/2:0:ih/2,scale=${w}:${h},format=gray[d];[c][d]alphamerge[e];[0:v][e]overlay=0:0:alpha=premultiplied:format=auto,format=yuv420p[v]`
               : `[1:v]${held},scale=${w}:${h},format=yuv420p[v]`,
             "-map", "[v]", "-map", "0:a", "-t", len.toFixed(3),

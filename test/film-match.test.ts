@@ -6,6 +6,7 @@
  * finish goes over the whole film, chosen under Rules or said in words, the
  * same in the player and in the file; and both can be taken off again.
  */
+import { houseAsks } from "../src/house.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -163,7 +164,7 @@ test("Rules shows the six under the house look, the film's own marked, and the r
   const at = html.indexOf('id="finish"');
   assert.ok(at > 0);
   assert.deepEqual([...html.slice(at).matchAll(/name="finish" value="(\w+)" aria-pressed="(\w+)"/g)].map((m) => [m[1], m[2]]), FINISHES.map((k) => [k, String(k === "cold")]));
-  assert.match(readFileSync("src/film-render.ts", "utf8"), /finish: now\.wide\.finish/);
+  assert.equal(houseAsks(now.wide)?.finish, "cold");
 });
 
 test("no two routes answer one address: the second would never be reached", () => {

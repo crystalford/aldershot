@@ -347,9 +347,9 @@ export function checkSeen(now: FilmNow, c: FilmCheck, from: number): { tiles: Ti
   const all = numbered(now).filter((x) => !c.section || x.section === c.section), first = Math.max(1, Math.min(all.length, Math.round(from) || 1)), some = all.slice(first - 1, first - 1 + TILES_MOST), n = new Map(all.map((x) => [`${x.section}:${x.i}`, x.n]));
   const plays = c.section ? sectionShots(shotsNow(now), c.section) : shotsNow(now), lines = new Map(now.film.sections.flatMap((s) => s.blocks.map((b, i): [string, string] => [`${s.id}:${i}`, b.sound.under ?? b.sound.text ?? ""])));
   return {
-    tiles: some.map((x) => { const at = x.play ? x.play.startS + seenAt(x.play, now.wide.house && x.i === 0) : 0; return { key: x.play ? c.key : null, at, label: `Shot ${x.n}, ${fmt(at)}` }; }),
+    tiles: some.map((x) => { const at = x.play ? x.play.startS + seenAt(x.play, now.wide.sections && x.i === 0) : 0; return { key: x.play ? c.key : null, at, label: `Shot ${x.n}, ${fmt(at)}` }; }),
     first, last: some.at(-1)?.n ?? first, of: all.length,
-    told: some.flatMap((x) => { const what = x.play ? toldAt(now, x, x.play.startS + seenAt(x.play, now.wide.house && x.i === 0)) : null; return what ? [{ n: x.n, what }] : []; }),
+    told: some.flatMap((x) => { const what = x.play ? toldAt(now, x, x.play.startS + seenAt(x.play, now.wide.sections && x.i === 0)) : null; return what ? [{ n: x.n, what }] : []; }),
     heard: c.heard ? [...heardFindings(plays, c.heard, placedIn(now), lines), ...editedFindings(plays, c.heard.cuts ?? [], lines), ...filmedFindings(plays, c.heard.filmed ?? [], lines), ...stoodFindings(plays, c.heard.stood ?? [], lines)].sort((x, y) => x.startS - y.startS).map((f) => ({ ...f, n: n.get(f.ref) ?? 0 })) : null,
   };
 }

@@ -204,12 +204,12 @@ function maybeBlock(projectId: string, maybes: MaybeClaim[], reading: ClaimReadi
     : "";
   if (!maybes.length && !read) return "";
   if (!maybes.length)
-    return `<div id="maybe" style="margin-top:30px;scroll-margin-top:96px">
+    return `<div id="maybe" style="margin-top:30px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="font-size:14px;font-weight:600;color:${C.ink70}">${MAYBE_NAME}</div>
     <div style="margin-top:3px;max-width:620px;font-size:12.5px;line-height:1.5;color:${C.ink45}">${MAYBE_NONE}</div>
     ${read}
   </div>`;
-  return `<div id="maybe" style="margin-top:30px;scroll-margin-top:96px">
+  return `<div id="maybe" style="margin-top:30px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="display:flex;gap:8px;align-items:baseline">
       <span style="font-size:14px;font-weight:600;color:${C.ink70}">${MAYBE_NAME}</span>
       <span data-content style="font-size:${SIZE.meta};color:${C.ink45}">${maybes.length}</span>
@@ -339,7 +339,7 @@ function doubtRow(projectId: string, claims: Claim[], r: DoubtRow): string {
 function doubtsBlock(projectId: string, claims: Claim[], doubts: { all: Doubt[]; why: string | null }): string {
   const rows = doubtRows(doubts.all, claims);
   const aside = doubts.all.filter((d) => !d.on);
-  return `<div id="doubts" style="margin-top:28px;scroll-margin-top:96px">
+  return `<div id="doubts" style="margin-top:28px;scroll-margin-top:calc(96px + var(--way-back,0px))">
     <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:12px;font-weight:600;color:${C.ink70}">What a doubter would say</span>${rows.length ? `<span data-content style="font-size:11.5px;font-variant-numeric:tabular-nums;color:${C.ink45}">${esc(doubtStat(rows))}</span>` : ""}</div>
     <div style="margin-top:4px;font-size:12.5px;line-height:1.55;color:${C.ink45};text-wrap:pretty">Objections somebody could raise. You say which of your claims answers each one, and whether it holds.</div>
     ${doubts.why ? `<div role="alert" data-content style="margin-top:10px;font-size:12.5px;color:${ACCENT.red}">${esc(doubts.why)}</div>` : ""}

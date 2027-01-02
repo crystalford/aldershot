@@ -22,7 +22,7 @@
   window.__ready = (async () => {
     f.stage = document.getElementById("stage");
     for (const k of files.fonts) { const face = new FontFace(k.family, `url(${k.at})`, { weight: k.weight, style: k.style, ...(k.stretch ? { stretch: k.stretch } : {}), ...(k.range ? { unicodeRange: k.range } : {}) }); document.fonts.add(await face.load()); }
-    f.clips = files.clips.map((c) => Object.assign(f.canvas(c.w, c.h, false), { frames: c.frames, secs: c.secs, at: c.at }));
+    f.clips = files.clips.map((c) => Object.assign(f.canvas(c.w, c.h, false), { frames: c.frames, secs: c.secs, lead: c.lead, at: c.at }));
     f.pictures = await Promise.all(files.pictures.map(async (at) => { const i = new Image(); i.src = at; await i.decode(); return i; }));
     if (files.three) { const T = await import("/three.js"); window.THREE = f.THREE = T; }
     f.look = {};
@@ -34,7 +34,7 @@
     let last = [];
     window.__frame = async (t) => {
       seed = 1;
-      await Promise.all(f.clips.map(async (c, k) => { const n = Math.max(0, Math.min(c.frames - 1, Math.round((mine.clipTime ? mine.clipTime(t, k, f) : t) * 30))); if (last[k] === n) return; last[k] = n; const i = new Image(); i.src = `${c.at}/${n + 1}.jpg`; await i.decode(); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); }));
+      await Promise.all(f.clips.map(async (c, k) => { const n = Math.max(0, Math.min(c.frames - 1, Math.round((mine.clipTime ? mine.clipTime(t, k, f) : t - c.lead) * 30))); if (last[k] === n) return; last[k] = n; const i = new Image(); i.src = `${c.at}/${n + 1}.jpg`; await i.decode(); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); }));
       await mine.draw(t, f);
       for (const a of document.getAnimations()) { a.pause(); a.currentTime = t * 1000; }
     };

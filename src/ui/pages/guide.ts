@@ -41,7 +41,7 @@ export function renderGuide(d: { groups: readonly AbilityGroup[]; tools: readonl
   a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid ${INK};outline-offset:2px}
   .gd-bar{display:flex;align-items:center;gap:18px;height:52px;padding:0 24px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:13px;color:rgba(236,236,241,0.6)}
   .gd-wrap{${d.signedIn ? "" : "max-width:1440px;margin:0 auto;padding:clamp(28px,5vw,60px) clamp(16px,4vw,28px) 100px;"}display:grid;grid-template-columns:190px minmax(0,1fr);gap:56px}
-  .gd-nav{margin-left:-10px;position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:1px;font-size:13px}
+  .gd-nav{margin-left:-10px;position:sticky;top:calc(24px + var(--way-back,0px));align-self:start;display:flex;flex-direction:column;gap:1px;font-size:13px}
   .gd-wrap .gd-nav a{padding:5px 10px;border-radius:6px;color:rgba(236,236,241,0.62)}
   .gd-nav a:hover{background:#18181D;color:${INK}}
   .gd-wrap h1{margin:0;font-weight:700;font-size:clamp(34px,5.4vw,52px);line-height:1.02;letter-spacing:-0.035em}

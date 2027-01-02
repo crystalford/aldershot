@@ -7,6 +7,7 @@
  * block and its children). Every value is copied, not chosen.
  */
 
+import { BACK_CSS, BACK_MARK } from "./back-css.ts";
 import { C, ACCENT, FONT, LAYOUT, MARK_LEAD_DEFAULT, HOVER, RADIUS, SIZE, accentBg } from "./tokens.ts";
 import { FONT_CSS } from "./fontfaces.ts";
 import { FILM_ROOM_CSS } from "./film-room.ts";
@@ -171,6 +172,7 @@ function nav(email: string | null, column: string, here: NavAt): string {
       ${account(email)}
     </div>
   </div>
+  <div style="width:${column};margin:0 auto">${BACK_MARK}</div>
   </div>`;
 }
 
@@ -178,7 +180,7 @@ function nav(email: string | null, column: string, here: NavAt): string {
  * Global CSS — transcribed from the prototype's `<helmet><style>` block.
  * Kept as a single constant so scripts/check-fidelity.sh can diff it.
  */
-const GLOBAL_CSS = `
+const GLOBAL_CSS = `${BACK_CSS}
 /* Border-box everywhere.
    The prototype never needed this because it sizes with flex rather than
    percentages, but the app does use width:100% on padded rows — and under the
@@ -335,7 +337,7 @@ p,div{text-wrap:pretty}
      backtick in it ends the literal and takes the whole stylesheet with it.
      The same rule client.ts carries at the top of the file, on a file
      nobody had written it on. */
-  position:sticky;top:88px;height:calc(100vh - 320px);min-height:360px;
+  position:sticky;top:calc(88px + var(--way-back,0px));height:calc(100vh - 320px - var(--way-back,0px));min-height:360px;
   display:flex;flex-direction:column;overflow:hidden}
 /*
  * ONE SCROLLER FOR THE DIRECTION, AND THE COMPOSER PINNED UNDER IT.
@@ -401,7 +403,7 @@ p,div{text-wrap:pretty}
  */
 /* The two columns' own box: not there while the player is a third column beside them. */
 .editor-cols{display:contents}
-.editor-player{flex:0 0 300px;max-width:min(320px,100%);position:sticky;top:88px}
+.editor-player{flex:0 0 300px;max-width:min(320px,100%);position:sticky;top:calc(88px + var(--way-back,0px))}
 /*
  * 1320, NOT 1180. Three columns at 1280 left the transcript about 450px and
  * it wrapped one word per line — the thing being read, made unreadable to
@@ -565,7 +567,7 @@ p,div{text-wrap:pretty}
 .film-room.shot-open:not(.shot-wide) .film-now>.shot-drawer{flex:1 1 auto;margin-top:14px}
 /* In a column of its own, the height of the window, where there is room for three: storyboard, player, shot. */
 .film-room.shot-open.shot-wide,.film-room.film-board.shot-open.shot-wide{grid-template-columns:minmax(0,1fr) 300px minmax(420px,500px);grid-template-areas:"main now shot"}
-.film-room.shot-wide>.shot-drawer{grid-area:shot;position:sticky;top:88px;height:calc(100vh - 104px);min-height:420px}
+.film-room.shot-wide>.shot-drawer{grid-area:shot;position:sticky;top:calc(88px + var(--way-back,0px));height:calc(100vh - 104px - var(--way-back,0px));min-height:420px}
 .shot-drawer-bar{flex:none;display:flex;gap:14px;align-items:center;justify-content:flex-end;padding:7px 10px 7px 16px;background:#17171B;border-bottom:1px solid rgba(255,255,255,0.06)}
 .shot-drawer-bar>span{margin-right:auto;font-size:12px;font-weight:600;color:rgba(236,236,241,0.7)}
 .shot-drawer-bar>a{font-size:12px;color:rgba(236,236,241,0.6);text-decoration:none}
@@ -584,7 +586,7 @@ p,div{text-wrap:pretty}
 .shot-room[data-panel] .shot-see[hidden]{display:none}
 /* The shot's page (decision 71): the film's shots beside it, what the shot needs first, how it is made as a list of rows. */
 .shot-room{display:grid;grid-template-columns:264px minmax(0,780px);gap:0 40px;justify-content:center;align-items:start}
-.shot-film{position:sticky;top:84px;max-height:calc(100vh - 108px);overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent}
+.shot-film{position:sticky;top:calc(84px + var(--way-back,0px));max-height:calc(100vh - 108px - var(--way-back,0px));overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(236,236,241,0.14) transparent}
 .shot-film>a[data-back]{padding:0 8px 12px;font-size:13px;color:rgba(236,236,241,0.7);text-decoration:none}
 .shot-film>a[data-back]:hover{color:#ECECF1}
 .shot-act{padding:12px 8px 6px;font-size:12px;color:rgba(236,236,241,0.6)}
@@ -687,7 +689,7 @@ p,div{text-wrap:pretty}
 .sb-script .sb-says{grid-area:says;align-self:start}
 .sb-script .sb-at{grid-area:at;padding:8px 0 6px;text-align:left}
 .sb-script .sb-at::before{display:none}
-.sb-script .sb-pic{grid-area:pic;padding:0 0 8px;align-self:start;position:sticky;top:96px}
+.sb-script .sb-pic{grid-area:pic;padding:0 0 8px;align-self:start;position:sticky;top:calc(96px + var(--way-back,0px))}
 .sb-script .sb-words{font-size:21px;line-height:1.42}
 .sb-script .sb-line[data-kind=clip] .sb-words,.sb-script .sb-line[data-kind=recording] .sb-words{font-size:18px}
 .sb-script .sb-len{right:5px;bottom:5px;font-size:11px;padding:1px 5px}
@@ -787,7 +789,7 @@ p,div{text-wrap:pretty}
   .sb-pic{padding:0 0 4px}
   .sb-words{font-size:17px}
 }
-.film-now{grid-area:now;position:sticky;top:88px}
+.film-now{grid-area:now;position:sticky;top:calc(88px + var(--way-back,0px))}
 /* The bar's places, and Home (src/ui/pages/projects.ts). */
 .bar-row{gap:22px}
 .bar-ends{gap:18px}
@@ -822,7 +824,7 @@ p,div{text-wrap:pretty}
 .start-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 /* Material (src/ui/pages/material.ts): the box, the pieces, and the script or the open piece beside them. */
 .mat-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;margin-top:22px;align-items:start}
-.mat-side{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow-y:auto;border-radius:14px;scrollbar-width:thin}
+.mat-side{position:sticky;top:calc(76px + var(--way-back,0px));max-height:calc(100vh - 96px - var(--way-back,0px));overflow-y:auto;border-radius:14px;scrollbar-width:thin}
 .mat-box{border-radius:12px;background:#17171B;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);padding:4px}
 .mat-box:focus-within{box-shadow:inset 0 0 0 1px rgba(236,236,241,0.32)}
 .mat-box textarea{display:block;width:100%;box-sizing:border-box;border:none;outline:none;background:transparent;resize:none;line-height:1.5;padding:11px 12px 6px;min-height:42px}
@@ -858,7 +860,7 @@ p,div{text-wrap:pretty}
 .mat-mini{flex:none;position:relative;width:52px;height:30px;border-radius:4px;overflow:hidden;background:#0E0E12}
 .mat-mini>img,.mat-mini>video,.mat-mini>svg{position:absolute!important;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .mat-offer-name{display:block;font-size:12.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width: 900px){.mat-cols{grid-template-columns:minmax(0,1fr)}.mat-side{position:static;max-height:none;overflow:visible;scroll-margin-top:70px}}
+@media (max-width: 900px){.mat-cols{grid-template-columns:minmax(0,1fr)}.mat-side{position:static;max-height:none;overflow:visible;scroll-margin-top:calc(70px + var(--way-back,0px))}}
 @media (max-width: 520px){.bar-row{gap:10px}.bar-places{gap:2px}.bar-places a{padding:7px 8px}.proj-grid{grid-template-columns:1fr}}
 /* The smallest phones, with a job going and a computer waiting: both dots and the initial still fit. */
 @media (max-width: 400px){.bar-row{gap:6px}.bar-ends{gap:4px}.bar-places{gap:0}.bar-places a{padding:7px 6px}}
@@ -887,14 +889,14 @@ p,div{text-wrap:pretty}
 .now-say-n{flex:1 1 60px;min-width:0;font-size:13px;line-height:1.4;color:rgba(236,236,241,0.7)}
 .now-say button{min-height:40px;padding:0 14px;border-radius:9px;border:none;background:rgba(236,236,241,0.12);color:#ECECF1;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .now-say .now-say-ok{background:#ECECF1;color:#101013}
-.film-talk{position:sticky;top:88px;height:calc(100vh - 128px);min-height:420px;display:flex;flex-direction:column;min-width:0}
+.film-talk{position:sticky;top:calc(88px + var(--way-back,0px));height:calc(100vh - 128px - var(--way-back,0px));min-height:420px;display:flex;flex-direction:column;min-width:0}
 /* The lines take the room they need and no more, so the box is right under the last of them: at the top while the conversation is short, at the foot of the window once it is long, when the lines scroll. It used to be held at the foot always, and a conversation of one line was a tall empty column with a box under it. */
 /*
  * SETTINGS: five rows, and in each a line for each thing (src/ui/pages/
  * settings.ts, decision 195). A name and how it stands are at full strength
  * before anything is opened; what is inside is as it was.
  */
-.set-room,.set-site{display:block;margin-top:10px;border-radius:14px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.09);scroll-margin-top:84px}
+.set-room,.set-site{display:block;margin-top:10px;border-radius:14px;background:${C.surface};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.09);scroll-margin-top:calc(84px + var(--way-back,0px))}
 .set-room>summary,.set-line>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:16px}
 .set-room>summary::-webkit-details-marker,.set-line>summary::-webkit-details-marker{display:none}
 .set-room>summary{padding:18px 20px;border-radius:14px}

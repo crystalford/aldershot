@@ -812,6 +812,26 @@ async function main() {
       return (await filter()) === before || "House left something on it";
     });
 
+    /* THE SECTION TITLES (decision 279): the owner, 2 Jan 2027: "choosing a colour look, like Vivid, also turns on the numbered section titles". */
+    await press("the section titles have their own switch, and choosing Vivid leaves them off", async () => {
+      const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, section titles", script: "# Opening\n\nHe kept every letter she wrote him for forty years, and he never told anybody that he had.\n[draw: A box of letters]", told: "asis", asis: "1" }, maxRedirects: 0 }), id = String(made.headers()["location"] || "").split("/")[2];
+      if (!id) return "no video was made: " + made.status();
+      try {
+        const titles = async () => { await go(BASE + "/p/" + id + "/film"); return page.evaluate(() => { const h = JSON.parse(document.getElementById("film-play").textContent).house; return h ? h.chapters.length : 0; }); };
+        const flip = async (name) => { await go(BASE + "/p/" + id + "/film?lens=rules"); await Promise.all([page.waitForNavigation(), page.getByRole("switch", { name, exact: true }).click()]); };
+        if ((await titles()) !== 1) return "a new video has no section title to turn off";
+        await flip("Section titles");
+        if (await titles()) return "turned off, it is still there";
+        await flip("The house look");
+        await go(BASE + "/p/" + id + "/film?lens=rules");
+        await Promise.all([page.waitForNavigation(), page.locator("#finish button", { hasText: "Vivid" }).first().click()]);
+        if (!/saturate/.test(await page.evaluate(() => getComputedStyle(document.querySelector(".now-pic")).filter))) return "Vivid isn't on";
+        if (await titles()) return "choosing Vivid brought the section title back";
+        await flip("The house look"); await flip("Section titles");
+        return (await titles()) === 1 || "turned on by itself, the title isn't there";
+      } finally { await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {}); }
+    });
+
     /* A section told as one scene (src/scene.ts). Opened from Home the way a person opens it, played, and looked at:
        the canvas is on, what is on it changes, and the scene is one scene across the shots, not one that begins
        again at each. */
@@ -2795,6 +2815,55 @@ async function main() {
     await go(film);
     const off = await views();
     return off[0].z === null || "asked for the whole screen, it still goes in: " + JSON.stringify(off);
+  });
+
+  /* THE WAY BACK (decision 278): on every page of a video there is, and on the ones that aren't its own while it is being worked on. */
+  await press("every page a video can send you to has one large button back to it, in the same place, still there when the page is scrolled", async () => {
+    const made = await page.request.post(BASE + "/film/new", { form: { title: "Presses, the way back", claim: "", script: "# One\n\nThe grass held the soil.\n\nThen came the plow.", told: "asis", asis: "1" }, maxRedirects: 0 }), id = (/\/p\/([^/]+)/.exec(made.headers()["location"] || "") || [])[1];
+    if (!id) return "the video wasn't made: " + made.status();
+    const src = require("node:fs").readFileSync(require("node:path").resolve(__dirname, "../src/index.ts"), "utf8"), P = "/p/" + id;
+    /* Read off the routes themselves, so a page made later is in it. */
+    const paths = [...new Set([...src.matchAll(/app\.get\("\/p\/:id(\/[a-z/-]+)"/g)].map((m) => m[1]))].filter((x) => x !== "/film" && !/stamp$|pulse$|looks$|\/set$/.test(x)).map((x) => P + x).concat([P + "/film/shot?at=s1%3A0", P + "/film?lens=rules", P + "/film?lens=library", P + "/film?lens=timeline", P + "/film?lens=fix", "/footage", "/settings", "/manual", "/footage/record"]);
+    const bad = [], seen = new Set();
+    let at = null;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.context().addCookies([{ name: "film_page_checks", value: "", url: BASE, expires: 1 }]);
+    try {
+      await go(BASE + P + "/film");
+      if (await page.locator("[data-to-video]").count()) return "the video's own page has a button back to itself";
+      for (const path of paths) {
+        const res = await page.goto(BASE + path, { waitUntil: "domcontentloaded" }).catch(() => null);
+        if (!res || res.status() !== 200 || !/html/.test(res.headers()["content-type"] || "")) continue;
+        const u = new URL(page.url());
+        if (u.pathname === P + "/film" && !u.search.includes("lens")) continue;
+        if (await page.locator("[data-screen-label]").count() === 0) continue;
+        seen.add(path);
+        const b = page.locator("[data-to-video]"), n = await b.count();
+        if (n !== 1) { bad.push(path + " has " + n); continue; }
+        await page.evaluate(() => scrollTo(0, 99999));
+        const box = await b.boundingBox();
+        if (!/Presses, the way back/.test(await b.innerText())) bad.push(path + " says " + (await b.innerText()));
+        if (!box || box.height < 36 || box.y < 0 || box.y > 120) bad.push(path + " has it at " + JSON.stringify(box));
+        at = at || box.x;
+        if (box && Math.abs(box.x - at) > 1) bad.push(path + " has it " + Math.round(box.x - at) + " across from the others");
+      }
+      if (bad.length) return bad.join("; ");
+      if (seen.size < 15) return "only " + seen.size + " pages were looked at";
+      /* What sticks under the bar sticks under the button too: nothing of a page is held behind it. */
+      for (const path of ["/footage", P + "/film?lens=rules"]) {
+        await go(BASE + path);
+        const under = await page.evaluate(async () => { scrollTo(0, 400); await new Promise((r) => setTimeout(r, 200)); const bar = document.querySelector("[data-to-video]").closest("[style*=sticky]").getBoundingClientRect().bottom; return [...document.querySelectorAll("main *, [data-screen-label] *")].filter((e) => getComputedStyle(e).position === "sticky" && getComputedStyle(e).top !== "0px" && e.getClientRects().length).map((e) => [e.className, parseFloat(getComputedStyle(e).top), bar]).filter((x) => x[1] < x[2] - 1); });
+        if (under.length) return path + " holds something behind the button: " + JSON.stringify(under);
+      }
+      await page.locator("[data-to-video]").click();
+      if ((await until(async () => new URL(page.url()).pathname === P + "/film", 8000)) !== true) return "pressed, it went to " + page.url();
+      await go(BASE + "/");
+      await go(BASE + "/footage");
+      return (await page.locator("[data-to-video]").count()) === 0 || "done with it, Footage still offers the way back";
+    } finally {
+      await page.request.post(BASE + "/api/projects/" + id + "/delete").catch(() => {});
+      await page.context().addCookies([{ name: "film_page_checks", value: "old", url: BASE }]);
+    }
   });
 
   /* A LINE OF HIS, QUIETER (decision 275): pressed on its block, heard quieter, and put back from the message that says so. */

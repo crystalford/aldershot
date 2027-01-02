@@ -178,24 +178,30 @@ export interface HousePlan {
  * first, and the bed unless the film has music. `font` is the face the
  * frames are set in.
  */
-export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** Which finish (src/film-finish.ts). */ finish?: FinishName; /** The name in the corner (src/film-sign.ts), for the encoder: the page lays its own. */ sign?: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean; /** The film's own sounds are made for it (src/film-underscore.ts): no bed and no rush of air of the house's. */ sounds?: boolean }): HousePlan {
+export function housePlan(shots: PlayShot[], o: { music: boolean; font: string; /** Which finish (src/film-finish.ts). */ finish?: FinishName; /** The name in the corner (src/film-sign.ts), for the encoder: the page lays its own. */ sign?: string; /** The scenes have music of their own (src/scene-score.ts): the bed stops for them. */ scored?: boolean; /** The film's own sounds are made for it (src/film-underscore.ts): no bed and no rush of air of the house's. */ sounds?: boolean; /** Each section's number and title, a rule of its own (`sections`, decision 279). Absent is on. */ titles?: boolean; /** The house look itself is off and the titles aren't: they are all there is. */ bare?: boolean }): HousePlan {
   /* A section told as one scene opens on its own picture: no title is laid over it, and no rush of air (src/film-staged.ts). Nor over one that opens on a title card: two titles at once are neither. */
   const card = (s: PlayShot) => Boolean(s.title) || s.drawing?.design === "title";
   /* Nor over a cold open: what it is called comes after it, and it isn't one of the film's parts. */
   const firsts = shots.filter((s, i) => s.sceneTitle !== COLD_OPEN && (i === 0 || s.section !== shots[i - 1].section) && !s.scene && !shots.some((x) => card(x) && x.startS >= s.startS && x.startS < s.startS + CHAPTER_S));
   const end = shots.length ? shots[shots.length - 1].startS + shots[shots.length - 1].dur : 0;
   return {
-    ...finishOf(o.finish, o.sign),
+    ...(o.bare ? BARE : finishOf(o.finish, o.sign)),
     /* A section shorter than its mark would carry the mark into the next one: it gets none. */
-    chapters: firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN - (shots[0]?.sceneTitle === COLD_OPEN ? 1 : 0), s.sceneTitle, o.font) })),
+    chapters: o.titles === false ? [] : firsts.filter((s) => sectionLength(shots, s.section) >= CHAPTER_S + 0.5).map((s) => ({ start: s.startS, svg: chapterSvg(s.sceneN - (shots[0]?.sceneTitle === COLD_OPEN ? 1 : 0), s.sceneTitle, o.font) })),
     chapterS: CHAPTER_S,
     fadeS: CHAPTER_FADE_S,
-    whooshes: o.sounds ? [] : firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
+    whooshes: o.sounds || o.bare ? [] : firsts.filter((s) => s !== shots[0]).map((s) => Math.max(0, Math.round((s.startS - WHOOSH_LEAD_S) * 1000) / 1000)),
     whooshS: WHOOSH_S,
     /* The bed is the film's music when it has none, so it keeps the music's one rule about silence: it stops under a shot planned as silence (src/film-music.ts, musicLevel). */
-    bed: o.music || o.sounds || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || s.music === "out" || s.dead !== undefined || (o.scored && s.scene)).map((s): [number, number] => [s.startS + (s.dead ?? 0), s.startS + s.dur]) },
+    bed: o.music || o.sounds || o.bare || end <= 0 ? null : { level: BED_LEVEL, end, silent: shots.filter((s) => s.sound.mode === "silence" || s.music === "out" || s.dead !== undefined || (o.scored && s.scene)).map((s): [number, number] => [s.startS + (s.dead ?? 0), s.startS + s.dur]) },
   };
 }
+
+/** Nothing laid over the picture and nothing done to it: what the titles stand on when the house look is off. */
+const BARE: Pick<HousePlan, "finish" | "grade" | "shadows" | "grain" | "css"> = { finish: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}"></svg>`, grade: "null", shadows: { u: 0, v: 0, below: 2.2 }, grain: 0, css: "none" };
+/** What a film's rules ask of the house look, for `housePlan`: nothing when it and the titles are both off. */
+export const houseAsks = (w: { house?: boolean; sections?: boolean; finish?: FinishName; sign?: string }): { finish?: FinishName; sign?: string; titles?: boolean; bare?: boolean } | undefined =>
+  w.house ? { finish: w.finish, sign: w.sign, ...(w.sections === false ? { titles: false } : {}) } : w.sections ? { bare: true } : undefined;
 
 /** One finish, as the plan carries it. The house's is the one there always was, to the letter. */
 function finishOf(name: FinishName = FINISH_DEFAULT, sign = ""): Pick<HousePlan, "finish" | "grade" | "shadows" | "grain" | "glow" | "css"> {
