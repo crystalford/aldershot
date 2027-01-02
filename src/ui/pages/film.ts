@@ -207,7 +207,7 @@ export interface FilmPageData {
   /** What Claude changed and nobody has answered (src/film-set.ts), and whether an answer came too late. */
   set?: SetNow | null; setMoved?: boolean;
   /** What the checks found and the person left as it is, and how many things are waiting for them (src/turn.ts). */
-  left?: Parameters<typeof standing>[3]; turn?: number;
+  left?: Parameters<typeof standing>[3]; turn?: number; /** Recordings to do again (src/film-redo.ts). */ again?: number;
   /** The film a shot at a time, and when a connected chat last changed it, for watching what was changed (src/ui/pages/film-watch.ts). */
   watch?: WatchFilm; chatAt?: number;
   /** What can be pulled on each shot (src/film-edge.ts). Worked out for the Timeline only. */
@@ -759,6 +759,7 @@ export function renderFilm(d: FilmPageData): string {
     for (const t of d.takes ?? []) if (!t.voice) takes.set(`${t.ref.section}:${t.ref.i}`, (takes.get(`${t.ref.section}:${t.ref.i}`) ?? 0) + 1);
     const secOf = (x: BlockRef): string => film.sections.find((q) => q.id === x.section)?.title ?? x.section;
     const parts: PageParts = {
+      again: d.again ?? 0,
       projectId: d.projectId, title: d.title, film, shots: shotAt, music: Boolean(d.music) || wide.score, findable: scriptWith.findable, ways, takes, findings: stands.findings, waiting: stands.counts.waiting, turn: d.turn ?? 0, fits: new Set([...(d.fits ?? d.fresh ?? new Map()).keys()]), facts: wide.facts,
       news: [d.failed ? "Scout’s last look failed before he finished. Send him again and he starts where he stopped." : "", d.missed?.length ? `Scout couldn’t find ${d.missed.length === 1 ? "a picture for one block" : `pictures for ${d.missed.length} blocks`}.` : "", ...(d.drawFailed ?? []).map((x) => `Sketch couldn’t draw a block in “${secOf(x.ref)}”: ${x.why}`), ...film.problems].filter(Boolean),
     };

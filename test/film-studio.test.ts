@@ -26,7 +26,7 @@ async function world() {
   const db = fakeD1(raw) as unknown as D1Database, id = await createFilmFromScript(db, "u1", { title: "T", script: SCRIPT }), now = async () => filmNow(db, id, (await getFilmPlan(db, id))!), sec = (await now()).film.sections[0].id, t = Date.now();
   raw.prepare("INSERT INTO film_clips (id, project_id, section, block, r2_key, mime, dur_ms, off, created_at, start_ms, own_sound, from_url) VALUES ('c1', ?, ?, 0, 'u/u1/him.mp4', 'video/mp4', 9000, 0, ?, 2000, 1, ?)").run(id, sec, t, U);
   for (const [n, k] of [[1, "a"], [2, "b"]] as const) raw.prepare("INSERT INTO film_takes (id, project_id, section, block, r2_key, dur_ms, created_at, mime, in_ms, out_ms) VALUES (?, ?, ?, ?, ?, 6000, ?, 'audio/wav', 1000, 4000)").run(`t${n}`, id, sec, n, `u/u1/${k}.wav`, t + n);
-  const files = new Map<string, number>(), env = { DB: db, MEDIA: { put: async (k: string, b: ArrayBuffer) => void files.set(k, b.byteLength) } } as never;
+  const files = new Map<string, number>(), env = { DB: db, MEDIA: { get: async () => null, put: async (k: string, b: ArrayBuffer) => void files.set(k, b.byteLength) } } as never;
   return { raw, db, id, now, files, env, shots: async () => shotsNow(await now()) };
 }
 const studio = (o: Partial<Studio> = {}): Studio & { asked: string[] } => { const asked: string[] = []; return { asked, voice: async (k) => { asked.push(k); return { bytes: new ArrayBuffer(5000), lufs: VOICE_LUFS }; }, loud: async (s) => { asked.push(...s.map((x) => `${x.key} ${x.from}-${x.to}`)); return s.map(() => ({ lufs: -9.5 })); }, ...o }; };
@@ -102,7 +102,7 @@ test("a machine that hasn't the new version yet has tried nothing: the line is s
 });
 
 test("one at a time for a film, asked again when one has stopped; a studio set another way does every line again", async () => {
-  const w = await world(), sent: unknown[] = [], send = async (m: unknown) => void sent.push(m), left = soundsLeft(await w.now(), await w.shots());
+  const w = await world(), sent: unknown[] = [], send = async (m: unknown) => void sent.push(m), left = { ...soundsLeft(await w.now(), await w.shots()), louds: [] };
   assert.equal(await askSounds(w.db, send, "u1", w.id, left), 3);
   await askSounds(w.db, send, "u1", w.id, left);
   assert.equal(sent.length, 1);

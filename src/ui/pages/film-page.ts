@@ -77,7 +77,7 @@ export function blockName(b: ComputedBlock, p: PlayShot | undefined, part = ""):
 export interface PageParts {
   projectId: string; title: string; film: ComputedFilm; shots: ReadonlyMap<string, PlayShot>; music: boolean;
   findable: Findable; ways: ReadonlyMap<string, OnItsWay>; takes: ReadonlyMap<string, number>;
-  /** How many things wait for a person, but for lines to read (src/turn.ts). */ turn?: number;
+  /** How many things wait for a person, but for lines to read (src/turn.ts). */ turn?: number; /** And how many of those are recordings to do again. */ again?: number;
   findings: readonly PictureFinding[]; news: readonly string[]; waiting: number; /** The blocks the library has something for. */ fits: ReadonlySet<string>; facts: boolean;
 }
 
@@ -167,6 +167,7 @@ export function fixesOf(d: PageParts): Fix[] {
   if (d.news.length) out.push({ name: "Something stopped", says: "", body: `<ul class="fx-news">${d.news.map((t) => `<li data-content>${esc(t)}</li>`).join("")}</ul>`, press: "" });
   if (d.waiting) out.push({ name: many(d.waiting, "new picture to look at", "new pictures to look at"), says: "They came back and nobody has said yes to them.", press: solid(`${P}/look`, "Look at them") });
   if (unread.length) out.push({ name: many(unread.length, "line isn’t recorded", "lines aren’t recorded"), says: `About ${longSays(unread.reduce((n, x) => n + x.b.dur, 0))} of reading.`, press: solid(booth(d, unread[0].at), unread.length === 1 ? "Record it" : "Record them", " data-record") });
+  if (d.again) out.push({ name: many(d.again, "line to record again", "lines to record again"), says: "Something is wrong with the recording. Each says what, and who found it.", press: solid(`/p/${esc(d.projectId)}/turn?on=again`, "See which") });
   if (d.fits.size) out.push({ offer: true, name: many(d.fits.size, "block has footage that fits", "blocks have footage that fits"), says: "It’s in your library already.", body: some([...d.fits].flatMap((k) => at.get(k) ?? [])), press: "" });
   if (pics.length) out.push({ name: many(pics.length, "block has no picture", "blocks have no picture"), says: "", body: some(pics), press: solid(`${P}/fill`, pics.length === 1 ? "Find it for me" : "Find them for me") });
   if (clips.length) out.push({ name: many(clips.length, "clip is missing", "clips are missing"), says: "Somebody speaks in these, so they need the real footage.", body: some(clips), press: "" });
@@ -211,7 +212,7 @@ export function libraryList(d: PageParts, pieces: readonly Piece[], used: Readon
 export function pageTop(d: PageParts, on: PageView | "rules" | "" | "other"): string {
   const n = toFix(fixesOf(d)), unread = spotsOf(d).filter((x) => unvoiced(x.b)).length, P = `/p/${esc(d.projectId)}/film`, tab = (id: string, href: string, label: string): string => `<a href="${on === id ? P : href}"${on === id ? ' aria-current="page"' : ""} data-content>${label}</a>`;
   return `<header class="fp-top"><h1 data-content>${esc(d.title)}</h1><span class="fp-long" data-content>${fmt(Math.floor(d.film.totalS))}</span>
-    <nav>${on === "fix" ? tab("fix", `${P}?lens=fix`, n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone) : ""}${tab("library", `${P}?lens=library`, PAGE_WORDS.library)}${tab("rules", `${P}?lens=rules`, PAGE_WORDS.style)}<a class="fp-turn" href="/p/${esc(d.projectId)}/turn">${PAGE_WORDS.turn}${d.turn ? ` <b data-content>${d.turn}</b>` : ""}</a>${unread ? `<a class="fp-record" data-record href="${P}/booth"><i class="fb-dot" data-dot="rec"></i><span data-content>${unread === 1 ? "Record 1 line" : `Record ${unread} lines`}</span></a>` : ""}<a class="fp-export${unread ? " fp-second" : ""}" href="${P}/export">${PAGE_WORDS.export}</a></nav></header>`;
+    <nav>${on === "fix" ? tab("fix", `${P}?lens=fix`, n ? many(n, "thing to fix", "things to fix") : PAGE_WORDS.fixNone) : ""}${tab("library", `${P}?lens=library`, PAGE_WORDS.library)}${tab("rules", `${P}?lens=rules`, PAGE_WORDS.style)}<a class="fp-turn" href="/p/${esc(d.projectId)}/turn">${PAGE_WORDS.turn}${d.turn ? ` <b data-content>${d.turn}</b>` : ""}</a>${d.again ? `<a data-again href="/p/${esc(d.projectId)}/turn?on=again" data-content>${d.again === 1 ? "1 line to record again" : `${d.again} lines to record again`}</a>` : ""}${unread ? `<a class="fp-record" data-record href="${P}/booth"><i class="fb-dot" data-dot="rec"></i><span data-content>${unread === 1 ? "Record 1 line" : `Record ${unread} lines`}</span></a>` : ""}<a class="fp-export${unread ? " fp-second" : ""}" href="${P}/export">${PAGE_WORDS.export}</a></nav></header>`;
 }
 
 /**

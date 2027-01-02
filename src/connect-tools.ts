@@ -87,6 +87,8 @@ import { inOrder, plainSubject, searchSaid } from "./said-by-year.ts";
 import { aboutsFor, dayOf } from "./video-about.ts";
 import { youtubeWords } from "./film-youtube.ts";
 import { isKept, keptSays, keptTouched } from "./film-keep-shot.ts";
+import { askAgain, FINDER, foundIn, LOUD_MOST, readings, redoNow, saidOf, takeOff, WHY_LETTERS } from "./film-redo.ts";
+import type { FilmTake } from "./film-takes.ts";
 import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
 
@@ -102,6 +104,7 @@ export const INSTRUCTIONS = [
   "To change a film that exists, read it with get_film, call preview_script_change to see what would change, and tell the person before calling change_script. The script before is kept and put_script_back restores it; list_versions has every one before that. To try another way of cutting a film, or before replacing part of it with something different, make a copy with copy_film, so nothing the person had is gone.",
   "film_style says how the whole film is cut and looks: captions, credits, the music made for it, how much room is left after a line, the finish over it, how generated pictures look. change_film_style changes any of those. When somebody asks for a feeling (tighter, warmer, calmer), read it and choose the settings yourself: say what you will change in plain words, never the names of the switches.",
   "Some decisions are the person's: which clip is better, how it should end, what to leave out. In a chat, ask them there. When they would rather answer later or on their phone, or you are working while they are away, use ask_person. get_film says when they have answered; read_answers has what they said.",
+  "When you go through what somebody has recorded, call read_recordings first: it has what Aldershot's own checks found. Put every line you think should be read again on their list with record_again, with the reason, so it is on their page as something to do and not only in this chat.",
   "Everything you change on a film is one set on the film's page until the person keeps it or puts it all back, so make the changes that belong together and then tell them, in plain words, what is different and that it is there to look at.",
   "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
   "These tools can't delete, export, record, or run anything that costs money. For those, give the person the film's link.",
@@ -155,6 +158,9 @@ export const TOOLS: readonly ToolDef[] = [
     } } },
   }, ["film_id", "question", "options"], true),
   def("read_answers", "Read what they decided", "What the person answered on their Your turn page that you haven't dealt with: what was asked, what they chose or said, and whether it is on the film already. Do what isn't, then call this with those ids in done.", { film_id: FILM_ID, done: { type: "array", maxItems: 40, items: { type: "string" }, description: "The ids of answers you have dealt with. Optional." } }, ["film_id"], true),
+  def("read_recordings", "Read how the recordings came out", "Every line the person has recorded for a film: the words, and what Aldershot's own checks found in the recording (whether the words match, whether part is missing, whether it is distorted), whether it is on their Record again list and who put it there, and whether they have listened and kept it. Read this before saying a line should be recorded again.", { film_id: FILM_ID }, ["film_id"], false),
+  def("record_again", "Ask for a line to be recorded again", "Puts a line on the person's Record again list, at the top of the video's page and on Your turn, with your reason beside it. Whenever you tell somebody to read a line again, put it here too: a line you only name in the chat isn't on their page. Say what is wrong in one plain sentence they can listen for. Never for a recording they have listened to and kept.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words of the line, so the right one is put on."), reason: str("What is wrong with the recording, in one plain sentence.") }, ["film_id", "shot", "starts", "reason"], true),
+  def("take_off_record_again", "Take a line off Record again", "Takes off what you put on the Record again list for a line. What Aldershot's own checks found stays until the line is recorded again or the person says it's fine.", { film_id: FILM_ID, shot: SHOT, starts: str("The first few words of the line, so the right one is taken off.") }, ["film_id", "shot", "starts"], true),
   def("manual", "Read what Aldershot can do", "The manual: everything Aldershot can do, what each thing is for, and what to write in a script to get it. With no topic it lists the names. Read it before saying something can't be done, and before suggesting how a film could be cut.", { topic: str("A thing's name or a part of one, like face lock, music or clips. “all” for the whole manual.") }, [], false),
   def("script_format", "How to write a script", "How a script says what is seen under each line. Read this before writing a script for start_film, add_to_film or change_script.", {}, [], false),
   def("start_film", "Start a video", "Makes a new film from a script and returns its link. The words are laid out as shots exactly as written; nothing is rewritten.", { title: str("What the film is called."), script: SCRIPT, claim: str("What the film argues, in one sentence. Optional.") }, ["title", "script"], true),
@@ -180,6 +186,16 @@ export const TOOLS: readonly ToolDef[] = [
   def("add_notes", "Leave notes", "Leaves notes, research or links in Aldershot as a pile, for a film or for a new one. The person can have a pile sorted into a script there; that is their press, since it costs them money.", { text: str("The notes, as plain text. Links can be anywhere in it."), title: str("A short name for the pile. Optional."), film_id: str("The film these are for. Optional.") }, ["text"], true),
 ];
 
+const redoSays = (n: number): string => (n ? `${count(n, "recorded line")} ${n === 1 ? "needs" : "need"} recording again: read_recordings says which and why.` : "");
+/** One recorded line by its shot's number, checked against how it starts. A string is why not. */
+function readingAt(now: FilmNow, a: Record<string, unknown>): { n: number; line: string; take: FilmTake } | string {
+  const x = numbered(now).find((s) => s.n === Number(a.shot)), b = x ? now.film.sections.find((s) => s.id === x.section)?.blocks[x.i] : undefined, flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), starts = flat(given(a, "starts", 200));
+  if (!x || !b) return `There is no shot ${Number(a.shot) || 0}. read_recordings has every recorded line by its number.`;
+  const line = b.sound.mode === "vo" ? b.sound.text : "";
+  if (!starts || !flat(line).startsWith(starts)) return `Shot ${x.n} isn't the one that starts like that, so nothing was changed. ${line ? `It is now: “${line}”` : "Nothing is read on it."}`;
+  const take = readings(now).get(`${x.section}:${x.i}`)?.at(-1);
+  return take ? { n: x.n, line, take } : `Shot ${x.n} hasn't been recorded yet, so there is nothing to record again.`;
+}
 const answeredSays = (n: number): string => (n ? `They have answered ${count(n, "question")} you haven't read: call read_answers.` : "");
 /** The tools that change a film that is there already. */
 export const CHANGES: ReadonlySet<string> = new Set(["change_shot", "change_film_style", "add_to_film", "change_script", "put_script_back", "go_back_to"]);
@@ -295,7 +311,7 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const f = await film(a);
       if (!f) return no(NO_FILM);
       const now = await filmNow(db, f.project.id, f.plan), st = standing(now.film, shotsNow(now), now.abouts, leftIn(now, (await settledKeys(db, f.project.id)).left)), text = filmScript(now);
-      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), waitingSays(await setNow(db, f.project.id, now)), answeredSays((await answersFor(db, f.project.id)).length), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
+      return say([`${f.project.title || "Untitled"}, ${fmt(now.film.totalS)}, ${count(now.film.sections.length, "section")}. ${link(f.project.id)}`, `${st.level}: ${st.why}`, `${countsSay(st.counts).join(". ")}.`, settingsBrief(await getSettings(db, f.project.id)), waitingSays(await setNow(db, f.project.id, now)), answeredSays((await answersFor(db, f.project.id)).length), redoSays(redoNow(now, [], await saidOf(db, f.project.id)).items.length), st.moves[0] ? `Next: ${st.moves[0].says}` : "", findingsSay(now, st.findings), clipsSay(await clipsArriving(db, (await getUserById(db, userId))!, f.project.id, now)), `\nThe script as it is now:\n`, text.length > 60_000 ? `${text.slice(0, 60_000)}\n[the rest is on the film's own page]` : text].filter(Boolean).join("\n"));
     },
     async look_at_film(a) {
       const f = await film(a);
@@ -522,6 +538,36 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!f) return no(NO_FILM);
       const done = Array.isArray(a.done) ? a.done.filter((x): x is string => typeof x === "string").slice(0, 40) : [], n = done.length ? await answersTold(db, f.project.id, done) : 0, left = await answersFor(db, f.project.id);
       return say([n ? `${count(n, "answer")} marked as dealt with.` : "", left.length ? left.map((x) => `- ${x.id}: “${x.ask}” They ${x.how === "said" ? `said: “${x.answer}”` : `chose “${x.answer}”`}. ${x.done ? "It is done." : "It isn't on the film yet."}${x.about.length && !x.done ? `\n  About:\n${x.about.map((t) => `  ${t.replace(/\n/g, "\n  ")}`).join("\n")}` : ""}`).join("\n") : "There are no answers waiting for you."].filter(Boolean).join("\n"));
+    },
+    async read_recordings(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      const now = await filmNow(db, f.project.id, f.plan), said = await saidOf(db, f.project.id), all = readings(now), items = new Map(redoNow(now, [], said).items.map((x) => [`${x.ref.section}:${x.ref.i}`, x]));
+      const rows = numbered(now).flatMap((x) => {
+        const b = now.film.sections.find((s) => s.id === x.section)?.blocks[x.i], takes = all.get(`${x.section}:${x.i}`), t = takes?.at(-1);
+        if (!t || b?.sound.mode !== "vo") return [];
+        const loud = now.louds?.get(t.r2Key), on = items.get(`${x.section}:${x.i}`), kept = said.some((s) => s.by === "person" && s.key === t.r2Key), found = foundIn(t, loud);
+        return [`${x.n}. “${b.sound.text}”\n   Words: ${t.verdict === null ? "not checked yet." : t.verdict === "matches" ? "they match." : found[0]}${t.reason && t.verdict !== "matches" ? ` (${t.reason})` : ""} Sound: ${loud === undefined ? "not checked yet" : loud === null ? "couldn't be checked" : loud >= LOUD_MOST ? "distorted" : "not distorted"}.${takes!.length > 1 ? ` Take ${takes!.length}.` : ""}${kept ? " They listened to it and kept it." : ""}${on ? `\n   On the Record again list: ${on.why.map((w) => `${FINDER[w.by]}: ${w.says}`).join(" ")}` : ""}`];
+      });
+      return say(rows.length ? [`${count(rows.length, "recorded line")} in “${f.project.title || "Untitled"}”, ${items.size ? `${items.size} on the Record again list` : "none on the Record again list"}. The list: ${origin}/p/${f.project.id}/turn?on=again`, ...rows].join("\n") : "Nothing has been recorded for it yet.");
+    },
+    async record_again(a) {
+      const f = await film(a), why = given(a, "reason", WHY_LETTERS).replace(/\s+/g, " ").trim();
+      if (!f) return no(NO_FILM);
+      if (!why) return no("It needs the reason: what is wrong with the recording, in one plain sentence.");
+      const x = readingAt(await filmNow(db, f.project.id, f.plan), a);
+      if (typeof x === "string") return no(x);
+      if ((await saidOf(db, f.project.id)).some((s) => s.by === "person" && s.key === x.take.r2Key)) return no(`They have listened to the recording on shot ${x.n} and kept it, so it wasn't put on. Tell them what you hear instead.`);
+      await askAgain(db, f.project.id, x.take.r2Key, why);
+      return say(`“${x.line}” is on their Record again list, with your reason. They will see it at the top of the video's page and here: ${origin}/p/${f.project.id}/turn?on=again`);
+    },
+    async take_off_record_again(a) {
+      const f = await film(a);
+      if (!f) return no(NO_FILM);
+      const now = await filmNow(db, f.project.id, f.plan), x = readingAt(now, a);
+      if (typeof x === "string") return no(x);
+      const n = await takeOff(db, f.project.id, x.take.r2Key), still = redoNow(now, [], await saidOf(db, f.project.id)).items.find((i) => i.key === x.take.r2Key);
+      return say(`${n ? "Your reason is off the list." : "You hadn't put that line on the list."}${still ? ` It is still there because Aldershot found something: ${still.why.map((w) => w.says).join(" ")}` : ""}`);
     },
     async film_style(a) {
       const f = await film(a);
