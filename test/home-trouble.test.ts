@@ -120,7 +120,7 @@ test("ACCEPTANCE: Settings lists each refusal with its exact words, its step and
 
 test("the program: one caption track, every refusal with its step, a log somebody can read, and nothing that gets round a refusal", () => {
   const t = onePs1("https://a.example"), code = t.replace(/^\s*#.*$/gm, "");
-  assert.equal(ONE_VERSION, "3");
+  assert.equal(ONE_VERSION, "4");
   /* One track at a time, by its name, and never the five there were. */
   assert.equal(code.split("'--sub-langs'").length, 2);
   assert.ok(code.includes("'--sub-langs', $track.name,") && !/en,en-orig|--write-subs', '--write-auto-subs'/.test(code));

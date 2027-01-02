@@ -14,9 +14,10 @@
  * (docs/decisions/claude-skill.md): what that feared was a model editing a
  * cut, and no tool here edits one.
  *
- * WHAT ISN'T HERE, on purpose: deleting anything; anything that spends on the
- * person's Claude key or sends Scout; exporting. Those stay presses of the
- * person's own.
+ * WHAT ISN'T HERE, on purpose: deleting anything; exporting; anything that
+ * spends on the person's Claude key. Those stay presses of the person's own.
+ * Scout is the one that spends and can be sent from here, as often in a day as
+ * they have said in Settings and never before they have (decision 250).
  *
  * AND THE MATERIAL (src/material.ts, decision 89). The owner: "what if
  * Scout maybe finds a clip but my claude session didn't, so i wrote the
@@ -37,7 +38,7 @@ import { KEEP_SAYS, keepShot, shelfOf, withKept } from "./shelf.ts";
 import { createProject, getProject, listProjects } from "./projects.ts";
 import { addPieces, already, clipJobs, clockS, clockSays, fileOf, isPieceKind, isVideoLink, materialCounts, materialOf, PIECES_MAX, queueClips, WORDS_MAX, type NewPiece, type Piece } from "./material.ts";
 import { meet } from "./material-use.ts";
-import { CAPTIONS_MOST, framesOf, seeVideo } from "./see-video.ts";
+import { CAPTIONS_MOST, framesAsk, framesOf, seeVideo } from "./see-video.ts";
 import { awayOr, fetchable, fetcherStatus, mayFetch, ownFootage, whyOf } from "./home-fetch.ts";
 import { footageLink, ownVideos, saidInYours } from "./film-own-footage.ts";
 import { filmScript, withPart } from "./film-write.ts";
@@ -53,7 +54,10 @@ import { askLook, watchUrl, WHOLE_PILE, type Result } from "./home-look.ts";
 import type { PictureFinding } from "./film-picture-lints.ts";
 import { movesSay, watchOf, type Watch, type watchSheet } from "./film-eyes.ts";
 import type { PlayShot } from "./film-player.ts";
-import { clock, numbered, seeFilm, seeShot, type Tile } from "./film-see.ts";
+import { clock, numbered, seeFilm, seeShot, TILES_MOST, type Tile } from "./film-see.ts";
+import { checkStorage } from "./storage.ts";
+import { createJob } from "./jobs.ts";
+import { createRun, writeBeats } from "./scout-store.ts";
 import type { JobMessage } from "./queue.ts";
 import { askLifts, liftsWrong } from "./film-lift.ts";
 import { askForClips, clipsArriving, clipsSay } from "./home-arriving.ts";
@@ -89,6 +93,12 @@ import { youtubeWords } from "./film-youtube.ts";
 import { isKept, keptSays, keptTouched } from "./film-keep-shot.ts";
 import { askAgain, FINDER, foundIn, LOUD_MOST, readings, redoNow, saidOf, takeOff, WHY_LETTERS } from "./film-redo.ts";
 import type { FilmTake } from "./film-takes.ts";
+import { aheadOf, LIBRARIES, LIBRARY_NAMES, lineSays, scoutLeave, searchLibraries } from "./connect-reach.ts";
+import { ARCHIVE_PROBLEMS, archiveItem } from "./stock-archive.ts";
+import { STOCK_Q_MAX } from "./stock-nasa.ts";
+import { askReel, BAND_TEXT, filmReels, judgeShots, REEL_MAX_BYTES, reelNow } from "./film-reels.ts";
+import { cantAsk, questionBeat, questionSearches, subjectOf } from "./material-scout.ts";
+import { SCOUT_CEILING } from "./scout-stop.ts";
 import { guideFor, guideText } from "./guide.ts";
 import type { McpServer, ToolDef, ToolResult } from "./connect-mcp.ts";
 
@@ -107,7 +117,8 @@ export const INSTRUCTIONS = [
   "When you go through what somebody has recorded, call read_recordings first: it has what Aldershot's own checks found. Put every line you think should be read again on their list with record_again, with the reason, so it is on their page as something to do and not only in this chat.",
   "Everything you change on a film is one set on the film's page until the person keeps it or puts it all back, so make the changes that belong together and then tell them, in plain words, what is different and that it is there to look at.",
   "A project can also be a collection: clips, quotes, figures, notes and questions kept in no order before there is a script. Start one with start_collecting. Before writing or changing any script, call read_material for the project: it has what the person collected and what Aldershot's Scout found, which may not be in your conversation. Say what is there that the script doesn't use, or that disagrees with it. When you find something worth keeping, save it with add_material as you go.",
-  "These tools can't delete, export, record, or run anything that costs money. For those, give the person the film's link.",
+  "Looking for footage: search_archives looks through the free libraries (NASA, Wikimedia Commons, the Internet Archive, Pixabay) and answers at once, and break_into_shots goes through a film from the Internet Archive and shows every shot in it with its times. Anything from YouTube comes through the person's own computer, slowly, and the answer says how long: believe it, and do the rest meanwhile.",
+  "These tools can't delete, export or record. Only send_scout costs money, and it runs only if the person has let connected chats send him, in Settings. For the rest, give the person the film's link.",
 ].join("\n");
 
 const str = (description: string) => ({ type: "string", description });
@@ -124,6 +135,9 @@ export const TOOLS: readonly ToolDef[] = [
   def("watch_film", "Watch and listen to a video", "Twenty seconds of the film as it will come out, as one picture read like a timeline: two frames a second, and under them the sound (the voice in blue, music and everything else in grey), how much is moving (green), the words where they are said, and a red line where each cut is. With it, in seconds: how long after each cut the voice starts and how long it stops before the next, where music plays alone, where there is nothing to hear, and where the picture stands still. Use it to judge pace, cuts and sound, which still frames can't show. close gives five seconds at eight frames a second, for one cut or one move. It reads the same small copy as check_film, so the first call after a change starts that copy and takes a few minutes.", { film_id: FILM_ID, from: str("Where to start, like 1:12. The start when it is left out."), shot: { type: "integer", minimum: 1, description: "Or start a second before this shot, by its number from look_at_film." }, close: { type: "boolean", description: "Five seconds close up instead of twenty." } }, ["film_id"], false),
   def("look_at_shot", "Look at one shot's video", "Twelve frames of the video on one shot, across the part it uses and a few seconds either side, each with its time in the video. For choosing a better moment, or checking what is in one. Under a line with several clips, a few frames of each.", { film_id: FILM_ID, shot: SHOT, clip: { type: "integer", minimum: 1, description: "Under a line with several clips, which one to look at closer: 1 for the first. Optional." } }, ["film_id", "shot"], false),
   def("look_at_video", "Look at a video before using it", "Up to twenty-four frames of any YouTube video, spread across it or across a part of it, each with its time; and its name, channel, date, length and captions for that part. Nothing has to be in a film. Look at the whole of it first, then at the part that looks right, before putting a clip in a script. The person's own computer fetches YouTube's small preview pictures, so the first call asks and the next, a minute later, has them.", { url: str("The video's link."), from: str("Where to start looking, like 2:14. Optional."), to: str("Where to stop, like 3:00. Optional."), film_id: str("The film or collection it might be for. Optional.") }, ["url"], false),
+  def("search_archives", "Search the free libraries", "Looks for photographs, video and old films that are free to use: NASA, Wikimedia Commons, the Internet Archive and Pixabay, all at once. Each comes with its page, whose it is and its terms. Needs no script and no YouTube, and answers straight away. Use a few plain words for the thing itself, and try other words when little comes back.", { words: str("What to look for, in a few plain words: “Toshiba factory”, “wheat harvest 1930s”."), where: { type: "array", maxItems: 4, items: { type: "string", enum: [...LIBRARIES] }, description: "Which libraries. All of them when it is left out." } }, ["words"], false),
+  def("break_into_shots", "Break old footage into its shots", "Goes through a film from the Internet Archive and finds every shot in it: where each starts and ends, how it moves, and a picture of twelve of them at a time. The first call copies the film in and starts; call again in a few minutes for the shots, then with from_shot for more. Use it on a film search_archives found, before choosing a moment.", { film_id: str("The video or collection it is for, from list_films."), link: str("The film's page on the Internet Archive, like https://archive.org/details/…"), from_shot: { type: "integer", minimum: 1, description: "The number of the first shot to show. 1 when it is left out." } }, ["film_id", "link"], true),
+  def("send_scout", "Send Scout to look", "Sends Scout, Aldershot's researcher, to look for footage of something, or for people on record who answer a question. No script is needed. It takes a few minutes and costs the person money on their own Claude key, so it runs only if they have let connected chats send him, in Settings; if they haven't, the question is saved and they can send him from the page. Call it again with the same question for what he found.", { film_id: str("The video or collection it is for, from list_films."), question: str("What he should look for, as one question: “Who has filmed inside a Toshiba memory plant in the 1980s?”"), note: str("Anything that helps: names, dates, where you have already looked. Optional.") }, ["film_id", "question"], true),
   def("find_words", "Find every time words are said", "Every time a word or a phrase is said in the videos a film links to, with its time and the words round it: for a supercut, or for finding a quote. Their own computer reads the videos' captions, so the first time takes a few minutes; call it again for the rest. Works for a film or a collection.", { film_id: str("The project's id, from list_films."), words: str("The word or the phrase, as it is said."), videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the film links to." } }, ["film_id", "words"], false),
   def("what_they_said", "What was said about a subject, by date", "Every part of the videos a project links to where a subject comes up, oldest first, with the day each video went up, its time and the words themselves: for how somebody's story changed over the years. Think of the ways it gets said out loud, not only its name, and give them all in words: for driving, also car, licence, behind the wheel. Read what comes back before saying two parts disagree, and give both with their dates and links. Their own computer reads the videos' captions, so the first time takes a while; call it again for the rest.", { film_id: str("The project's id, from list_films."), subject: str("What it is about, in a word or a few."), words: { type: "array", maxItems: 40, items: { type: "string" }, description: "Other words and short phrases people use when they talk about it." }, videos: { type: "array", maxItems: 40, items: { type: "string" }, description: "Links to the videos to look in, when it isn't the ones the project links to." } }, ["film_id", "subject"], false),
   def("youtube_description", "Write what goes under it on YouTube", "The chapter list and every source in the order it appears, for the film as it is now, ready for YouTube's description box. What the film is about is for the person to say, above it: offer to help with that. YouTube's times and links in it are worked out from the film: never change them.", { film_id: FILM_ID }, ["film_id"], false),
@@ -244,7 +258,7 @@ export function swapSays(s: SwapSeen): string {
 
 /** The tools, for one person and one connection. `origin` is the site's own address, for links. */
 const base64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: JobMessage) => Promise<void>) | null = null, /** A stretch of that copy as one picture (src/film-eyes.ts). */ watch: ((projectId: string, key: string, w: Watch) => ReturnType<typeof watchSheet>) | null = null): McpServer {
+export function connectServer(db: D1Database, userId: string, grant: string, origin: string, /** One sheet of frames, from the machine that can read a video (src/film-see.ts). */ look: ((projectId: string, tiles: Tile[]) => Promise<Uint8Array | null>) | null = null, /** Where files are, for keeping a copy of one (src/shelf.ts). */ media: R2Bucket | null = null, /** Reads a post on X (src/film-posts.ts). */ askPost: AskPost = askX(), /** Sets a small copy of a film being made (src/film-check.ts). */ make: ((m: JobMessage) => Promise<void>) | null = null, /** A stretch of that copy as one picture (src/film-eyes.ts). */ watch: ((projectId: string, key: string, w: Watch) => ReturnType<typeof watchSheet>) | null = null, /** The libraries, and the person's own keys for Pixabay and for Scout (src/connect-reach.ts). */ reach: { get: typeof fetch; pixabay: () => Promise<string | null>; claude: () => Promise<boolean> } | null = null): McpServer {
   const link = (id: string) => `${origin}/p/${id}/film`;
   const film = async (a: Record<string, unknown>) => {
     const project = await getProject(db, given(a, "film_id", 64), userId), plan = project ? await getFilmPlan(db, project.id) : null;
@@ -364,9 +378,65 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       if (!user || !mayFetch(user) || !st.on) return no("This looks with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const got = await seeVideo(db, userId, given(a, "film_id", 64) || "none", id, from, to);
       if (got.state === "failed") return no(`It couldn't be looked at: ${whyOf(got.why)}.`);
-      if (got.state === "asked") { const away = awayOr(st); return say(away ? `Nobody has looked at it yet. ${away}` : "Their computer is getting its pictures now. Call this again in a minute, with the same link and times."); }
+      if (got.state === "asked") { const away = awayOr(st); const line = lineSays(await aheadOf(db, userId, framesAsk(id, from, to)), st.pace ?? null, Boolean(st.one)); return say(away && !st.rest ? `Nobody has looked at it yet. ${away}` : line.soon ? "Their computer is getting its pictures now. Call this again in a minute, with the same link and times." : line.says); }
       const s = got.seen, tiles = framesOf(userId, got.look, s, from, to), words = got.words === "waiting" ? "Its captions are still being read: call this again for them." : got.words === "none" ? "It has no captions for this part." : `What is said:\n${got.words.join("\n").slice(0, CAPTIONS_MOST)}${got.words.join("\n").length > CAPTIONS_MOST ? "\n… and more. Give a shorter part to read the rest." : ""}`;
       return shown(`“${s.title}”${s.channel ? `, ${s.channel}` : ""}${s.date ? `, put up ${s.date}` : ""}, ${clock(s.secs)} long. ${watchUrl(id)}\nIts frames are ${s.every < 1 ? "less than a second" : `about ${Math.round(s.every)} second${Math.round(s.every) === 1 ? "" : "s"}`} apart and small: enough to see what is there, and a clip in a film can be seen properly with look_at_shot.\n${words}`, tiles, `video-${id}`);
+    },
+    async search_archives(a) {
+      const q = given(a, "words", STOCK_Q_MAX).replace(/\s+/g, " ").trim(), asked = Array.isArray(a.where) ? LIBRARIES.filter((l) => (a.where as unknown[]).includes(l)) : [], where = asked.length ? asked : [...LIBRARIES];
+      if (!/[\p{L}\p{N}]/u.test(q)) return no("It needs the words to look for.");
+      if (!reach) return no("The libraries can't be reached from here.");
+      const got = await searchLibraries(reach.get, q, where, where.includes("pixabay") ? await reach.pixabay() : null);
+      return say([`For “${q}”:`, ...got.map((g) => [`\n${LIBRARY_NAMES[g.library]}: ${g.list.length ? count(g.list.length, "thing") : g.problem ?? "nothing for those words"}${g.list.length && g.problem ? `. Part of it: ${g.problem}` : ""}`, ...g.list.map((x) => `- ${x.kind === "film" ? "Film" : x.kind === "video" ? "Video" : "Photo"}: ${x.title}${x.year ? `, ${x.year}` : ""}\n  ${x.page}\n  ${x.credit} | ${x.licence}${x.about ? `\n  ${x.about}` : ""}`)].join("\n")), got.some((g) => g.library === "archive" && g.list.length) ? "\nFor the shots inside a film from the Internet Archive, call break_into_shots with its page." : "", "\nSave the good ones with add_material, each with its page, whose it is and its terms."].filter(Boolean).join("\n"));
+    },
+    async break_into_shots(a) {
+      const p = await getProject(db, given(a, "film_id", 64), userId), item = /^(?:https?:\/\/(?:www\.)?archive\.org\/(?:details|download|embed)\/)?([A-Za-z0-9][\w.-]{0,119})(?:[/?#].*)?$/.exec(given(a, "link", 400).trim())?.[1];
+      if (!p) return no(NO_FILM);
+      if (!item) return no("That isn't a page on the Internet Archive. Its films are the only ones this goes through: they let anyone copy them.");
+      let reel = (await filmReels(db, p.id)).find((r) => r.itemId === item) ?? null;
+      const was = reel ? reelNow(reel) : null;
+      if (!reel || was!.state === "failed") {
+        if (!reach || !make) return no("It can't be gone through from here.");
+        const got = await archiveItem(reach.get as never, item, REEL_MAX_BYTES);
+        if ("problem" in got) return no(got.problem === "abig" ? "That film is larger than can be copied in." : ARCHIVE_PROBLEMS[got.problem]);
+        const user = (await getUserById(db, userId))!, room = await checkStorage(db, userId, user.plan, got.size);
+        if (!room.ok) return no("There isn't room for it in their storage. Things can be taken out on the Footage page.");
+        const ask = await askReel(db, userId, p.id, got.item);
+        if (ask.send) {
+          const job = await createJob(db, { user_id: userId, type: "shots", ref_id: ask.id });
+          await make({ type: "film-reel", jobId: job.id, userId, projectId: p.id, id: ask.id });
+          await wrote(db, userId, grant, "break_into_shots", `Started going through “${got.item.title}” for “${p.title}”`, p.id);
+        }
+        return say(`“${got.item.title}” is being copied in and gone through, shot by shot. It takes a few minutes: call this again then.${was?.why ? ` It was tried before: ${was.why}` : ""}`);
+      }
+      if (was!.state === "working") return say(`“${reel.title}” is still being gone through. Call this again in a few minutes.`);
+      const all = judgeShots(reel.shots ?? []);
+      if (!all.length) return say(`There are no shots to use in “${reel.title}”: it is all dark or blank.`);
+      const first = Math.max(1, Math.min(all.length, Math.round(Number(a.from_shot)) || 1)), some = all.slice(first - 1, first - 1 + TILES_MOST), t = (s: number): string => tenths(s);
+      const text = [`“${reel.title}” has ${count(all.length, "shot")}${reel.cut ? ", in the part of it that was gone through: the end is left out" : ""}. These are ${first} to ${first + some.length - 1}.${first + some.length <= all.length ? ` For the next ones, from_shot ${first + some.length}.` : ""}`, `${reel.credit} | ${reel.licence} | ${reel.url}`, ...some.map((s) => `${s.n}. ${t(s.from)} to ${t(s.to)}, ${BAND_TEXT[s.band]}. ${s.why}`), `To use one: [clip: what is seen | ${reel.url} | start-end | ${reel.credit} | ${reel.licence}], with times inside one shot.`].join("\n");
+      return shown(text, some.map((s) => ({ key: reel!.key, at: s.best, label: `${s.n}` })), p.id);
+    },
+    async send_scout(a) {
+      const p = await getProject(db, given(a, "film_id", 64), userId), question = given(a, "question", 600).replace(/\s+/g, " ").trim(), note = given(a, "note", 2000).trim() || null;
+      if (!p) return no(NO_FILM);
+      if (question.split(" ").length < 3) return no("It needs the question, in a few words: what footage, or who would know.");
+      const at = `${origin}/p/${p.id}/material`, find = async () => (await materialOf(db, p.id)).find((x) => x.kind === "question" && !x.off_at && x.words.trim().toLowerCase() === question.toLowerCase());
+      let piece = await find();
+      const s = piece ? (await questionSearches(db, p.id, [piece])).get(piece.id) : undefined;
+      if (s?.state === "looking") return say("Scout is still looking. It takes a few minutes: call this again with the same question.");
+      if (s?.state === "back") return say([`Scout is back on “${question}”.`, s.finds.length ? `\nHe checked the words of these:\n${s.finds.map((f) => `- ${f.title ?? f.url}${f.who ? `, ${f.who}` : ""}\n  ${f.url} at ${clockSays(f.fromS)}: “${f.quote}”`).join("\n")}` : "", s.unheard.length ? `\nNobody has listened to these yet:\n${s.unheard.map((u) => `- ${[u.title, u.who, u.at].filter(Boolean).join(", ")}\n  ${u.url}`).join("\n")}` : "", !s.finds.length && !s.unheard.length ? "He found nothing for it. Another way of asking it may." : "", `\nThey are with the question here: ${at}`].filter(Boolean).join("\n"));
+      if (!piece) { if (!(await addPieces(db, p.id, userId, [{ kind: "question", words: question, note } as NewPiece]))) return no("The project holds as many pieces as it can, so the question wasn't saved."); piece = await find(); }
+      const leave = await scoutLeave(db, userId), press = `The question is saved, and they can send him with one press: ${at}`;
+      if (!leave.a_day) return say(`He wasn't sent: he costs up to ${SCOUT_CEILING} a time on the person's Claude key, and they haven't let connected chats send him. ${press}\nOr they can let you: Settings, under Claude.`);
+      if (!leave.left) return say(`He wasn't sent: he has been sent ${count(leave.a_day, "time")} from a chat in the last day, which is as many as they allow. ${press}`);
+      const why = cantAsk(piece ?? null, s, Boolean(reach && (await reach.claude())));
+      if (why || !piece || !make) return no(why ?? "He can't be sent from here.");
+      const runId = await createRun(db, { projectId: p.id, trigger: "question", brief: piece.words });
+      await writeBeats(db, { runId, projectId: p.id, beats: [questionBeat(piece)] });
+      const job = await createJob(db, { user_id: userId, type: "scout", ref_id: runId });
+      await wrote(db, userId, grant, "send_scout", `Sent Scout: “${question}”`, p.id);
+      await make({ type: "scout", jobId: job.id, userId, runId, projectId: p.id, subject: subjectOf(piece.words), brief: [piece.words, piece.note].filter(Boolean).join("\n") });
+      return say(`Scout is looking, for up to ${SCOUT_CEILING} on the person's Claude key. ${leave.left - 1 ? `${leave.left - 1} more today. ` : "That was the last one today. "}Call this again in a few minutes with the same question.`);
     },
     async find_words(a) {
       const p = await getProject(db, given(a, "film_id", 64), userId), words = given(a, "words", 120).trim();
@@ -452,8 +522,8 @@ export function connectServer(db: D1Database, userId: string, grant: string, ori
       const st = await fetcherStatus(db, userId), away = awayOr(st);
       if (!user || !mayFetch(user) || !st.on) return no("This searches with the person's own computer, and none is connected. They can connect it in Settings, under Your computer.");
       const got = await findLine(db, userId, p.id, line, from), long = (s: number | null) => (s === null ? "" : `, ${clock(s)} long`), about = (v: Result) => `${v.title}${v.channel ? `, ${v.channel}` : ""}${long(v.secs)}\n  ${watchUrl(v.id)}`;
-      if (got.state === "searching" && away) return say(`Nobody has looked for “${line}” yet. ${away}`);
-      if (got.state === "searching") return say(`Their computer is searching YouTube for “${line}”${from ? ` from ${from}` : ""}. Call this again in a minute.`);
+      if (got.state === "searching" && away && !st.rest) return say(`Nobody has looked for “${line}” yet. ${away}`);
+      if (got.state === "searching") return say(`Their computer searches YouTube for “${line}”${from ? ` from ${from}` : ""}. ${lineSays(await aheadOf(db, userId, got.ask ?? ""), st.pace ?? null, Boolean(st.one)).says}`);
       if (got.state === "failed") return no(`Their computer couldn't search for it: ${got.why}.`);
       return say([
         got.said.length ? `“${line}” is said in ${count(got.said.length, "video")}:` : got.state === "reading" ? "Not found yet." : got.likely.length ? "None of the videos with captions has those exact words." : `None of the videos it found has those words. Try the line as it is really said, or more of what it is from.`,

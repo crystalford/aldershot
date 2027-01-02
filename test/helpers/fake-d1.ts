@@ -162,7 +162,7 @@ export function schema(db: DatabaseSync): void {
       is_owner INTEGER DEFAULT 0, spend_cap_usd REAL, gen_limit_usd REAL, created_at INTEGER, stripe_customer_id TEXT,
       /* Stripe does not guarantee event order; see applyEvent. */
       billing_event_at INTEGER,
-      outside_pref TEXT, ask_mode TEXT);
+      outside_pref TEXT, ask_mode TEXT, chat_scouts INTEGER);
     CREATE TABLE connections (id TEXT PRIMARY KEY, user_id TEXT, provider TEXT,
       endpoint TEXT, bucket TEXT, region TEXT, access_key_id TEXT, secret_sealed TEXT,
       foreign_db TEXT, last_import_at INTEGER, created_at INTEGER);

@@ -35,6 +35,7 @@ public static class Fake {
     if (a.Length > 0 && a[0] == "suspend") { Process p = Process.GetProcessById(int.Parse(a[1])); NtSuspendProcess(p.Handle); Thread.Sleep(int.Parse(a[2]) * 1000); NtResumeProcess(p.Handle); return 0; }
     if (name == "ffprobe.exe") { Console.WriteLine(File.ReadAllText(a[a.Length - 1]) == "broken" ? "N/A" : "1.5"); return 0; }
     if (name == "ffmpeg.exe") { File.WriteAllText(a[a.Length - 1], (a[a.Length - 1].EndsWith(".mp3") ? "sound of " : "cut " + After(a, "-ss") + "+" + After(a, "-t") + " of ") + File.ReadAllText(After(a, "-i"))); return 0; }
+    File.AppendAllText(Path.Combine(dir, "where.txt"), Directory.GetCurrentDirectory() + "\\n", new UTF8Encoding(false));
     File.AppendAllText(Path.Combine(dir, "asked.txt"), Now() + "\\u001f" + String.Join("\\u001f", a) + "\\n", new UTF8Encoding(false));
     Stream o = Console.OpenStandardOutput(), e = Console.OpenStandardError();
     string ask = a[a.Length - 1], to = After(a, "-o"), info = After(a, "--load-info-json");
@@ -172,10 +173,10 @@ async function run(name, exe, make, lists, { secs = 120, until, flags = {}, opts
     spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f], { stdio: "ignore" });
   }
   const args = { Other: c.url, StuckSecs: 5, MostSecs: 60, WholeSecs: 60, LookSecs: 30, BeatSecs: 2, SleptSecs: 8, IdleSecs: 1, RestSecs: 0, RestMost: 0, HourSecs: 10, HeldHours: 1000, ...flags };
-  const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1, ...Object.entries(args).flatMap(([k, v]) => [`-${k}`, String(v)])], { env: { ...process.env, LOCALAPPDATA: home, FAKE_SITE: a.url }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1, ...Object.entries(args).flatMap(([k, v]) => [`-${k}`, String(v)])], { /* Where Windows starts it. */ cwd: path.join(process.env.SystemRoot ?? "C:\\Windows", "System32"), env: { ...process.env, LOCALAPPDATA: home, FAKE_SITE: a.url }, stdio: ["ignore", "pipe", "pipe"] });
   let said = ""; child.stdout.on("data", (d) => (said += d)); child.stderr.on("data", (d) => (said += d));
   const lines = (f) => { const at = path.join(bin, f); return fs.existsSync(at) ? fs.readFileSync(at, "utf8").trim().split(/\r?\n/).filter(Boolean) : []; };
-  const x = { a, c, home, dir, exe, pid: child.pid, opened: () => lines("opened.txt").map((l) => ({ at: Number(l.split(" ")[0]), url: l.slice(l.indexOf(" ") + 1) })), asked: () => lines("asked.txt").map((l) => l.split("\u001f").slice(1)), askedAt: () => lines("asked.txt").map((l) => ({ at: Number(l.split("\u001f")[0]), q: l.split("\u001f").slice(1) })), state: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")); } catch { return null; } }, oldRuns: () => Object.fromEntries(Object.entries(OLD).map(([k, f]) => [k, ps(`@(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*${name} home*${f}\\agent.ps1*' -and $_.ProcessId -ne $PID }).Count`) === "1"])) };
+  const x = { a, c, home, dir, exe, pid: child.pid, where: () => [...new Set(lines("where.txt"))], opened: () => lines("opened.txt").map((l) => ({ at: Number(l.split(" ")[0]), url: l.slice(l.indexOf(" ") + 1) })), asked: () => lines("asked.txt").map((l) => l.split("\u001f").slice(1)), askedAt: () => lines("asked.txt").map((l) => ({ at: Number(l.split("\u001f")[0]), q: l.split("\u001f").slice(1) })), state: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")); } catch { return null; } }, oldRuns: () => Object.fromEntries(Object.entries(OLD).map(([k, f]) => [k, ps(`@(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*${name} home*${f}\\agent.ps1*' -and $_.ProcessId -ne $PID }).Count`) === "1"])) };
   const end = Date.now() + secs * 1000;
   while (Date.now() < end && !until(x)) { if (during) await during(x); await wait(200); }
   x.done = until(x); await wait(300);
@@ -226,6 +227,7 @@ const BOTH = () => ({
     const two = () => ({ aldershot: [part(1, V(1), 1, 5)], canopticon: [part(17, V(1), 1, 9)] }), many = () => ({ aldershot: [1, 2, 3, 4].map((n) => part(n, V(n), 1, 5)) });
     await one("a video both want is opened twice", "$wants = @($wants) + @(Claim $s", "$null = @(Claim $s", two(), (x) => st(x.c, 17) !== "done", { secs: 15 });
     await one("everything goes to one site", "-Uri ($s.url + $path) -Headers (Head $s)", "-Uri ($Sites[0].url + $path) -Headers (Head $s)", two(), (x) => st(x.c, 17) !== "done", { secs: 15 });
+    await one("what it runs is run from System32, where nobody may write", " -WorkingDirectory $Tmp", "", { aldershot: [part(1, V(1), 1, 5)] }, (x) => x.where().some((w) => /system32/i.test(w)), { secs: 12 });
     await one("YouTube is asked in bursts", "$at = [long]($lately[-1] + $Hour / $most)", "$at = [long]0", many(), (x) => gaps(x.opened()).some((g) => g < 2900), { flags: { HourSecs: 60 } });
     await one("a refusal stops nothing", "  $script:State.pause = [long]($now +", "  $null = [long]($now +", { aldershot: [part(1, "REFUSEDXXXX", 1, 5), part(2, V(2), 1, 5)] }, (x) => x.opened().length > 1, { flags: { HourSecs: 40 } });
     await one("a frozen download holds everything up", "-gt $StuckSecs)", "-gt 99999)", { aldershot: [part(1, "STUCKXXXXXX", 1, 5), part(2, V(2), 1, 5)] }, (x) => st(x.a, 2) !== "done");
@@ -257,6 +259,7 @@ const BOTH = () => ({
     /* 1. Both sites, everything there is, and the two older programs. */
     let early = null;
     const x = await run("both", exe, onePs1, BOTH(), { old: true, secs: 150, until: (y) => settled(y) && y.state()?.off === true, during: async (y) => { if (!early && y.a.jobs.some((j) => j.state === "done") && !y.c.jobs.some((j) => j.state === "done")) early = y.oldRuns(); } });
+    ok("what it runs is run from its own folder, wherever Windows started it", x.where().length === 1 && /HomeDownloader.tmp$/i.test(x.where()[0]), JSON.stringify(x.where()));
     const opened = x.opened(), of = (v) => opened.filter((e) => e.url.includes(v)).length;
     ok("everything both sites asked for is done", settled(x) && [...x.a.jobs, ...x.c.jobs].every((j) => j.state === "done"), seen(x));
     ok("a video both want is opened once, whichever way its link is written", of(V(1)) === 1 && of(V(2)) === 1, JSON.stringify(opened));

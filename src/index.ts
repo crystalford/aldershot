@@ -270,6 +270,7 @@ import { playerScript } from "./ui/pages/film-player.ts";
 import { waysOf } from "./turn-ways.ts";
 import { askSounds, askSoundsOf } from "./film-studio-run.ts";
 import { soundsLeft, studioSays } from "./film-studio.ts";
+import { scoutLeave, setScoutLeave } from "./connect-reach.ts";
 import { changeWords, keepIt, keepNot, readings, redoNow, saidOf as saidOfReadings } from "./film-redo.ts";
 import { besideScript, renderBeside, type Side } from "./ui/pages/film-beside.ts";
 import { bankScript, bankView, lineBank } from "./line-bank.ts";
@@ -6694,6 +6695,7 @@ app.post("/oauth/token", async (c) => {
 /** A connection switched off, from Settings. */
 app.post("/settings/claude", async (c) => {
   const user = await requireUser(c), f = await c.req.parseBody();
+  if (f.do === "scouts") { await ensureV2Schema(c.env.DB); await setScoutLeave(c.env.DB, user.id, Number(f.n)); return c.redirect("/settings#claude", 303); }
   const went = await disconnect(c.env.DB, user.id, typeof f.id === "string" ? f.id : "");
   return c.redirect(`/settings${went ? "?claude=off" : ""}#claude`, 303);
 });
@@ -6710,7 +6712,7 @@ app.post(MCP_PATH, async (c) => {
   if (raw.length > 1_000_000) return rpcNo(400, MCP_E.request, "That message is too long.");
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return rpcNo(400, MCP_E.parse, "Not JSON."); }
-  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w)));
+  const out = await mcpAnswer(body, (name) => c.req.header(name), connectServer(c.env.DB, who.userId, who.grant, site, (id, tiles) => lookSheet(c.env, id, tiles), c.env.MEDIA, undefined, (m) => dispatch(c.env, c.executionCtx, m), (id, key, w) => watchSheet(c.env, id, key, w), { get: (u, init) => fetch(u, init), pixabay: () => serviceKey(c.env, who.userId, "pixabay"), claude: () => scoutKeyed(c, who.userId) }));
   return out.body === undefined ? c.body(null, out.status as 202, OPEN) : c.json(out.body, out.status as 200, OPEN);
 });
 /* Nothing is streamed and nothing is kept between requests, so there is nothing to listen to and no session to end. */
@@ -12550,7 +12552,7 @@ app.get("/settings", async (c) => {
         ...(user.is_owner ? { mailNew: (await mailCounts(c.env.DB)).unread } : {}),
         /* The home downloader, the owner's alone for now (src/home-fetch.ts). */
         agent: { key: await agentKeyOf(c.env.DB, user.id), removed: c.req.query("agent") === "removed" },
-        claude: { site: siteOf(c), connections: await connections(c.env.DB, user.id), did: await didLately(c.env.DB, user.id), wentOff: c.req.query("claude") === "off" },
+        claude: { site: siteOf(c), connections: await connections(c.env.DB, user.id), did: await didLately(c.env.DB, user.id), wentOff: c.req.query("claude") === "off", scouts: (await scoutLeave(c.env.DB, user.id)).a_day },
         fetcher: mayFetch(user) ? { status: await fetcherStatus(c.env.DB, user.id, now.getTime()), now: await computerNow(c.env.DB, user.id, now.getTime()), site: new URL(c.req.url).origin, removed: c.req.query("fetcher") === "removed" } : undefined,
         connections: (await listConnections(c.env.DB, user.id)).map((x) => ({
           id: x.id,

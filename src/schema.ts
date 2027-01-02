@@ -2657,6 +2657,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
    * existed — so every account that predates this column keeps the behaviour
    * it has had all along.
    */
+  /* How many times a day a connected chat may send Scout, on the person's own key (src/connect-reach.ts). None until they say. */
+  { table: "v2_users", column: "chat_scouts", ddl: "ALTER TABLE v2_users ADD COLUMN chat_scouts INTEGER" },
   { table: "v2_users", column: "ask_mode", ddl: "ALTER TABLE v2_users ADD COLUMN ask_mode TEXT" },
 
   /* Where a source's published transcript lives. See scout_sources above. */

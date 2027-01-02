@@ -9,6 +9,8 @@
 import { C, FONT, RADIUS, SIZE } from "../tokens.ts";
 import { esc } from "../shell.ts";
 import { agoWords } from "../../home-fetch.ts";
+import { SCOUT_CEILING } from "../../scout-stop.ts";
+import { SCOUT_LEAVES } from "../../connect-reach.ts";
 import { MCP_PATH, type Connection, type Did } from "../../connect-auth.ts";
 
 export const ALLOW = {
@@ -16,7 +18,7 @@ export const ALLOW = {
   back: "Whichever you choose, you go back to",
   can: "It will be able to",
   cans: ["See your videos and where each one stands.", "Start a video from a script, and add sections to one.", "Change a video’s script. The script before is kept, and you can put it back.", "Leave notes and links for a video.", "See what you’ve collected for a video and what Scout found, and save clips, quotes and notes to it. If your home downloader is on, it fetches those clips."],
-  cant: "It won’t be able to delete anything, export, send Scout, or spend on your Claude key. You can disconnect it in Settings at any time.",
+  cant: "It won’t be able to delete anything, export, or spend on your Claude key. Scout is the one exception, and only if you let it in Settings. You can disconnect it in Settings at any time.",
   yes: "Allow",
   no: "Don’t allow",
   local: "This app is running on your own computer. Only allow it if you started connecting from an app you trust a moment ago.",
@@ -26,7 +28,8 @@ export const ALLOW = {
 } as const;
 export const CLAUDE = {
   head: "Claude",
-  says: "Connect Claude to your Aldershot, and any Claude chat can start a video from a script you worked out there, add to it, or change its script. It can read what you’ve collected and what Scout found, and save clips, quotes and notes to it. It can’t delete, export, or spend on your Claude key.",
+  says: "Connect Claude to your Aldershot, and any Claude chat can start a video from a script you worked out there, add to it, or change its script. It can read what you’ve collected and what Scout found, and save clips, quotes and notes to it. It can’t delete, export, or spend on your Claude key, except to send Scout, and only if you let it here.",
+  scout: "Let a connected chat send Scout", scoutSays: `It asks him a question and he looks for footage and for people on record. Each time is up to ${SCOUT_CEILING} on your Claude key.`, scoutNo: "No", scoutSave: "Save",
   address: "The address to give Claude",
   copy: "Copy",
   copied: "Copied",
@@ -67,7 +70,7 @@ export const renderConnectStop = (why: string): string => `<div style="max-width
     <a href="/" style="display:inline-block;margin-top:20px;font-size:${SIZE.secondary};color:${C.ink}">${ALLOW.stopBack}</a>
   </div>`;
 
-export interface ClaudeData { site: string; connections: Connection[]; did: Did[]; wentOff?: boolean }
+export interface ClaudeData { site: string; connections: Connection[]; did: Did[]; wentOff?: boolean; /** How many times a day a chat may send Scout (src/connect-reach.ts). */ scouts?: number }
 /** Settings: the address, how to add it in Claude, what is connected, and what it has done. */
 export function claudeBlock(d: ClaudeData, label: (text: string) => string, now = Date.now()): string {
   const address = `${d.site}${MCP_PATH}`;
@@ -93,6 +96,10 @@ export function claudeBlock(d: ClaudeData, label: (text: string) => string, now 
             .join("")
         : `<div style="padding:12px 0;font-size:${SIZE.secondary};color:${C.ink45}">${CLAUDE.none}</div>`
     }</div>
+    <form method="post" action="/settings/claude" style="margin:0;padding:14px 0;border-bottom:1px solid ${C.hairline};display:flex;gap:12px 20px;align-items:center;justify-content:space-between;flex-wrap:wrap"><input type="hidden" name="do" value="scouts">
+      <div style="flex:1 1 260px;min-width:0"><label for="claude-scouts" style="font-size:${SIZE.body};font-weight:600">${CLAUDE.scout}</label><div data-content style="margin-top:2px;${say}">${CLAUDE.scoutSays}</div></div>
+      <div style="display:flex;gap:10px"><select id="claude-scouts" name="n" style="font-family:inherit;font-size:${SIZE.secondary};padding:8px 12px;border:none;border-radius:${RADIUS.button};background:${C.pill};color:${C.ink}">${SCOUT_LEAVES.map((n) => `<option value="${n}"${n === (d.scouts ?? 0) ? " selected" : ""}>${n ? `Up to ${n} a day` : CLAUDE.scoutNo}</option>`).join("")}</select><button type="submit" style="${quiet}">${CLAUDE.scoutSave}</button></div>
+    </form>
     ${d.did.length ? `<div style="margin-top:14px;font-size:${SIZE.secondary};font-weight:600">${CLAUDE.did}</div><ul style="margin:8px 0 0;padding:0;list-style:none">${d.did.map((x) => `<li style="display:flex;gap:12px;justify-content:space-between;align-items:baseline;padding:5px 0;font-size:${SIZE.secondary};line-height:1.5"><span data-content style="min-width:0;overflow-wrap:anywhere">${x.projectId ? `<a href="/p/${esc(x.projectId)}/film" data-content style="color:${C.ink}">${esc(x.says)}</a>` : esc(x.says)}</span><span data-content style="flex:none;font-size:${SIZE.meta};color:${C.ink45}">${esc(agoWords(x.at, now))}</span></li>`).join("")}</ul>` : ""}
   </div><script>(() => { const b = document.getElementById("claude-copy"), t = document.getElementById("claude-address"); b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(t.textContent); b.textContent = "${CLAUDE.copied}"; setTimeout(() => { b.textContent = "${CLAUDE.copy}"; }, 2500); } catch { const r = document.createRange(); r.selectNodeContents(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } }); })();</script>`;
 }

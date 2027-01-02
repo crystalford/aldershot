@@ -467,7 +467,8 @@ function Run-Tool([string]$exe, [string[]]$with, [int]$most, [string]$grows) {
   $e = Join-Path $Tmp 'said-err.txt'
   Remove-Item -Force -ErrorAction SilentlyContinue $o, $e
   $line = (@($with | ForEach-Object { Quote-Arg $_ }) -join ' ')
-  $p = Start-Process -FilePath $exe -ArgumentList $line -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+  # From its own folder: Windows starts this program in System32, and yt-dlp tries a format by writing a scratch file where it was started, which nobody may do there.
+  $p = Start-Process -FilePath $exe -ArgumentList $line -WorkingDirectory $Tmp -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
   $began = [DateTime]::UtcNow; $last = $began; $moved = $began; $said = $began; $size = [long]-1
   $why = $null
   while (-not $p.WaitForExit(1000)) {
