@@ -2,6 +2,7 @@
  * WHAT A SHOT'S PAGE DOES TO WHAT IS OVER ITS PICTURE (src/film-over.ts):
  * each press is what the script would say, kept the way the script keeps it.
  */
+import type { Frame } from "./film-frame.ts";
 import { intoOf } from "./film-cross.ts";
 import { RANT_LEAST_S } from "./film-rant.ts";
 import { BEHIND_LETTERS } from "./film-cutout.ts";
@@ -79,6 +80,7 @@ export async function changeOver(db: D1Database, project: { id: string; title: s
     case "stutter": case "stutter-off": { const { stutter: _s, ...rest } = had; return put(ask.does === "stutter" ? { ...rest, stutter: true } : rest); }
     case "grey": case "arrives": case "tone-off": { const { tone: _t, ...rest } = had; return put(ask.does === "tone-off" ? rest : { ...rest, tone: ask.does === "grey" ? { as: "grey" } : { as: "arrives", ...(ask.on ? { on: ask.on } : {}) } }); }
     case "soft-in": case "soft-out": case "soft-off": { const { soft: _s, ...rest } = had; return put(ask.does === "soft-off" ? rest : { ...rest, soft: { way: ask.does === "soft-in" ? "in" : "out", ...(ask.on ? { on: ask.on } : {}) } }); }
+    case "frame-window": case "frame-whole": case "frame-fill": case "frame-opens": case "frame-off": { const { frame: _f, ...rest } = had; return put(ask.does === "frame-off" ? rest : { ...rest, frame: { as: ask.does.slice(6) as Frame["as"], ...(ask.does === "frame-opens" && ask.on ? { on: ask.on } : {}) } }); }
     case "white": case "black": case "fade-off": { const { fade: _f, ...rest } = had; return put(ask.does === "fade-off" ? rest : { ...rest, fade: { to: ask.does, ...(ask.on ? { on: ask.on } : {}) } }); }
     case "keep": case "keep-off": { const { keep: _k, ...rest } = had; return put(ask.does === "keep" ? { ...rest, keep: true } : rest); }
     case "land": case "land-off": { const { land: _l, ...rest } = had; return line.trim() || ask.does === "land-off" ? put(ask.does === "land" ? { ...rest, land: true } : rest) : null; }

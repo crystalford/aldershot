@@ -14,6 +14,7 @@
     "check:film-render": "node scripts/check-film-render.cjs",
     "check:levels": "node scripts/check-levels.cjs",
     "check:film-flow": "node scripts/check-film-flow.cjs",
+    "check:film-frame": "node scripts/check-film-frame.cjs",
     "check:film-feel": "node scripts/check-film-feel.cjs",
     "check:film-looks": "node scripts/check-film-looks.cjs",
     "check:film-faces": "node scripts/check-film-faces.cjs",

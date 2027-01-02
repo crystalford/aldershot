@@ -93,6 +93,7 @@ import type { Camera, CameraMove, MusicHere, SectionRule } from "./film-plan.ts"
 import { rampable, spanSays, type Ramp } from "./film-ramp.ts";
 import { BACK_S, cutsOnWords, onScreenS, phraseStarts } from "./film-pace.ts";
 import { fixedStarts, buildStarts, listStarts, wipeStart, lookOver, montageCuts, MONTAGE_LEAST, MONTAGE_MOST, musicEdges, swingFor, tilesFor } from "./film-montage.ts";
+import { framed, type FrameAt } from "./film-frame.ts";
 import { roomMark, screensFor } from "./film-screens.ts";
 import { CHAPTER_S } from "./house.ts";
 import { barsIn, beatsIn, type Beat } from "./film-tempo.ts";
@@ -104,11 +105,13 @@ export type ShotLook = "drawing" | "picture" | "globe" | "clip" | "ghost" | "fra
 export const RAMP_LOOKS: readonly ShotLook[] = ["picture", "ghost", "framed", "drawing"];
 
 /** How a shot of an old film is framed: its picture's box, and the push. */
-export interface ReelLook { /** Its light and colour brought to the rest of the film's (src/film-light.ts). */ tone?: Tone; box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number; /** It is stopped (decision 108), and the colour goes out of it over this much of its time, from 0 to 1. */ drain?: number; /** It jumps in closer at each of these, as parts of its time (src/film-over.ts, decision 121). */ closer?: number[]; /** Its face is held on one point (src/face-lock.ts, decision 114): the part shown is read from this at each moment, not from `box`. */ hold?: FaceHold }
+export interface ReelLook { /** All of its picture is seen, at its own shape (src/film-frame.ts, decision 288). */ fit?: true; /** Nothing of it is seen outside its place, which nothing else is laid over. */ cut?: true; /** Its light and colour brought to the rest of the film's (src/film-light.ts). */ tone?: Tone; box: [number, number, number, number]; push: number; /** Where on a black screen it is, and how fast it runs (decision 101). */ place?: [number, number, number, number]; rate?: number; /** It is stopped (decision 108), and the colour goes out of it over this much of its time, from 0 to 1. */ drain?: number; /** It jumps in closer at each of these, as parts of its time (src/film-over.ts, decision 121). */ closer?: number[]; /** Its face is held on one point (src/face-lock.ts, decision 114): the part shown is read from this at each moment, not from `box`. */ hold?: FaceHold }
 
 /** A clip that starts on the best moment of its face, for the shot's page. */
 export interface BestOn { cut: number; n: number; of: number | null; src: string; at: number; /** Where across the picture the face is. */ x: number }
 export interface PlayShot {
+  /** The frame asked for here, until the shots are put in it (src/film-frame.ts): never on one that is played. */
+  frame?: FrameAt;
   /** What the music does on it, when the script or the person said (src/film-underscore.ts). */
   music?: MusicHere;
   /** What is said in its clip, made into the music from here on (src/film-rant.ts). */
@@ -719,6 +722,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
         if (over.stutter && canStutter(shot)) shot.stutter = true;
         /* A word that isn't said any more leaves it as it was: grey for good would be a guess. */
         if (over.tone) { const at = over.tone.on ? when(over.tone.on) : null; if (!over.tone.on || at !== null) shot.tone = toneAt(over.tone, whole, at); }
+        if (over.frame) { const at = over.frame.on ? when(over.frame.on) : 0; shot.frame = { as: over.frame.as, ...(over.frame.box ? { box: over.frame.box } : {}), ...(at ? { from: Math.round(at * 100) / 100 } : {}) }; }
         if (over.soft) { const at = over.soft.on ? when(over.soft.on) : null; if (!over.soft.on || at !== null) shot.soft = softAt(over.soft, whole, at); }
         if (over.fade) { const at = over.fade.on ? when(over.fade.on) : null; if (!over.fade.on || at !== null) shot.fade = fadeAt(over.fade, whole, at); }
         if (over.marks?.length) rings.push({ shot, marks: over.marks.flatMap((m) => { const at = m.on ? when(m.on) : m.after ?? 0; return at === null ? [] : [{ m, at }]; }), clips: tiles ? [] : shot.montage ? onScreenCuts : clip ? [clip] : [] });
@@ -812,7 +816,7 @@ export function playerShots(film: ComputedFilm, parts: { drawings?: FilmDrawing[
     });
   }
   /* And a clip's own sound carried across its cuts, where the rule is on. */
-  const stood = frozen(out);
+  const stood = framed(frozen(out));
   /* Rings and arrows go on last, where each clip has ended up being framed and stopped. */
   for (const r of rings) { const k = out.indexOf(r.shot); if (k >= 0) stood[k] = ringed(stood[k], r.marks, r.clips); }
   for (const r of besides) { const k = out.indexOf(r.shot), c = k >= 0 ? stood[k].clip : null, v = c?.view; if (c && !v?.rate && !v?.drain && !v?.place) stood[k] = { ...stood[k], inset: { src: `/media/${r.me.key}`, durS: r.me.dur, layout: r.layout, fromS: Math.max(0, Math.round((c.fromS - r.me.late / 1000) * 1000) / 1000) } }; }

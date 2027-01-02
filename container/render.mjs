@@ -615,7 +615,8 @@ function render(plan, res) {
         if (!shape) return PAD;
         /* Equal shapes make both a no-op; the tolerance keeps a 1919x1080
            master from being treated as taller than 16:9 and boxed. */
-        return shape.w / shape.h >= w / h - 0.005 ? CROP : PAD;
+        /* A film's page fills the screen with anything that isn't upright, and the file did it only where the picture was being pushed in on: half the old film in one cut had black down its sides (src/film-frame.ts, FILLS_FROM). */
+        return shape.w / shape.h >= Math.min(Number(plan.fillsFrom) > 0 ? Number(plan.fillsFrom) : Infinity, w / h - 0.005) ? CROP : PAD;
       };
 
       /* An SVG frame as a PNG the size of the film: rsvg-convert, and nothing
@@ -1001,7 +1002,9 @@ function render(plan, res) {
         if (!reelView || !shape || !Array.isArray(b) || b.length !== 4 || !b.every((k) => Number.isFinite(k) && k >= 0 && k <= 1)) return null;
         const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
         // In one part of a black screen (src/film-plan.ts, ClipLook): brought to that part's size and set there.
-        const pl = Array.isArray(view.place) && view.place.length === 4 && view.place.every((k) => Number.isFinite(k) && k >= 0 && k <= 1) && view.place[0] < view.place[2] && view.place[1] < view.place[3] ? view.place : null;
+        // At its own shape with all of it seen (src/film-frame.ts, fitPlace: the same sum).
+        const own = ((b[2] - b[0]) * shape.w) / ((b[3] - b[1]) * shape.h) / (w / h), fw = Math.min(1, own), fh = Math.min(1, 1 / own);
+        const pl = view.fit === true ? (Math.abs(own - 1) < 0.005 ? null : [(1 - fw) / 2, (1 - fh) / 2, (1 + fw) / 2, (1 + fh) / 2]) : Array.isArray(view.place) && view.place.length === 4 && view.place.every((k) => Number.isFinite(k) && k >= 0 && k <= 1) && view.place[0] < view.place[2] && view.place[1] < view.place[3] ? view.place : null;
         const pw = pl ? even((pl[2] - pl[0]) * w) : w0, ph = pl ? even((pl[3] - pl[1]) * h) : h0;
         // Slowed: every frame stands for longer, before the frames are laid at thirty a second.
         const rate = Number(view.rate) >= 0.25 && Number(view.rate) < 1 ? Number(view.rate) : 1;
